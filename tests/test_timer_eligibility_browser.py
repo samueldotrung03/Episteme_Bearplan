@@ -51,7 +51,7 @@ def test_weekly_entry_completed_choices_stale_start_and_active_completion(browse
         page.keyboard.press("Enter")
         expect(selector).to_have_value(planned["id"])
         page.get_by_label("Duration (minutes)").fill("1")
-        page.get_by_role("button", name="Start countdown", exact=True).focus()
+        page.get_by_role("button", name="Start focus", exact=True).focus()
         page.keyboard.press("Enter")
         current = page.get_by_role("region", name="Current session")
         expect(current).to_contain_text(planned["title"])
@@ -84,11 +84,11 @@ def test_weekly_entry_completed_choices_stale_start_and_active_completion(browse
         other = context.new_page()
         response = other.request.put(service.url + f"/api/tasks/{unplanned['id']}/completion", data={"complete": True})
         assert response.ok
-        page.get_by_role("button", name="Start countdown", exact=True).click()
+        page.get_by_role("button", name="Start focus", exact=True).click()
         expect(page.get_by_role("alert").filter(has_text="This task is complete")).to_be_visible()
         expect(selector.locator("option")).to_have_count(1)
         expect(page.get_by_label("Duration (minutes)")).to_have_value("17")
-        expect(page.get_by_role("button", name="Start countdown", exact=True)).to_be_disabled()
+        expect(page.get_by_role("button", name="Start focus", exact=True)).to_be_disabled()
         expect(page.get_by_text("No incomplete tasks to track", exact=False)).to_be_visible()
         state = http_json("GET", service.url + "/api/timer")[1]
         assert state["active_session"] is None and state["last_session"] == result

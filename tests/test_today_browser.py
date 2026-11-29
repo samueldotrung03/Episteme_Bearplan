@@ -1,7 +1,24 @@
 """The Today projection uses the real local service and task records."""
+import base64
+from urllib.parse import unquote
+
 import pytest
 from tests.conftest import Service, free_port, http_json
 from tests.test_e2e_browser import browser, evidence, no_horizontal_overflow, playwright_sync
+
+
+def _brand_logo(url: str, filename: str, marker: str) -> bool:
+    """True for a built asset URL or an inlined SVG data URI of this mark."""
+    if filename in url:
+        return True
+    if not url.startswith("data:"):
+        return False
+    header, _, payload = url.partition(",")
+    if "base64" in header:
+        text = base64.b64decode(payload).decode("utf-8", "replace")
+    else:
+        text = unquote(payload)
+    return filename in text or marker in text
 
 pytestmark = pytest.mark.e2e
 
@@ -25,9 +42,23 @@ def test_today_completion_reopen_and_focus(browser, evidence, tmp_path, width, t
             expect(nav.get_by_role("link", name=name, exact=True)).to_be_visible()
         for name in ("bCourses", "Google"):
             expect(nav.get_by_role("link", name=name, exact=True)).to_have_count(0)
-        for icon in (page.locator(".app-brand .icon"), nav.get_by_role("link", name="Settings").locator(".icon")):
-            box = icon.bounding_box()
-            assert box and round(box["width"]) == 20 and round(box["height"]) == 20
+        settings_icon = nav.get_by_role("link", name="Settings").locator(".icon")
+        settings_box = settings_icon.bounding_box()
+        assert settings_box and round(settings_box["width"]) == 20 and round(settings_box["height"]) == 20
+        mark = page.locator(".app-brand img.app-brand-mark")
+        expect(mark).to_be_visible()
+        mark_box = mark.bounding_box()
+        assert mark_box and round(mark_box["width"]) == 28 and round(mark_box["height"]) == 28
+        page.wait_for_function(
+            """() => {
+              const el = document.querySelector(".app-brand img.app-brand-mark");
+              return !!el && el.complete && el.naturalWidth > 0;
+            }"""
+        )
+        chosen = "lotus-16a-gilded-nocturne" if theme == "dark" else "lotus-16b-ivory-gilded"
+        marker = "bg-16a" if theme == "dark" else "bg-16b"
+        current = mark.evaluate("el => el.currentSrc")
+        assert _brand_logo(current, chosen, marker), current
         today = page.get_by_role("region", name="Today")
         checkbox = today.get_by_role("checkbox", name="Read the primary source — Seminar")
         expect(checkbox).to_be_visible()
@@ -72,7 +103,7 @@ def test_today_many_tasks_remain_reachable_and_start_correct_task(browser, tmp_p
         page = context.new_page()
         page.goto(service.url)
         today = page.get_by_role("region", name="Today")
-        expect(today.get_by_text("7 unfinished · 0 complete")).to_be_visible()
+        expect(today.get_by_text("7 unfinished · 0 complete · your order", exact=True)).to_be_visible()
         start = today.get_by_role("button", name="Start Sample task 7")
         # Start is quiet on rows other than the focused one and appears on hover.
         row = today.locator(".today-task", has_text="Sample task 7")
@@ -159,7 +190,68 @@ def test_today_earlier_unfinished_move_to_today(browser, evidence, tmp_path, wid
         expect(toggle).to_have_count(0)
         expect(today_view.locator(".today-tasks").first).to_contain_text("Finish the lab write-up")
         expect(today_view.locator(".today-tasks").first).to_contain_text("Email the TA")
-        expect(today_view.get_by_text("2 unfinished · 0 complete · 1h planned", exact=True)).to_be_visible()
+        expect(today_view.get_by_text("2 unfinished · 0 complete · 1h planned · your order", exact=True)).to_be_visible()
     finally:
         page.close()
         service.stop()
+
+
+def test_today_reorder_keeps_start_time_and_a_conflict_can_be_retried(browser, tmp_path):
+    """Within-day order on Today: keyboard and drag, then a stale 409 that refresh clears."""
+    import json
+    expect = playwright_sync.expect
+    service = Service(tmp_path / "today-order", free_port()).start()
+    page = browser.new_page(viewport={"width": 1440, "height": 900}, locale="en-US")
+    try:
+        _, planning = http_json("GET", service.url + "/api/planning")
+        _, morning = http_json("POST", service.url + "/api/tasks", {"title": "Morning reading"})
+        _, afternoon = http_json("POST", service.url + "/api/tasks", {"title": "Afternoon reading"})
+        _, first = http_json("POST", service.url + "/api/placements", {"task_id": morning["id"], "planned_date": planning["today"]})
+        _, second = http_json("POST", service.url + "/api/placements", {"task_id": afternoon["id"], "planned_date": planning["today"]})
+        assert http_json("PUT", service.url + f"/api/placements/{first['id']}/time", {"start_time": "14:00"})[0] == 200
+        assert http_json("PUT", service.url + f"/api/placements/{second['id']}/time", {"start_time": "09:30"})[0] == 200
+        page.goto(service.url)
+        today = page.get_by_role("region", name="Today")
+        expect(today.get_by_text("14:00", exact=True)).to_be_visible()
+        expect(today.get_by_text("09:30", exact=True)).to_be_visible()
+        for width in (640, 800, 1440):
+            page.set_viewport_size({"width": width, "height": 900})
+            assert no_horizontal_overflow(page)
+        page.set_viewport_size({"width": 1440, "height": 900})
+        today.get_by_role("button", name="Move “Morning reading” later today", exact=True).click()
+        expect(today.get_by_role("button", name="Move “Morning reading” earlier today", exact=True)).to_be_enabled()
+        ordered = http_json("GET", service.url + "/api/planning")[1]["placements"]
+        by_id = {item["id"]: item for item in ordered}
+        assert by_id[first["id"]]["position"] == 1 and by_id[first["id"]]["start_time"] == "14:00"
+        assert by_id[second["id"]]["position"] == 0 and by_id[second["id"]]["start_time"] == "09:30"
+        grip = today.get_by_role("img", name="Reorder “Afternoon reading” in today", exact=True)
+        grip.drag_to(today.locator(".today-task", has_text="Morning reading"))
+        dragged = http_json("GET", service.url + "/api/planning")[1]["placements"]
+        by_id = {item["id"]: item for item in dragged}
+        assert by_id[second["id"]]["position"] == 1 and by_id[second["id"]]["start_time"] == "09:30"
+        assert by_id[first["id"]]["start_time"] == "14:00"
+
+        def fail_order(route):
+            if route.request.method == "PUT" and route.request.url.endswith("/order"):
+                route.fulfill(status=409, content_type="application/json", body=json.dumps({
+                    "error": {"code": "placement_order_conflict", "field": "order",
+                              "message": "This day's plan changed. Refresh the plan and try again; nothing was changed."},
+                }))
+            else:
+                route.continue_()
+
+        page.route("**/api/placements/**/order", fail_order)
+        today.get_by_role("button", name="Move “Afternoon reading” earlier today", exact=True).click()
+        expect(page.get_by_role("alert")).to_contain_text("The plan was refreshed")
+        expect(page.get_by_role("alert")).to_contain_text("Try the move again")
+        held = {item["id"]: item for item in http_json("GET", service.url + "/api/planning")[1]["placements"]}
+        assert held[second["id"]]["position"] == 1
+        page.unroute("**/api/placements/**/order", fail_order)
+        today.get_by_role("button", name="Move “Afternoon reading” earlier today", exact=True).click()
+        expect(page.get_by_role("alert")).to_have_count(0)
+        retried = {item["id"]: item for item in http_json("GET", service.url + "/api/planning")[1]["placements"]}
+        assert retried[second["id"]]["position"] == 0 and retried[second["id"]]["start_time"] == "09:30"
+        assert retried[first["id"]]["start_time"] == "14:00"
+    finally:
+        page.close()
+        service.kill()

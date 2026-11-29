@@ -1,0 +1,354 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  ApiError, getAssistantStatus, getConnections, getGoogle, getGoogleCalendars,
+  type AssistantStatus, type BCoursesState, type ConnectionsState, type GoogleCalendar, type GoogleState,
+} from "./api";
+import { BCourses } from "./BCourses";
+import { BCoursesConnection } from "./ConnectionPanels";
+import { ConnectionSetup, type SetupProvider } from "./ConnectionSetup";
+import { Google } from "./Google";
+import { Row, Rows, SettingsGroup, Tile, RowText, syncedAt, type SettingsIcon } from "./SettingsRows";
+import "./atelier-settings.css";
+
+/* S10 Settings (Figma 121:21066 and its panes). One page: a 224px pane list and a
+   flexible pane. Pane changes replace the history entry, so Back to work
+   and the browser Back button still return to the screen Settings was opened from. */
+
+export type SettingsPane = "connections" | "google" | "bcourses" | "assistant" | "data";
+
+const PANE_HASH: Record<SettingsPane, string> = {
+  connections: "#settings",
+  google: "#google",
+  bcourses: "#settings/bcourses",
+  assistant: "#settings/assistant",
+  data: "#settings/data",
+};
+
+export function readSettingsPane(hash = window.location.hash): SettingsPane | null {
+  const found = (Object.keys(PANE_HASH) as SettingsPane[]).find((pane) => PANE_HASH[pane] === hash);
+  return found ?? null;
+}
+
+const errorText = (error: unknown, fallback: string) => error instanceof ApiError ? error.message : fallback;
+const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+
+export function googleStatusLine(google: GoogleState | null, error: string, calendars: GoogleCalendar[] | null) {
+  if (!google) return error ? "Status unavailable" : "Checking…";
+  if (google.setup === "missing") return "Not set up";
+  if (google.setup === "unusable") return "Sign-in file needs replacing";
+  if (google.sign_in_pending) return "Signing in…";
+  if (!google.connected) return "Not connected";
+  const tasks = google.tasks;
+  if (google.missing_permissions.length || tasks.account_status === "different_account" || tasks.account_status === "unowned_links"
+    || tasks.pending_create || tasks.pending_create_unverified) return "Needs attention";
+  if (tasks.last_error) return tasks.last_attempt_at ? `Sync failed · ${syncedAt(tasks.last_attempt_at)}` : "Sync failed";
+  if (google.pausing) return "Pausing…";
+  if (google.activity === "syncing") return "Syncing…";
+  const followed = calendars?.filter((calendar) => calendar.followed).length;
+  const base = followed == null ? "Connected" : followed === 0 ? "Connected · no calendars" : `Connected · ${plural(followed, "calendar", "calendars")}`;
+  return tasks.paused_at ? `${base} · sync paused` : base;
+}
+
+export function bcoursesStatusLine(credentials: ConnectionsState | null, error: string, state: BCoursesState | null) {
+  if (!credentials) return error ? "Status unavailable" : "Checking…";
+  const token = credentials.bcourses;
+  if (!token.set) return "Not connected";
+  if (token.check_ok === false) return "Token refused";
+  if (state?.sync.last_error) return state.sync.last_attempt_at ? `Sync failed · ${syncedAt(state.sync.last_attempt_at)}` : "Sync failed";
+  const fresh = state?.assignments.filter((item) => item.status === "new").length ?? 0;
+  if (fresh) return `${plural(fresh, "new item", "new items")} to review`;
+  const lead = token.check_ok ? "Connected" : "Token saved";
+  if (!state) return lead;
+  const followed = state.courses.filter((course) => course.followed).length;
+  return followed ? `${lead} · ${plural(followed, "course", "courses")}` : `${lead} · no courses`;
+}
+
+function NavItem({ pane, current, icon, label, status, onSelect }: {
+  pane: SettingsPane; current: SettingsPane; icon?: SettingsIcon; label: string; status?: string;
+  onSelect: (pane: SettingsPane, event: React.MouseEvent<HTMLAnchorElement>) => void;
+}) {
+  return <a className={status === undefined ? "settings-nav-item" : "settings-nav-item settings-nav-sub"} href={PANE_HASH[pane]}
+    aria-current={pane === current ? "page" : undefined} onClick={(event) => onSelect(pane, event)}>
+    {icon ? <span className={`icon settings-icon-${icon}`} aria-hidden="true" /> : <span className="settings-nav-indent" aria-hidden="true" />}
+    {status === undefined ? <span className="settings-nav-label">{label}</span>
+      : <span className="settings-nav-text"><span className="settings-nav-label">{label}</span>{" "}<span className="settings-nav-status">{status}</span></span>}
+  </a>;
+}
+
+function PaneTitle({ children, headingRef }: { children: React.ReactNode; headingRef: React.Ref<HTMLHeadingElement> }) {
+  return <h3 className="settings-pane-title" ref={headingRef} tabIndex={-1}>{children}</h3>;
+}
+
+const PREFERRED_MODELS = ["qwen3:8b", "qwen3:4b"];
+
+function AssistantPane({ visible, headingRef }: { visible: boolean; headingRef: React.Ref<HTMLHeadingElement> }) {
+  const [status, setStatus] = useState<AssistantStatus | null>(null);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    if (!visible) return;
+    const controller = new AbortController();
+    setLoading(true);
+    setError("");
+    getAssistantStatus(controller.signal).then((next) => {
+      if (!controller.signal.aborted) setStatus(next);
+    }, (caught) => {
+      if (!controller.signal.aborted) { setStatus(null); setError(errorText(caught, "Ollama isn't running, so the assistant can't answer. Start the Ollama app, then check again.")); }
+    }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [visible, attempt]);
+
+  const models = status?.models ?? [];
+  const preferred = PREFERRED_MODELS.find((name) => models.some((model) => model.name === name));
+  const check = <button type="button" className="secondary" disabled={loading} onClick={() => setAttempt((value) => value + 1)}>{loading ? "Checking…" : "Check again"}</button>;
+  return <div className="settings-pane-body">
+    <PaneTitle headingRef={headingRef}>Assistant</PaneTitle>
+    <SettingsGroup label="Model"
+      footer="The assistant runs on this laptop through Ollama. It looks up your saved BearPlans records to answer, and changes it prepares wait for you to apply them. Nothing you ask leaves this laptop.">
+      <Rows>
+        {loading && !status && !error ? <Row icon="sparkle" title="Checking Ollama…" detail="Looking for local models" />
+          : error ? <Row icon="sparkle" title="Not running" detail={error}>{check}</Row>
+          : status && !models.length ? <Row icon="sparkle" title="No local model"
+            detail="Install a tools-capable model in Ollama, for example: ollama pull qwen3:8b">{check}</Row>
+          : status ? <Row icon="sparkle" title={preferred ?? "No model chosen"}
+            detail={preferred ? `Running on this laptop · ${plural(models.length, "model", "models")} installed` : `Choose one of ${plural(models.length, "installed model", "installed models")} in Assistant`}>
+            <a className="settings-action-link" href="#assistant">Choose in Assistant</a>
+          </Row> : <Row icon="sparkle" title="Checking Ollama…" />}
+      </Rows>
+    </SettingsGroup>
+  </div>;
+}
+
+function dataFolder(credentialsFolder: string) {
+  const match = /^(.*)[\\/]secrets$/.exec(credentialsFolder);
+  return match ? match[1] : null;
+}
+
+function DataPane({ credentials, credentialError, onRetry, headingRef }: {
+  credentials: ConnectionsState | null; credentialError: string; onRetry: () => void; headingRef: React.Ref<HTMLHeadingElement>;
+}) {
+  const [copied, setCopied] = useState("");
+  const location = credentials ? dataFolder(credentials.folder) : null;
+  const shown = location ?? credentials?.folder ?? "";
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(shown);
+      setCopied("Path copied.");
+    } catch {
+      setCopied("Couldn't copy. Select the path and copy it instead.");
+    }
+  }
+  return <div className="settings-pane-body">
+    <PaneTitle headingRef={headingRef}>Data</PaneTitle>
+    {credentialError ? <div className="settings-feedback">
+      <p role="alert" className="error settings-callout">Could not read the storage location. {credentialError}</p>
+      <button type="button" className="secondary" onClick={onRetry}>Retry</button>
+    </div> : null}
+    <SettingsGroup label="Storage"
+      footer={location ? "BearPlans keeps your tasks, plans, focus history and connection credentials in this folder on this laptop."
+        : credentials ? "Connection credentials are kept in this folder on this laptop." : undefined}>
+      <Rows>
+        <Row icon="folder" title={location || !credentials ? "Location" : "Credentials folder"}
+          detail={credentials ? <span className="settings-path">{shown}</span> : credentialError ? "Unavailable" : "Checking…"}>
+          {credentials ? <button type="button" className="secondary" onClick={() => void copy()}>Copy path</button> : null}
+        </Row>
+      </Rows>
+      {copied ? <p role="status" className="settings-group-footer">{copied}</p> : null}
+    </SettingsGroup>
+  </div>;
+}
+
+export function SettingsScreen({ visible, reviewVisible, headingRef, onBack, onOpenSettings, onReviewAssignments, onChanged }: {
+  visible: boolean;
+  /** The separate bCourses assignment review screen (#bcourses). */
+  reviewVisible: boolean;
+  headingRef: React.Ref<HTMLHeadingElement>;
+  onBack: () => void;
+  onOpenSettings: React.MouseEventHandler<HTMLAnchorElement>;
+  onReviewAssignments: React.MouseEventHandler<HTMLAnchorElement>;
+  onChanged: () => void;
+}) {
+  const [pane, setPane] = useState<SettingsPane>(() => readSettingsPane() ?? "connections");
+  const paneHeading = useRef<HTMLHeadingElement>(null);
+  const googleHeading = useRef<HTMLHeadingElement>(null);
+  const focusPane = useRef(false);
+  const [setup, setSetup] = useState<{ provider: SetupProvider } | null>(null);
+  const [setupNotice, setSetupNotice] = useState("");
+  const [credentialVersion, setCredentialVersion] = useState(0);
+  const [bcoursesVersion, setBCoursesVersion] = useState(0);
+  const [coursePanel, setCoursePanel] = useState<HTMLDivElement | null>(null);
+  const [credentials, setCredentials] = useState<ConnectionsState | null>(null);
+  const [credentialError, setCredentialError] = useState("");
+  const [retry, setRetry] = useState(0);
+  const credentialRead = useRef<AbortController | null>(null);
+  const credentialWrite = useRef(false);
+  const [google, setGoogle] = useState<GoogleState | null>(null);
+  const [googleError, setGoogleError] = useState("");
+  const [calendars, setCalendars] = useState<GoogleCalendar[] | null>(null);
+  const [bcourses, setBCourses] = useState<BCoursesState | null>(null);
+  const googleRead = useRef<AbortController | null>(null);
+
+  useLayoutEffect(() => {
+    if (visible) setPane(readSettingsPane() ?? "connections");
+    else setSetup(null);
+  }, [visible]);
+
+  useEffect(() => {
+    const follow = () => { const next = readSettingsPane(); if (next) setPane(next); };
+    window.addEventListener("hashchange", follow);
+    return () => window.removeEventListener("hashchange", follow);
+  }, []);
+
+  useLayoutEffect(() => {
+    if (focusPane.current) {
+      focusPane.current = false;
+      (pane === "google" ? googleHeading : paneHeading).current?.focus({ preventScroll: true });
+    }
+    setSetupNotice("");
+  }, [pane]);
+
+  const selectPane = useCallback((next: SettingsPane, event?: React.MouseEvent<HTMLAnchorElement>, moveFocus = false) => {
+    if (event && (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)) return;
+    event?.preventDefault();
+    window.history.replaceState(window.history.state, "", PANE_HASH[next]);
+    focusPane.current = moveFocus;
+    setPane(next);
+  }, []);
+
+  // Saved connection setup: write-only status, never a credential value.
+  useEffect(() => {
+    if (!visible) return;
+    const controller = new AbortController();
+    credentialRead.current = controller;
+    if (!credentialWrite.current) void getConnections(controller.signal).then((next) => {
+      if (controller.signal.aborted) return;
+      setCredentials(next);
+      setCredentialError("");
+    }, (error) => {
+      if (!controller.signal.aborted) setCredentialError(errorText(error, "Could not read saved setup."));
+    });
+    return () => controller.abort();
+  }, [visible, credentialVersion, retry]);
+
+  const beginCredentialWrite = useCallback((pending: boolean) => {
+    credentialWrite.current = pending;
+    if (pending) credentialRead.current?.abort();
+  }, []);
+
+  // The Google pane reads and reports its own status; elsewhere keep the status line fresh.
+  const googleVisible = visible && pane === "google";
+  useEffect(() => {
+    if (!visible || googleVisible) return;
+    const read = async () => {
+      if (googleRead.current) return;
+      const controller = new AbortController();
+      googleRead.current = controller;
+      try {
+        const next = await getGoogle(controller.signal);
+        if (controller.signal.aborted) return;
+        setGoogle(next);
+        setGoogleError("");
+      } catch (error) {
+        if (!controller.signal.aborted) setGoogleError(errorText(error, "Could not read Google status."));
+      } finally {
+        if (googleRead.current === controller) googleRead.current = null;
+      }
+    };
+    void read();
+    const timer = window.setInterval(() => void read(), 3000);
+    return () => {
+      window.clearInterval(timer);
+      googleRead.current?.abort();
+      googleRead.current = null;
+    };
+  }, [visible, googleVisible, credentialVersion, retry]);
+
+  // The saved calendar selection is a local cache read; it never contacts Google.
+  const googleConnected = Boolean(google?.connected);
+  useEffect(() => {
+    if (!visible || googleVisible || !googleConnected) return;
+    const controller = new AbortController();
+    void getGoogleCalendars(controller.signal).then((list) => {
+      if (!controller.signal.aborted) setCalendars(list);
+    }, () => { /* the status line falls back to "Connected" */ });
+    return () => controller.abort();
+  }, [visible, googleVisible, googleConnected]);
+
+  const googleLine = googleStatusLine(google, googleError, googleConnected ? calendars : null);
+  const bcoursesLine = bcoursesStatusLine(credentials, credentialError, credentials?.bcourses.set ? bcourses : null);
+
+  return <>
+    <section className="settings-shell" aria-labelledby="settings-heading" hidden={!visible}>
+      <div className="settings-shell-head">
+        <h2 id="settings-heading" ref={headingRef} tabIndex={-1}>Settings</h2>
+        <button type="button" className="link" onClick={onBack}>Back to work</button>
+      </div>
+      <div className="settings-body">
+        <nav className="settings-nav" aria-label="Settings sections">
+          <NavItem pane="connections" current={pane} icon="link" label="Connections" onSelect={selectPane} />
+          <NavItem pane="google" current={pane} label="Google Calendar" status={googleLine} onSelect={selectPane} />
+          <NavItem pane="bcourses" current={pane} label="bCourses" status={bcoursesLine} onSelect={selectPane} />
+          <NavItem pane="assistant" current={pane} icon="sparkle" label="Assistant" onSelect={selectPane} />
+          <NavItem pane="data" current={pane} icon="folder" label="Data" onSelect={selectPane} />
+        </nav>
+        <div className="settings-pane">
+          {setupNotice ? <p role="status" className="settings-note">{setupNotice}</p> : null}
+
+          {pane === "connections" ? <div className="settings-pane-body">
+            <PaneTitle headingRef={paneHeading}>Connections</PaneTitle>
+            <SettingsGroup footer="BearPlans only talks to the services you connect here. Everything else stays on this laptop.">
+              <ul className="settings-rows">
+                {([["google", "calendar", "Google Calendar", googleLine], ["bcourses", "book", "bCourses", bcoursesLine]] as const).map(([target, icon, label, line]) =>
+                  <li key={target} className="settings-row-item">
+                    <a className="settings-row settings-row-link" href={PANE_HASH[target]} onClick={(event) => selectPane(target, event, true)}>
+                      <Tile icon={icon} />
+                      <RowText title={label} detail={line} />
+                      <span className="icon icon-chevron-right settings-row-chevron" aria-hidden="true" />
+                    </a>
+                  </li>)}
+              </ul>
+            </SettingsGroup>
+          </div> : null}
+
+          <Google visible={googleVisible} headingRef={googleHeading} refreshKey={credentialVersion} onChanged={onChanged}
+            onSetup={() => { setSetupNotice(""); setSetup({ provider: "Google" }); }}
+            onState={(next) => { setGoogle(next); setGoogleError(""); }}
+            onCalendars={setCalendars} />
+
+          {pane === "bcourses" ? <div className="settings-pane-body">
+            <PaneTitle headingRef={paneHeading}>bCourses</PaneTitle>
+            <BCoursesConnection visible={visible} credentials={credentials} credentialError={credentialError}
+              onCredentials={(next) => { setCredentials(next); setCredentialError(""); }}
+              beginCredentialWrite={beginCredentialWrite}
+              onSetup={(provider) => { setSetupNotice(""); setSetup({ provider }); }}
+              onSaved={(notice) => {
+                setCredentialVersion((version) => version + 1);
+                setBCoursesVersion((version) => version + 1);
+                setSetupNotice(notice ?? "bCourses accepted your token. Choose the courses to follow below.");
+              }}
+              onTokenRemoved={() => { setBCoursesVersion((version) => version + 1); setBCourses(null); setSetupNotice(""); }}
+              onRetry={() => setRetry((value) => value + 1)}
+              coursePanelRef={setCoursePanel} />
+          </div> : null}
+
+          {pane === "assistant" ? <AssistantPane visible={visible} headingRef={paneHeading} /> : null}
+          {pane === "data" ? <DataPane credentials={credentials} credentialError={credentialError}
+            onRetry={() => setRetry((value) => value + 1)} headingRef={paneHeading} /> : null}
+        </div>
+      </div>
+      {visible && setup ? <ConnectionSetup provider={setup.provider} onDismiss={() => setSetup(null)} onSaved={(notice) => {
+        setCredentialVersion((version) => version + 1);
+        if (setup.provider === "bCourses") setBCoursesVersion((version) => version + 1);
+        setSetupNotice(notice ?? (setup.provider === "bCourses"
+          ? "bCourses accepted your token."
+          : "Google sign-in file saved. Choose Sign in with Google to connect."));
+        setSetup((current) => current === setup ? null : current);
+      }} /> : null}
+    </section>
+    <BCourses key={bcoursesVersion} onOpenSettings={onOpenSettings} visible={reviewVisible}
+      settingsVisible={visible} coursePanel={coursePanel} onReviewAssignments={onReviewAssignments}
+      onState={setBCourses} onChanged={onChanged} />
+  </>;
+}

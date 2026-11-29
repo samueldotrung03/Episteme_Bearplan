@@ -1,8 +1,8 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { vi } from "vitest";
-import { Today } from "./Today";
-import type { Planning, Project, Task } from "./api";
+import { Today, positionBeside, positionForTarget } from "./Today";
+import type { Placement, Planning, Project, Task } from "./api";
 
 const stamp = "2026-11-11T12:00:00Z";
 const project: Project = { id: "p", name: "Seminar", is_default: false, created_at: stamp, updated_at: stamp, revision: 1 };
@@ -22,7 +22,9 @@ test("shows service-today leaf work with project and parent, start and compact r
   const { onTrack } = renderToday();
   const section = screen.getByRole("region", { name: "Today" });
   expect(within(section).getByText("Seminar / Discussion")).toBeVisible();
-  expect(within(section).getByText("1 unfinished · 1 complete")).toBeVisible();
+  expect(within(section).getByText("1 unfinished · 1 complete · your order")).toBeVisible();
+  expect(within(section).queryByRole("button", { name: /earlier today|later today/ })).not.toBeInTheDocument();
+  expect(within(section).queryByRole("img", { name: /Reorder/ })).not.toBeInTheDocument();
   expect(within(section).queryByText("Outline")).not.toBeInTheDocument();
   await user.click(within(section).getByRole("button", { name: "Start Read source" }));
   expect(onTrack).toHaveBeenCalledWith("child");
@@ -56,7 +58,7 @@ test("summarises planned time and shows start times, estimates and today's calen
   const timedPlan: Planning = { ...plan, tasks: [parent, timed, second], calendar_events: [event, other, allDay],
     placements: [{ ...plan.placements[0], start_time: "14:00" }, { ...plan.placements[0], id: "placement-second", task_id: "second" }] };
   render(<Today visible={false} lastSessionId={null} plan={timedPlan} projects={[project]} loading={false} error={null} locked={false} onRun={vi.fn()} onTrack={vi.fn()} onRetry={vi.fn()} />);
-  expect(screen.getByText("2 unfinished · 0 complete · 1h 20m planned")).toBeVisible();
+  expect(screen.getByText("2 unfinished · 0 complete · 1h 20m planned · your order")).toBeVisible();
   expect(screen.getByText("14:00")).toBeVisible();
   expect(screen.getByText("30 min")).toBeVisible();
   const events = screen.getByRole("list", { name: "Calendar events today" });
@@ -143,4 +145,145 @@ test("plain shortcuts still work after a button was clicked, but not Enter on th
   await user.keyboard("{Enter}");
   expect(onTrack).not.toHaveBeenCalled();
   expect(completed).toHaveAttribute("aria-expanded", "true");
+});
+
+const placed = (id: string, taskId: string, revision = 1, start_time: string | null = null): Placement => ({
+  id, task_id: taskId, planned_date: "2026-11-11", start_time, created_at: stamp, updated_at: stamp, revision,
+});
+
+test("position takes the target's current slot, including a completed row between visible tasks", () => {
+  const day = [placed("a", "a"), placed("b", "b"), placed("c", "c")];
+  expect(positionForTarget(day, "a", "c")).toBe(2);
+  expect(positionForTarget(day, "c", "a")).toBe(0);
+  expect(positionForTarget(day, "a", "a")).toBeNull();
+  expect(positionBeside(day, "a", 1, ["a", "c"])).toBe(2);
+  expect(positionBeside(day, "a", -1, ["a", "c"])).toBeNull();
+});
+
+function transfer() { return { setData: vi.fn(), effectAllowed: "none", dropEffect: "none" }; }
+function drag(element: Element, type: string, dataTransfer: ReturnType<typeof transfer>) {
+  const event = new MouseEvent(type, { bubbles: true, cancelable: true });
+  Object.defineProperty(event, "dataTransfer", { value: dataTransfer });
+  return fireEvent(element, event);
+}
+
+function twoToday(tasks: Task[], placements: Placement[], onRun = vi.fn(async (work: () => Promise<unknown>) => { await work(); }), onRetry = vi.fn()) {
+  const two: Planning = { ...plan, tasks, placements };
+  render(<Today visible={false} lastSessionId={null} plan={two} projects={[project]} loading={false} error={null} locked={false} onRun={onRun} onTrack={vi.fn()} onRetry={onRetry} />);
+  return { onRun, onRetry };
+}
+
+const jsonResponse = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
+test("later today sends the full day order and keeps the shown start time", async () => {
+  const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async () => jsonResponse({}));
+  const second = { ...child, id: "second", title: "Write notes" };
+  const { onRun } = twoToday(
+    [parent, child, done, second],
+    [placed("placement-child", "child", 1, "14:00"), placed("placement-done", "done", 2), placed("placement-second", "second", 3)],
+  );
+  expect(screen.getByText("14:00")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Move “Read source” earlier today" })).toBeDisabled();
+  await userEvent.setup().click(screen.getByRole("button", { name: "Move “Read source” later today" }));
+  const order = [
+    { id: "placement-child", revision: 1 },
+    { id: "placement-done", revision: 2 },
+    { id: "placement-second", revision: 3 },
+  ];
+  expect(fetch).toHaveBeenCalledWith("/api/placements/placement-child/order", expect.objectContaining({
+    method: "PUT",
+    body: JSON.stringify({ planned_date: "2026-11-11", position: 2, source_order: order, destination_order: order }),
+  }));
+  const orderCall = fetch.mock.calls.find(([url]) => String(url).endsWith("/order"));
+  expect(JSON.parse(String(orderCall?.[1]?.body))).not.toHaveProperty("start_time");
+  expect(screen.getByText("14:00")).toBeVisible();
+  expect(onRun).toHaveBeenCalledWith(expect.any(Function), "Reordered “Read source” in today.");
+});
+
+test("dropping one today task on another reorders that day", async () => {
+  const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async () => jsonResponse({}));
+  const second = { ...child, id: "second", title: "Write notes" };
+  twoToday([parent, child, second], [placed("placement-child", "child"), placed("placement-second", "second", 4)]);
+  const grip = screen.getByRole("img", { name: "Reorder “Read source” in today" });
+  const rows = screen.getAllByRole("listitem").filter((item) => item.classList.contains("today-task"));
+  const data = transfer();
+  drag(grip, "dragstart", data);
+  drag(rows[1], "drop", data);
+  const order = [{ id: "placement-child", revision: 1 }, { id: "placement-second", revision: 4 }];
+  await waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/placements/placement-child/order", expect.objectContaining({
+    method: "PUT",
+    body: JSON.stringify({ planned_date: "2026-11-11", position: 1, source_order: order, destination_order: order }),
+  })));
+});
+
+test("cancel, outside and unchanged drops do not reorder today", () => {
+  const fetch = vi.spyOn(globalThis, "fetch");
+  const second = { ...child, id: "second", title: "Write notes" };
+  twoToday([parent, child, second], [placed("placement-child", "child"), placed("placement-second", "second")]);
+  const grip = screen.getByRole("img", { name: "Reorder “Read source” in today" });
+  const rows = () => screen.getAllByRole("listitem").filter((item) => item.classList.contains("today-task"));
+  let data = transfer();
+  drag(grip, "dragstart", data);
+  drag(rows()[0], "drop", data);
+  data = transfer();
+  drag(grip, "dragstart", data);
+  fireEvent.keyDown(window, { key: "Escape" });
+  drag(rows()[1], "drop", data);
+  data = transfer();
+  drag(grip, "dragstart", data);
+  fireEvent.drop(document.body, { dataTransfer: data });
+  drag(grip, "dragend", data);
+  expect(fetch.mock.calls.some(([url]) => String(url).includes("/order"))).toBe(false);
+});
+
+test("an order conflict refreshes today and tells the person to try again", async () => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(async () => jsonResponse({
+    error: { code: "placement_order_conflict", message: "This day's plan changed. Refresh the plan and try again; nothing was changed.", field: "order" },
+  }, 409));
+  const second = { ...child, id: "second", title: "Write notes" };
+  const { onRetry } = twoToday([parent, child, second], [placed("placement-child", "child"), placed("placement-second", "second")]);
+  await userEvent.setup().click(screen.getByRole("button", { name: "Move “Read source” later today" }));
+  expect(onRetry).toHaveBeenCalled();
+  expect(screen.getByRole("alert")).toHaveTextContent("The plan was refreshed");
+  expect(screen.getByRole("alert")).toHaveTextContent("Try the move again");
+  expect(screen.getByRole("button", { name: "Refresh today's plan" })).toBeEnabled();
+});
+
+test("other order failures stay on screen until refresh is chosen", async () => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(async () => jsonResponse({ error: { message: "Could not save." } }, 500));
+  const second = { ...child, id: "second", title: "Write notes" };
+  const { onRetry } = twoToday([parent, child, second], [placed("placement-child", "child"), placed("placement-second", "second")]);
+  await userEvent.setup().click(screen.getByRole("button", { name: "Move “Read source” later today" }));
+  expect(onRetry).not.toHaveBeenCalled();
+  expect(screen.getByRole("alert")).toHaveTextContent("Could not save. Try the move again.");
+});
+
+test("Alt+ArrowDown on a focused today card reorders like Later", async () => {
+  const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async () => jsonResponse({}));
+  const second = { ...child, id: "second", title: "Write notes" };
+  twoToday([parent, child, second], [placed("placement-child", "child"), placed("placement-second", "second", 4)]);
+  const checkbox = screen.getByRole("checkbox", { name: "Read source — Seminar / Discussion" });
+  checkbox.focus();
+  fireEvent.keyDown(checkbox, { key: "ArrowUp", altKey: true });
+  expect(fetch).not.toHaveBeenCalled();
+  await act(async () => {
+    fireEvent.keyDown(checkbox, { key: "ArrowDown", altKey: true });
+  });
+  const order = [{ id: "placement-child", revision: 1 }, { id: "placement-second", revision: 4 }];
+  await waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/placements/placement-child/order", expect.objectContaining({
+    method: "PUT",
+    body: JSON.stringify({ planned_date: "2026-11-11", position: 1, source_order: order, destination_order: order }),
+  })));
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+test("a bCourses marker on a today card opens the bCourses review", async () => {
+  const marked: Planning = { ...plan, source_markers: { child: { source: "bcourses", label: "bCourses", due_changed: true } } };
+  render(<Today visible={false} lastSessionId={null} plan={marked} projects={[project]} loading={false} error={null} locked={false} onRun={vi.fn()} onTrack={vi.fn()} onRetry={vi.fn()} />);
+  expect(screen.getByText("bCourses")).toBeVisible();
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "Changed in bCourses for Read source" }));
+  await user.click(screen.getByRole("button", { name: "Review in bCourses" }));
+  expect(window.location.hash).toBe("#bcourses");
+  window.location.hash = "";
 });

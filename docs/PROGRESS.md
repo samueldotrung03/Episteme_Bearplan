@@ -1,10 +1,29 @@
 # BearPlans — current progress
 
-Updated November 12, 2026. Read [AGENTS.md](../AGENTS.md) before resuming.
+Updated November 29, 2026. Read [AGENTS.md](../AGENTS.md) before resuming.
 Finished work and evidence are in [COMPLETED.md](COMPLETED.md); this file is the
 single current handoff.
 
-## Active work: gate review fixes for G-14 and G-16 (Nov 14)
+## Active work: missing screens on the combined app (Nov 29)
+
+On November 29, 2026 the user asked: "what about assistant, setting, the forest
+3d layer that contains tree, besides, check all the new update that are not in
+the current app". Assistant, Settings, the isometric forest plot, and the shared
+Plan header were copied from episteme-12. The new tree drawings stayed. Six
+user-owned gates stay open (G-14, G-16, G-18, G-04, G-05, G-06). None were
+closed or deferred. Not committed. Disposable app: http://127.0.0.1:8771/.
+[Review](reviews/2026-11-29-missing-screens.md).
+
+## Earlier: Atelier interface and tree art (Nov 29)
+
+On November 29, 2026 the user said "ok go ahead" to putting the already-built
+Atelier interface and the new trees into one app and opening it. This worktree
+combines that interface with the tree artwork. Six user-owned gates stay open
+(G-14, G-16, G-18, G-04, G-05, G-06). None were closed or deferred. Not
+committed. Disposable app: http://127.0.0.1:8771/ with a copied pine forest.
+[Review](reviews/2026-11-29-atelier-and-trees.md).
+
+## Earlier: gate review fixes for G-14 and G-16 (Nov 14)
 
 The user reviewed G-14 to G-17 on the disposable instance. **G-15 and G-17
 passed** ("This week look good for all", "THIS WORK GOOD"). G-14 and G-16 had

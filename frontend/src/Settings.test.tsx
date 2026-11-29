@@ -1,0 +1,217 @@
+import { createRef } from "react";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as api from "./api";
+import { bcoursesStatusLine, googleStatusLine, SettingsScreen } from "./Settings";
+
+const timestamp = "2026-11-06T12:00:00Z";
+const token = { set: true, saved_at: timestamp, checked_at: timestamp, check_ok: true, check_message: null };
+const credentials: api.ConnectionsState = {
+  folder: "~/AppData/Local/BearPlans/secrets", bcourses: token,
+  google: { ...token, setup: "configured", connected: true, revoked: null },
+};
+const unset = { set: false, saved_at: null, checked_at: null, check_ok: null, check_message: null };
+const working: api.GoogleState = {
+  setup: "configured", activity: "idle", connection_changing: false, pausing: false, status: "working",
+  configured: true, connected: true, revoked: null, sign_in_pending: false, sign_in_attempt_id: null,
+  sign_in_error: null, missing_permissions: [],
+  tasks: {
+    last_attempt_at: timestamp, last_success_at: timestamp, last_error: null, paused_at: null, syncing: false,
+    account_status: "verified", account_review_key: null, other_account: false, synced_lists: 1, synced_tasks: 2, synced_events: 0,
+  },
+};
+const calendar = (id: string, followed: boolean): api.GoogleCalendar => ({ account_key: "a", calendar_id: id, summary: `Calendar ${id}`, color: "", is_primary: false, followed });
+const courses: api.BCoursesState = {
+  configured: true, sync: { last_attempt_at: timestamp, last_success_at: timestamp, last_error: null },
+  courses: [
+    { course_id: "1", name: "Math 54", course_code: "MATH 54", term: "Fall", followed: true, in_source: true, project_id: null },
+    { course_id: "2", name: "Physics 7B", course_code: "PHYSICS 7B", term: "Fall", followed: true, in_source: true, project_id: null },
+  ],
+  assignments: [],
+};
+
+let restoreDialog: () => void = () => {};
+beforeEach(() => {
+  const prototype = HTMLDialogElement.prototype;
+  const showModal = Object.getOwnPropertyDescriptor(prototype, "showModal");
+  const close = Object.getOwnPropertyDescriptor(prototype, "close");
+  Object.defineProperties(prototype, {
+    showModal: { configurable: true, value(this: HTMLDialogElement) { this.setAttribute("open", ""); } },
+    close: { configurable: true, value(this: HTMLDialogElement) { this.removeAttribute("open"); } },
+  });
+  restoreDialog = () => {
+    for (const [key, descriptor] of [["showModal", showModal], ["close", close]] as const) {
+      if (descriptor) Object.defineProperty(prototype, key, descriptor);
+      else Reflect.deleteProperty(prototype, key);
+    }
+  };
+  window.history.replaceState(null, "", "#settings");
+});
+afterEach(() => {
+  restoreDialog();
+  vi.restoreAllMocks();
+});
+
+function mockProviders(over: { connections?: api.ConnectionsState; google?: api.GoogleState; bcourses?: api.BCoursesState } = {}) {
+  vi.spyOn(api, "getConnections").mockResolvedValue(over.connections ?? credentials);
+  vi.spyOn(api, "getGoogle").mockResolvedValue(over.google ?? working);
+  vi.spyOn(api, "getGoogleCalendars").mockResolvedValue([calendar("1", true), calendar("2", true), calendar("3", false)]);
+  vi.spyOn(api, "getBCourses").mockResolvedValue(over.bcourses ?? courses);
+}
+
+function renderSettings() {
+  const heading = createRef<HTMLHeadingElement>();
+  const props = { reviewVisible: false, headingRef: heading, onBack: vi.fn(), onOpenSettings: vi.fn(), onReviewAssignments: vi.fn(), onChanged: vi.fn() };
+  const view = render(<SettingsScreen visible {...props} />);
+  return { ...view, props };
+}
+
+describe("Settings shell", () => {
+  it("lists every pane with connection status lines and opens a connection from the overview", { timeout: 20000 }, async () => {
+    mockProviders();
+    const user = userEvent.setup();
+    renderSettings();
+    const nav = screen.getByRole("navigation", { name: "Settings sections" });
+    expect(within(nav).getByRole("link", { name: "Connections" })).toHaveAttribute("aria-current", "page");
+    expect(await within(nav).findByRole("link", { name: /Google Calendar Connected · 2 calendars/ })).toHaveAttribute("href", "#google");
+    expect(await within(nav).findByRole("link", { name: /bCourses Connected · 2 courses/ })).toBeVisible();
+    expect(within(nav).getByRole("link", { name: "Assistant" })).toHaveAttribute("href", "#settings/assistant");
+    expect(within(nav).getByRole("link", { name: "Data" })).toHaveAttribute("href", "#settings/data");
+    expect(screen.getByText("BearPlans only talks to the services you connect here. Everything else stays on this laptop.")).toBeVisible();
+
+    const pane = screen.getByRole("heading", { name: "Connections", level: 3 }).closest(".settings-pane-body") as HTMLElement;
+    vi.mocked(api.getGoogle).mockClear();
+    await user.click(within(pane).getByRole("link", { name: /Google Calendar/ }));
+    expect(window.location.hash).toBe("#google");
+    expect(screen.getByRole("heading", { name: "Google Calendar", level: 3 })).toHaveFocus();
+    expect(within(nav).getByRole("link", { name: /Google Calendar/ })).toHaveAttribute("aria-current", "page");
+    expect(await screen.findByRole("checkbox", { name: /Calendar 1/ })).toBeChecked();
+    expect(screen.getByRole("button", { name: "Disconnect Google Calendar…" })).toBeVisible();
+
+    await user.click(within(nav).getByRole("link", { name: "Data" }));
+    expect(window.location.hash).toBe("#settings/data");
+    expect(screen.getByText("~/AppData/Local/BearPlans")).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Google Calendar", level: 3, hidden: true })).not.toBeVisible();
+  });
+
+  it("keeps provider evidence when status fails and retries the read", async () => {
+    mockProviders();
+    vi.mocked(api.getConnections).mockRejectedValueOnce(new api.ApiError("Service unavailable."));
+    window.history.replaceState(null, "", "#settings/bcourses");
+    const user = userEvent.setup();
+    renderSettings();
+    const nav = screen.getByRole("navigation", { name: "Settings sections" });
+    expect(await within(nav).findByRole("link", { name: /bCourses Status unavailable/ })).toHaveAttribute("aria-current", "page");
+    expect(await screen.findByText(/Could not refresh setup status. Service unavailable./)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Retry connection status" }));
+    expect(await within(nav).findByRole("link", { name: /bCourses Connected · 2 courses/ })).toBeVisible();
+    expect(screen.getByText("Connected to bCourses")).toBeVisible();
+    expect(screen.queryByText(/Could not refresh setup status/)).toBeNull();
+  });
+});
+
+describe("bCourses pane", () => {
+  it("connects inline with the token steps and never shows a saved token", async () => {
+    mockProviders({ bcourses: { ...courses, configured: false, courses: [] } });
+    vi.mocked(api.getConnections).mockResolvedValueOnce({ ...credentials, bcourses: unset });
+    const save = vi.spyOn(api, "saveBCoursesToken").mockResolvedValue(credentials);
+    window.history.replaceState(null, "", "#settings/bcourses");
+    const user = userEvent.setup();
+    renderSettings();
+    expect(await screen.findByText("1. Open your bCourses settings")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Open bCourses" })).toHaveAttribute("rel", "noopener noreferrer");
+    const field = screen.getByLabelText("Access token");
+    expect(field).toHaveAttribute("type", "password");
+    expect(field).toHaveAccessibleDescription("Stored only on this laptop.");
+    const connect = screen.getByRole("button", { name: "Connect" });
+    expect(connect).toBeDisabled();
+    await user.type(field, "synthetic-token");
+    await user.click(connect);
+    expect(save).toHaveBeenCalledExactlyOnceWith("synthetic-token");
+    expect(await screen.findByText("bCourses accepted your token. Choose the courses to follow below.")).toBeVisible();
+    expect(await screen.findByRole("button", { name: "Replace token" })).toBeVisible();
+    expect(document.body.textContent).not.toContain("synthetic-token");
+  });
+
+  it("reports an unconfirmed check and reviews Disconnect before removing the token", async () => {
+    mockProviders();
+    vi.spyOn(api, "checkBCoursesToken").mockRejectedValueOnce(new api.ApiError("bCourses did not answer."));
+    const remove = vi.spyOn(api, "removeBCoursesToken").mockResolvedValue({ ...credentials, bcourses: unset });
+    window.history.replaceState(null, "", "#settings/bcourses");
+    const user = userEvent.setup();
+    renderSettings();
+    await user.click(await screen.findByRole("button", { name: "Check saved token" }));
+    expect(await screen.findByText("Check could not be confirmed. bCourses did not answer.")).toBeVisible();
+    expect(await screen.findByRole("checkbox", { name: /Math 54/ })).toBeChecked();
+
+    const trigger = screen.getByRole("button", { name: "Disconnect bCourses…" });
+    await user.click(trigger);
+    let dialog = screen.getByRole("dialog", { name: "Disconnect bCourses?" });
+    expect(within(dialog).getByText(/tasks you added stay as your own/)).toBeVisible();
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(trigger).toHaveFocus();
+    expect(remove).not.toHaveBeenCalled();
+
+    await user.click(trigger);
+    dialog = screen.getByRole("dialog", { name: "Disconnect bCourses?" });
+    await user.click(within(dialog).getByRole("button", { name: "Disconnect" }));
+    expect(remove).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText("bCourses disconnected. Its token was removed from BearPlans.")).toBeVisible();
+    await waitFor(() => expect(document.activeElement?.outerHTML.slice(0, 120)).toBe(screen.getByLabelText("Access token").outerHTML.slice(0, 120)));
+    const nav = screen.getByRole("navigation", { name: "Settings sections" });
+    expect(within(nav).getByRole("link", { name: /bCourses Not connected/ })).toBeVisible();
+  });
+});
+
+describe("Assistant and Data panes", () => {
+  it("shows the local model and explains a stopped Ollama with Check again", async () => {
+    mockProviders();
+    const status = vi.spyOn(api, "getAssistantStatus")
+      .mockRejectedValueOnce(new api.ApiError("Ollama is unavailable. Open Ollama, then refresh models."))
+      .mockResolvedValueOnce({ available: true, read_only: true, prompt_version: "1", models: [
+        { name: "gemma3:4b", digest: "a", details: {} }, { name: "qwen3:8b", digest: "b", details: {} },
+      ] });
+    window.history.replaceState(null, "", "#settings/assistant");
+    const user = userEvent.setup();
+    renderSettings();
+    expect(await screen.findByText("Not running")).toBeVisible();
+    expect(screen.getByText(/Ollama is unavailable/)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Check again" }));
+    expect(await screen.findByText("qwen3:8b")).toBeVisible();
+    expect(screen.getByText("Running on this laptop · 2 models installed")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Choose in Assistant" })).toHaveAttribute("href", "#assistant");
+    expect(status).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows the data folder and copies its path", async () => {
+    mockProviders();
+    window.history.replaceState(null, "", "#settings/data");
+    const user = userEvent.setup();
+    const writeText = vi.spyOn(navigator.clipboard, "writeText");
+    renderSettings();
+    expect(await screen.findByText("~/AppData/Local/BearPlans")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Copy path" }));
+    expect(writeText).toHaveBeenCalledWith("~/AppData/Local/BearPlans");
+    expect(await screen.findByText("Path copied.")).toBeVisible();
+  });
+});
+
+describe("status lines", () => {
+  it("states what each connection is doing without inventing an account", () => {
+    expect(googleStatusLine(null, "", null)).toBe("Checking…");
+    expect(googleStatusLine({ ...working, setup: "missing", configured: false }, "", null)).toBe("Not set up");
+    expect(googleStatusLine({ ...working, connected: false }, "", null)).toBe("Not connected");
+    expect(googleStatusLine(working, "", [calendar("1", true)])).toBe("Connected · 1 calendar");
+    expect(googleStatusLine(working, "", [])).toBe("Connected · no calendars");
+    expect(googleStatusLine({ ...working, tasks: { ...working.tasks, paused_at: timestamp } }, "", null)).toBe("Connected · sync paused");
+    expect(googleStatusLine({ ...working, missing_permissions: ["tasks"] }, "", null)).toBe("Needs attention");
+    expect(googleStatusLine({ ...working, tasks: { ...working.tasks, last_error: "offline" } }, "", null)).toMatch(/^Sync failed · /);
+    expect(bcoursesStatusLine({ ...credentials, bcourses: unset }, "", null)).toBe("Not connected");
+    expect(bcoursesStatusLine({ ...credentials, bcourses: { ...token, check_ok: null, checked_at: null } }, "", null)).toBe("Token saved");
+    expect(bcoursesStatusLine(credentials, "", { ...courses, courses: [] })).toBe("Connected · no courses");
+    expect(bcoursesStatusLine(credentials, "", { ...courses, assignments: [{ status: "new" } as api.BCoursesAssignment] })).toBe("1 new item to review");
+    expect(bcoursesStatusLine(null, "Down", null)).toBe("Status unavailable");
+  });
+});

@@ -100,6 +100,8 @@ def test_event_becomes_a_planned_task_once(db):
     refresh_events(db, fake)
     added = add_event_task(db, "me@example.com", "a")
     assert added.planned and added.task.title == "Office hours" and added.task.estimate_minutes == 90
+    when = date.fromisoformat(D1)
+    assert f"{when.strftime('%a %b')} {when.day}, 3:00 PM – 4:30 PM" in added.task.notes
     assert "From Google Calendar (Me)" in added.task.notes and "Where: Soda 283" in added.task.notes
     [placement] = list_placements(db)
     assert placement.planned_date.isoformat() == D1 and placement.start_time is None  # no second calendar event
@@ -107,7 +109,9 @@ def test_event_becomes_a_planned_task_once(db):
     assert again.task.id == added.task.id and len(list_placements(db)) == 1
     assert list_events(db, D1, D1)[1].task_id == added.task.id
     trip = add_event_task(db, "me@example.com", "b")
-    assert get_task(db, trip.task.id).estimate_minutes is None and "all day" in trip.task.notes
+    end = date.fromisoformat(D3) - timedelta(days=1)
+    assert get_task(db, trip.task.id).estimate_minutes is None
+    assert f"{when.strftime('%a %b')} {when.day} – {end.strftime('%a %b')} {end.day}, all day" in trip.task.notes
 
 
 def test_recurring_exception_refresh_preserves_import_and_cache_on_read_failure(db, monkeypatch):

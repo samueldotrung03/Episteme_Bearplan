@@ -1,5 +1,6 @@
 """Recovery decisions in a real browser with a disposable service/database."""
 
+import re
 import sqlite3
 from uuid import uuid4
 
@@ -33,9 +34,9 @@ def test_recover_same_session_retry_restart_and_finish(browser, evidence, tmp_pa
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto(service.url + "/#track")
         current = page.get_by_role("region", name="Current session")
-        expect(current).to_contain_text("Needs review")
-        expect(current).to_contain_text("Confirmed active time")
-        continue_button = current.get_by_role("button", name="Continue with confirmed time", exact=True)
+        expect(current).to_contain_text("Session interrupted")
+        expect(current).to_contain_text("focused · ")
+        continue_button = current.get_by_role("button", name=re.compile(r"^Resume · \d+ min left$"))
         expect(continue_button).to_be_enabled()
         page.screenshot(path=evidence / "recovery-01-review-wide.png", full_page=True)
 
@@ -87,12 +88,12 @@ def test_recover_same_session_retry_restart_and_finish(browser, evidence, tmp_pa
         service.kill()
         service = Service(service.data_dir, service.port).start()
         page.reload()
-        expect(current).to_contain_text("Needs review")
+        expect(current).to_contain_text("Session interrupted")
         page.set_viewport_size({"width": 375, "height": 850})
         assert no_horizontal_overflow(page)
         page.screenshot(path=evidence / "recovery-02-review-narrow.png", full_page=True)
         page.unroute(url, lose_committed_response)
-        current.get_by_role("button", name="Save confirmed time and finish", exact=True).click()
+        current.get_by_role("button", name=re.compile(r"^Save \d+ min$")).click()
         expect(page.get_by_role("region", name="Saved session outcome")).to_contain_text("Interrupted")
         page.screenshot(path=evidence / "recovery-03-saved-narrow.png", full_page=True)
         _, finished = http_json("GET", service.url + "/api/timer")

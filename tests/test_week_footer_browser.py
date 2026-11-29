@@ -1,11 +1,13 @@
 """End Week remains after the board and cancel keeps the week open."""
+import re
+
 import pytest
 from tests.conftest import Service, free_port
 from tests.test_e2e_browser import browser, evidence, no_horizontal_overflow, playwright_sync
 
 pytestmark = pytest.mark.e2e
 
-@pytest.mark.parametrize("width,theme", [(375, "dark"), (640, "light"), (1440, "dark")])
+@pytest.mark.parametrize("width,theme", [(375, "dark"), (640, "light"), (800, "light"), (1440, "dark")])
 def test_week_footer_and_cancel(browser, evidence, tmp_path, width, theme):
     expect = playwright_sync.expect
     service = Service(tmp_path / f"week-footer-{width}", free_port()).start()
@@ -30,6 +32,8 @@ def test_week_footer_and_cancel(browser, evidence, tmp_path, width, theme):
         page.keyboard.press("Enter")
         preview = page.get_by_role("region", name="End week preview")
         expect(preview).to_be_visible()
+        expect(preview).to_have_class(re.compile(r"\batelier-review-card\b"))
+        assert no_horizontal_overflow(page)
         preview.get_by_role("button", name="Cancel", exact=True).click()
         expect(preview).to_have_count(0)
         expect(button).to_be_focused()

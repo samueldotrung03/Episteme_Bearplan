@@ -1,6 +1,7 @@
 """WAL-consistent full backups, safe publication, clean restore and recovery."""
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
+import errno
 import os
 from pathlib import Path
 import sqlite3
@@ -170,6 +171,47 @@ def test_restore_refuses_occupied_or_running_destination(db, tmp_path):
             restore_backup(db.path, clean)
     finally:
         lock.release()
+
+
+def test_publish_fsync_hard_link_and_stage_cleanup(tmp_path):
+    """Read-only fsync raises Errno 9 on Windows; publication must use a writable handle.
+
+    The stage name is a hard link of the destination until _stage removes it.
+    NTFS and POSIX both keep the destination and leave no temporary name behind.
+    """
+    directory = tmp_path / "publish"
+    directory.mkdir()
+    destination = directory / "copy.sqlite3"
+    payload = b"bearplans-stage"
+    with backups._stage(directory) as stage:
+        stage.write_bytes(payload)
+        if os.name == "nt":
+            with pytest.raises(OSError) as caught:
+                with stage.open("rb") as handle:
+                    os.fsync(handle.fileno())
+            assert caught.value.errno == errno.EBADF
+        with stage.open("r+b") as handle:
+            os.fsync(handle.fileno())
+        assert stage.read_bytes() == payload
+        backups._publish(stage, destination)
+        assert stage.exists() and destination.is_file()
+        assert os.path.samefile(stage, destination)
+        assert destination.stat().st_nlink >= 2
+        assert destination.read_bytes() == payload
+    assert not stage.exists()
+    assert destination.is_file() and destination.read_bytes() == payload
+    assert destination.stat().st_nlink == 1
+    assert list(directory.glob(".bearplans-backup-*")) == []
+
+
+def test_create_backup_leaves_one_link_and_no_stage_file(db, tmp_path):
+    destination = tmp_path / "automatic.sqlite3"
+    create_backup(db.path, destination)
+    assert destination.is_file()
+    assert destination.stat().st_nlink == 1
+    assert list(tmp_path.glob(".bearplans-backup-*")) == []
+    with sqlite3.connect(destination) as conn:
+        assert conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
 
 
 def test_failed_publication_leaves_no_partial_database_and_retry_works(db, tmp_path, monkeypatch):

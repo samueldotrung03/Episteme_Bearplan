@@ -227,9 +227,48 @@ export interface Placement {
   planned_date: string;
   /** Optional local start time "HH:MM"; a timed task gets a Google Calendar event. */
   start_time?: string | null;
+  /** Zero-based order within the planned day. Null on closed weeks saved before ordering. */
+  position?: number | null;
   created_at: string;
   updated_at: string;
   revision: number;
+}
+
+/** One placement in the day order the client last read. */
+export interface PlacementOrderEntry {
+  id: string;
+  revision: number;
+}
+
+/** One live completed leaf on GET /api/planning. The same id may appear in more than one week. */
+export interface DoneTask {
+  id: string;
+  title: string;
+  project_id: string;
+  project_name: string;
+  parent_id: string | null;
+  parent_title: string | null;
+  completed_at: string | null;
+  deadline: string | null;
+  estimate_minutes: number | null;
+  planned_dates: string[];
+}
+
+/** A Monday–Sunday planned week, filed under the Monday's month. */
+export interface DoneWeek {
+  week_start: string;
+  week_end: string;
+  year: number;
+  month: number;
+  completed: number;
+  tasks: DoneTask[];
+}
+
+/** Read-only bCourses badge for one task. `due_changed` is a pending source review. */
+export interface SourceMarker {
+  source: "bcourses";
+  label: string;
+  due_changed: boolean;
 }
 
 export interface Planning {
@@ -246,7 +285,18 @@ export interface Planning {
   calendar_events?: GoogleEvent[];
   /** Unfinished leaf tasks whose latest plan is before today (B1; independent of the displayed week). */
   earlier_unfinished?: EarlierUnfinishedTask[];
+  /** Nonempty planned weeks of completed leaves, newest Monday first. Independent of `week`. */
+  done_weeks?: DoneWeek[];
+  /** Distinct completed leaves that appear in `done_weeks`. Do not sum `done_weeks[].completed`. */
+  done_completed?: number;
+  /** Completed leaves with no saved planned date. */
+  done_unplanned?: DoneTask[];
+  /** bCourses badges keyed by task id. `{}` when none remain. */
+  source_markers?: Record<string, SourceMarker>;
 }
+
+/** GET /api/planning JSON body. Done and badge fields are optional and default to empty. */
+export type PlanningResponse = Planning;
 
 export interface EarlierUnfinishedTask {
   id: string;
@@ -329,8 +379,15 @@ export function applyCarryover(week: string, operationId: string, previewToken: 
   return request(`${weekPath(week)}/carryover`, json("POST", { operation_id: operationId, preview_token: previewToken, selections }));
 }
 
-export function getPlanning(week?: string, signal?: AbortSignal): Promise<Planning> {
-  return request<Planning>(`/api/planning${week ? `?week=${encodeURIComponent(week)}` : ""}`, { signal });
+export async function getPlanning(week?: string, signal?: AbortSignal): Promise<PlanningResponse> {
+  const plan = await request<PlanningResponse>(`/api/planning${week ? `?week=${encodeURIComponent(week)}` : ""}`, { signal });
+  return {
+    ...plan,
+    done_weeks: plan.done_weeks ?? [],
+    done_completed: plan.done_completed ?? 0,
+    done_unplanned: plan.done_unplanned ?? [],
+    source_markers: plan.source_markers ?? {},
+  };
 }
 
 export function assignTask(taskId: string, plannedDate: string): Promise<Placement> {
@@ -339,6 +396,23 @@ export function assignTask(taskId: string, plannedDate: string): Promise<Placeme
 
 export function movePlacement(id: string, plannedDate: string): Promise<Placement> {
   return request<Placement>(`/api/placements/${encodeURIComponent(id)}`, json("PATCH", { planned_date: plannedDate }));
+}
+
+/** Move within a day, or to a position on another day. Same-day calls send the same list for both orders.
+ * The body never includes start_time, so a timed placement keeps the time it already has. */
+export function orderPlacement(
+  id: string,
+  plannedDate: string,
+  position: number,
+  sourceOrder: PlacementOrderEntry[],
+  destinationOrder: PlacementOrderEntry[],
+): Promise<Placement> {
+  return request<Placement>(`/api/placements/${encodeURIComponent(id)}/order`, json("PUT", {
+    planned_date: plannedDate,
+    position,
+    source_order: sourceOrder,
+    destination_order: destinationOrder,
+  }));
 }
 
 export function setPlacementTime(id: string, startTime: string | null): Promise<Placement> {

@@ -7,6 +7,7 @@ No network or real token is involved.
 """
 from __future__ import annotations
 
+import re
 import threading
 import time
 from datetime import date
@@ -20,7 +21,7 @@ from backend.platform.google import GoogleUnavailable
 from backend.platform.paths import FRONTEND_DIST
 from backend.storage.db import open_database
 from tests.conftest import free_port
-from tests.test_e2e_browser import browser, evidence, no_horizontal_overflow, playwright_sync
+from tests.test_e2e_browser import browser, evidence, frontend_dist, no_horizontal_overflow, playwright_sync
 from tests.test_google_calendar import FakeCalendar
 from tests.test_google_controls import _signed_in
 from tests.test_google_tasks import FakeTasks
@@ -59,7 +60,7 @@ def served(tmp_path, monkeypatch):
     db = open_database(tmp_path / "bearplans.sqlite3")
     tasks, calendar = FakeTasks(), FakeGoogleCalendar()
     port = free_port()
-    app = create_app(db, FRONTEND_DIST, google_tasks_client=tasks, google_calendar_client=calendar)
+    app = create_app(db, frontend_dist(), google_tasks_client=tasks, google_calendar_client=calendar)
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
@@ -84,9 +85,20 @@ def test_calendars_events_start_time_and_ticks_from_google(browser, evidence, se
     page.on("pageerror", lambda error: errors.append(str(error)))
     try:
         page.goto(url + "/#google")
-        tab = page.get_by_role("region", name="Google")
-        expect(tab.get_by_text("Google sign-in is saved.")).to_be_visible()
-        tab.get_by_role("checkbox", name="Me · main calendar").check()
+        tab = page.get_by_role("region", name="Google Calendar")
+        expect(tab.get_by_text("Sign-in saved")).to_be_visible()
+        for width, scheme in ((1440, "light"), (800, "dark"), (640, "light")):
+            page.set_viewport_size({"width": width, "height": 900})
+            page.emulate_media(color_scheme=scheme)
+            assert no_horizontal_overflow(page)
+            section = page.locator("section.google").evaluate("el => el.getBoundingClientRect().width")
+            client = page.evaluate("document.documentElement.clientWidth")
+            assert section <= client + 1
+            if width >= 1440:
+                assert section > 880
+        page.set_viewport_size({"width": 1440, "height": 1000})
+        page.emulate_media(color_scheme="light")
+        tab.get_by_role("checkbox", name=re.compile(r"^Me ")).check()
         page.screenshot(path=str(evidence / "google-01-calendars.png"), full_page=True)
         tab.get_by_role("button", name="Save calendars").click()
         expect(tab.get_by_role("status")).to_contain_text("Saved your calendars")
@@ -116,7 +128,8 @@ def test_calendars_events_start_time_and_ticks_from_google(browser, evidence, se
         page.evaluate("window.location.hash = '#google'")  # Google moved into Settings (Atelier app bar)
         tab.get_by_role("button", name="Sync now").click()
         expect(tab.get_by_role("status")).to_contain_text("Google sync finished.")
-        expect(tab).to_contain_text("1 upcoming event in the “BearPlans” calendar")
+        expect(tab).to_contain_text("BearPlans calendar")
+        expect(tab).to_contain_text("1 upcoming event")
         [event] = calendar.live()
         assert event["summary"] == "Office hours"
         assert event["reminders"] == {"useDefault": False, "overrides": [{"method": "popup", "minutes": 30}]}
@@ -142,8 +155,12 @@ def test_calendars_events_start_time_and_ticks_from_google(browser, evidence, se
         draft = page.get_by_label("Title", exact=True)
         draft.fill("Draft kept during Google sync")
         page.get_by_role("button", name="Keep draft while this page is open").click()
+        # The Projects drawer covers the app bar. Close it before leaving for Settings.
+        page.get_by_role("button", name="Close projects").click()
         page.get_by_role("link", name="Settings").click()
         settings = page.get_by_role("region", name="Settings")
+        # Pause and Sync once live on the Google Calendar pane, not the connections list.
+        settings.get_by_role("navigation", name="Settings sections").get_by_role("link", name=re.compile(r"^Google Calendar")).click()
         settings.get_by_role("button", name="Pause automatic sync").click()
         once = settings.get_by_role("button", name="Sync once")
         once.click()
@@ -153,9 +170,10 @@ def test_calendars_events_start_time_and_ticks_from_google(browser, evidence, se
         failed = page.request.get(url + "/api/google").json()["tasks"]
         assert failed["paused_at"] and failed["last_success_at"] == previous
         expect(settings.get_by_text("Google sync finished.")).to_have_count(0)
-        expect(settings.get_by_text("Last full sync", exact=False)).to_be_visible()
+        expect(settings.get_by_text("Last synced", exact=False)).to_be_visible()
         page.screenshot(path=evidence / "google-partial-sync.png")
         page.get_by_role("button", name="Back to work").click()
+        page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Projects", exact=True).click()
         page.get_by_role("button", name="Continue task draft").click()
         expect(draft).to_have_value("Draft kept during Google sync")
         page.get_by_role("button", name="Keep draft while this page is open").click()
@@ -164,6 +182,7 @@ def test_calendars_events_start_time_and_ticks_from_google(browser, evidence, se
 
         calendar.fail_event_read = False
         page.get_by_role("link", name="Settings").click()
+        settings.get_by_role("navigation", name="Settings sections").get_by_role("link", name=re.compile(r"^Google Calendar")).click()
         once.click()
         expect(settings.get_by_text("Google sync finished.")).to_be_visible()
         recovered = page.request.get(url + "/api/google").json()["tasks"]
@@ -173,7 +192,7 @@ def test_calendars_events_start_time_and_ticks_from_google(browser, evidence, se
                 if item.get("title") == "Office hours"] == [google_task["id"]]
 
         page.evaluate("window.location.hash = '#google'")  # Google moved into Settings (Atelier app bar)
-        tab.get_by_role("checkbox", name="Me · main calendar").uncheck()
+        tab.get_by_role("checkbox", name=re.compile(r"^Me ")).uncheck()
         tab.get_by_role("button", name="Save calendars").click()
         expect(tab.get_by_role("status")).to_contain_text("Plan now shows events from your selection")
         page.get_by_role("link", name="Plan", exact=True).click()
@@ -198,11 +217,11 @@ def test_settings_pause_sync_once_and_resume(browser, evidence, served):
     url, _, _, _ = served
     page = browser.new_page(viewport={"width": 640, "height": 800}, color_scheme="dark")
     try:
-        page.goto(url + "/#settings")
+        page.goto(url + "/#google")
         settings = page.get_by_role("region", name="Settings")
         pause = settings.get_by_role("button", name="Pause automatic sync")
         resume = settings.get_by_role("button", name="Resume automatic sync")
-        expect(settings.get_by_text("Sign-in saved", exact=True)).to_be_visible()
+        expect(settings.get_by_text("Sign-in saved")).to_be_visible()
         pause.click()
         expect(resume).to_be_enabled()
         paused_at = page.request.get(url + "/api/google").json()["tasks"]["paused_at"]
@@ -215,7 +234,7 @@ def test_settings_pause_sync_once_and_resume(browser, evidence, served):
         assert no_horizontal_overflow(page)
         page.screenshot(path=evidence / "settings-640-dark-paused.png")
         resume.click()
-        expect(settings.get_by_text("Automatic sync is enabled.")).to_be_visible()
+        expect(settings.get_by_text("Syncs every two minutes and shortly after a change")).to_be_visible()
         assert page.request.get(url + "/api/google").json()["tasks"]["paused_at"] is None
     finally:
         page.close()
@@ -230,22 +249,40 @@ def test_google_sharing_review_precedes_browser_sign_in(browser, evidence, serve
     auth_url = "https://accounts.google.com/o/oauth2/auth?fixture=sharing-review"
     page.add_init_script("window.open = () => null")
 
+    def route_abandoned(caught: playwright_sync.Error) -> bool:
+        # Reload and browser close can abort a status request after this handler starts.
+        message = str(caught).lower()
+        return "disposed" in message or "closed" in message or "already handled" in message
+
     def state(route):
-        current = route.fetch().json()
+        try:
+            current = route.fetch().json()
+        except playwright_sync.Error as caught:
+            if not route_abandoned(caught):
+                raise
+            return
         current.update(connected=False, sign_in_pending=bool(attempts),
                        sign_in_attempt_id="fixture" if attempts else None, missing_permissions=missing_permissions)
-        route.fulfill(json=current)
+        try:
+            route.fulfill(json=current)
+        except playwright_sync.Error as caught:
+            if not route_abandoned(caught):
+                raise
 
     def connect(route):
         attempts.append(route.request.method)
-        route.fulfill(json={"url": auth_url, "attempt_id": "fixture"})
+        try:
+            route.fulfill(json={"url": auth_url, "attempt_id": "fixture"})
+        except playwright_sync.Error as caught:
+            if not route_abandoned(caught):
+                raise
 
     page.route("**/api/google", state)
     page.route("**/api/google/connect", connect)
     try:
         page.goto(url + "/#settings")
-        page.get_by_role("link", name="Open Google").click()
-        trigger = page.get_by_role("button", name="Connect Google", exact=True)
+        page.get_by_role("navigation", name="Settings sections").get_by_role("link", name=re.compile(r"^Google Calendar")).click()
+        trigger = page.get_by_role("button", name="Sign in with Google", exact=True)
         trigger.focus()
         page.keyboard.press("Enter")
         review = page.get_by_role("dialog", name="What BearPlans shares with Google")
@@ -270,6 +307,11 @@ def test_google_sharing_review_precedes_browser_sign_in(browser, evidence, serve
         expect(page.get_by_role("link", name="Open Google sign-in")).to_have_attribute("href", auth_url)
         assert attempts == ["POST"]
     finally:
+        for pattern, handler in (("**/api/google", state), ("**/api/google/connect", connect)):
+            try:
+                page.unroute(pattern, handler)
+            except playwright_sync.Error:
+                pass
         page.close()
 
 
@@ -297,11 +339,12 @@ def test_reviewed_account_recovery_and_offline_disconnect(browser, served, monke
     try:
         page.goto(url + "/#settings")
         settings = page.get_by_role("region", name="Settings")
-        settings.get_by_role("button", name="Pause automatic sync").click()
-        expect(settings.get_by_text("Automatic sync is paused.", exact=True)).to_be_visible()
-        settings.get_by_role("link", name="Open Google").click()
-        tab = page.get_by_role("region", name="Google")
-        tab.get_by_role("button", name="Refresh calendars").click()
+        settings.get_by_role("navigation", name="Settings sections").get_by_role("link", name=re.compile(r"^Google Calendar")).click()
+        tab = page.get_by_role("region", name="Google Calendar")
+        tab.get_by_role("button", name="Pause automatic sync").click()
+        expect(tab.get_by_text("Automatic sync is paused.", exact=True)).to_be_visible()
+        # Account review hides calendar tools, so Refresh cannot contact Google yet.
+        expect(tab.get_by_role("button", name="Refresh calendars")).to_have_count(0)
         review = tab.get_by_role("button", name="Review using this account…")
         expect(review).to_be_enabled()
         expect(tab.get_by_role("button", name="Sync once")).to_be_disabled()
@@ -339,16 +382,25 @@ def test_reviewed_account_recovery_and_offline_disconnect(browser, served, monke
         assert [item["id"] for group in original.tasks.items.values() for item in group.values()] == original_ids
         assert "delete_task" not in original.tasks.calls
 
-        trigger = tab.get_by_role("button", name="Disconnect", exact=True)
+        trigger = tab.get_by_role("button", name="Disconnect Google Calendar…")
         trigger.click()
-        dialog = page.get_by_role("dialog", name="Disconnect Google?")
-        expect(dialog).to_contain_text("Your setup file, local work, and cached calendar events will stay.")
+        dialog = page.get_by_role("dialog", name="Disconnect Google Calendar?")
+        assert "atelier-dialog" in (dialog.get_attribute("class") or "")
+        assert "settings-danger" in (dialog.get_by_role("button", name="Disconnect", exact=True).get_attribute("class") or "")
+        cancel = dialog.get_by_role("button", name="Cancel")
+        # Dialog autofocus matches :focus, not :focus-visible, until a key moves focus.
+        expect(cancel).to_be_focused()
+        page.keyboard.press("Tab")
+        page.keyboard.press("Shift+Tab")
+        expect(cancel).to_be_focused()
+        assert cancel.evaluate("el => getComputedStyle(el).outlineWidth") == "2px"
+        expect(dialog).to_contain_text("Your local work, setup file and cached calendar events stay here.")
         dialog.get_by_role("button", name="Cancel").click()
         expect(trigger).to_be_focused()
         assert not revocations
 
         trigger.click()
-        dialog.get_by_role("button", name="Disconnect Google", exact=True).click()
+        dialog.get_by_role("button", name="Disconnect", exact=True).click()
         expect(tab.get_by_role("status")).to_contain_text("could not confirm that Google revoked access")
         tree = page.context.new_cdp_session(page).send("Accessibility.getFullAXTree")["nodes"]
         assert any(node.get("role", {}).get("value") == "status" for node in tree)
@@ -378,7 +430,7 @@ def test_uncertain_create_review_after_restart_while_paused(browser, served):
     page = browser.new_page(viewport={"width": 640, "height": 800})
     try:
         page.goto(url + "/#google")
-        tab = page.get_by_role("region", name="Google")
+        tab = page.get_by_role("region", name="Google Calendar")
         expect(tab.get_by_text("A saved Google connection needs review. Verify this account to see the details.")).to_be_visible()
         expect(tab.get_by_role("button", name="Sync once")).to_be_disabled()
         tab.get_by_role("button", name="Verify Google account").click()
@@ -418,7 +470,7 @@ def test_lost_google_create_response_reaches_review_without_repeating(browser, s
     page = browser.new_page(viewport={"width": 640, "height": 800})
     try:
         page.goto(url + "/#google")
-        tab = page.get_by_role("region", name="Google")
+        tab = page.get_by_role("region", name="Google Calendar")
         expect(tab.get_by_role("button", name="Sync once")).to_be_enabled()
         tab.get_by_role("button", name="Sync once").click()
         trigger = tab.get_by_role("button", name="Review uncertain Google create…")

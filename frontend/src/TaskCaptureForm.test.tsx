@@ -127,3 +127,50 @@ test("a save resolved elsewhere does not steal focus from another control", asyn
   expect(await screen.findByText(/resolved elsewhere/)).toBeVisible();
   expect(other).toHaveFocus();
 });
+
+const projects = [{ id: projectId, name: "Math 55" }, { id: "other", name: "Computer science" }];
+
+test("chooses a project inside the dialog and sends that project with the capture", async () => {
+  const fetcher = vi.spyOn(globalThis, "fetch").mockImplementation(async () => ok());
+  const saved = vi.fn();
+  const user = userEvent.setup();
+  render(<TaskCaptureForm projectId={projectId} projects={projects} onCancel={vi.fn()} onSaved={saved} onKeepDraft={vi.fn()} />);
+  const projectField = screen.getByRole("combobox", { name: "Project" });
+  expect(projectField).toHaveValue(projectId);
+  expect(projectField).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Keep draft while this page is open" })).toBeEnabled();
+  await user.selectOptions(projectField, "other");
+  await user.type(screen.getByLabelText("Title"), "Read paper");
+  await user.click(screen.getByRole("button", { name: "Add task" }));
+  await waitFor(() => expect(saved).toHaveBeenCalledOnce());
+  expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body)).project_id).toBe("other");
+});
+
+test("the project field stays locked through an uncertain save and unlocks after rejection", async () => {
+  vi.spyOn(globalThis, "fetch").mockRejectedValueOnce(new TypeError("offline")).mockImplementationOnce(async () => closed());
+  const user = userEvent.setup();
+  render(<TaskCaptureForm projectId={projectId} projects={projects} onCancel={vi.fn()} onSaved={vi.fn()} />);
+  const projectField = screen.getByRole("combobox", { name: "Project" });
+  await user.selectOptions(projectField, "other");
+  await user.type(screen.getByLabelText("Title"), "Read paper");
+  await user.click(screen.getByRole("button", { name: "Add task" }));
+  expect(await screen.findByRole("button", { name: "Check save status" })).toBeEnabled();
+  expect(projectField).toBeDisabled();
+  expect(projectField).toHaveValue("other");
+  await user.click(screen.getByRole("button", { name: "Check save status" }));
+  await waitFor(() => expect(projectField).toBeEnabled());
+  expect(projectField).toHaveValue("other");
+});
+
+test("a recovered pending save locks the project field", () => {
+  localStorage.setItem("bearplans.task-capture.pending.v1", JSON.stringify({ operation_id: "pending", project_id: projectId, title: "Pending", planned_date: null, notes: null, deadline: null, estimate_minutes: null }));
+  render(<TaskCaptureForm projectId={projectId} projects={projects} onCancel={vi.fn()} onSaved={vi.fn()} />);
+  const projectField = screen.getByRole("combobox", { name: "Project" });
+  expect(projectField).toBeDisabled();
+  expect(projectField).toHaveValue(projectId);
+});
+
+test("the capture form has no project field unless projects are provided", () => {
+  render(<TaskCaptureForm projectId={projectId} onCancel={vi.fn()} onSaved={vi.fn()} />);
+  expect(screen.queryByRole("combobox", { name: "Project" })).not.toBeInTheDocument();
+});

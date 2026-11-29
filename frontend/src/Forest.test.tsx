@@ -14,14 +14,27 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 
 test("the forest shows saved mature and unfinished outcomes with historical session context", async () => {
   const fetcher = vi.spyOn(globalThis, "fetch").mockResolvedValue(json({ trees: [tree(), tree({ id: "tree-2", session_id: "session-2", stage: "seedling", progress: 0.25, outcome: "unfinished", active_seconds: 15, task_title: "Stopped reading" })] }));
+  const user = userEvent.setup();
   render(<ForestCollection visible lastSessionId="session-2" />);
   const forest = screen.getByRole("region", { name: "Forest collection" });
-  expect(await within(forest).findByText("Mature Pine")).toBeVisible();
-  expect(within(forest).getByText("Unfinished Pine")).toBeVisible();
-  expect(within(forest).getByText("Reading at session start")).toBeVisible();
-  expect(within(forest).getAllByText("Original seminar / Original chapter")).toHaveLength(2);
-  expect(within(forest).getByText(/0 min confirmed active time/)).toBeVisible();
-  expect(within(forest).getByRole("img", { name: "Pine mature" })).toBeVisible();
+  const mature = await within(forest).findByRole("button", { name: "Reading at session start, Pine mature" });
+  const unfinished = within(forest).getByRole("button", { name: "Stopped reading, Pine seedling" });
+  expect(within(forest).queryByRole("list", { name: "Saved trees" })).not.toBeInTheDocument();
+  expect(within(forest).queryByText("Mature Pine")).not.toBeInTheDocument();
+  expect(within(forest).queryByText(/confirmed active time/)).not.toBeInTheDocument();
+  await user.click(mature);
+  const dialog = within(forest).getByRole("dialog", { name: "Reading at session start" });
+  expect(within(dialog).getByText("Mature Pine")).toBeVisible();
+  expect(within(dialog).getByText("Original seminar / Original chapter")).toBeVisible();
+  expect(within(dialog).getByText(/1 min confirmed active time/)).toBeVisible();
+  expect(within(dialog).getByText(/1 minute countdown/)).toBeVisible();
+  expect(dialog.querySelector("time")).not.toBeNull();
+  await user.click(unfinished);
+  const next = within(forest).getByRole("dialog", { name: "Stopped reading" });
+  expect(within(next).getByText("Unfinished Pine")).toBeVisible();
+  expect(within(next).getByText(/0 min confirmed active time/)).toBeVisible();
+  expect(within(forest).queryByText("Mature Pine")).not.toBeInTheDocument();
+  expect(within(forest).getAllByRole("dialog")).toHaveLength(1);
   expect(fetcher).toHaveBeenCalledWith("/api/forest", expect.objectContaining({ signal: expect.any(AbortSignal) }));
 });
 
@@ -39,12 +52,12 @@ test("forest failures preserve the saved collection and offer a working retry", 
     .mockResolvedValueOnce(json({ trees: [tree(), tree({ id: "tree-2", task_title: "New saved work" })] }));
   const user = userEvent.setup();
   render(<ForestCollection visible lastSessionId="session-1" />);
-  await screen.findByText("Reading at session start");
+  await screen.findByRole("button", { name: "Reading at session start, Pine mature" });
   await user.click(screen.getByRole("button", { name: "Refresh forest" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Forest storage is unavailable");
-  expect(screen.getByText("Reading at session start")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Reading at session start, Pine mature" })).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Refresh forest" }));
-  expect(await screen.findByText("New saved work")).toBeVisible();
+  expect(await screen.findByRole("button", { name: "New saved work, Pine mature" })).toBeVisible();
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   expect(fetcher).toHaveBeenCalledTimes(3);
 });
@@ -57,7 +70,7 @@ test("forest loads on Track visibility and refreshes when another session is fin
   await screen.findByText(/Your forest is ready to grow/);
   fetcher.mockResolvedValue(json({ trees: [tree()] }));
   rerender(<ForestCollection visible lastSessionId="session-1" />);
-  expect(await screen.findByText("Reading at session start")).toBeVisible();
+  expect(await screen.findByRole("button", { name: "Reading at session start, Pine mature" })).toBeVisible();
   expect(fetcher).toHaveBeenCalledTimes(2);
 });
 
@@ -68,11 +81,35 @@ test("a superseded forest response cannot replace newer session results", async 
   const { rerender } = render(<ForestCollection visible lastSessionId={null} />);
   expect(screen.getByRole("status")).toHaveTextContent("Loading forest");
   rerender(<ForestCollection visible lastSessionId="session-1" />);
-  await screen.findByText("Newest saved work");
+  await screen.findByRole("button", { name: "Newest saved work, Pine mature" });
   await act(async () => resolveOld(json({ trees: [] })));
   await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2));
-  expect(screen.getByText("Newest saved work")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Newest saved work, Pine mature" })).toBeVisible();
   expect(screen.queryByText(/Your forest is ready to grow/)).not.toBeInTheDocument();
+});
+
+test("saved trees share one isometric plot in oldest-first slots", async () => {
+  vi.spyOn(globalThis, "fetch").mockResolvedValue(json({ trees: [
+    tree({ id: "later", started_at: "2026-10-27T08:10:00.000000Z", stage: "seedling", progress: 0.3, outcome: "unfinished", task_title: "Map the west bed" }),
+    tree({ id: "earlier", started_at: "2026-10-12T14:00:00.000000Z", task_title: "Transcribe interviews" }),
+  ] }));
+  render(<ForestCollection visible lastSessionId="session-1" />);
+  const scene = await screen.findByRole("group", { name: "Isometric forest" });
+  const art = scene.querySelectorAll(".tree-art");
+  expect(art).toHaveLength(2);
+  expect(art[0]).toHaveAttribute("data-slot", "0");
+  expect(art[0]).toHaveAttribute("data-x", "0");
+  expect(art[0]).toHaveAttribute("data-z", "0");
+  expect(art[0]).toHaveAttribute("data-y", "3");
+  expect(art[1]).toHaveAttribute("data-slot", "1");
+  expect(art[1]).toHaveAttribute("data-x", "1");
+  expect(art[1]).toHaveAttribute("data-y", "1");
+  expect(scene.querySelector(".forest-top-top")).not.toBeNull();
+  expect(scene.querySelector(".forest-soil-side")).not.toBeNull();
+  expect(screen.queryByRole("list", { name: "Saved trees" })).not.toBeInTheDocument();
+  expect(art[0]).toHaveAccessibleName("Transcribe interviews, Pine mature");
+  expect(art[1]).toHaveAccessibleName("Map the west bed, Pine seedling");
+  expect(art[0]).toHaveAttribute("role", "button");
 });
 
 test("saved species keep their own artwork and labels in the forest", async () => {
@@ -81,11 +118,60 @@ test("saved species keep their own artwork and labels in the forest", async () =
     tree({ id: "oak", species: "oak", stage: "sapling", progress: 0.6, outcome: "unfinished" }),
     tree({ id: "cherry", species: "cherry", stage: "seedling", progress: 0.1, outcome: "unfinished" }),
   ] }));
+  const user = userEvent.setup();
   render(<ForestCollection visible lastSessionId="session-1" />);
-  expect(await screen.findByText("Mature Birch")).toBeVisible();
-  expect(screen.getByText("Unfinished Oak")).toBeVisible();
-  expect(screen.getByText("Unfinished Cherry")).toBeVisible();
-  expect(screen.getByRole("img", { name: "Birch mature" })).toBeVisible();
-  expect(screen.getByRole("img", { name: "Oak sapling" })).toBeVisible();
-  expect(screen.getByRole("img", { name: "Cherry seedling" })).toBeVisible();
+  const birch = await screen.findByRole("button", { name: "Reading at session start, Birch mature" });
+  expect(screen.getByRole("button", { name: "Reading at session start, Oak sapling" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Reading at session start, Cherry seedling" })).toBeVisible();
+  expect(screen.queryByRole("img", { name: "Birch mature" })).not.toBeInTheDocument();
+  expect(screen.queryByText("Mature Birch")).not.toBeInTheDocument();
+  await user.click(birch);
+  const dialog = screen.getByRole("dialog", { name: "Reading at session start" });
+  expect(within(dialog).getByText("Mature Birch")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Reading at session start, Oak sapling" }));
+  expect(within(screen.getByRole("dialog")).getByText("Unfinished Oak")).toBeVisible();
+  expect(screen.queryByText("Mature Birch")).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Reading at session start, Cherry seedling" }));
+  expect(within(screen.getByRole("dialog")).getByText("Unfinished Cherry")).toBeVisible();
+});
+
+test("a tree opens from the keyboard, closes with Escape or Close, and drops a stale selection", async () => {
+  const fetcher = vi.spyOn(globalThis, "fetch").mockResolvedValue(json({ trees: [
+    tree({ id: "later", started_at: "2026-10-27T08:10:00.000000Z", stage: "seedling", progress: 0.3, outcome: "unfinished", task_title: "Map the west bed" }),
+    tree({ id: "earlier", started_at: "2026-10-12T14:00:00.000000Z", task_title: "Transcribe interviews" }),
+  ] }));
+  const user = userEvent.setup();
+  const { rerender } = render(<ForestCollection visible lastSessionId="session-1" />);
+  const earlier = await screen.findByRole("button", { name: "Transcribe interviews, Pine mature" });
+  earlier.focus();
+  await user.keyboard("{Enter}");
+  let dialog = screen.getByRole("dialog", { name: "Transcribe interviews" });
+  expect(within(dialog).getByRole("button", { name: "Close" })).toHaveFocus();
+  expect(within(dialog).getByText("Mature Pine")).toBeVisible();
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(earlier).toHaveFocus();
+
+  await user.keyboard(" ");
+  dialog = screen.getByRole("dialog", { name: "Transcribe interviews" });
+  expect(within(dialog).getByRole("button", { name: "Close" })).toHaveFocus();
+  await user.click(within(dialog).getByRole("button", { name: "Close" }));
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(earlier).toHaveFocus();
+
+  await user.click(screen.getByRole("button", { name: "Map the west bed, Pine seedling" }));
+  expect(screen.getByRole("dialog", { name: "Map the west bed" })).toBeVisible();
+  rerender(<ForestCollection visible={false} lastSessionId="session-1" />);
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  rerender(<ForestCollection visible lastSessionId="session-1" />);
+  expect(await screen.findByRole("button", { name: "Map the west bed, Pine seedling" })).toBeVisible();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole("button", { name: "Transcribe interviews, Pine mature" }));
+  expect(screen.getByRole("dialog", { name: "Transcribe interviews" })).toBeVisible();
+  fetcher.mockResolvedValue(json({ trees: [tree({ id: "later", started_at: "2026-10-27T08:10:00.000000Z", stage: "seedling", progress: 0.3, outcome: "unfinished", task_title: "Map the west bed" })] }));
+  await user.click(screen.getByRole("button", { name: "Refresh forest" }));
+  expect(await screen.findByRole("button", { name: "Map the west bed, Pine seedling" })).toBeVisible();
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(screen.queryByRole("button", { name: "Transcribe interviews, Pine mature" })).not.toBeInTheDocument();
 });

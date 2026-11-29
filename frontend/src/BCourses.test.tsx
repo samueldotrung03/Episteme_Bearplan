@@ -26,13 +26,16 @@ const state = (over: Partial<BCoursesState> = {}): BCoursesState => ({
   ], ...over,
 });
 
-function CourseSettings() {
+function CourseSettings({ onState }: { onState?: (state: BCoursesState) => void }) {
   const [coursePanel, setCoursePanel] = useState<HTMLDivElement | null>(null);
   return <>
     <div ref={setCoursePanel} />
-    <BCourses visible={false} settingsVisible coursePanel={coursePanel} />
+    <BCourses visible={false} settingsVisible coursePanel={coursePanel} onState={onState} />
   </>;
 }
+
+const followedCount = (spy: ReturnType<typeof vi.fn>) =>
+  (spy.mock.calls.at(-1)?.[0] as BCoursesState).courses.filter((course) => course.followed).length;
 
 test("lists upcoming, undated and past assignments separately and links to bCourses", async () => {
   vi.spyOn(globalThis, "fetch").mockResolvedValue(json(state()));
@@ -46,7 +49,8 @@ test("lists upcoming, undated and past assignments separately and links to bCour
   expect(undated.queryByRole("link")).toBeNull();
   expect(screen.getByText("Past due, not added (1)")).toBeInTheDocument();
   const changed = within(screen.getByRole("list", { name: "Due date changed" }));
-  expect(changed.getByText(/Your task: .*Nov 6 → bCourses: .*Nov 9/)).toBeVisible();
+  expect(changed.getByText(/Your task: .*Nov 6 → bCourses: .*Nov 9/)).toHaveClass("settings-sync-delta");
+  expect(screen.getByRole("list", { name: "Due date changed" }).closest(".settings-sync-change")).toBeTruthy();
 });
 
 test("Add creates the task, reports where it went and refreshes the app", async () => {
@@ -73,16 +77,19 @@ test("reads cached status first and fetches courses only on explicit Refresh", a
     .mockResolvedValueOnce(json(unfollowed))
     .mockResolvedValueOnce(json(state()));
   const user = userEvent.setup();
-  render(<CourseSettings />);
-  await user.click(await screen.findByText(/^Manage courses \(/));
-  expect(await screen.findByText("Refresh to load your bCourses course list.")).toBeVisible();
+  const onState = vi.fn();
+  render(<CourseSettings onState={onState} />);
+  expect(await screen.findByText("Choose Sync now to load your bCourses course list.")).toBeVisible();
   expect(fetcher.mock.calls.map(([url]) => url)).toEqual(["/api/bcourses"]);
-  await user.click(screen.getByRole("button", { name: "Refresh" }));
+  await user.click(screen.getByRole("button", { name: "Sync now" }));
   expect(fetcher.mock.calls[1][0]).toBe("/api/bcourses/refresh");
   await user.click(await screen.findByRole("checkbox", { name: /MATH 54/ }));
   await user.click(screen.getByRole("button", { name: "Save courses" }));
   expect(JSON.parse((fetcher.mock.calls[2][1] as RequestInit).body as string)).toEqual({ course_ids: ["1"] });
-  expect(await screen.findByText("Manage courses (1 followed)")).toBeVisible();
+  expect((await screen.findAllByText("Saved your courses and updated assignments."))[0]).toBeVisible();
+  expect(followedCount(onState)).toBe(1);
+  expect(screen.queryByRole("button", { name: "Save courses" })).toBeNull();
+  expect(screen.getByRole("link", { name: "Review assignments" })).toHaveAttribute("href", "#bcourses");
 });
 
 test("missing token and failed refresh are explained without losing the list", async () => {
@@ -112,18 +119,19 @@ test("a failed course save reads back saved data and keeps the requested selecti
     .mockResolvedValueOnce(json(state()))
     .mockResolvedValueOnce(json(state({ courses: state().courses.map((entry) => ({ ...entry, followed: true })) })));
   const user = userEvent.setup();
-  render(<CourseSettings />);
-  await user.click(await screen.findByText(/^Manage courses \(/));
-  const course = screen.getByRole("checkbox", { name: "Old club" });
+  const onState = vi.fn();
+  render(<CourseSettings onState={onState} />);
+  const course = await screen.findByRole("checkbox", { name: /^Old club/ });
   await user.click(course);
   await user.click(screen.getByRole("button", { name: "Save courses" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Save could not finish.");
   await waitFor(() => expect(screen.getByRole("button", { name: "Save courses" })).toBeEnabled());
   expect(course).toBeChecked();
   expect(fetch.mock.calls[2][0]).toBe("/api/bcourses");
-  expect(screen.getByText("Manage courses (1 followed)")).toBeVisible();
+  expect(followedCount(onState)).toBe(1);
   await user.click(screen.getByRole("button", { name: "Save courses" }));
-  expect(await screen.findByText("Manage courses (2 followed)")).toBeVisible();
+  await waitFor(() => expect(followedCount(onState)).toBe(2));
+  expect(screen.queryByRole("button", { name: "Save courses" })).toBeNull();
   expect(fetch.mock.calls[3][1]?.body).toBe(JSON.stringify({ course_ids: ["1", "2"] }));
 });
 

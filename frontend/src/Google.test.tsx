@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Google, useGoogleChanges } from "./Google";
@@ -18,7 +18,7 @@ const base: GoogleState = {
 const signedOut = { ...base, connected: false, status: "signed_out" } as const;
 
 function reply(body: unknown, status = 200, url = "") {
-  if (url.endsWith("/api/google/calendars") || url.endsWith("/calendars/refresh")) body = [];
+  if (/\/api\/google\/calendars(\/refresh)?(\?|$)/.test(url)) body = [];
   return Promise.resolve(new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } }));
 }
 
@@ -27,9 +27,12 @@ afterEach(() => vi.restoreAllMocks());
 describe("Google", () => {
   it("explains setup when no sign-in file exists", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(() => reply({ ...signedOut, setup: "missing", configured: false }));
-    render(<Google visible />);
-    expect(await screen.findByText(/No Google sign-in file was found/)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Connect Google" })).toBeNull();
+    const onSetup = vi.fn();
+    render(<Google visible onSetup={onSetup} />);
+    expect(await screen.findByText("Not set up")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Sign in with Google" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Add sign-in file" }));
+    expect(onSetup).toHaveBeenCalledTimes(1);
   });
 
   it("offers a fallback when a tab is blocked and cancels only the current sign-in attempt", async ({ onTestFinished }) => {
@@ -67,7 +70,7 @@ describe("Google", () => {
     });
     const view = render(<Google visible />);
     const user = userEvent.setup();
-    const trigger = await screen.findByRole("button", { name: "Connect Google" });
+    const trigger = await screen.findByRole("button", { name: "Sign in with Google" });
     await user.click(trigger);
     expect(screen.getByRole("dialog", { name: "What BearPlans shares with Google" })).toBeVisible();
     expect(screen.getByText(/including bCourses assignments you added/)).toBeVisible();
@@ -87,7 +90,7 @@ describe("Google", () => {
     expect(JSON.parse(String(request?.[1]?.body))).toEqual({ attempt_id: attempt });
     expect(await screen.findByText("Google sign-in cancelled.")).toBeVisible();
     expect(await screen.findByText(/Status unavailable/)).toBeVisible();
-    expect(await screen.findByRole("button", { name: "Connect Google" })).toBeVisible();
+    expect(await screen.findByRole("button", { name: "Sign in with Google" })).toBeVisible();
     expect(screen.queryByRole("link", { name: "Open Google sign-in" })).toBeNull();
   });
 
@@ -130,7 +133,7 @@ describe("Google", () => {
     await user.click(await screen.findByRole("button", { name: "Sync once" }));
     expect(await screen.findByText("Cannot reach Google.")).toBeVisible();
     expect(await screen.findByText(/Connection status could not be refreshed/)).toBeVisible();
-    expect(screen.getByText(/Last full sync succeeded/)).toBeVisible();
+    expect(screen.getByText(/Last synced/)).toBeVisible();
     expect(screen.getByText("Automatic sync is paused.")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Retry status" }));
     await waitFor(() => expect(screen.queryByText(/Connection status could not be refreshed/)).toBeNull());
@@ -147,9 +150,9 @@ describe("Google", () => {
     view.rerender(<Google visible={false} />);
     expect(fetch.mock.calls[0][1]?.signal?.aborted).toBe(true);
     view.rerender(<Google visible />);
-    expect(await screen.findByText("Sign in to Google to continue.")).toBeVisible();
+    expect(await screen.findByText("Not connected")).toBeVisible();
     await act(async () => resolveOld(await reply(base)));
-    expect(screen.queryByText("Google sign-in is saved.")).toBeNull();
+    expect(screen.queryByText(/Sign-in saved/)).toBeNull();
     expect(fetch.mock.calls.map(([url]) => url)).toEqual(["/api/google", "/api/google"]);
   });
 
@@ -210,6 +213,76 @@ describe("Google", () => {
     })));
   });
 
+  it("reviews Disconnect before removing the saved Google sign-in", async ({ onTestFinished }) => {
+    const prototype = HTMLDialogElement.prototype;
+    const showModal = Object.getOwnPropertyDescriptor(prototype, "showModal");
+    const close = Object.getOwnPropertyDescriptor(prototype, "close");
+    Object.defineProperties(prototype, {
+      showModal: { configurable: true, value(this: HTMLDialogElement) { this.setAttribute("open", ""); } },
+      close: { configurable: true, value(this: HTMLDialogElement) { this.removeAttribute("open"); } },
+    });
+    onTestFinished(() => {
+      for (const [key, descriptor] of [["showModal", showModal], ["close", close]] as const) {
+        if (descriptor) Object.defineProperty(prototype, key, descriptor);
+        else Reflect.deleteProperty(prototype, key);
+      }
+    });
+    vi.spyOn(globalThis, "fetch").mockImplementation((input) => reply(base, 200, String(input)));
+    const user = userEvent.setup();
+    render(<Google visible />);
+    const trigger = await screen.findByRole("button", { name: "Disconnect Google Calendar…" });
+    expect(trigger).toHaveClass("settings-row-danger");
+    await user.click(trigger);
+    const dialog = screen.getByRole("dialog", { name: "Disconnect Google Calendar?" });
+    expect(dialog).toHaveClass("atelier-dialog");
+    expect(within(dialog).getByText(/cached calendar events stay here/)).toBeVisible();
+    expect(within(dialog).getByText(/stay in your Google account/)).toBeVisible();
+    expect(within(dialog).getByRole("button", { name: "Disconnect" })).toHaveClass("settings-danger");
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(trigger).toHaveFocus();
+  });
+
+  it("acknowledges Pause only after the service confirms it, then syncs once and resumes", async () => {
+    const working: GoogleState = { ...base, status: "working", tasks: { ...base.tasks, account_status: "verified", last_success_at: "2026-11-06T12:00:00Z" } };
+    const paused: GoogleState = { ...working, status: "paused", tasks: { ...working.tasks, paused_at: "2026-11-06T12:00:00Z" } };
+    let current = working;
+    let confirmPause!: () => void;
+    const fetch = vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
+      const url = String(input);
+      if (url.endsWith("/pause")) return new Promise((resolve) => { confirmPause = () => { current = paused; resolve(reply(paused) as never); }; }).then((r) => r as Response);
+      if (url.endsWith("/resume")) { current = working; return reply(working); }
+      if (url.endsWith("/tasks/sync")) {
+        const syncs = fetch.mock.calls.filter(([call]) => String(call).endsWith("/tasks/sync")).length;
+        return syncs === 1 ? reply({ error: { message: "Google is offline. Try again." } }, 502) : reply(current);
+      }
+      return reply(current, 200, url);
+    });
+    const changed = vi.fn();
+    const user = userEvent.setup();
+    render(<Google visible onChanged={changed} />);
+    const pause = await screen.findByRole("button", { name: "Pause automatic sync" });
+    await user.click(pause);
+    expect(screen.getByText("Pausing… Waiting for current Google work to finish.")).toBeVisible();
+    expect(screen.queryByText("Automatic sync is paused.")).toBeNull();
+    expect(pause).toBeDisabled();
+    await act(async () => confirmPause());
+    expect(await screen.findByText("Automatic sync is paused.")).toBeVisible();
+    const once = screen.getByRole("button", { name: "Sync once" });
+    await user.click(once);
+    expect(await screen.findByText("Google is offline. Try again.")).toBeVisible();
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Automatic sync is paused.")).toBeVisible();
+    expect(screen.getByText(/Last synced/)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Sync once" }));
+    expect(await screen.findByText("Google sync finished.")).toBeVisible();
+    expect(changed).toHaveBeenCalledTimes(2);
+    await user.click(screen.getByRole("button", { name: "Resume automatic sync" }));
+    expect(await screen.findByText("Syncs every two minutes and shortly after a change")).toBeVisible();
+    expect(fetch.mock.calls.filter(([call]) => /\/(pause|resume)$/.test(String(call))).map(([call]) => String(call)))
+      .toEqual(["/api/google/pause", "/api/google/resume"]);
+  });
+
   it("distinguishes account review from a successful saved grant", async () => {
     const reviewed: GoogleState = {
       ...base, status: "needs_attention",
@@ -219,7 +292,7 @@ describe("Google", () => {
     render(<Google visible />);
     expect(await screen.findByText(/This account cannot use the saved Google links/)).toBeVisible();
     expect(screen.getByRole("button", { name: "Sync now" })).toBeDisabled();
-    expect(screen.queryByRole("heading", { name: "Calendars to show" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Show events from" })).toBeNull();
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 });

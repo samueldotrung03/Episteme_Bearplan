@@ -530,6 +530,11 @@ function board() {
   return within(screen.getByRole("region", { name: "Weekly plan" }));
 }
 
+function weekNav(name: string) {
+  board();
+  return screen.getByRole("button", { name });
+}
+
 test("the server defines Today and the board spans Monday through Sunday across year boundaries", async () => {
   const calls = fakeService([project(MATH, "Math 55", true)], []);
   const user = userEvent.setup();
@@ -538,11 +543,11 @@ test("the server defines Today and the board spans Monday through Sunday across 
   expect(await screen.findByText("Today is Oct 15, 2026 · America/Los_Angeles")).toBeInTheDocument();
   expect(board().getByRole("region", { name: "Monday, Oct 12, 2026" })).toBeInTheDocument();
   expect(board().getByRole("region", { name: "Sunday, Oct 18, 2026" })).toBeInTheDocument();
-  await user.click(board().getByRole("button", { name: "Next week" }));
+  await user.click(weekNav("Next week"));
   expect(await screen.findByRole("region", { name: "Monday, Oct 19, 2026" })).toBeInTheDocument();
-  await user.click(board().getByRole("button", { name: "Previous week" }));
+  await user.click(weekNav("Previous week"));
   await board().findByRole("region", { name: "Monday, Oct 12, 2026" });
-  await user.click(board().getByRole("button", { name: "Back to this week" }));
+  await user.click(weekNav("Back to this week"));
   expect(calls.filter((call) => call.url === "/api/planning")).toHaveLength(2);
   expect(addDays("2026-12-28", 6)).toBe("2027-01-03");
   expect(addDays("2027-01-04", -7)).toBe("2026-12-28");
@@ -636,10 +641,10 @@ test("moving across weeks keeps one planned day, preserves the task and leaves o
   await user.click(taskPlanner("Read").getByText("Move or remove plan"));
   expect(taskPlanner("Read").queryByText("Add another planned day")).not.toBeInTheDocument();
   expect(taskPlanner("Read").getByLabelText("Move “Read” from Oct 23, 2026 to")).toHaveValue("2026-10-23");
-  await user.click(board().getByRole("button", { name: "Next week" }));
+  await user.click(weekNav("Next week"));
   expect(await board().findByLabelText("Read, planned Oct 23, 2026")).toBeInTheDocument();
   expect(board().queryByLabelText("Write, planned Oct 16, 2026")).not.toBeInTheDocument();
-  await user.click(board().getByRole("button", { name: "Previous week" }));
+  await user.click(weekNav("Previous week"));
   expect(await board().findByLabelText("Write, planned Oct 16, 2026")).toBeInTheDocument();
   expect(board().queryByLabelText("Read, planned Oct 15, 2026")).not.toBeInTheDocument();
 });
@@ -769,7 +774,7 @@ test("retrying a failed Next navigation keeps its requested week instead of sile
   render(<App />);
   fireEvent.click(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("button", { name: "Week" }));
   await screen.findByRole("region", { name: "Monday, Oct 12, 2026" });
-  await user.click(board().getByRole("button", { name: "Next week" }));
+  await user.click(weekNav("Next week"));
   await screen.findByRole("alert");
   expect(board().getByRole("region", { name: "Monday, Oct 12, 2026" })).toBeInTheDocument();
   await user.click(board().getByRole("button", { name: "Retry weekly plan" }));
@@ -792,9 +797,9 @@ test("retrying a failed Today navigation asks the service for current Today agai
   render(<App />);
   fireEvent.click(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("button", { name: "Week" }));
   await screen.findByRole("region", { name: "Monday, Oct 12, 2026" });
-  await user.click(board().getByRole("button", { name: "Next week" }));
+  await user.click(weekNav("Next week"));
   await screen.findByRole("region", { name: "Monday, Oct 19, 2026" });
-  await user.click(board().getByRole("button", { name: "Back to this week" }));
+  await user.click(weekNav("Back to this week"));
   await screen.findByRole("alert");
   await user.click(board().getByRole("button", { name: "Retry weekly plan" }));
   expect(await board().findByRole("region", { name: "Monday, Oct 12, 2026" })).toBeInTheDocument();
@@ -823,7 +828,7 @@ test("a mutation during slow week navigation refreshes the requested week and ig
   render(<App />);
   fireEvent.click(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("button", { name: "Projects" }));
   await board().findByRole("region", { name: "Monday, Oct 12, 2026" });
-  await user.click(board().getByRole("button", { name: "Next week" }));
+  await user.click(weekNav("Next week"));
   fireEvent.click(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("button", { name: "Projects" }));
   await user.click(screen.getByRole("checkbox", { name: "Read" }));
   expect(await board().findByRole("region", { name: "Monday, Oct 19, 2026" })).toBeInTheDocument();
@@ -1046,4 +1051,176 @@ test("failed refresh after a save resolved elsewhere hides stale tasks and allow
   await user.click(screen.getByRole("button", { name: "Try again" }));
   expect(await screen.findByRole("checkbox", { name: "Saved elsewhere" })).toBeVisible();
   expect(screen.getByRole("button", { name: "+ Add task" })).toBeEnabled();
+});
+
+test("Today and Week share one header and keep week controls in a stable slot", async () => {
+  fakeService([project(MATH, "Math 55", true)], []);
+  render(<App />);
+  const header = document.querySelector(".plan-page-header");
+  expect(header).toBeTruthy();
+  expect(document.querySelectorAll(".plan-page-header")).toHaveLength(1);
+  expect(document.querySelector(".today-view .plan-header, .weekly-planner .plan-header")).toBeNull();
+  const nav = () => screen.getByRole("navigation", { name: "Plan views" });
+  const today = within(nav()).getByRole("button", { name: "Today" });
+  const projects = within(nav()).getByRole("button", { name: "Projects" });
+  const add = screen.getByRole("button", { name: "Add task" });
+  expect(header!.contains(today)).toBe(true);
+  expect(header!.contains(projects)).toBe(true);
+  expect(header!.contains(add)).toBe(true);
+  expect(header!.querySelector(".week-navigation")).toHaveAttribute("aria-hidden", "true");
+  expect(screen.queryByRole("navigation", { name: "Week navigation" })).not.toBeInTheDocument();
+  expect(screen.getByRole("region", { name: "Today" })).toBeVisible();
+  expect(document.querySelector(".today-view .today-streak, .today-view .today-summary")).toBeTruthy();
+
+  fireEvent.click(within(nav()).getByRole("button", { name: "Week" }));
+  expect(await screen.findByText("Today is Oct 15, 2026 · America/Los_Angeles")).toBeVisible();
+  const weekControls = screen.getByRole("navigation", { name: "Week navigation" });
+  expect(header!.contains(weekControls)).toBe(true);
+  expect(header!.contains(within(nav()).getByRole("button", { name: "Projects" }))).toBe(true);
+  expect(header!.contains(screen.getByRole("button", { name: "Add task" }))).toBe(true);
+  expect(header!.querySelector(".week-range")).toBeTruthy();
+  expect(screen.getByRole("region", { name: "Weekly plan" })).toBeVisible();
+  expect(screen.queryByRole("region", { name: "Today" })).not.toBeInTheDocument();
+
+  fireEvent.click(within(nav()).getByRole("button", { name: "Today" }));
+  expect(screen.getByRole("region", { name: "Today" })).toBeVisible();
+  expect(header!.querySelector(".week-navigation")).toHaveAttribute("aria-hidden", "true");
+  expect(header!.contains(screen.getByRole("button", { name: "Add task" }))).toBe(true);
+});
+
+test("Projects opens as a drawer over Today and closes back to that board", async () => {
+  fakeService([project(MATH, "Math 55", true)], [task("1", "Problem set")]);
+  const user = userEvent.setup();
+  render(<App />);
+  const openProjects = () => fireEvent.click(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("button", { name: "Projects" }));
+  openProjects();
+  const close = await screen.findByRole("button", { name: "Close projects" });
+  expect(close).toHaveFocus();
+  expect(screen.getAllByRole("navigation", { name: "Plan views" })).toHaveLength(1);
+  expect(screen.getByRole("region", { name: "Projects" })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Projects" })).toBeVisible();
+  expect(document.querySelector(".projects-drawer-hint")?.textContent).toBe("P  close · N  add task here");
+  expect(screen.queryByRole("button", { name: "Add task" })).not.toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole("button", { name: "+ Add task" })).toBeEnabled());
+  const boardNode = document.querySelector(".plan-board");
+  expect(boardNode).toHaveAttribute("aria-hidden", "true");
+  expect(boardNode).toHaveAttribute("inert");
+  expect(document.querySelector(".today-view")).toBeTruthy();
+  expect(screen.queryByRole("region", { name: "Today" })).not.toBeInTheDocument();
+  openProjects();
+  expect(screen.getByRole("region", { name: "Projects" })).toBeVisible();
+
+  const filter = screen.getByRole("group", { name: "Tasks to show" });
+  expect(within(filter).getByRole("button", { name: "Active" })).toHaveAttribute("aria-pressed", "true");
+  expect(within(filter).getByRole("button", { name: "Done" })).toHaveAttribute("aria-pressed", "false");
+  expect(screen.getByRole("list", { name: "Tasks in Math 55" })).toBeVisible();
+  await user.click(within(filter).getByRole("button", { name: "Done" }));
+  expect(await screen.findByText("No completed tasks yet.")).toBeVisible();
+  expect(screen.queryByText("Completed tasks for this project will appear here.")).not.toBeInTheDocument();
+  expect(screen.queryByRole("list", { name: "Tasks in Math 55" })).not.toBeInTheDocument();
+  await user.click(within(filter).getByRole("button", { name: "Active" }));
+  expect(screen.getByRole("list", { name: "Tasks in Math 55" })).toBeVisible();
+
+  close.focus();
+  await user.keyboard("n");
+  const dialog = await screen.findByRole("dialog", { name: "New task" });
+  expect(within(dialog).getByRole("combobox", { name: "Project" })).toHaveValue(MATH);
+  await user.click(within(dialog).getByRole("button", { name: "Keep draft while this page is open" }));
+  expect(screen.getByRole("button", { name: "Continue task draft" })).toHaveFocus();
+
+  await user.keyboard("p");
+  const projectsButton = () => within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("button", { name: "Projects" });
+  expect(projectsButton()).toHaveFocus();
+  expect(projectsButton()).toHaveAttribute("aria-pressed", "false");
+  expect(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("button", { name: "Today" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.queryByRole("region", { name: "Projects" })).not.toBeInTheDocument();
+  expect(screen.getByRole("region", { name: "Today" })).toBeVisible();
+
+  await user.click(projectsButton());
+  fireEvent.click(document.querySelector(".projects-drawer-scrim")!);
+  expect(projectsButton()).toHaveFocus();
+  expect(screen.getByRole("region", { name: "Today" })).toBeVisible();
+
+  await user.click(projectsButton());
+  await user.keyboard("{Escape}");
+  expect(projectsButton()).toHaveFocus();
+
+  await user.click(projectsButton());
+  fireEvent.click(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("button", { name: "Week" }));
+  expect(screen.getByRole("region", { name: "Weekly plan" })).toBeVisible();
+  expect(screen.queryByRole("region", { name: "Projects" })).not.toBeInTheDocument();
+  expect(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("button", { name: "Week" })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("an unsaved project rename survives leaving and returning to Projects", async () => {
+  fakeService([project(MATH, "Math 55", true)], [task("1", "Problem set")]);
+  const user = userEvent.setup();
+  render(<App />);
+  fireEvent.click(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("button", { name: "Projects" }));
+  await user.click(await screen.findByRole("button", { name: /rename/i }));
+  const field = screen.getByLabelText(/rename/i);
+  await user.clear(field);
+  await user.type(field, "Project draft");
+  fireEvent.click(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("button", { name: "Week" }));
+  expect(screen.queryByRole("region", { name: "Projects" })).not.toBeInTheDocument();
+  fireEvent.click(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("button", { name: "Projects" }));
+  expect(screen.getByDisplayValue("Project draft")).toBeVisible();
+});
+
+test("Add task on Today picks any project in the dialog without opening Projects", async () => {
+  const calls = fakeService([project(MATH, "Math 55", true), project(CS, "Computer science")], [task("1", "Problem set")]);
+  const user = userEvent.setup();
+  render(<App />);
+  await screen.findByRole("button", { name: "Math 55", hidden: true });
+  await user.click(screen.getByRole("button", { name: "Add task" }));
+  const dialog = screen.getByRole("dialog", { name: "New task" });
+  expect(screen.queryByRole("region", { name: "Projects" })).not.toBeInTheDocument();
+  const projectField = within(dialog).getByRole("combobox", { name: "Project" });
+  expect(projectField).toHaveValue(MATH);
+  expect(within(dialog).getByLabelText("Title")).toHaveFocus();
+  await user.selectOptions(projectField, CS);
+  await user.type(within(dialog).getByLabelText("Title"), "Cross project");
+  await user.click(within(dialog).getByRole("button", { name: "Add task" }));
+  await waitFor(() => expect(calls.some((call) => call.url === "/api/task-captures" && call.method === "POST" && call.body?.project_id === CS && call.body?.title === "Cross project")).toBe(true));
+  expect(screen.queryByRole("region", { name: "Projects" })).not.toBeInTheDocument();
+});
+
+test("N and Ctrl+N on Today open the new task dialog for the current project", async () => {
+  fakeService([project(MATH, "Math 55", true), project(CS, "Computer science")], []);
+  const user = userEvent.setup();
+  render(<App />);
+  await screen.findByRole("button", { name: "Math 55", hidden: true });
+  await user.keyboard("n");
+  let dialog = await screen.findByRole("dialog", { name: "New task" });
+  expect(within(dialog).getByRole("combobox", { name: "Project" })).toHaveValue(MATH);
+  expect(screen.queryByRole("region", { name: "Projects" })).not.toBeInTheDocument();
+  await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  await user.keyboard("{Control>}n{/Control}");
+  dialog = await screen.findByRole("dialog", { name: "New task" });
+  expect(within(dialog).getByRole("combobox", { name: "Project" })).toHaveValue(MATH);
+  expect(screen.queryByRole("region", { name: "Projects" })).not.toBeInTheDocument();
+});
+
+test("a pending save locks the dialog's project field", async () => {
+  localStorage.setItem("bearplans.task-capture.pending.v1", JSON.stringify({ operation_id: "pending-id", project_id: MATH, title: "Saved elsewhere", planned_date: null, notes: null, deadline: null, estimate_minutes: null }));
+  fakeService([project(MATH, "Math 55", true), project(CS, "Computer science")], []);
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("button", { name: "Projects" }));
+  await user.click(await screen.findByRole("button", { name: "+ Add task" }));
+  const projectField = screen.getByRole("combobox", { name: "Project" });
+  expect(projectField).toBeDisabled();
+  expect(projectField).toHaveValue(MATH);
+});
+
+test("reviewing a pending save does not offer the project picker", async () => {
+  localStorage.setItem("bearplans.task-capture.pending.v1", JSON.stringify({ operation_id: "pending-id", project_id: MATH, title: "Other window task", planned_date: null, notes: null, deadline: null, estimate_minutes: null }));
+  fakeService([project(MATH, "Math 55", true), project(CS, "Computer science")], []);
+  const user = userEvent.setup();
+  render(<App />);
+  fireEvent.click(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("button", { name: "Projects" }));
+  await user.click(await screen.findByRole("button", { name: "Review pending task save" }));
+  const review = screen.getByRole("region", { name: "Pending task save" });
+  expect(within(review).queryByRole("combobox", { name: "Project" })).not.toBeInTheDocument();
+  expect(within(review).getByText("Math 55")).toBeInTheDocument();
 });

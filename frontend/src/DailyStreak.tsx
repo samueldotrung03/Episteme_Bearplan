@@ -11,6 +11,20 @@ function savedTime(microseconds: number): string {
   return `${Math.floor(microseconds / 60_000_000)} min`;
 }
 
+/** Quiet streak summary with seven day dots; shared by Today and Stats. */
+export function CompactStreak({ state, loading, error, onRefresh }: { state: StreakState | null; loading: boolean; error: string | null; onRefresh: () => void }) {
+  const active = state?.days.find((day) => day.date === state.today)?.active_microseconds ?? 0;
+  return <section className="today-streak" aria-label="Saved focus streak" aria-busy={loading}>
+    <div className="today-streak-copy">
+      {state ? <><strong>{state.current_streak}-day streak</strong><span>{Math.floor(active / 60_000_000)} of {Math.floor(state.threshold_microseconds / 60_000_000)} min focused today</span></> : <span>{loading ? "Loading streak…" : "Streak unavailable"}</span>}
+      {error ? <p className="error" role="alert">{error} <button type="button" className="link" disabled={loading} onClick={onRefresh}>Refresh streak</button></p> : null}
+    </div>
+    {state ? <ul className="today-streak-days" aria-label="Last seven days">{state.days.map((day) => <li key={day.date} aria-label={`${weekdayLabel.format(asDate(day.date))}, ${dayLabel.format(asDate(day.date))}: ${day.qualified ? "qualified" : "not qualified"}${day.date === state.today ? ", today" : ""}`} aria-current={day.date === state.today ? "date" : undefined}>
+      <span aria-hidden="true">{weekdayLabel.format(asDate(day.date)).slice(0, 1)}</span><span aria-hidden="true" className={`today-streak-dot${day.qualified ? " qualified" : day.date < state.today ? " missed" : ""}${day.date === state.today ? " today" : ""}`} />
+    </li>)}</ul> : null}
+  </section>;
+}
+
 export function DailyStreak({ visible, lastSessionId, compact = false }: { visible: boolean; lastSessionId: string | null; compact?: boolean }) {
   const [state, setState] = useState<StreakState | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -68,15 +82,7 @@ export function DailyStreak({ visible, lastSessionId, compact = false }: { visib
   const today = state?.days.find((day) => day.date === state.today);
   const active = today?.active_microseconds ?? 0;
 
-  if (compact) return <section className="today-streak" aria-label="Saved focus streak" aria-busy={loading}>
-    <div className="today-streak-copy">
-      {state ? <><strong>{state.current_streak}-day streak</strong><span>{Math.floor(active / 60_000_000)} of {Math.floor(state.threshold_microseconds / 60_000_000)} min focused today</span></> : <span>{loading ? "Loading streak…" : "Streak unavailable"}</span>}
-      {error ? <p className="error" role="alert">{error} <button type="button" className="link" disabled={loading} onClick={() => void refresh()}>Refresh streak</button></p> : null}
-    </div>
-    {state ? <ul className="today-streak-days" aria-label="Last seven days">{state.days.map((day) => <li key={day.date} aria-label={`${weekdayLabel.format(asDate(day.date))}, ${dayLabel.format(asDate(day.date))}: ${day.qualified ? "qualified" : "not qualified"}${day.date === state.today ? ", today" : ""}`} aria-current={day.date === state.today ? "date" : undefined}>
-      <span aria-hidden="true">{weekdayLabel.format(asDate(day.date)).slice(0, 1)}</span><span aria-hidden="true" className={`today-streak-dot${day.qualified ? " qualified" : day.date < state.today ? " missed" : ""}${day.date === state.today ? " today" : ""}`} />
-    </li>)}</ul> : null}
-  </section>;
+  if (compact) return <CompactStreak state={state} loading={loading} error={error} onRefresh={() => void refresh()} />;
 
   return <section className="daily-streak" aria-label="Daily streak" aria-busy={loading}>
     <div className="forest-heading">

@@ -1,0 +1,919 @@
+/* Loaded before styles.css (main.tsx imports App first). Selectors stay stricter than the
+   shared element rules they replace.
+   S10 Settings (Figma 121:21066 / 121:23192 / 124:20226 / 124:21649 / 124:22058): the page
+   width, with a 224px pane list and a flexible pane, 32px apart. S12 Disconnect dialogs
+   (126:21474 / 126:21542). The bCourses assignment review screen (.bcourses) keeps its
+   own column below. */
+
+.settings-shell,
+.connection-dialog.atelier-dialog {
+  /* Figma danger (#b5432f, 5.25:1 under ink-inverse). Candidate shared token. */
+  --settings-danger: #b5432f;
+  --settings-on-ink-muted: color-mix(in srgb, var(--color-ink-inverse) 70%, transparent);
+}
+
+@media (prefers-color-scheme: dark) {
+  .settings-shell,
+  .connection-dialog.atelier-dialog {
+    --settings-danger: #e2735c;
+  }
+}
+
+/* ---------- Page column ---------- */
+
+section.settings-shell:not([hidden]),
+section.bcourses:not([hidden]) {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0 auto 1.5rem;
+  padding-top: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  min-width: 0;
+}
+
+section.settings-shell:not([hidden]) { max-width: none; }
+section.bcourses:not([hidden]) { max-width: none; }
+
+/* An author display value replaces the hidden attribute. Keep inactive screens off. */
+:is(section.settings-shell, section.bcourses, section.google)[hidden] {
+  display: none;
+}
+
+:is(.settings-shell, .bcourses, .connection-dialog.atelier-dialog) {
+  overflow-wrap: anywhere;
+}
+
+.settings-shell-head {
+  min-height: 36px;
+}
+
+.settings-shell-head,
+.bcourses .forest-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.settings-shell-head h2,
+.bcourses .forest-heading h2 {
+  margin: 0;
+  min-width: 0;
+  font-size: 28px;
+  font-weight: 500;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+}
+
+.settings-body {
+  display: grid;
+  grid-template-columns: 224px minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+/* ---------- Pane list (Figma "Settings pane list" 92:1544) ---------- */
+
+.settings-nav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.settings-shell .settings-nav-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  min-height: var(--size-control);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-pill);
+  color: var(--color-ink);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.3;
+  text-decoration: none;
+  min-width: 0;
+}
+
+.settings-shell .settings-nav-sub {
+  min-height: 48px;
+  padding: 6px var(--space-3);
+  font-weight: 400;
+}
+
+.settings-nav-indent {
+  flex: none;
+  width: 20px;
+}
+
+.settings-nav-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.settings-nav-text .settings-nav-label {
+  font-size: 13px;
+}
+
+.settings-nav-label,
+.settings-nav-status {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+.settings-nav-status {
+  color: var(--color-ink-muted);
+  font-size: 12px;
+}
+
+.settings-shell .settings-nav-item:hover:not([aria-current="page"]) {
+  background: color-mix(in srgb, var(--color-ink) 6%, transparent);
+}
+
+.settings-shell .settings-nav-item[aria-current="page"] {
+  background: var(--color-ink);
+  color: var(--color-ink-inverse);
+}
+
+.settings-shell .settings-nav-item[aria-current="page"] .settings-nav-status {
+  color: var(--settings-on-ink-muted);
+}
+
+/* ---------- Pane ---------- */
+
+.settings-pane,
+.settings-pane-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  min-width: 0;
+}
+
+.settings-shell .settings-pane-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+
+/* Focused headings keep the shared 2px ink :focus-visible ring (as on Track), so keyboard
+   users see where a pane switch moved them; pointer clicks do not show it. */
+
+/* Settings group: header, Rows card, footer, 8px apart. */
+.settings-group,
+.settings-course-panel:not(:empty) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.settings-course-panel:not(:empty) {
+  gap: var(--space-6);
+}
+
+.settings-course-panel:empty {
+  display: none;
+}
+
+.settings-shell .settings-group-label {
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.settings-group-footer,
+.settings-dialog-lead {
+  margin: 0;
+  max-width: 68ch;
+  min-width: 0;
+  color: var(--color-ink-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.settings-dialog-lead {
+  color: var(--color-ink);
+  font-size: 14px;
+}
+
+.settings-fieldset {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.settings-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.settings-rows {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  list-style: none;
+}
+
+.settings-rows > li {
+  position: relative;
+  margin: 0;
+  min-width: 0;
+}
+
+/* Hairline inset 16, off on the last row. */
+.settings-rows > li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: var(--space-4);
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: var(--color-line);
+  pointer-events: none;
+}
+
+.settings-shell .settings-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 56px;
+  padding: var(--space-2) var(--space-4);
+  color: var(--color-ink);
+  min-width: 0;
+}
+
+.settings-tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  background: var(--color-wood-100);
+  color: var(--color-ink);
+}
+
+.settings-row-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.5;
+}
+
+.settings-row-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 14px;
+  min-width: 0;
+}
+
+.settings-row-detail {
+  color: var(--color-ink-muted);
+  font-size: 13px;
+  line-height: 19px;
+  min-width: 0;
+}
+
+.settings-row-accessory {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  max-width: 100%;
+  margin-left: auto;
+}
+
+.settings-path {
+  font-variant-numeric: tabular-nums;
+  user-select: all;
+}
+
+/* Chevron row: opens a detail pane. */
+.settings-shell a.settings-row-link {
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.settings-shell a.settings-row-link:hover {
+  background: color-mix(in srgb, var(--color-ink) 4%, transparent);
+}
+
+.settings-row-chevron {
+  color: var(--color-ink-muted);
+  opacity: 0.8;
+}
+
+/* Checkbox row (Figma Checkbox 5:120): round 20px check in a 32px target; checked is ink. */
+.settings-shell label.settings-row-check {
+  cursor: pointer;
+  font-size: inherit;
+}
+
+.settings-check-target {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--size-control-sm);
+  height: var(--size-control-sm);
+  border-radius: var(--radius-pill);
+}
+
+.settings-shell input.settings-check-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.settings-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  border: 1.5px solid var(--color-line-strong);
+  border-radius: var(--radius-pill);
+  color: transparent;
+  pointer-events: none;
+}
+
+.settings-check .icon { width: 16px; height: 16px; }
+
+.settings-check-input:checked + .settings-check {
+  border-color: var(--color-ink);
+  background: var(--color-ink);
+  color: var(--color-ink-inverse);
+}
+
+.settings-row-check:hover .settings-check-target {
+  background: color-mix(in srgb, var(--color-ink) 6%, transparent);
+}
+
+.settings-row-check:hover .settings-check-input:not(:checked) + .settings-check {
+  border-color: var(--color-ink-muted);
+}
+
+.settings-check-input:focus-visible + .settings-check {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 4px;
+}
+
+.settings-check-input:disabled + .settings-check { opacity: 0.5; }
+
+.calendar-swatch { flex: none; }
+
+/* Danger row: alone in its group, title only, always opens a confirmation. */
+.settings-shell .settings-rows > li > button.settings-row-danger {
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 56px;
+  height: auto;
+  padding: var(--space-2) var(--space-4);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--settings-danger);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.5;
+  text-align: left;
+}
+
+.settings-shell .settings-rows > li > button.settings-row-danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--settings-danger) 6%, transparent);
+}
+
+.settings-shell .settings-rows > li > button.settings-row-danger:focus-visible {
+  outline-offset: -2px;
+}
+
+.settings-actions,
+.settings-feedback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.settings-feedback {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.settings-actions > .settings-group-footer {
+  flex: 1 1 100%;
+}
+
+/* ---------- Icons (Atelier library, Figma 3:65 / 119:1438 / 3:78 / 3:96 / 3:108 / 3:6) ---------- */
+
+.settings-icon-calendar { --icon: url("./assets/atelier/calendar.svg"); }
+.settings-icon-book { --icon: url("./assets/atelier/book.svg"); }
+.settings-icon-sparkle { --icon: url("./assets/atelier/sparkle-assistant.svg"); }
+.settings-icon-folder { --icon: url("./assets/atelier/folder.svg"); }
+.settings-icon-link { --icon: url("./assets/atelier/link-md.svg"); }
+.settings-icon-check { --icon: url("./assets/atelier/check-assistant.svg"); }
+
+/* ---------- Notices and callouts ---------- */
+
+.settings-note,
+.bcourses .settings-note {
+  margin: 0;
+  max-width: 68ch;
+  padding: var(--space-2) var(--space-3);
+  border-left: 3px solid var(--color-wood-400);
+  border-radius: var(--radius-sm);
+  background: var(--color-wood-100);
+  color: var(--color-ink);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.settings-callout {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-left: 3px solid var(--color-warning);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--color-warning) 12%, var(--color-surface));
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.settings-shell .settings-callout,
+.connection-dialog.atelier-dialog .settings-callout {
+  color: var(--color-ink);
+}
+
+.settings-safeguard,
+.settings-sync-change {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4);
+  border: 1px solid color-mix(in srgb, var(--color-warning) 42%, var(--color-line));
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-warning) 10%, var(--color-surface));
+}
+
+.settings-safeguard .settings-callout {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.settings-sync-change h3 { margin: 0; }
+
+.settings-sync-delta {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  max-width: 100%;
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--color-wood-100);
+  color: var(--color-ink);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+/* ---------- Buttons (Figma Button 4:130): primary accent, secondary raised, tertiary text ---------- */
+
+:is(.settings-shell, .bcourses, .connection-dialog.atelier-dialog) :is(button, a.settings-action-link) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: auto;
+  max-width: 100%;
+  min-height: var(--size-control);
+  height: auto;
+  padding: var(--space-2) var(--space-4);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.3;
+  text-align: center;
+  min-width: 0;
+  text-decoration: none;
+  white-space: normal;
+}
+
+:is(.settings-shell, .bcourses, .connection-dialog.atelier-dialog) :is(button.secondary, a.settings-action-link) {
+  border: 1px solid var(--color-line-strong);
+  background: var(--color-surface-raised);
+  color: var(--color-ink);
+}
+
+:is(.settings-shell, .bcourses, .connection-dialog.atelier-dialog) button.link {
+  min-height: var(--size-control-sm);
+  padding: var(--space-1) var(--space-3);
+  border-color: transparent;
+  background: transparent;
+  color: var(--color-ink);
+  font-size: 13px;
+  text-decoration: none;
+}
+
+.settings-shell .settings-shell-head > button.link {
+  min-height: 36px;
+  font-size: 14px;
+}
+
+/* Disabled primary: sunken fill with muted label (Figma Button 4:130 Disabled). */
+:is(.settings-shell, .connection-dialog.atelier-dialog) button:not(.secondary):not(.link):not(.settings-danger):not(.settings-row):disabled {
+  background: var(--color-surface-sunken);
+  color: var(--color-ink-muted);
+  opacity: 1;
+}
+
+:is(.settings-shell, .bcourses, .connection-dialog.atelier-dialog) button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-accent) 88%, var(--color-ink));
+}
+
+:is(.settings-shell, .bcourses, .connection-dialog.atelier-dialog) :is(button.secondary, a.settings-action-link):hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-ink) 6%, var(--color-surface-raised));
+}
+
+:is(.settings-shell, .bcourses, .connection-dialog.atelier-dialog) button.link:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-ink) 6%, transparent);
+}
+
+:is(.settings-shell, .connection-dialog.atelier-dialog) button.settings-danger {
+  border: 0;
+  background: var(--settings-danger);
+  color: var(--color-ink-inverse);
+}
+
+:is(.settings-shell, .connection-dialog.atelier-dialog) button.settings-danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--settings-danger) 86%, var(--color-ink));
+}
+
+:is(.settings-shell, .bcourses, .connection-dialog.atelier-dialog) :focus-visible {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 2px;
+}
+
+:is(.settings-shell, .bcourses, .connection-dialog.atelier-dialog) .form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0;
+  min-width: 0;
+}
+
+.bcourses .form-actions > :is(p, .settings-callout) {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+.settings-shell a:not(.settings-row-link):not(.settings-nav-item):not(.settings-action-link) {
+  color: var(--color-accent);
+}
+
+/* ---------- Inline token form (Figma 124:19453) ---------- */
+
+.settings-setup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.settings-setup-inline .form-actions {
+  margin-top: var(--space-2);
+}
+
+:is(.settings-shell, .connection-dialog.atelier-dialog) .connection-field {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  min-width: 0;
+  color: var(--color-ink);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+:is(.settings-shell, .connection-dialog.atelier-dialog) .connection-field input {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  height: var(--size-control);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-raised);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 400;
+}
+
+:is(.settings-shell, .connection-dialog.atelier-dialog) .connection-field input::placeholder {
+  color: var(--color-ink-muted);
+}
+
+.connection-dialog.atelier-dialog input[type="file"] {
+  height: auto;
+  min-height: var(--size-control);
+  padding: var(--space-2) var(--space-3);
+  overflow: hidden;
+}
+
+:is(.settings-shell, .connection-dialog.atelier-dialog) .connection-field input:focus-visible {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 0;
+  border-color: var(--color-ink);
+}
+
+/* ---------- bCourses assignment review screen (#bcourses) ---------- */
+
+.bcourses > :is(button, a) { align-self: flex-start; }
+
+.bcourses h3 {
+  margin: 0;
+  min-width: 0;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+}
+
+.bcourses p { margin: 0; min-width: 0; }
+
+.bcourses .bcourses-setup {
+  padding: var(--space-4);
+  border-left: 3px solid var(--color-wood-400);
+  border-radius: var(--radius-sm);
+  background: var(--color-wood-100);
+  color: var(--color-ink);
+}
+
+.bcourses .bcourses-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-2);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  list-style: none;
+}
+
+.settings-sync-change .bcourses-list {
+  background: transparent;
+  padding: 0;
+}
+
+.bcourses .bcourses-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-raised);
+}
+
+.bcourses .bcourses-item-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.bcourses .bcourses-item-text strong {
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.bcourses .bcourses-item-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  margin-left: auto;
+}
+
+.bcourses a { overflow-wrap: anywhere; }
+
+.bcourses details > summary {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-height: var(--size-control-sm);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-pill);
+  color: var(--color-ink);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.bcourses details > summary:hover {
+  background: color-mix(in srgb, var(--color-ink) 6%, transparent);
+}
+
+.bcourses .muted { color: var(--color-ink-muted); }
+
+/* ---------- Dialogs (S12 126:21474 / 126:21542): centered 480, glass, 24 padding/radius ---------- */
+
+.connection-dialog.atelier-dialog {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  width: min(30rem, calc(100vw - 2rem));
+  max-width: calc(100vw - 2rem);
+  max-height: min(calc(100vh - 2rem), calc(100dvh - 2rem));
+  margin: auto;
+  padding: var(--space-6);
+  overflow: auto;
+  border: 1px solid rgb(255 255 255 / 70%);
+  border-radius: 24px;
+  background: color-mix(in srgb, var(--color-surface) 82%, transparent);
+  -webkit-backdrop-filter: blur(var(--blur-glass));
+  backdrop-filter: blur(var(--blur-glass));
+  color: var(--color-ink);
+  box-shadow: 0 8px 32px rgb(42 36 32 / 8%);
+}
+
+.connection-dialog.atelier-dialog:not([open]) { display: none; }
+
+.connection-dialog.atelier-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.connection-dialog.atelier-dialog::backdrop {
+  background: rgb(42 36 32 / 28%);
+}
+
+.connection-dialog.atelier-dialog h3 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+
+.connection-dialog.atelier-dialog .settings-consequence {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.connection-dialog.atelier-dialog .settings-consequence p { margin: 0; }
+
+.connection-dialog.atelier-dialog .form-actions { justify-content: flex-end; }
+
+.connection-dialog.atelier-dialog .google-sharing {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.connection-dialog.atelier-dialog .google-sharing li {
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-sunken);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+@media (prefers-color-scheme: dark) {
+  .connection-dialog.atelier-dialog {
+    border-color: var(--color-line);
+    box-shadow: 0 8px 32px rgb(0 0 0 / 45%);
+  }
+
+  .connection-dialog.atelier-dialog::backdrop {
+    background: rgb(0 0 0 / 55%);
+  }
+}
+
+/* ---------- Reflow ---------- */
+
+/* 800: constrain the 960 pattern; the pane list narrows before the pane does. */
+@media (max-width: 60rem) {
+  .settings-body {
+    grid-template-columns: 200px minmax(0, 1fr);
+    gap: var(--space-6);
+  }
+}
+
+/* 640: the pane list stacks above the pane and wraps; rows wrap their accessories. */
+@media (max-width: 45rem) {
+  .settings-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .settings-nav {
+    flex-flow: row wrap;
+    gap: var(--space-2);
+  }
+
+  .settings-shell .settings-nav-item {
+    flex: 1 1 calc(50% - var(--space-2));
+    border: 1px solid var(--color-line);
+  }
+
+  .settings-shell .settings-nav-item[aria-current="page"] {
+    border-color: var(--color-ink);
+  }
+
+  .settings-shell .settings-row {
+    flex-wrap: wrap;
+  }
+
+  .settings-row-text {
+    flex: 1 1 12rem;
+  }
+
+  .connection-dialog.atelier-dialog {
+    padding: var(--space-4);
+  }
+
+  .bcourses .bcourses-item-actions {
+    align-items: stretch;
+  }
+}
+
+@media (max-width: 24rem) {
+  .connection-dialog.atelier-dialog .form-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .connection-dialog.atelier-dialog .form-actions > button {
+    width: 100%;
+  }
+
+  .settings-shell .settings-nav-item {
+    flex-basis: 100%;
+  }
+}

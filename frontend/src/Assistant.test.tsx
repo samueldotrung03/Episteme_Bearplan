@@ -9,14 +9,38 @@ const summary = { tool: "get_time_summary", arguments: {}, data: { active_micros
   completion: { completed: 1, total: 3 }, days: [{ date: "2026-11-01", active_microseconds: 60000001 }], days_truncated: false } };
 const reply = { answer: "A model reply.", model: "qwen3:4b", elapsed_seconds: 1.2, rounds: 2, read_only: true, sources: [summary] };
 
+test("rail and chat pane frame the page; the context line names the project and planned week", async () => {
+  vi.spyOn(globalThis, "fetch").mockResolvedValue(json(status));
+  const view = render(<Assistant visible projectId="project" date="2026-10-26" />);
+  await screen.findByRole("option", { name: "qwen3:4b" });
+  const rail = screen.getByRole("complementary", { name: "Chats" });
+  expect(within(rail).getByRole("button", { name: "New chat" })).toBeVisible();
+  expect(within(rail).getByRole("searchbox", { name: "Search chats" })).toBeVisible();
+  expect(within(rail).getByText("Your chats will appear here.")).toBeVisible();
+  const column = view.container.querySelector(".assistant-column") as HTMLElement;
+  expect(column).not.toContainElement(rail);
+  expect(within(column).getByText("Context: selected project · plan for Oct 26 – Nov 1")).toBeVisible();
+  expect(within(column).getByRole("button", { name: "What should I focus on today?" })).toBeEnabled();
+  expect(within(column).getByRole("textbox", { name: "Question" })).toHaveAttribute("placeholder", "Ask about your work…");
+  expect(within(column).getByText("Sees your tasks, calendar events, goals and bCourses due dates. Nothing leaves this laptop.")).toBeVisible();
+  expect(within(column).getByText("· runs on this laptop")).toBeVisible();
+  expect(within(column).getByText(/each question is answered on its own/)).toBeVisible();
+  view.rerender(<Assistant visible projectId="project" projectName="Math 55" date="2026-10-26" />);
+  expect(screen.getByText("Context: Math 55 · plan for Oct 26 – Nov 1")).toBeVisible();
+  view.rerender(<Assistant visible projectId={null} />);
+  expect(screen.getByText("Context: all projects · this week's plan")).toBeVisible();
+});
+
 test("does not contact Ollama when hidden; shows actionable unavailable state and retries", async () => {
-  const fetcher = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(json({ error: { message: "Open Ollama, then refresh models." } }, 503)).mockResolvedValue(json(status));
+  const fetcher = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(json({ error: { code: "ollama_unavailable", message: "Open Ollama, then refresh models." } }, 503)).mockResolvedValue(json(status));
   const view = render(<Assistant visible={false} projectId={null} />);
   expect(fetcher).not.toHaveBeenCalled();
   view.rerender(<Assistant visible projectId={null} />);
   expect(await screen.findByRole("alert")).toHaveTextContent("Open Ollama");
   expect(screen.getByRole("button", { name: "Ask" })).toBeDisabled();
-  await userEvent.click(screen.getByRole("button", { name: "Refresh models" }));
+  expect(screen.getByText("Local model isn’t running")).toBeVisible();
+  expect(screen.getByRole("link", { name: "Open Settings" })).toHaveAttribute("href", "#settings");
+  await userEvent.click(screen.getByRole("button", { name: "Try again" }));
   expect(await screen.findByRole("option", { name: "qwen3:4b" })).toBeInTheDocument();
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
@@ -30,6 +54,10 @@ test("keyboard submission carries context and renders exact source values indepe
   screen.getByRole("button", { name: "Ask" }).focus();
   await user.keyboard("{Enter}");
   expect(await screen.findByText("A model reply.")).toBeVisible();
+  expect(within(screen.getByRole("complementary", { name: "Chats" })).getByRole("button", { name: "How much saved time?" })).toHaveAttribute("aria-current", "true");
+  expect(screen.getByRole("heading", { level: 2, name: "How much saved time?" })).toBeVisible();
+  expect(screen.queryByText("All-time saved active time: 1 min 0.000001 s")).not.toBeVisible();
+  await user.click(screen.getByText("Sources used · 1"));
   expect(screen.getByText("All-time saved active time: 1 min 0.000001 s")).toBeVisible();
   expect(screen.getByText("Current leaf completion: 1 of 3")).toBeVisible();
   const body = JSON.parse((fetcher.mock.calls[1][1] as RequestInit).body as string);
@@ -45,14 +73,17 @@ test("cancel aborts inference and ignores late reply while preserving question",
   await screen.findByRole("option", { name: "qwen3:4b" });
   await user.type(screen.getByRole("textbox", { name: "Question" }), "Today's plan?");
   await user.click(screen.getByRole("button", { name: "Ask" }));
-  expect(screen.getByRole("button", { name: "Looking up…" })).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "Ask" })).not.toBeInTheDocument();
+  expect(screen.getByRole("textbox", { name: "Question" })).toHaveAttribute("placeholder", "Answering… press Esc to stop");
+  expect(screen.getByText("· thinking on this laptop")).toBeVisible();
   const signal = (fetcher.mock.calls[1][1] as RequestInit).signal;
-  await user.click(screen.getByRole("button", { name: "Cancel question" }));
+  await user.click(screen.getByRole("button", { name: "Stop answering" }));
   expect(signal?.aborted).toBe(true);
   await act(async () => resolve(json(reply)));
   expect(screen.queryByText("A model reply.")).not.toBeInTheDocument();
   expect(screen.getByRole("textbox")).toHaveValue("Today's plan?");
   expect(screen.getByRole("button", { name: "Ask" })).toBeEnabled();
+  expect(screen.getByText("Your chats will appear here.")).toBeVisible();
 });
 
 test("navigation cancels outstanding request and discards old results on reentry", async () => {
@@ -97,6 +128,7 @@ test("task sources render plain untrusted text, preserve dates and explain trunc
   await screen.findByRole("option", { name: "qwen3:4b" });
   await user.type(screen.getByRole("textbox"), "Past plan");
   await user.click(screen.getByRole("button", { name: "Ask" }));
+  await user.click(await screen.findByText("Sources used · 1"));
   expect(await screen.findByText("<script>bad()</script>")).toBeVisible();
   expect(view.container.querySelector("script")).toBeNull();
   expect(screen.getByText(/Frozen history/)).toBeVisible();
@@ -207,4 +239,110 @@ test("a week carryover card lists each task's same-weekday date and unchanged de
   await user.click(card.getByRole("button", { name: "Apply" }));
   expect(await card.findByText("Applied.")).toBeVisible();
   expect(JSON.parse((fetcher.mock.calls[2][1] as RequestInit).body as string).proposal.expected.preview_token).toBe("tok");
+});
+
+test("Enter asks from the composer and Shift+Enter adds a line", async () => {
+  const fetcher = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(json(status)).mockResolvedValue(json(reply));
+  const user = userEvent.setup();
+  render(<Assistant visible projectId={null} />);
+  await screen.findByRole("option", { name: "qwen3:4b" });
+  const box = screen.getByRole("textbox", { name: "Question" });
+  await user.type(box, "First line{Shift>}{Enter}{/Shift}second");
+  expect(box).toHaveValue("First line\nsecond");
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  await user.type(box, "{Enter}");
+  expect(await screen.findByText("A model reply.")).toBeVisible();
+  expect(JSON.parse((fetcher.mock.calls[1][1] as RequestInit).body as string).prompt).toBe("First line\nsecond");
+  expect(screen.getByRole("textbox", { name: "Question" })).toHaveValue("");
+});
+
+test("a suggestion asks immediately and keeps any typed draft", async () => {
+  const fetcher = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(json(status)).mockResolvedValue(json(reply));
+  const user = userEvent.setup();
+  render(<Assistant visible projectId={null} />);
+  await screen.findByRole("option", { name: "qwen3:4b" });
+  await user.type(screen.getByRole("textbox", { name: "Question" }), "draft");
+  await user.click(screen.getByRole("button", { name: "What's due this week?" }));
+  expect(await screen.findByText("A model reply.")).toBeVisible();
+  expect(JSON.parse((fetcher.mock.calls[1][1] as RequestInit).body as string).prompt).toBe("What's due this week?");
+  expect(screen.getByRole("textbox", { name: "Question" })).toHaveValue("draft");
+  expect(screen.queryByRole("button", { name: "What should I focus on today?" })).not.toBeInTheDocument();
+});
+
+test("chats stay in the rail for this page; switching back keeps an applied card applied", async () => {
+  const applied = { operation_id: "op", kind: "complete_task", summary: 'Mark "Essay" complete', applied_at: "x", undoable: true, replayed: false };
+  const fetcher = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(json(status)).mockResolvedValueOnce(json(proposing))
+    .mockResolvedValueOnce(json(applied)).mockResolvedValueOnce(json({ ...reply, answer: "Second answer." }));
+  const user = userEvent.setup();
+  render(<Assistant visible projectId={null} />);
+  await ask(user);
+  await user.click(screen.getByRole("button", { name: "Apply" }));
+  expect(await screen.findByText("Applied.")).toBeVisible();
+  const rail = within(screen.getByRole("complementary", { name: "Chats" }));
+  await user.click(rail.getByRole("button", { name: "New chat" }));
+  expect(screen.queryByText("Applied.")).not.toBeInTheDocument();
+  expect(screen.getByText("Ask about your plan, your deadlines or what to do next. For example:")).toBeVisible();
+  await user.type(screen.getByRole("textbox", { name: "Question" }), "Another question");
+  await user.click(screen.getByRole("button", { name: "Ask" }));
+  expect(await screen.findByText("Second answer.")).toBeVisible();
+  expect(rail.getByRole("heading", { name: "Today" })).toBeVisible();
+  const rows = rail.getAllByRole("button").filter((button) => button.classList.contains("assistant-chat-row"));
+  expect(rows.map((row) => row.textContent)).toEqual(["Another question", "Complete Essay"]);
+  await user.click(rail.getByRole("button", { name: "Complete Essay" }));
+  expect(screen.getByText("Applied.")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Apply" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Undo" })).toBeVisible();
+  expect(fetcher).toHaveBeenCalledTimes(4);
+});
+
+test("search filters chats by title and messages; Escape clears it", async () => {
+  vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(json(status)).mockResolvedValue(json({ ...reply, answer: "Read the primary source first." }));
+  const user = userEvent.setup();
+  render(<Assistant visible projectId={null} />);
+  await screen.findByRole("option", { name: "qwen3:4b" });
+  await user.type(screen.getByRole("textbox", { name: "Question" }), "Seminar prep");
+  await user.click(screen.getByRole("button", { name: "Ask" }));
+  await screen.findByText("Read the primary source first.");
+  const rail = within(screen.getByRole("complementary", { name: "Chats" }));
+  const search = rail.getByRole("searchbox", { name: "Search chats" });
+  await user.type(search, "primary");
+  expect(rail.getByRole("heading", { name: "1 result" })).toBeVisible();
+  expect(rail.getByText(/Read the primary source first\./)).toBeVisible();
+  await user.clear(search);
+  await user.type(search, "biology");
+  expect(rail.getByText("No chats match “biology”. Search looks at chat titles and messages in this window.")).toBeVisible();
+  await user.keyboard("{Escape}");
+  expect(search).toHaveValue("");
+  expect(rail.getByRole("heading", { name: "Today" })).toBeVisible();
+});
+
+test("Show chats toggles the rail and Escape closes it back to the toggle", async () => {
+  vi.spyOn(globalThis, "fetch").mockResolvedValue(json(status));
+  const user = userEvent.setup();
+  const view = render(<Assistant visible projectId={null} />);
+  await screen.findByRole("option", { name: "qwen3:4b" });
+  const toggle = screen.getByRole("button", { name: "Show chats" });
+  expect(toggle).toHaveAttribute("aria-controls", "assistant-chats");
+  expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await user.click(toggle);
+  const section = view.container.querySelector(".atelier-assistant") as HTMLElement;
+  expect(section).toHaveClass("is-rail-open");
+  expect(screen.getByRole("button", { name: "Hide chats" })).toHaveAttribute("aria-expanded", "true");
+  expect(screen.getByRole("button", { name: "New chat" })).toHaveFocus();
+  await user.keyboard("{Escape}");
+  expect(section).not.toHaveClass("is-rail-open");
+});
+
+test("Escape stops an answer in progress and returns the question to the composer", async () => {
+  const fetcher = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(json(status)).mockImplementationOnce(() => new Promise(() => undefined));
+  const user = userEvent.setup();
+  render(<Assistant visible projectId={null} />);
+  await screen.findByRole("option", { name: "qwen3:4b" });
+  await user.type(screen.getByRole("textbox", { name: "Question" }), "Long one");
+  await user.click(screen.getByRole("button", { name: "Ask" }));
+  expect(screen.getByText("Long one")).toBeVisible();
+  await user.keyboard("{Escape}");
+  expect((fetcher.mock.calls[1][1] as RequestInit).signal?.aborted).toBe(true);
+  expect(screen.getByRole("textbox", { name: "Question" })).toHaveValue("Long one");
+  expect(screen.queryByRole("button", { name: "Stop answering" })).not.toBeInTheDocument();
 });

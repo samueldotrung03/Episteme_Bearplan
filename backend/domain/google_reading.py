@@ -208,13 +208,26 @@ def list_events(db: Database, start: str, end: str) -> list[SourceEvent]:
     return [_event(row) for row in rows]
 
 
+def _calendar_day(day: date) -> str:
+    """Weekday and month from strftime. The day number is plain: Windows rejects %-d."""
+    return f"{day.strftime('%a %b')} {day.day}"
+
+
+def _clock(moment: datetime) -> str:
+    """12-hour clock without a leading zero. Windows rejects %-I."""
+    return f"{moment.hour % 12 or 12}:{moment.strftime('%M %p')}"
+
+
 def _when(event: SourceEvent) -> str:
     if event.all_day:
-        return event.first_day.strftime("%a %b %-d") + ("" if event.last_day == event.first_day else event.last_day.strftime(" – %a %b %-d")) + ", all day"
+        span = _calendar_day(event.first_day)
+        if event.last_day != event.first_day:
+            span += f" – {_calendar_day(event.last_day)}"
+        return span + ", all day"
     calendar = ApplicationCalendar.from_environment()
     begins = calendar.localize(datetime.fromisoformat(event.start_at or ""))
     finishes = calendar.localize(datetime.fromisoformat(event.end_at or event.start_at or ""))
-    return begins.strftime("%a %b %-d, %-I:%M %p") + finishes.strftime(" – %-I:%M %p")
+    return f"{_calendar_day(begins)}, {_clock(begins)} – {_clock(finishes)}"
 
 
 def add_event_task(db: Database, calendar_id: str, event_id: str) -> AddedEvent:

@@ -1,5 +1,5 @@
 import { vi } from "vitest";
-import { getConnections, getStreaks, startTimer, syncGoogleTasks, type ConnectionsState } from "./api";
+import { getConnections, getStreaks, orderPlacement, startTimer, syncGoogleTasks, type ConnectionsState } from "./api";
 
 const operationId = "00000000-0000-4000-8000-000000000001";
 const taskId = "00000000-0000-4000-8000-000000000002";
@@ -57,5 +57,28 @@ test("the local API client retains the structured error code with the message an
   }, 502));
   await expect(syncGoogleTasks()).rejects.toMatchObject({
     status: 502, code: "google_other_account", message: "Review this account.", field: "account",
+  });
+});
+
+test("ordering a placement sends both day signatures and leaves start time out of the body", async () => {
+  const order = [{ id: "p1", revision: 1 }, { id: "p2", revision: 2 }];
+  const fetcher = vi.spyOn(globalThis, "fetch").mockResolvedValue(json({
+    id: "p1", task_id: "t", planned_date: "2026-11-11", position: 1, start_time: "14:00",
+    created_at: "2026-11-11T12:00:00Z", updated_at: "2026-11-11T12:00:00Z", revision: 2,
+  }));
+  await orderPlacement("p1", "2026-11-11", 1, order, order);
+  expect(fetcher).toHaveBeenCalledWith("/api/placements/p1/order", expect.objectContaining({
+    method: "PUT",
+    body: JSON.stringify({ planned_date: "2026-11-11", position: 1, source_order: order, destination_order: order }),
+  }));
+  expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body))).not.toHaveProperty("start_time");
+});
+
+test("an order conflict keeps the placement_order_conflict code", async () => {
+  vi.spyOn(globalThis, "fetch").mockResolvedValue(json({
+    error: { code: "placement_order_conflict", message: "This day's plan changed. Refresh the plan and try again; nothing was changed.", field: "order" },
+  }, 409));
+  await expect(orderPlacement("p1", "2026-11-11", 1, [{ id: "p1", revision: 1 }], [{ id: "p1", revision: 1 }])).rejects.toMatchObject({
+    status: 409, code: "placement_order_conflict", field: "order",
   });
 });

@@ -22,7 +22,7 @@ export function ConnectionDialog({ title, busy, onDismiss, children }: {
     };
   }, []);
 
-  return <dialog ref={dialog} className="connection-dialog" aria-labelledby={id} onCancel={(event) => {
+  return <dialog ref={dialog} className="connection-dialog atelier-dialog" aria-labelledby={id} onCancel={(event) => {
     event.preventDefault();
     if (!busy) onDismiss();
   }}>
@@ -31,13 +31,19 @@ export function ConnectionDialog({ title, busy, onDismiss, children }: {
   </dialog>;
 }
 
-export function ConnectionSetup({ provider, onDismiss, onSaved }: {
+/** Credential entry shared by the setup dialog and the inline bCourses connect form
+ * (Figma 124:19453). New input lives only in this form: it is cleared on success and
+ * discarded when the form closes. */
+export function CredentialForm({ provider, inline = false, onCancel, onSaved, onBusy }: {
   provider: SetupProvider;
-  onDismiss: () => void;
+  inline?: boolean;
+  onCancel?: () => void;
   onSaved: (notice?: string) => void;
+  onBusy?: (busy: boolean) => void;
 }) {
   const token = provider === "bCourses";
   const errorId = useId();
+  const hintId = useId();
   const field = useRef<HTMLInputElement>(null);
   const inFlight = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -59,13 +65,18 @@ export function ConnectionSetup({ provider, onDismiss, onSaved }: {
     }
     inFlight.current = true;
     setBusy(true);
+    onBusy?.(true);
     setError("");
     try {
       if (token) await saveBCoursesToken(input.value);
       else if (file) await saveGoogleClient(await file.text());
+      input.value = "";
+      setSelected(false);
       onSaved();
     } catch (caught) {
       if (token && caught instanceof ApiError && caught.code === "bcourses_token_saved_check_unrecorded") {
+        input.value = "";
+        setSelected(false);
         onSaved(caught.message);
         return;
       }
@@ -73,30 +84,44 @@ export function ConnectionSetup({ provider, onDismiss, onSaved }: {
     } finally {
       inFlight.current = false;
       setBusy(false);
+      onBusy?.(false);
     }
   }
 
-  return <ConnectionDialog title={token ? "Set up bCourses token" : "Set up Google sign-in file"} busy={busy} onDismiss={onDismiss}>
-    <p className="muted">{token
-      ? "In bCourses, open Account → Settings → New Access Token, then paste the new token here."
+  const describedBy = [inline ? hintId : "", error ? errorId : ""].filter(Boolean).join(" ") || undefined;
+  return <form className={inline ? "settings-setup settings-setup-inline" : "settings-setup"} onSubmit={save} aria-busy={busy}>
+    <label className="connection-field">
+      {inline ? "Access token" : token ? "New bCourses token" : "Google Desktop app JSON file"}
+      <input ref={field} type={token ? "password" : "file"} autoComplete="off" autoFocus={!inline} required
+        maxLength={token ? 512 : undefined} accept={token ? undefined : ".json,application/json"}
+        placeholder={inline ? "Paste the token from bCourses" : undefined}
+        disabled={busy} aria-invalid={error ? true : undefined} aria-describedby={describedBy}
+        onChange={(event) => {
+          setSelected(token ? Boolean(event.currentTarget.value.trim()) : Boolean(event.currentTarget.files?.length));
+          setError("");
+        }} />
+    </label>
+    {inline ? <p id={hintId} className="settings-group-footer">Stored only on this laptop.</p> : null}
+    {error ? <p id={errorId} className="error settings-callout" role="alert">{error}</p> : null}
+    <div className="form-actions">
+      <button type="submit" disabled={busy || !selected}>{busy ? (inline ? "Connecting…" : "Saving…") : inline ? "Connect" : token ? "Check and save" : "Save sign-in file"}</button>
+      {onCancel ? <button type="button" className="secondary" disabled={busy} onClick={onCancel}>Cancel</button> : null}
+    </div>
+    {busy ? <p role="status" className="settings-group-footer">Waiting for BearPlans to confirm the save…</p> : null}
+  </form>;
+}
+
+export function ConnectionSetup({ provider, onDismiss, onSaved }: {
+  provider: SetupProvider;
+  onDismiss: () => void;
+  onSaved: (notice?: string) => void;
+}) {
+  const token = provider === "bCourses";
+  const [busy, setBusy] = useState(false);
+  return <ConnectionDialog title={token ? "Replace bCourses token" : "Set up Google sign-in file"} busy={busy} onDismiss={onDismiss}>
+    <p className="settings-dialog-lead">{token
+      ? "In bCourses, open Account → Settings → New access token, then paste the new token here. The saved token stays until bCourses accepts the new one."
       : "Choose the OAuth JSON file you downloaded for a Desktop app. Saving a file for a different Desktop app signs you out here. Your local tasks and history stay. Sign in again after saving."}</p>
-    <form onSubmit={save} aria-busy={busy}>
-      <label className="connection-field">
-        {token ? "New bCourses token" : "Google Desktop app JSON file"}
-        <input ref={field} type={token ? "password" : "file"} autoComplete="off" autoFocus required
-          maxLength={token ? 512 : undefined} accept={token ? undefined : ".json,application/json"}
-          disabled={busy} aria-invalid={error ? true : undefined} aria-describedby={error ? errorId : undefined}
-          onChange={(event) => {
-            setSelected(token ? Boolean(event.currentTarget.value.trim()) : Boolean(event.currentTarget.files?.length));
-            setError("");
-          }} />
-      </label>
-      {error ? <p id={errorId} className="error" role="alert">{error}</p> : null}
-      <div className="form-actions">
-        <button type="submit" disabled={busy || !selected}>{busy ? "Saving…" : token ? "Check and save" : "Save sign-in file"}</button>
-        <button type="button" className="secondary" disabled={busy} onClick={onDismiss}>Cancel</button>
-      </div>
-      {busy ? <p role="status">Waiting for BearPlans to confirm the save…</p> : null}
-    </form>
+    <CredentialForm provider={provider} onCancel={onDismiss} onSaved={onSaved} onBusy={setBusy} />
   </ConnectionDialog>;
 }

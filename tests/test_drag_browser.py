@@ -387,3 +387,72 @@ def test_native_drag_failures_stale_conflicts_and_closed_source(browser, evidenc
     finally:
         context.close()
         service.kill()
+
+
+def test_within_day_reorder_keeps_time_conflict_retries_and_closed_week_is_read_only(browser, tmp_path):
+    service = Service(tmp_path / "WithinDayOrder", free_port()).start()
+    context = browser.new_context(viewport={"width": 1440, "height": 1000}, locale="en-US")
+    try:
+        _, morning = http_json("POST", service.url + "/api/tasks", {"title": "Morning reading"})
+        _, afternoon = http_json("POST", service.url + "/api/tasks", {"title": "Afternoon reading"})
+        initial = plan(service)
+        monday = date.fromisoformat(initial["week_start"])
+        _, first = http_json("POST", service.url + "/api/placements", {"task_id": morning["id"], "planned_date": monday.isoformat()})
+        _, second = http_json("POST", service.url + "/api/placements", {"task_id": afternoon["id"], "planned_date": monday.isoformat()})
+        assert http_json("PUT", service.url + f"/api/placements/{first['id']}/time", {"start_time": "09:15"})[0] == 200
+        assert http_json("PUT", service.url + f"/api/placements/{second['id']}/time", {"start_time": "14:30"})[0] == 200
+        page = context.new_page()
+        page.set_default_timeout(5000)
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.goto(service.url)
+        page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Week").click()
+        for width in (640, 800, 1440):
+            page.set_viewport_size({"width": width, "height": 900})
+            assert no_horizontal_overflow(page)
+        page.set_viewport_size({"width": 1440, "height": 1000})
+        column = day_column(page, monday)
+        begin_drag(page, handle(page, "Morning reading", monday))
+        card = column.locator(".planned-card").filter(has_text="Afternoon reading")
+        box = card.bounding_box()
+        assert box
+        page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2, steps=12)
+        expect(page.locator(".drag-indicator")).to_contain_text("Reorder")
+        expect(page.locator(".drag-indicator")).to_contain_text("new position")
+        expect(page.locator(".drag-indicator")).not_to_contain_text("same day: no change")
+        finish_drop(page)
+        dragged = {item["id"]: item for item in plan(service)["placements"]}
+        assert dragged[first["id"]]["position"] == 1 and dragged[first["id"]]["start_time"] == "09:15"
+        assert dragged[second["id"]]["position"] == 0 and dragged[second["id"]]["start_time"] == "14:30"
+
+        def fail_order(route):
+            if route.request.method == "PUT" and route.request.url.endswith("/order"):
+                route.fulfill(status=409, content_type="application/json", body=json.dumps({
+                    "error": {"code": "placement_order_conflict", "field": "order",
+                              "message": "This day's plan changed. Refresh the plan and try again; nothing was changed."},
+                }))
+            else:
+                route.continue_()
+
+        page.route("**/api/placements/**/order", fail_order)
+        page.get_by_role("button", name=f"Move “Afternoon reading” later on {shown(monday)}", exact=True).click()
+        expect(page.get_by_role("alert")).to_contain_text("The plan was refreshed")
+        expect(page.get_by_role("alert")).to_contain_text("Try the move again")
+        assert {item["id"]: item["position"] for item in plan(service)["placements"]}[second["id"]] == 0
+        page.unroute("**/api/placements/**/order", fail_order)
+        page.get_by_role("button", name=f"Move “Afternoon reading” later on {shown(monday)}", exact=True).click()
+        expect(page.get_by_role("alert")).to_have_count(0)
+        retried = {item["id"]: item for item in plan(service)["placements"]}
+        assert retried[second["id"]]["position"] == 1 and retried[second["id"]]["start_time"] == "14:30"
+        assert retried[first["id"]]["start_time"] == "09:15"
+        _, preview = http_json("GET", service.url + f"/api/weeks/{monday.isoformat()}/close-preview")
+        assert http_json("POST", service.url + f"/api/weeks/{monday.isoformat()}/close", {"preview_token": preview["preview_token"]})[0] == 200
+        page.reload()
+        page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Week").click()
+        expect(page.get_by_text("Closed week · read-only history", exact=True)).to_be_visible()
+        expect(page.locator(".placement-drag-handle")).to_have_count(0)
+        expect(page.get_by_role("button", name=re.compile(r"earlier (today|on)|later (today|on)"))).to_have_count(0)
+        assert errors == []
+    finally:
+        context.close()
+        service.kill()

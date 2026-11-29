@@ -1,7 +1,7 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
-import { TaskPlanning } from "./WeeklyPlanner";
+import { TaskPlanning, WeeklyPlanner, type usePlanning } from "./WeeklyPlanner";
 import type { Placement, Planning, Task } from "./api";
 
 const task: Task = {
@@ -40,4 +40,43 @@ it("shows the saved time and can clear it", async () => {
   await userEvent.click(screen.getByText("Move or remove plan"));
   await userEvent.click(screen.getByRole("button", { name: "Clear time" }));
   expect(fetch).toHaveBeenCalledWith("/api/placements/pl1/time", expect.objectContaining({ body: JSON.stringify({ start_time: null }) }));
+});
+
+it("keeps a start time when the placement moves to another day or changes order", async () => {
+  const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } }));
+  const secondTask: Task = { ...task, id: "t2", title: "Reading" };
+  const first = placement("09:00");
+  const second: Placement = { ...placement("14:30"), id: "pl2", task_id: "t2" };
+  const week: Planning = { ...plan(null), tasks: [task, secondTask], placements: [first, second] };
+  const state: ReturnType<typeof usePlanning> = {
+    plan: week, selectedDay: "2026-11-05", loading: false, error: null, setSelectedDay: vi.fn(), refresh: vi.fn(), navigate: vi.fn(),
+  };
+  render(<WeeklyPlanner state={state} projects={[]} onRun={async (work) => { await work(); }} locked={false} />);
+  expect(screen.getByText(/9:00/)).toBeTruthy();
+  expect(screen.getByText(/2:30/)).toBeTruthy();
+  const dataTransfer = { setData: vi.fn(), effectAllowed: "none", dropEffect: "none" };
+  const start = new MouseEvent("dragstart", { bubbles: true, cancelable: true });
+  Object.defineProperty(start, "dataTransfer", { value: dataTransfer });
+  fireEvent(screen.getByRole("img", { name: "Move “Problem set” from Nov 5, 2026" }), start);
+  const drop = new MouseEvent("drop", { bubbles: true, cancelable: true });
+  Object.defineProperty(drop, "dataTransfer", { value: dataTransfer });
+  fireEvent(screen.getByRole("region", { name: "Friday, Nov 6, 2026" }), drop);
+  expect(fetch).toHaveBeenCalledWith("/api/placements/pl1", expect.objectContaining({
+    method: "PATCH", body: JSON.stringify({ planned_date: "2026-11-06" }),
+  }));
+  expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toEqual({ planned_date: "2026-11-06" });
+  expect(screen.getByText(/9:00/)).toBeTruthy();
+  fetch.mockClear();
+  await userEvent.click(screen.getByRole("button", { name: "Move “Problem set” later on Nov 5, 2026" }));
+  const body = JSON.parse(String(fetch.mock.calls[0][1]?.body));
+  expect(String(fetch.mock.calls[0][0])).toBe("/api/placements/pl1/order");
+  expect(body).toEqual({
+    planned_date: "2026-11-05",
+    position: 1,
+    source_order: [{ id: "pl1", revision: 1 }, { id: "pl2", revision: 1 }],
+    destination_order: [{ id: "pl1", revision: 1 }, { id: "pl2", revision: 1 }],
+  });
+  expect(body).not.toHaveProperty("start_time");
+  expect(screen.getByText(/9:00/)).toBeTruthy();
+  expect(screen.getByText(/2:30/)).toBeTruthy();
 });

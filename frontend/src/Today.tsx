@@ -1,8 +1,9 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { ApiError, assignTask, setTaskCompletion, type EarlierUnfinishedTask, type GoogleEvent, type Planning, type Project, type Task } from "./api";
+import { useCallback, useEffect, useId, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { ApiError, assignTask, orderPlacement, setTaskCompletion, type EarlierUnfinishedTask, type GoogleEvent, type Placement, type Planning, type Project, type SourceMarker, type Task } from "./api";
+import { openBCoursesReview, TaskSourceBadges } from "./BCoursesBadges";
 import { DailyStreak } from "./DailyStreak";
+import "./atelier-plan-order.css";
 
-const dateLabel = new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });
 const weekdayLabel = new Intl.DateTimeFormat(undefined, { weekday: "long", timeZone: "UTC" });
 const monthDayLabel = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
 const eventClock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
@@ -18,8 +19,6 @@ type Props = {
   onRun: (work: () => Promise<unknown>, done: string) => Promise<void>;
   onTrack: (taskId: string) => void;
   onRetry: () => void;
-  /** Plan view controls (Today/Week, Projects, Add task) shown beside the title. */
-  headerActions?: ReactNode;
   /** Keyboard shortcuts N, W and P. Omitted handlers leave the key unused. */
   onAddTask?: () => void;
   onShowWeek?: () => void;
@@ -32,10 +31,77 @@ export function formatPlanned(minutes: number): string {
   return hours ? `${hours}h${rest ? ` ${rest}m` : ""}` : `${rest}m`;
 }
 
+/** Planning already returns each day in saved position order. */
+export function orderedDay(placements: Placement[], date: string): Placement[] {
+  return placements.filter((placement) => placement.planned_date === date);
+}
+
+export function placementOrder(day: Placement[]): { id: string; revision: number }[] {
+  return day.map((placement) => ({ id: placement.id, revision: placement.revision }));
+}
+
+/** Insertion index after the moved row is removed. It takes the target row's current slot. */
+export function positionForTarget(day: Placement[], movedId: string, targetId: string): number | null {
+  const ids = day.map((placement) => placement.id);
+  const source = ids.indexOf(movedId);
+  const target = ids.indexOf(targetId);
+  if (source < 0 || target < 0 || source === target) return null;
+  return target;
+}
+
+type NeighborOrder = { earlier: boolean; later: boolean; onEarlier: () => void; onLater: () => void };
+
+function reorderField(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable || target.tagName === "TEXTAREA" || target.tagName === "SELECT") return true;
+  if (target instanceof HTMLInputElement) return !["checkbox", "radio", "button", "submit", "reset"].includes(target.type);
+  return false;
+}
+
+/** Alt+ArrowUp / Alt+ArrowDown steps a focused open card the same way Earlier / Later do. */
+export function onNeighborReorderKey(event: ReactKeyboardEvent<HTMLElement>, order: NeighborOrder | null) {
+  if (!order || event.repeat || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+  if (reorderField(event.target)) return;
+  event.preventDefault();
+  event.stopPropagation();
+  if (event.key === "ArrowUp") {
+    if (order.earlier) order.onEarlier();
+  } else if (order.later) order.onLater();
+}
+
+/** Move one step among the visible rows, measured in the full day order. */
+export function positionBeside(day: Placement[], movedId: string, direction: -1 | 1, visibleIds: string[]): number | null {
+  const visible = day.map((placement) => placement.id).filter((id) => visibleIds.includes(id));
+  const index = visible.indexOf(movedId);
+  const targetId = visible[index + direction];
+  if (index < 0 || !targetId) return null;
+  return positionForTarget(day, movedId, targetId);
+}
+
+export const ORDER_CONFLICT_MESSAGE = "This day's plan changed, so nothing was moved. The plan was refreshed. Try the move again.";
+
+function Grip() {
+  return <svg width="12" height="18" viewBox="0 0 12 18" fill="currentColor" aria-hidden="true"><circle cx="3" cy="3" r="1.5" /><circle cx="9" cy="3" r="1.5" /><circle cx="3" cy="9" r="1.5" /><circle cx="9" cy="9" r="1.5" /><circle cx="3" cy="15" r="1.5" /><circle cx="9" cy="15" r="1.5" /></svg>;
+}
+
 function eventTime(event: GoogleEvent): string {
   if (event.all_day || !event.start_at) return "All day";
   return `${eventClock.format(new Date(event.start_at))} – ${eventClock.format(new Date(event.end_at ?? event.start_at))}`;
 }
+
+type RowOrder = {
+  canEarlier: boolean;
+  canLater: boolean;
+  busy: boolean;
+  over: boolean;
+  onEarlier: () => void;
+  onLater: () => void;
+  onDragStart: (event: DragEvent<HTMLElement>) => void;
+  onDragEnd: () => void;
+  onDragOver: (event: DragEvent<HTMLElement>) => void;
+  onDrop: (event: DragEvent<HTMLElement>) => void;
+};
 
 type RowProps = {
   task: Task;
@@ -43,13 +109,15 @@ type RowProps = {
   startTime: string | null;
   focused: boolean;
   locked: boolean;
+  order: RowOrder | null;
+  marker: SourceMarker | null;
   onFocusRow: () => void;
   onRun: Props["onRun"];
   onTrack: Props["onTrack"];
   onSaved: (id: string, complete: boolean) => void;
 };
 
-function TodayRow({ task, context, startTime, focused, locked, onFocusRow, onRun, onTrack, onSaved }: RowProps) {
+function TodayRow({ task, context, startTime, focused, locked, order, marker, onFocusRow, onRun, onTrack, onSaved }: RowProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const complete = async (value: boolean) => {
@@ -58,20 +126,30 @@ function TodayRow({ task, context, startTime, focused, locked, onFocusRow, onRun
     catch (caught) { setError(caught instanceof ApiError ? caught.message : "Could not save this task. Try again."); }
     finally { setBusy(false); }
   };
-  const className = ["today-task", task.completed ? "today-task-complete" : "", focused ? "today-task-focused" : ""].filter(Boolean).join(" ");
-  return <li className={className} data-task-id={task.id} onFocus={onFocusRow}>
+  const className = ["today-task", task.completed ? "today-task-complete" : "", focused ? "today-task-focused" : "", order?.over ? "reorder-over" : ""].filter(Boolean).join(" ");
+  return <li className={className} data-task-id={task.id} onFocus={onFocusRow}
+    onKeyDown={(event) => onNeighborReorderKey(event, order ? { earlier: order.canEarlier, later: order.canLater, onEarlier: order.onEarlier, onLater: order.onLater } : null)}
+    onDragStart={(event) => { if (!(event.target instanceof Element) || !event.target.closest(".placement-drag-handle")) event.preventDefault(); }}
+    onDragOver={order ? (event) => order.onDragOver(event) : undefined}
+    onDrop={order ? (event) => order.onDrop(event) : undefined}>
+    {order ? <span className="placement-drag-handle" draggable={!order.busy && !locked} role="img" aria-label={`Reorder “${task.title}” in today`} title="Reorder this task. Earlier and Later buttons are available." onDragStart={order.onDragStart} onDragEnd={order.onDragEnd}><Grip /></span> : null}
     <span className="today-check">
       <input id={`today-task-${task.id}`} type="checkbox" checked={task.completed} disabled={busy || locked} aria-label={`${task.title} — ${context}`}
         onChange={(event) => void complete(event.currentTarget.checked)} />
     </span>
     <div className="today-task-content">
       <span className="today-task-title">{task.title}</span>
+      {marker ? <TaskSourceBadges marker={marker} taskTitle={task.title} onReviewChanges={openBCoursesReview} /> : null}
       {!task.completed ? <span className="today-task-context">{context}</span> : null}
       {error ? <p role="alert" className="error">{error}</p> : null}
     </div>
     {!task.completed ? <div className="today-task-trailing">
       {startTime ? <span className="today-task-start">{startTime}</span> : null}
       {task.estimate_minutes ? <span className="today-task-estimate">{task.estimate_minutes} min</span> : null}
+      {order ? <span className="order-controls">
+        <button type="button" className="order-step" aria-label={`Move “${task.title}” earlier today`} disabled={busy || locked || order.busy || !order.canEarlier} onClick={order.onEarlier}>Earlier</button>
+        <button type="button" className="order-step" aria-label={`Move “${task.title}” later today`} disabled={busy || locked || order.busy || !order.canLater} onClick={order.onLater}>Later</button>
+      </span> : null}
       <button type="button" className={`today-start${focused ? " primary" : ""}`} aria-label={`Start ${task.title}`} disabled={busy || locked} onClick={() => onTrack(task.id)}>
         <span className="icon icon-play" aria-hidden="true" />Start
       </button>
@@ -86,7 +164,7 @@ export function earlierFrom(date: string, today: string): string {
   return `from ${days >= 1 && days <= 6 ? weekdayLabel.format(when) : monthDayLabel.format(when)}`;
 }
 
-function EarlierRow({ task, today, locked, onRun }: { task: EarlierUnfinishedTask; today: string; locked: boolean; onRun: Props["onRun"] }) {
+function EarlierRow({ task, today, locked, onRun, marker }: { task: EarlierUnfinishedTask; today: string; locked: boolean; onRun: Props["onRun"]; marker: SourceMarker | null }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const context = [task.project_name, task.parent_title, earlierFrom(task.last_planned_date, today)].filter(Boolean).join(" · ");
@@ -101,6 +179,7 @@ function EarlierRow({ task, today, locked, onRun }: { task: EarlierUnfinishedTas
     </span>
     <div className="today-task-content">
       <span className="today-task-title">{task.title}</span>
+      {marker ? <TaskSourceBadges marker={marker} taskTitle={task.title} onReviewChanges={openBCoursesReview} /> : null}
       <span className="today-task-context">{context}</span>
       {error ? <p role="alert" className="error">{error}</p> : null}
     </div>
@@ -108,7 +187,7 @@ function EarlierRow({ task, today, locked, onRun }: { task: EarlierUnfinishedTas
   </li>;
 }
 
-function EarlierUnfinished({ items, today, locked, onRun }: { items: EarlierUnfinishedTask[]; today: string; locked: boolean; onRun: Props["onRun"] }) {
+function EarlierUnfinished({ items, today, locked, onRun, markerFor }: { items: EarlierUnfinishedTask[]; today: string; locked: boolean; onRun: Props["onRun"]; markerFor: (taskId: string) => SourceMarker | null }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -130,7 +209,7 @@ function EarlierUnfinished({ items, today, locked, onRun }: { items: EarlierUnfi
       <span className="icon icon-chevron" aria-hidden="true" />Earlier unfinished · {items.length}
     </button>
     {open ? <div id={listId}>
-      <ul className="today-tasks" aria-label="Earlier unfinished tasks">{items.map((task) => <EarlierRow key={task.id} task={task} today={today} locked={locked} onRun={onRun} />)}</ul>
+      <ul className="today-tasks" aria-label="Earlier unfinished tasks">{items.map((task) => <EarlierRow key={task.id} task={task} today={today} locked={locked} onRun={onRun} marker={markerFor(task.id)} />)}</ul>
       <div className="today-earlier-actions">
         <button type="button" className="button-tertiary" disabled={busy || locked} onClick={() => void moveAll()}>
           <span className="icon icon-arrow-up" aria-hidden="true" />{busy ? "Planning…" : label}
@@ -152,12 +231,27 @@ function isTyping(target: EventTarget | null, key: string): boolean {
 }
 
 /** A projection of existing active placements, never a copy of task state. */
-export function Today({ plan, projects, loading, error, onRun, onTrack, locked, visible, lastSessionId, onRetry, headerActions, onAddTask, onShowWeek, onShowProjects }: Props) {
+export function Today({ plan, projects, loading, error, onRun, onTrack, locked, visible, lastSessionId, onRetry, onAddTask, onShowWeek, onShowProjects }: Props) {
   const [showCompleted, setShowCompleted] = useState(false);
   const [pendingFocus, setPendingFocus] = useState<{ id: string; complete: boolean } | null>(null);
   const [focusedId, setFocusedId] = useState<string | null>(null);
+  const [orderBusy, setOrderBusy] = useState(false);
+  const [orderError, setOrderError] = useState<string | null>(null);
+  const [overId, setOverId] = useState<string | null>(null);
+  const orderBusyRef = useRef(false);
+  const draggedRef = useRef<{ placement: Placement; title: string } | null>(null);
   const disclosureId = useId();
   const listRef = useRef<HTMLUListElement>(null);
+  const endDrag = useCallback(() => {
+    draggedRef.current = null;
+    setOverId(null);
+  }, []);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") endDrag(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [endDrag]);
+  useEffect(endDrag, [plan?.today, endDrag]);
   useEffect(() => {
     if (!pendingFocus || !plan) return;
     const task = plan.tasks.find((item) => item.id === pendingFocus.id);
@@ -169,22 +263,106 @@ export function Today({ plan, projects, loading, error, onRun, onTrack, locked, 
 
   const tasks = new Map((plan?.tasks ?? []).map((task) => [task.id, task]));
   const names = new Map(projects.map((project) => [project.id, project.name]));
-  const todays = (plan?.placements ?? []).filter((placement) => placement.planned_date === plan?.today);
+  const todays = orderedDay(plan?.placements ?? [], plan?.today ?? "");
   const startTimes = new Map(todays.map((placement) => [placement.task_id, placement.start_time ?? null]));
+  const placementByTask = new Map(todays.map((placement) => [placement.task_id, placement]));
   const rows = todays.map((placement) => tasks.get(placement.task_id)).filter((task): task is Task => Boolean(task && task.subtask_count === 0));
   const incomplete = rows.filter((task) => !task.completed);
   const completed = rows.filter((task) => task.completed);
   const plannedMinutes = incomplete.reduce((sum, task) => sum + (task.estimate_minutes ?? 0), 0);
   const events = (plan?.calendar_events ?? []).filter((event) => plan && event.first_day <= plan.today && event.last_day >= plan.today);
   const focused = incomplete.find((task) => task.id === focusedId) ?? incomplete[0] ?? null;
+  const incompletePlacements = incomplete.map((task) => placementByTask.get(task.id)).filter((placement): placement is Placement => Boolean(placement));
+  const canReorder = incompletePlacements.length > 1 && !locked;
 
+  async function commitOrder(placement: Placement, title: string, position: number | null) {
+    if (!plan || position === null || orderBusyRef.current || locked) return;
+    const day = orderedDay(plan.placements, placement.planned_date);
+    if (!day.some((item) => item.id === placement.id && item.revision === placement.revision)) {
+      setOrderError(ORDER_CONFLICT_MESSAGE);
+      onRetry();
+      return;
+    }
+    const order = placementOrder(day);
+    orderBusyRef.current = true;
+    setOrderBusy(true);
+    setOrderError(null);
+    try {
+      await onRun(() => orderPlacement(placement.id, placement.planned_date, position, order, order), `Reordered “${title}” in today.`);
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.code === "placement_order_conflict") {
+        setOrderError(ORDER_CONFLICT_MESSAGE);
+        onRetry();
+      } else {
+        setOrderError(`${caught instanceof ApiError ? caught.message : "Could not save this order."} Try the move again.`);
+      }
+    } finally {
+      orderBusyRef.current = false;
+      setOrderBusy(false);
+    }
+  }
+
+  function orderFor(task: Task): RowOrder | null {
+    const placement = placementByTask.get(task.id);
+    if (!placement || task.completed || incompletePlacements.length < 2) return null;
+    const visibleIds = incompletePlacements.map((item) => item.id);
+    const index = visibleIds.indexOf(placement.id);
+    return {
+      canEarlier: index > 0,
+      canLater: index >= 0 && index < visibleIds.length - 1,
+      busy: orderBusy,
+      over: overId === placement.id && overId !== draggedRef.current?.placement.id,
+      onEarlier: () => void commitOrder(placement, task.title, positionBeside(todays, placement.id, -1, visibleIds)),
+      onLater: () => void commitOrder(placement, task.title, positionBeside(todays, placement.id, 1, visibleIds)),
+      onDragStart: (event) => {
+        if (!canReorder || orderBusyRef.current) { event.preventDefault(); return; }
+        event.dataTransfer.effectAllowed = "move";
+        event.dataTransfer.setData("text/plain", task.title);
+        draggedRef.current = { placement, title: task.title };
+        setOverId(null);
+      },
+      onDragEnd: endDrag,
+      onDragOver: (event) => {
+        const item = draggedRef.current;
+        if (!item || !canReorder || item.placement.planned_date !== placement.planned_date) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "move";
+        setOverId(placement.id);
+      },
+      onDrop: (event) => {
+        const item = draggedRef.current;
+        event.preventDefault();
+        endDrag();
+        if (!item || !canReorder || orderBusyRef.current) return;
+        void commitOrder(item.placement, item.title, positionForTarget(todays, item.placement.id, placement.id));
+      },
+    };
+  }
+
+  const markerFor = (taskId: string) => plan?.source_markers?.[taskId] ?? null;
+  const reorderSelection = (direction: -1 | 1) => {
+    if (!focused || locked) return;
+    const controls = orderFor(focused);
+    if (!controls || controls.busy) return;
+    if (direction < 0) {
+      if (controls.canEarlier) controls.onEarlier();
+    } else if (controls.canLater) controls.onLater();
+  };
   // Shortcuts act only while Today is shown, nothing is being typed or pressed,
-  // and no dialog is open. Enter/X act on the focused row.
-  const latest = useRef({ focused, incomplete, locked, onTrack, onAddTask, onShowWeek, onShowProjects });
-  latest.current = { focused, incomplete, locked, onTrack, onAddTask, onShowWeek, onShowProjects };
+  // and no dialog is open. Enter/X act on the focused row. Alt+arrows reorder it
+  // when focus is not already inside a card (the card handles that key itself).
+  const latest = useRef({ focused, incomplete, locked, onTrack, onAddTask, onShowWeek, onShowProjects, reorderSelection });
+  latest.current = { focused, incomplete, locked, onTrack, onAddTask, onShowWeek, onShowProjects, reorderSelection };
   useEffect(() => {
     if (!visible) return;
     const onKey = (event: KeyboardEvent) => {
+      if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+        if (event.defaultPrevented || event.repeat || document.querySelector("dialog[open]") || isTyping(event.target, event.key)) return;
+        if (event.target instanceof Element && event.target.closest(".today-task, .planned-card")) return;
+        event.preventDefault();
+        latest.current.reorderSelection(event.key === "ArrowUp" ? -1 : 1);
+        return;
+      }
       if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || isTyping(event.target, event.key)) return;
       if (document.querySelector("dialog[open]")) return;
       const current = latest.current;
@@ -213,17 +391,13 @@ export function Today({ plan, projects, loading, error, onRun, onTrack, locked, 
   const row = (task: Task) => {
     const context = [names.get(task.project_id) ?? "Project", task.parent_id ? tasks.get(task.parent_id)?.title : null].filter(Boolean).join(" / ");
     return <TodayRow key={task.id} task={task} context={context} startTime={startTimes.get(task.id) ?? null} focused={!task.completed && focused?.id === task.id}
-      locked={locked} onFocusRow={() => setFocusedId(task.id)} onRun={onRun} onTrack={onTrack} onSaved={(id, complete) => setPendingFocus({ id, complete })} />;
+      locked={locked} order={orderFor(task)} marker={markerFor(task.id)} onFocusRow={() => setFocusedId(task.id)} onRun={onRun} onTrack={onTrack} onSaved={(id, complete) => setPendingFocus({ id, complete })} />;
   };
 
-  return <section className="today-view" aria-labelledby="today-heading">
-    <div className="plan-header">
-      <h2 className="plan-title"><span id="today-heading">Today</span>{plan ? <> <time dateTime={plan.today}>{dateLabel.format(new Date(`${plan.today}T00:00:00Z`))}</time></> : null}</h2>
-      {headerActions}
-    </div>
+  return <section className="today-view" aria-label="Today">
     <div className="today-summary">
       <DailyStreak visible={visible} lastSessionId={lastSessionId} compact />
-      {plan ? <p className="today-count">{incomplete.length} unfinished · {completed.length} complete{plannedMinutes ? ` · ${formatPlanned(plannedMinutes)} planned` : ""}</p> : null}
+      {plan ? <p className="today-count">{incomplete.length} unfinished · {completed.length} complete{plannedMinutes ? ` · ${formatPlanned(plannedMinutes)} planned` : ""} · your order</p> : null}
     </div>
     {events.length ? <ul className="today-events" aria-label="Calendar events today">
       {events.map((event) => <li key={`${event.calendar_id}/${event.event_id}`} className="today-event">
@@ -233,6 +407,8 @@ export function Today({ plan, projects, loading, error, onRun, onTrack, locked, 
     </ul> : null}
     {loading && !plan ? <p role="status">Loading today's tasks…</p> : null}
     {error ? <p className="error">Today's tasks may be out of date. <button type="button" className="link" onClick={onRetry}>Retry</button></p> : null}
+    {orderBusy ? <p className="order-status" role="status">Saving order…</p> : null}
+    {orderError ? <p role="alert" className="error">{orderError} <button type="button" className="link" onClick={onRetry}>Refresh today's plan</button></p> : null}
     {plan ? <>
       {incomplete.length ? <ul ref={listRef} className="today-tasks">{incomplete.map(row)}</ul> : <p className="today-empty">No unfinished tasks planned for today.</p>}
       {completed.length ? <div className="today-completed">
@@ -241,11 +417,12 @@ export function Today({ plan, projects, loading, error, onRun, onTrack, locked, 
         </button>
         {showCompleted ? <ul className="today-tasks today-tasks-completed">{completed.map(row)}</ul> : null}
       </div> : null}
-      <EarlierUnfinished items={plan.earlier_unfinished ?? []} today={plan.today} locked={locked} onRun={onRun} />
+      <EarlierUnfinished items={plan.earlier_unfinished ?? []} today={plan.today} locked={locked} onRun={onRun} markerFor={markerFor} />
       <p className="today-shortcuts" aria-label="Keyboard shortcuts">
         <span><kbd>Enter</kbd> start focused task</span><span><kbd>X</kbd> complete</span>
         {onAddTask ? <span><kbd>N</kbd> new task</span> : null}{onShowWeek ? <span><kbd>W</kbd> week</span> : null}{onShowProjects ? <span><kbd>P</kbd> projects</span> : null}
         <span><kbd>↑</kbd><kbd>↓</kbd> choose</span>
+        <span><kbd>Alt</kbd> + <kbd>↑</kbd><kbd>↓</kbd> reorder</span>
         <span><kbd>Ctrl</kbd> + <kbd>N</kbd> <kbd>T</kbd> <kbd>W</kbd> <kbd>P</kbd> from any screen</span>
       </p>
     </> : null}

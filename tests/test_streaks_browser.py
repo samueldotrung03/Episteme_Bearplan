@@ -19,7 +19,7 @@ from backend.domain.weeks import close_week, preview_close
 from backend.platform.paths import DATABASE_FILENAME
 from backend.storage.db import open_database
 from tests.conftest import Service, free_port, http_json
-from tests.test_e2e_browser import browser, evidence, no_horizontal_overflow, playwright_sync
+from tests.test_e2e_browser import browser, evidence, no_horizontal_overflow, open_track_panel, playwright_sync
 from tests.test_forest import all_rows
 from tests.test_timer import FakeClock, observed
 
@@ -65,6 +65,7 @@ def test_saved_streak_progress_finish_retry_timezone_and_restart(browser, eviden
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto(service.url + "/#track")
+        open_track_panel(page, "Streak details")
         streak = page.get_by_role("region", name="Daily streak", exact=True)
         expect(streak).to_contain_text("America/Los_Angeles")
         initial = http_json("GET", service.url + "/api/streaks")[1]
@@ -113,6 +114,7 @@ def test_saved_streak_progress_finish_retry_timezone_and_restart(browser, eviden
         page.unroute(f"**/api/timer/{session.id}/finish", lose_finish)
         page.get_by_role("button", name="Refresh timer", exact=True).click()
         page.reload()
+        open_track_panel(page, "Streak details")
         expect(streak.get_by_role("progressbar")).to_have_attribute("value", "3600000000")
         page.set_viewport_size({"width": 1440, "height": 1000})
         page.screenshot(path=evidence / "streak-03-qualified-wide.png", full_page=True)
@@ -135,6 +137,7 @@ def test_saved_streak_progress_finish_retry_timezone_and_restart(browser, eviden
         assert all_rows(db) == before_restart
         page = context.new_page()
         page.goto(service.url + "/#track")
+        open_track_panel(page, "Streak details")
         expect(page.get_by_role("region", name="Daily streak", exact=True).get_by_role("progressbar")).to_have_attribute("value", "3600000000")
         with db.read() as conn:
             assert conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok"

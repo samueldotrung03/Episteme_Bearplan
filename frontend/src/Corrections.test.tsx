@@ -37,6 +37,8 @@ test("review explains time, coin, tree and streak effects; cancel never applies"
   render(<Corrections visible onApplied={vi.fn()} />);
   await prepare(user);
   const review = await screen.findByRole("region", { name: "Correction preview" });
+  expect(review).toHaveClass("atelier-stats-review");
+  expect(review).toHaveTextContent("60 min 0 s → 30 min 0 s");
   expect(review).toHaveTextContent("Balance: 0 → -30");
   expect(review).toHaveTextContent("mature → unfinished");
   expect(review).toHaveTextContent("Qualified → Below goal");
@@ -69,7 +71,7 @@ test("lost apply response retains the exact operation after remount and retries 
   render(<Corrections visible onApplied={applied} />);
   const retry = await screen.findByRole("button", { name: "Retry correction" });
   retry.focus(); await user.keyboard("{Enter}");
-  expect(await screen.findByText(/Correction saved/)).toHaveTextContent("Coin adjustment: -30");
+  expect(await screen.findByText(/Saved 30 min for “Saved focus”/)).toHaveTextContent("Saved 30 min for “Saved focus” · Coin adjustment: -30");
   expect(packets).toHaveLength(2); expect(packets[0]).toBe(packets[1]);
   expect(applied).toHaveBeenCalledOnce(); expect(localStorage.length).toBe(0);
   expect(fetcher).toHaveBeenCalled();
@@ -141,7 +143,7 @@ test("one queued retry cannot delete another tab's pending request", async () =>
   vi.spyOn(globalThis, "fetch").mockImplementation(async (path) => json(String(path).endsWith("/correction") ? result : { sessions: [] }));
   const user = userEvent.setup(); render(<Corrections visible onApplied={vi.fn()} />);
   await user.click(await screen.findByRole("button", { name: "Retry correction" }));
-  expect(await screen.findByText(/Correction saved/)).toBeVisible();
+  expect(await screen.findByText(/Saved 30 min for “this session”/)).toBeVisible();
   expect(localStorage.getItem("bearplans-pending-correction-v1:first")).toBeNull();
   expect(localStorage.getItem("bearplans-pending-correction-v1:second")).not.toBeNull();
   expect(screen.getByRole("button", { name: "Retry correction" })).toBeVisible();
@@ -170,4 +172,31 @@ test("storage failure keeps the review and prevents an unrecoverable apply reque
   expect(await screen.findByRole("alert")).toHaveTextContent("retry request could not be saved");
   expect(screen.getByRole("region", { name: "Correction preview" })).toBeVisible();
   expect(fetcher.mock.calls.filter(([path]) => String(path).endsWith("/correction"))).toHaveLength(0);
+});
+
+test("rows show compact saved time and the toast Undo prepares a reviewed reversal without applying", async () => {
+  const history = [{ operation_id: "op", reason: "Exclude an unattended break", created_at: "2026-10-23T20:10:00Z",
+    before: [{ id: "interval", active_microseconds: HOUR }], after: [{ id: "interval", active_microseconds: HOUR / 2 }] }];
+  let corrected = false;
+  const fetcher = vi.spyOn(globalThis, "fetch").mockImplementation(async (path) => {
+    if (String(path).endsWith("/preview")) return json(preview());
+    if (String(path).endsWith("/correction")) { corrected = true; return json(result); }
+    return json({ sessions: [corrected ? session({ active_microseconds: HOUR / 2, revision: 5, history }) : session()] });
+  });
+  const user = userEvent.setup(); const reveal = vi.fn();
+  render(<Corrections visible onApplied={vi.fn()} onReveal={reveal} />);
+  const row = (await screen.findByText("Saved focus")).closest("li")!;
+  expect(row).toHaveTextContent("1h 00m");
+  expect(screen.getByText("Correct a time here and Stats updates.")).toBeVisible();
+  await prepare(user);
+  expect(screen.getByText("Enter reviews · Esc cancels")).toBeVisible();
+  await user.click(await screen.findByRole("button", { name: "Apply correction" }));
+  await user.click(await screen.findByRole("button", { name: "Undo" }));
+  expect(reveal).toHaveBeenCalledOnce();
+  expect(screen.getByLabelText(/Interval 1 active seconds/)).toHaveValue("3600");
+  expect(screen.getByLabelText("Reason for correction")).toHaveValue("Reversal of correction op");
+  expect(fetcher.mock.calls.filter(([path]) => String(path).endsWith("/correction"))).toHaveLength(1);
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("form", { name: "Edit saved session" })).not.toBeInTheDocument();
+  expect(fetcher.mock.calls.filter(([path]) => String(path).endsWith("/correction"))).toHaveLength(1);
 });

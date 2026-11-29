@@ -1,0 +1,471 @@
+/* S5 Done drawer and S11/S13 bCourses marks. Tokens come from styles.css. */
+
+.done-view {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4, 16px);
+  padding: var(--space-4, 16px);
+  color: var(--color-ink, #2a2420);
+  background: var(--color-canvas, #f3efe9);
+}
+
+.done-header h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+}
+
+.done-summary,
+.done-loading,
+.done-empty {
+  margin: 0;
+  color: var(--color-ink-muted, #6e645b);
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.done-empty,
+.done-load-error {
+  padding: var(--space-4, 16px);
+  border-radius: var(--radius-md, 16px);
+  background: var(--color-surface, #fbf9f6);
+}
+
+.done-load-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2, 8px) var(--space-3, 12px);
+  color: var(--error, #a4262c);
+  font-size: 13px;
+}
+
+.done-load-error p {
+  margin: 0;
+  flex: 1 1 12rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.done-groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6, 24px);
+  min-width: 0;
+}
+
+.done-year,
+.done-month {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2, 8px);
+  min-width: 0;
+}
+
+.done-year h3,
+.done-month h4 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.done-year h3 {
+  color: var(--color-ink-muted, #6e645b);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.done-month h4 {
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.done-week,
+.done-unplanned {
+  min-width: 0;
+}
+
+.done-disclosure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2, 8px);
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: 100%;
+  min-width: 0;
+  min-height: var(--size-control, 40px);
+  padding: var(--space-1, 4px) var(--space-2, 8px);
+  border-radius: var(--radius-pill, 999px);
+  color: var(--color-ink, #2a2420);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.3;
+  cursor: pointer;
+  list-style: none;
+}
+
+.done-disclosure::-webkit-details-marker {
+  display: none;
+}
+
+.done-disclosure::before {
+  content: "";
+  flex: none;
+  width: 16px;
+  height: 16px;
+  background: var(--color-ink-muted, #6e645b);
+  -webkit-mask: url("./assets/atelier/chevron-right.svg") center / contain no-repeat;
+  mask: url("./assets/atelier/chevron-right.svg") center / contain no-repeat;
+  transition: transform 120ms ease;
+}
+
+.done-week[open] > .done-disclosure::before,
+.done-unplanned[open] > .done-disclosure::before {
+  transform: rotate(90deg);
+}
+
+.done-disclosure:hover {
+  background: color-mix(in srgb, var(--color-ink, #2a2420) 6%, transparent);
+}
+
+.done-disclosure:focus-visible {
+  outline: 3px solid var(--color-ink, #2a2420);
+  outline-offset: 2px;
+}
+
+.done-disclosure-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.done-week-current {
+  flex: none;
+  padding: 0 var(--space-2, 8px);
+  border-radius: var(--radius-pill, 999px);
+  background: var(--color-surface-sunken, #eae4db);
+  color: var(--color-ink-muted, #6e645b);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.6;
+}
+
+.done-tasks {
+  list-style: none;
+  margin: var(--space-1, 4px) 0 0;
+  padding: var(--space-1, 4px);
+  background: var(--color-surface, #fbf9f6);
+  border-radius: var(--radius-md, 16px);
+}
+
+.done-row {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: 56px;
+  min-width: 0;
+  padding: 0 var(--space-1, 4px);
+}
+
+.done-row-hit {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3, 12px);
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 56px;
+  margin: 0;
+  padding: 0 var(--space-2, 8px);
+  color: var(--color-ink-muted, #6e645b);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.done-check {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--size-control-sm, 32px);
+  height: var(--size-control-sm, 32px);
+  border-radius: var(--radius-pill, 999px);
+}
+
+.done-check:hover {
+  background: color-mix(in srgb, var(--color-ink, #2a2420) 6%, transparent);
+}
+
+.done-check input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  display: grid;
+  place-content: center;
+  box-sizing: border-box;
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  min-width: 20px;
+  max-width: 20px;
+  min-height: 20px;
+  max-height: 20px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill, 999px);
+  background: var(--color-surface-raised, #ffffff);
+  box-shadow: inset 0 0 0 var(--stroke-control, 1.5px) var(--color-line-strong, rgba(42, 36, 32, 0.18));
+  cursor: pointer;
+}
+
+.done-check input[type="checkbox"]:hover {
+  box-shadow: inset 0 0 0 var(--stroke-control, 1.5px) var(--color-ink-muted, #6e645b);
+}
+
+.done-check input[type="checkbox"]:checked {
+  background: var(--color-ink, #2a2420);
+  box-shadow: none;
+}
+
+.done-check input[type="checkbox"]:checked::after {
+  content: "";
+  width: 9px;
+  height: 5px;
+  margin-top: -2px;
+  border: solid var(--color-ink-inverse, #fbf9f6);
+  border-width: 0 0 2px 2px;
+  transform: rotate(-45deg);
+}
+
+.done-check input[type="checkbox"]:focus-visible {
+  outline: 3px solid var(--color-ink, #2a2420);
+  outline-offset: 2px;
+}
+
+.done-title {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-decoration: line-through;
+}
+
+.done-recovery {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2, 8px);
+  min-width: 0;
+  margin: 0 0 var(--space-2, 8px);
+  padding: 0 var(--space-2, 8px) 0 calc(var(--size-control-sm, 32px) + var(--space-3, 12px) + var(--space-2, 8px));
+}
+
+.done-row-error {
+  margin: 0;
+  flex: 1 1 10rem;
+  min-width: 0;
+  color: var(--error, #a4262c);
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.done-retry,
+.bcourses-banner-review,
+.bcourses-popover-action {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  height: var(--size-control-sm, 32px);
+  margin: 0;
+  padding: 0 var(--space-4, 16px);
+  border: 0;
+  border-radius: var(--radius-pill, 999px);
+  background: var(--color-ink, #2a2420);
+  color: var(--color-ink-inverse, #fbf9f6);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.done-retry {
+  border: 1px solid var(--color-line-strong, rgba(42, 36, 32, 0.18));
+  background: var(--color-surface-raised, #ffffff);
+  color: var(--color-ink, #2a2420);
+}
+
+.done-retry:hover,
+.bcourses-banner-review:hover,
+.bcourses-popover-action:hover {
+  background: color-mix(in srgb, var(--color-ink, #2a2420) 88%, transparent);
+}
+
+.done-retry:hover {
+  background: color-mix(in srgb, var(--color-ink, #2a2420) 6%, var(--color-surface-raised, #ffffff));
+}
+
+.done-retry:focus-visible,
+.bcourses-banner-review:focus-visible,
+.bcourses-popover-action:focus-visible,
+.bcourses-changed:focus-visible {
+  outline: 3px solid var(--color-ink, #2a2420);
+  outline-offset: 2px;
+}
+
+.bcourses-badges {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.bcourses-badge-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2, 8px);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.bcourses-source {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 24px;
+  max-width: 100%;
+  padding: 0 var(--space-2, 8px);
+  border-radius: var(--radius-pill, 999px);
+  background: var(--color-surface-sunken, #eae4db);
+  color: var(--color-ink-muted, #6e645b);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.bcourses-change {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.bcourses-changed {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  min-height: var(--size-control-sm, 32px);
+  max-width: 100%;
+  margin: 0;
+  padding: 0 var(--space-3, 12px);
+  border: 1px solid color-mix(in srgb, var(--color-warning, #c98a1b) 55%, transparent);
+  border-radius: var(--radius-pill, 999px);
+  background: color-mix(in srgb, var(--color-warning, #c98a1b) 18%, var(--color-surface-raised, #ffffff));
+  color: var(--color-ink, #2a2420);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: normal;
+  cursor: pointer;
+}
+
+.bcourses-changed::before {
+  content: "";
+  flex: none;
+  width: 16px;
+  height: 16px;
+  background: var(--color-warning, #c98a1b);
+  -webkit-mask: url("./assets/atelier/alert.svg") center / contain no-repeat;
+  mask: url("./assets/atelier/alert.svg") center / contain no-repeat;
+}
+
+.bcourses-changed:hover {
+  background: color-mix(in srgb, var(--color-warning, #c98a1b) 28%, var(--color-surface-raised, #ffffff));
+}
+
+.bcourses-change-popover {
+  box-sizing: border-box;
+  width: min(340px, 100%);
+  max-width: 340px;
+  margin-top: var(--space-2, 8px);
+  padding: 16px;
+  border: 1px solid var(--color-line, rgba(42, 36, 32, 0.1));
+  border-radius: 16px;
+  background:
+    linear-gradient(var(--color-glass, rgba(255, 255, 255, 0.64)), var(--color-glass, rgba(255, 255, 255, 0.64))),
+    var(--color-surface-raised, #ffffff);
+  -webkit-backdrop-filter: blur(var(--blur-glass, 24px));
+  backdrop-filter: blur(var(--blur-glass, 24px));
+  box-shadow: 0 12px 32px color-mix(in srgb, var(--color-ink, #2a2420) 12%, transparent);
+  color: var(--color-ink, #2a2420);
+}
+
+.bcourses-change-popover p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.bcourses-popover-action {
+  margin-top: var(--space-3, 12px);
+}
+
+.bcourses-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3, 12px);
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  padding: var(--space-3, 12px) var(--space-4, 16px);
+  border-radius: var(--radius-md, 16px);
+  background: var(--color-wood-100, #f1e6d6);
+  color: var(--color-ink, #2a2420);
+}
+
+.bcourses-banner p {
+  margin: 0;
+  flex: 1 1 12rem;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.atelier-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .done-disclosure::before {
+    transition: none;
+  }
+}

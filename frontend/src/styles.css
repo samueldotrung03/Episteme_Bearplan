@@ -34,6 +34,68 @@
   --accent-text: var(--color-on-accent);
   --error: #a4262c;
   --focus: var(--color-ink);
+
+  --tree-ground: #dcd5ca;
+  --tree-pine: var(--color-accent);
+  --tree-pine-deep: #1c4a34;
+  --tree-pine-bark: #956b42;
+  --tree-pine-groove: #5c3e28;
+  --tree-birch-leaf: #a1b85c;
+  --tree-birch-leaf-deep: #7e9440;
+  --tree-birch-young: #b08958;
+  --tree-birch-bark: #f4f1e6;
+  --tree-birch-base: #5e584c;
+  --tree-birch-mark: #5c5648;
+  --tree-cherry-mark: #f6e4da;
+  --tree-oak: #3f6b32;
+  --tree-oak-deep: #2c4a24;
+  --tree-oak-bark: #6e4e32;
+  --tree-oak-groove: #3f2a1c;
+  --tree-cherry-bark: #6b3e3a;
+  --tree-cherry-leaf: #7d8f55;
+  --tree-cherry-bloom: #e7a0b4;
+  --tree-cherry-halo: #f3c3d0;
+  --tree-highlight: var(--color-accent);
+
+  /* Light values match the sprite fills. Dark mode overrides the ones that must lift off the paper. */
+  --ink-pine-shade: #2c4e36;
+  --ink-pine-needle: #3f6b49;
+  --ink-pine-highlight: #d7f0c2;
+  --ink-pine-trunk: #8d5e3b;
+  --ink-pine-trunk-light: #e4c7a2;
+  --ink-pine-limb: #6b472f;
+  --ink-pine-groove: #5a3b27;
+  --ink-birch-shade: #849843;
+  --ink-birch-leaf: #a9c15f;
+  --ink-birch-highlight: #eef6c6;
+  --ink-birch-bark: #f3f0e4;
+  --ink-birch-trunk-light: #ffffff;
+  --ink-birch-boot: #6f675c;
+  --ink-birch-twig: #4a3f36;
+  --ink-birch-scaffold: #8d7d66;
+  --ink-birch-mark: #3c362f;
+  --ink-birch-midrib: #6d7a3e;
+  --ink-oak-shade: #3a5726;
+  --ink-oak-leaf: #4e7634;
+  --ink-oak-highlight: #c6e29a;
+  --ink-oak-limb: #583c2b;
+  --ink-oak-trunk: #6b4a33;
+  --ink-oak-trunk-light: #c09668;
+  --ink-oak-midrib: #2f4a22;
+  --ink-oak-groove: #3e2b1e;
+  --ink-cherry-shade: #567338;
+  --ink-cherry-leaf: #6e9148;
+  --ink-cherry-highlight: #d7edb4;
+  --ink-cherry-bark: #7c4f3e;
+  --ink-cherry-trunk-light: #c99684;
+  --ink-cherry-limb: #68402f;
+  --ink-cherry-bud: #e56f90;
+  --ink-cherry-petal-deep: #d48498;
+  --ink-cherry-petal: #f0a8bb;
+  --ink-cherry-center: #ffe7c2;
+  --ink-cherry-midrib: #3f5a2c;
+  --ink-cherry-mark: #f3d8cc;
+
   color-scheme: light dark;
   font-family: "Geist Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   line-height: 1.5;
@@ -59,6 +121,59 @@
     --color-glass: rgba(31, 28, 25, 0.72);
     --border: #3a342e;
     --error: #ff8a8f;
+
+    --tree-ground: #3a342e;
+    --tree-pine: var(--color-accent);
+    --tree-pine-deep: #3d8a66;
+    --tree-pine-bark: #c4a27a;
+    --tree-pine-groove: #5c4034;
+    --tree-birch-leaf: #c5d48a;
+    --tree-birch-leaf-deep: #a8bc62;
+    --tree-birch-young: #d7b98a;
+    --tree-birch-bark: #efe6d2;
+    --tree-birch-base: #2a2622;
+    --tree-birch-mark: #2a2622;
+    --tree-cherry-mark: #4a2c28;
+    --tree-oak: #8fb56a;
+    --tree-oak-deep: #6e9a4e;
+    --tree-oak-bark: #c4a27a;
+    --tree-oak-groove: #5c4034;
+    --tree-cherry-bark: #e0b2a8;
+    --tree-cherry-leaf: #a3b57a;
+    --tree-cherry-bloom: #e7a8ba;
+    --tree-cherry-halo: #a85d73;
+    --tree-highlight: var(--color-accent);
+
+    --ink-pine-shade: var(--tree-pine-deep);
+    --ink-pine-needle: var(--tree-pine);
+    --ink-pine-trunk: var(--tree-pine-bark);
+    --ink-pine-trunk-light: #edd7b8;
+    --ink-pine-limb: #8d6948;
+    --ink-pine-groove: var(--tree-pine-groove);
+    --ink-birch-shade: var(--tree-birch-leaf-deep);
+    --ink-birch-leaf: var(--tree-birch-leaf);
+    --ink-birch-bark: var(--tree-birch-bark);
+    --ink-birch-twig: #6a5e52;
+    --ink-birch-scaffold: #a89880;
+    --ink-birch-midrib: #7e9440;
+    --ink-oak-shade: var(--tree-oak-deep);
+    --ink-oak-leaf: var(--tree-oak);
+    --ink-oak-highlight: #dceab0;
+    --ink-oak-limb: #8d6948;
+    --ink-oak-trunk: var(--tree-oak-bark);
+    --ink-oak-trunk-light: #e4c7a2;
+    --ink-oak-midrib: #4e6a32;
+    --ink-oak-groove: var(--tree-oak-groove);
+    --ink-cherry-shade: #7d8f55;
+    --ink-cherry-leaf: var(--tree-cherry-leaf);
+    --ink-cherry-bark: var(--tree-cherry-bark);
+    --ink-cherry-trunk-light: #f3d8cc;
+    --ink-cherry-limb: #c98980;
+    --ink-cherry-bud: var(--tree-cherry-bloom);
+    --ink-cherry-petal: #f3c0cc;
+    --ink-cherry-petal-deep: #c97890;
+    --ink-cherry-midrib: #5c7340;
+    --ink-cherry-mark: var(--tree-cherry-mark);
   }
 }
 
@@ -73,9 +188,18 @@ body {
 }
 
 .page {
-  max-width: 112rem;
+  --page-inline: 1.5rem;
+  max-width: 160rem;
   margin: 0 auto;
-  padding: 1.75rem 1.5rem 3rem;
+  padding: 1.75rem var(--page-inline) 3rem;
+}
+
+@media (min-width: 120rem) {
+  .page { --page-inline: 2.5rem; }
+}
+
+@media (min-width: 160rem) {
+  .page { --page-inline: 3rem; }
 }
 
 .page-head {
@@ -85,7 +209,7 @@ body {
   justify-content: space-between;
   gap: 0.5rem 1rem;
   min-height: 60px;
-  margin: -1.75rem -1.5rem 1.25rem;
+  margin: -1.75rem calc(-1 * var(--page-inline)) 1.25rem;
   padding: 0.75rem 1.5rem;
   background: var(--surface);
 }
@@ -98,6 +222,8 @@ body {
 }
 
 .app-brand img { display: block; }
+.app-brand-logo { display: inline-flex; flex: none; }
+.app-brand-mark { display: block; flex: none; width: 28px; height: 28px; }
 .page-head h1 { margin: 0; font-size: 0.9375rem; line-height: 1.4; }
 
 .projects,
@@ -1221,17 +1347,75 @@ details > summary:focus-visible {
 .session-tree h4 { margin: 0; }
 .session-tree p { margin: 0.4rem 0; }
 .session-tree progress { width: min(100%, 18rem); accent-color: var(--accent); }
-.tree-art { display: block; flex: 0 0 8rem; width: 8rem; max-width: 100%; height: 9rem; }
-.tree-ground { fill: var(--border); }
-.tree-trunk { fill: none; stroke: #956b42; stroke-width: 9; stroke-linecap: round; }
-.tree-needles { fill: var(--accent); }
-.tree-highlight { fill: none; stroke: var(--accent-text); stroke-width: 3; opacity: 0.45; stroke-linecap: round; }
+.tree-art { display: block; flex: 0 0 8rem; width: 8rem; max-width: 100%; height: 9rem; --tree-quiet: 0%; }
+.session-tree .tree-art { flex-basis: 10rem; width: 10rem; height: 11.25rem; }
+.tree-art.tree-unfinished,
+.tree-art.tree-growing { --tree-quiet: 22%; }
+.tree-pine { --tree-leaf: var(--tree-pine); --tree-leaf-deep: var(--tree-pine-deep); --tree-bark: var(--tree-pine-bark); --tree-mark: var(--tree-pine-groove); }
+.tree-birch { --tree-leaf: var(--tree-birch-leaf); --tree-leaf-deep: var(--tree-birch-leaf-deep); --tree-bark: var(--tree-birch-bark); --tree-mark: var(--tree-birch-mark); }
+.tree-oak { --tree-leaf: var(--tree-oak); --tree-leaf-deep: var(--tree-oak-deep); --tree-bark: var(--tree-oak-bark); --tree-mark: var(--tree-oak-groove); }
+.tree-cherry { --tree-leaf: var(--tree-cherry-leaf); --tree-leaf-deep: var(--tree-cherry-leaf); --tree-bark: var(--tree-cherry-bark); --tree-mark: var(--tree-cherry-mark); }
+.tree-birch.tree-seedling { --tree-bark: var(--tree-birch-young); }
+.tree-ground { fill: var(--tree-ground); }
+path.tree-shade,
+path.tree-needles,
+path.tree-leaves,
+path.tree-highlight,
+path.tree-blossoms,
+circle.tree-blossoms,
+circle.tree-blossom-center {
+  fill: color-mix(in srgb, var(--tree-ink) calc(100% - var(--tree-quiet)), var(--color-canvas));
+}
+path.tree-trunk,
+path.tree-trunk-light,
+path.tree-limbs {
+  fill: var(--tree-fill, none);
+  stroke: var(--tree-stroke, none);
+}
+path.tree-bark { fill: none; stroke: var(--tree-stroke); }
 .forest-collection { margin-top: 2rem; padding-top: 1.5rem; border-top: 1px solid var(--border); }
 .forest-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.5rem; }
 .forest-heading h3 { margin: 0; }
-.forest-grid { list-style: none; margin: 1.25rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); gap: 1rem; }
-.forest-tree { min-width: 0; border: 1px solid var(--border); border-radius: 0.75rem; background: var(--bg); padding: 1rem; overflow-wrap: anywhere; }
-.forest-tree .tree-art { margin: 0 auto 0.75rem; }
+.forest-scene-note { margin: 0.75rem 0 0; }
+.forest-scene-frame { width: 100%; max-width: 100%; min-width: 0; margin-top: 0.75rem; overflow: auto; border-radius: 0.75rem; background: var(--color-surface-sunken, var(--bg)); }
+.forest-scene { display: block; width: max(var(--forest-scene-width, 100%), min(100%, 960px)); min-width: var(--forest-scene-width, 0px); max-width: none; height: auto; }
+.forest-scene g.tree-art { display: inline; width: auto; height: auto; max-width: none; margin: 0; padding: 0; background: none; border-radius: 0; flex: none; cursor: pointer; }
+.forest-scene .forest-soil-side,
+.forest-scene .forest-soil-top,
+.forest-scene .forest-top-side,
+.forest-scene .forest-top-top,
+.forest-scene .forest-gridline,
+.forest-scene .tree-ground,
+.forest-scene .tree-focus { pointer-events: none; }
+.forest-scene .tree-focus { display: none; fill: none; stroke: var(--focus); stroke-width: 5; }
+.forest-scene g.tree-art:focus-visible,
+.forest-scene g.tree-art[aria-expanded="true"] { outline: 3px solid var(--focus); outline-offset: 4px; }
+.forest-scene g.tree-art:focus-visible .tree-focus,
+.forest-scene g.tree-art[aria-expanded="true"] .tree-focus { display: inline; }
+.forest-scene .forest-soil-side { fill: var(--color-wood-400); stroke: var(--color-ink); stroke-width: 2.5; stroke-opacity: 0.28; }
+.forest-scene .forest-soil-top { fill: var(--color-wood-200); stroke: var(--color-ink); stroke-width: 2; stroke-opacity: 0.2; }
+.forest-scene .forest-top-side { fill: var(--color-wood-200); stroke: var(--color-ink); stroke-width: 2.5; stroke-opacity: 0.28; }
+.forest-scene .forest-top-top { fill: var(--color-wood-100); stroke: var(--color-ink); stroke-width: 3; stroke-opacity: 0.4; }
+.forest-scene .forest-gridline { fill: none; stroke: var(--color-ink); stroke-width: 2; stroke-opacity: 0.2; }
+.forest-tree-popup {
+  position: fixed;
+  z-index: 40;
+  box-sizing: border-box;
+  width: min(18rem, calc(100vw - 16px));
+  max-height: min(16rem, calc(100vh - 16px));
+  overflow: auto;
+  margin: 0;
+  padding: 0.7rem 0.85rem 0.85rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--color-surface-raised, var(--bg));
+  color: var(--color-ink, inherit);
+  box-shadow: 0 10px 28px rgb(40 28 16 / 18%);
+}
+.forest-tree-popup[data-placed="false"] { visibility: hidden; }
+.forest-tree-popup h4 { margin: 0 3.4rem 0.2rem 0; }
+.forest-tree-popup p { margin: 0.3rem 0; overflow-wrap: anywhere; }
+.forest-popup-close { position: absolute; top: 0.35rem; right: 0.45rem; }
 .forest-tree h4 { margin: 0.5rem 0; }
 .forest-tree p { margin: 0.5rem 0; }
 .tree-outcome { color: var(--accent); font-weight: 650; }
@@ -1242,13 +1426,6 @@ details > summary:focus-visible {
 }
 
 /* Owned cosmetic species and the confirmed-time wallet. */
-.tree-leaves { fill: #578849; }
-.tree-birch .tree-leaves, .tree-birch .tree-needles { fill: #a1b85c; }
-.tree-birch .tree-trunk { stroke: #d8d5bd; stroke-width: 10; }
-.tree-bark { fill: none; stroke: #746d5c; stroke-width: 3; stroke-linecap: round; }
-.tree-oak .tree-leaves, .tree-oak .tree-needles { fill: #557d3a; }
-.tree-cherry .tree-leaves, .tree-cherry .tree-needles { fill: #d7859b; }
-.tree-blossoms { fill: #ffe6d7; }
 .tree-shop { margin-top: 2rem; border-top: 1px solid var(--border); padding-top: 1.5rem; }
 .coin-balance { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
 .coin-balance strong { color: var(--accent); }
@@ -1384,7 +1561,13 @@ details > summary:focus-visible {
 }
 
 /* Today (Atelier S1): a compact projection of task and placement records. */
-.today-view { max-width: 880px; margin: 0 auto 1.5rem; padding-top: 28px; display: flex; flex-direction: column; gap: var(--space-6); }
+.today-view { max-width: none; width: 100%; margin: 0 auto 1.5rem; padding-top: 0; display: flex; flex-direction: column; gap: var(--space-6); }
+@media (min-width: 90rem) {
+  .today-view .today-tasks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-4); }
+}
+@media (min-width: 120rem) {
+  .today-view .today-tasks { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 .today-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3) var(--space-6); }
 .today-count { margin: 0; color: var(--color-ink-muted); font-size: 13px; }
 .today-events { display: flex; flex-wrap: wrap; gap: var(--space-2); list-style: none; margin: 0; padding: 0; }
@@ -1442,6 +1625,63 @@ details > summary:focus-visible {
 .plan-title { flex: 1 1 18rem; margin: 0; font-size: 28px; font-weight: 500; line-height: 1.3; letter-spacing: -0.02em; }
 .plan-title time { margin-left: 0.35em; color: var(--color-ink-muted); }
 .plan-navigation { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin: 0; }
+
+/* One header for Today and Week. The switcher and week controls stay pinned;
+   the heading ellipsizes. Projects and Add task stay on the next row. */
+.plan-page-header { padding-top: 28px; margin: 0 0 var(--space-6); min-width: 0; }
+.plan-header-grid {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "switch heading week" "actions actions actions";
+  align-items: center;
+  column-gap: var(--space-3);
+  row-gap: var(--space-3);
+  width: 100%;
+  min-width: 0;
+}
+.plan-page-header .plan-navigation { display: contents; }
+.plan-page-header .segmented { grid-area: switch; justify-self: start; }
+.plan-page-header .plan-context-heading {
+  grid-area: heading;
+  flex: none;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.plan-page-header .week-navigation { grid-area: week; justify-self: end; }
+.plan-page-header .week-navigation[aria-hidden="true"] { visibility: hidden; }
+.plan-page-header .plan-header-actions {
+  grid-area: actions;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--space-3);
+  min-width: 0;
+}
+@media (max-width: 30rem) {
+  .plan-header-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "switch" "heading" "week" "actions";
+  }
+  .plan-page-header .week-navigation { justify-self: start; }
+}
+
+/* Only the board under the shared header moves. The header itself does not. */
+@keyframes plan-board-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+.plan-board:not([hidden]) > .today-view,
+.plan-workspace:not([hidden]) > .weekly-planner > *:not(.drag-indicator) {
+  animation: plan-board-in 160ms ease;
+  animation-fill-mode: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .plan-board:not([hidden]) > .today-view,
+  .plan-workspace:not([hidden]) > .weekly-planner > *:not(.drag-indicator) { animation: none; }
+}
 .segmented { display: inline-flex; gap: var(--space-1); padding: var(--space-1); border-radius: var(--radius-pill); background: var(--color-surface-sunken); }
 .segmented button { min-width: 80px; height: var(--size-control-sm); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--color-ink); font-size: 14px; font-weight: 500; }
 .segmented button[aria-pressed="true"] { background: var(--color-ink); color: var(--color-ink-inverse); }
@@ -1670,13 +1910,51 @@ button.link.button-danger-text:hover:not(:disabled) { background: color-mix(in s
 /* Gate G-14 feedback (Nov 14): no visible status line; screen readers still hear it. */
 main > .status { position: absolute; width: 1px; height: 1px; min-height: 0; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
-/* Track uses the wide plan column (G-14 feedback): forest and shop fill the width. */
-.track-screen { max-width: 880px; padding: var(--space-8); border-color: var(--color-line); border-radius: var(--radius-md); background: var(--color-surface); }
+/* Track fills the page. The doubled rules in atelier-track.css own the column. */
+.track-screen { max-width: none; padding: var(--space-8); border-color: var(--color-line); border-radius: var(--radius-md); background: var(--color-surface); }
 .track-screen .countdown-form { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); gap: 0 var(--space-4); align-items: start; }
 .track-screen .countdown-form > :not(.field) { grid-column: 1 / -1; }
 .track-screen .countdown-form > button[type="submit"] { justify-self: start; }
 .shop-grid { grid-template-columns: repeat(auto-fill, minmax(min(11rem, 100%), 1fr)); }
-.forest-grid { grid-template-columns: repeat(auto-fill, minmax(min(12rem, 100%), 1fr)); }
+.forest-grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  align-items: flex-start;
+  column-gap: 0;
+  row-gap: 1.25rem;
+  margin: 1.25rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.forest-tree {
+  flex: 0 1 11.5rem;
+  width: 11.5rem;
+  max-width: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+  background-image: linear-gradient(var(--tree-ground), var(--tree-ground));
+  background-size: 100% 0.5rem;
+  background-repeat: no-repeat;
+  background-position: 0 calc(9rem - 0.5rem);
+  padding: 0 0.35rem;
+  overflow-wrap: anywhere;
+}
+.forest-tree .tree-art {
+  width: 8rem;
+  height: 9rem;
+  margin: 0 auto;
+  flex: none;
+  transform-origin: 50% 100%;
+}
+.forest-tree .tree-seedling { transform: scale(0.62); }
+.forest-tree .tree-sapling { transform: scale(0.8); }
+.forest-tree .tree-mature { transform: none; }
+.forest-tree .tree-ground { display: none; }
 @media (max-width: 40rem) {
   .track-screen { padding: var(--space-4); }
   .track-screen .countdown-form { grid-template-columns: minmax(0, 1fr); }

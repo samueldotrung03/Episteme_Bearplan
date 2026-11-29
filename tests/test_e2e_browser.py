@@ -15,6 +15,12 @@ import pytest
 from backend.platform.paths import FRONTEND_DIST
 from tests.conftest import Service, free_port
 
+
+def frontend_dist() -> Path:
+    """Built UI. BEARPLANS_FRONTEND_DIST selects an isolated build so live previews stay put."""
+    override = os.environ.get("BEARPLANS_FRONTEND_DIST", "").strip()
+    return Path(override) if override else FRONTEND_DIST
+
 playwright_sync = pytest.importorskip("playwright.sync_api")
 
 pytestmark = [
@@ -50,6 +56,14 @@ def evidence(tmp_path: Path) -> Path:
 
 def no_horizontal_overflow(page) -> bool:
     return page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
+
+
+def open_track_panel(page, name: str) -> None:
+    """Track keeps Forest, Tree shop and Streak details behind on-demand toggles."""
+    toggle = page.get_by_role("group", name="More on Track").get_by_role("button", name=name, exact=True)
+    playwright_sync.expect(toggle).to_be_visible()
+    if toggle.get_attribute("aria-expanded") != "true":
+        toggle.click()
 
 
 def test_project_task_subtask_journey_survives_restart(browser, evidence: Path, tmp_path: Path) -> None:

@@ -1,0 +1,243 @@
+/* S3 Projects drawer (Figma 18:191). Layered over the last Today or Week board.
+   The panel is 440px below 1440px and grows on a maximized window.
+   Narrow viewports use the same right inset and stay inside the screen. */
+:root {
+  --color-glass-strong: rgba(251, 249, 246, 0.88);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-glass-strong: rgba(31, 28, 25, 0.88);
+  }
+}
+
+.projects-drawer-root {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  overflow: hidden;
+}
+
+.projects-drawer-root[hidden] {
+  display: none;
+}
+
+.projects-drawer-scrim {
+  position: absolute;
+  inset: 0;
+  background: rgba(42, 36, 32, 0.28);
+}
+
+.projects-drawer {
+  position: absolute;
+  z-index: 1;
+  top: 16px;
+  right: 16px;
+  bottom: 16px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: min(440px, calc(100% - 1.5rem));
+  max-width: calc(100% - 1.5rem);
+  padding: 24px;
+  border: 1px solid var(--color-line);
+  border-radius: 24px;
+  background: var(--color-glass-strong);
+  color: var(--color-ink);
+  -webkit-backdrop-filter: blur(var(--blur-glass));
+  backdrop-filter: blur(var(--blur-glass));
+  box-shadow: 0 12px 40px rgba(42, 36, 32, 0.12);
+  overflow: hidden;
+  animation: projects-drawer-in 160ms ease-out;
+}
+
+@keyframes projects-drawer-in {
+  from { transform: translateX(16px); }
+  to { transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .projects-drawer { animation: none; }
+}
+
+@media (min-width: 90rem) {
+  .projects-drawer { width: min(40rem, calc(100% - 3rem)); }
+}
+
+@media (min-width: 120rem) {
+  .projects-drawer { width: min(52rem, calc(100% - 4rem)); }
+}
+
+@media (min-width: 160rem) {
+  .projects-drawer { width: min(64rem, calc(100% - 4rem)); }
+}
+
+.projects-drawer-header {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.projects-drawer-header .plan-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-size: 20px;
+}
+
+.projects-drawer-header .plan-navigation,
+.projects-drawer-header > .button-secondary,
+.projects-drawer .tasks-header,
+.projects-drawer .segmented,
+.projects-drawer .button-ink {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.projects-drawer-header .plan-navigation {
+  flex: 1 1 100%;
+}
+
+.projects-drawer .segmented {
+  flex-wrap: wrap;
+}
+
+.projects-drawer .tasks-section h2,
+.projects-drawer .plan-title {
+  overflow-wrap: anywhere;
+}
+
+.projects-drawer-column {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  min-height: 0;
+}
+
+.projects-drawer .work-list {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  overflow: hidden;
+}
+
+.projects-drawer .work-list > .projects {
+  flex: none;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.projects-drawer .work-list > .tasks-section {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.projects-drawer .tasks-header,
+.projects-drawer .projects-done-slot,
+.projects-drawer .projects-done-placeholder {
+  flex: none;
+}
+
+.projects-drawer .work-list .tasks {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.projects-drawer .work-list .task-row {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.projects-drawer .work-list .task-main,
+.projects-drawer .project-list,
+.projects-drawer .text-form {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.projects-drawer .work-list .task-title {
+  overflow-wrap: anywhere;
+}
+
+.projects-drawer .work-list .task-actions {
+  width: 100%;
+  flex-wrap: wrap;
+  padding-left: 44px;
+}
+
+.projects-drawer .text-form .field-row {
+  flex-wrap: wrap;
+}
+
+.projects-drawer .text-form .field-row input {
+  flex: 1 1 8rem;
+  min-width: 0;
+}
+
+/* Painted with CSS so the words are not text nodes. A task titled Done is
+   already found with getByText and getByLabelText. */
+.projects-task-filter button {
+  min-width: 4.5rem;
+}
+
+.projects-filter-active::before { content: "Active"; }
+.projects-filter-done::before { content: "Done"; }
+
+.projects-drawer-hint {
+  flex: none;
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.projects-drawer-hint kbd {
+  color: var(--color-ink);
+  font: inherit;
+  font-weight: 500;
+}
+
+.projects-done-placeholder {
+  margin: 0;
+}
+
+/* S4: project choice inside the 560px New task dialog. */
+.capture-form select {
+  width: 100%;
+  height: var(--size-control);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-raised);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: 14px;
+}
+
+.capture-form select:focus-visible {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 0;
+  border-color: var(--color-ink);
+}

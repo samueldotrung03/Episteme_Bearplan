@@ -157,7 +157,7 @@ def test_weekly_assignment_movement_completion_and_recovery(browser, evidence, t
         assert no_horizontal_overflow(page)
         page.screenshot(path=evidence / "single-day-03-laptop.png", full_page=True)
         page.get_by_role("button", name="Previous week", exact=True).click()
-        page.get_by_role("region", name="Weekly plan").get_by_role("button", name="Back to this week", exact=True).click()
+        page.get_by_role("button", name="Back to this week", exact=True).click()
         expect(page.locator(f'.day-column[aria-label$="{display(monday)}"]')).to_have_count(1)
         expect(page.get_by_role("group", name="Selected day").get_by_role("button", pressed=True)).to_contain_text("Today")
 
@@ -205,4 +205,55 @@ def test_weekly_assignment_movement_completion_and_recovery(browser, evidence, t
         page.screenshot(path=evidence / "single-day-06-dark-wide.png", full_page=True)
         assert errors == []
     finally:
+        service.kill()
+
+
+def test_within_day_keyboard_order_preserves_start_time(browser, tmp_path):
+    expect = playwright_sync.expect
+    service = Service(tmp_path / "WeekOrder", free_port()).start()
+    page = browser.new_page(viewport={"width": 1440, "height": 1000}, locale="en-US")
+    try:
+        _, first = http_json("POST", service.url + "/api/tasks", {"title": "Morning reading"})
+        _, second = http_json("POST", service.url + "/api/tasks", {"title": "Afternoon reading"})
+        _, initial = http_json("GET", service.url + "/api/planning")
+        monday = date.fromisoformat(initial["week_start"])
+        tuesday = monday + timedelta(days=1)
+        _, morning = http_json("POST", service.url + "/api/placements", {"task_id": first["id"], "planned_date": monday.isoformat()})
+        _, afternoon = http_json("POST", service.url + "/api/placements", {"task_id": second["id"], "planned_date": monday.isoformat()})
+        assert http_json("PUT", service.url + f"/api/placements/{morning['id']}/time", {"start_time": "09:15"})[0] == 200
+        assert http_json("PUT", service.url + f"/api/placements/{afternoon['id']}/time", {"start_time": "14:30"})[0] == 200
+        page.goto(service.url)
+        page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Week", exact=True).click()
+        for width in (640, 800, 1440):
+            page.set_viewport_size({"width": width, "height": 900})
+            assert no_horizontal_overflow(page)
+        page.set_viewport_size({"width": 1440, "height": 1000})
+        shown = f"{monday:%b} {monday.day}, {monday.year}"
+        page.get_by_role("button", name=f"Move “Morning reading” later on {shown}", exact=True).click()
+        expect(page.get_by_role("button", name=f"Move “Morning reading” earlier on {shown}", exact=True)).to_be_enabled()
+        ordered = {item["id"]: item for item in http_json("GET", service.url + "/api/planning")[1]["placements"]}
+        assert ordered[morning["id"]]["position"] == 1 and ordered[morning["id"]]["start_time"] == "09:15"
+        assert ordered[afternoon["id"]]["position"] == 0 and ordered[afternoon["id"]]["start_time"] == "14:30"
+        column = page.get_by_role("region", name=f"{monday:%A}, {shown}", exact=True)
+        card = column.locator(".planned-card").filter(has_text="Morning reading")
+        card.get_by_text("Move or remove", exact=True).click()
+        date_input = card.get_by_label(f"Move “Morning reading” from {shown} to")
+        date_input.fill(tuesday.isoformat())
+        move_button = card.get_by_role("button", name="Move placement", exact=True)
+        date_input.focus()
+        for _ in range(4):
+            page.keyboard.press("Tab")
+            if move_button.evaluate("element => element === document.activeElement"):
+                break
+        expect(move_button).to_be_focused()
+        page.keyboard.press("Enter")
+        tuesday_label = f"{tuesday:%b} {tuesday.day}, {tuesday.year}"
+        expect(page.get_by_role("img", name=f"Move “Morning reading” from {tuesday_label}", exact=True)).to_be_visible()
+        moved = {item["id"]: item for item in http_json("GET", service.url + "/api/planning")[1]["placements"]}
+        assert moved[morning["id"]]["planned_date"] == tuesday.isoformat()
+        assert moved[morning["id"]]["start_time"] == "09:15"
+        assert moved[afternoon["id"]]["planned_date"] == monday.isoformat()
+        assert moved[afternoon["id"]]["start_time"] == "14:30"
+    finally:
+        page.close()
         service.kill()

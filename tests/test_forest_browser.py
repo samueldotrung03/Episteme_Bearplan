@@ -4,6 +4,7 @@ Initial confirmed growth is seeded through shared domain functions with a fake
 clock. The browser then uses a real process; this does not simulate Mac power.
 """
 
+import re
 import sqlite3
 from uuid import uuid4
 
@@ -14,7 +15,7 @@ from backend.domain.timer import TimerService
 from backend.platform.paths import DATABASE_FILENAME
 from backend.storage.db import open_database
 from tests.conftest import Service, free_port, http_json
-from tests.test_e2e_browser import browser, evidence, no_horizontal_overflow, playwright_sync
+from tests.test_e2e_browser import browser, evidence, no_horizontal_overflow, open_track_panel, playwright_sync
 from tests.test_timer import FakeClock, observed
 
 pytestmark = pytest.mark.e2e
@@ -45,10 +46,11 @@ def test_forest_recovery_early_finish_retry_and_restart(browser, evidence, tmp_p
         page.goto(service.url + "/#track")
         current = page.get_by_role("region", name="Current session")
         forest = page.get_by_role("region", name="Forest collection")
-        expect(current).to_contain_text("Needs review")
+        open_track_panel(page, "Forest")
+        expect(current).to_contain_text("Session interrupted")
         expect(current.get_by_role("img", name="Pine sapling", exact=True)).to_be_visible()
-        expect(forest).to_contain_text(completed_task.title)
-        expect(forest).not_to_contain_text(task.title)
+        expect(forest.get_by_role("button", name=re.compile(re.escape(completed_task.title)))).to_be_visible()
+        expect(forest.get_by_role("button", name=re.compile(re.escape(task.title)))).to_have_count(0)
         _, reviewed = http_json("GET", service.url + "/api/timer")
         assert reviewed["active_session"]["tree"]["id"] == tree_id
         assert reviewed["active_session"]["tree"]["progress"] == 0.6
@@ -57,7 +59,7 @@ def test_forest_recovery_early_finish_retry_and_restart(browser, evidence, tmp_p
         assert no_horizontal_overflow(page)
         page.screenshot(path=evidence / "forest-02-review-narrow.png", full_page=True)
 
-        current.get_by_role("button", name="Continue with confirmed time", exact=True).click()
+        current.get_by_role("button", name=re.compile(r"^Resume · \d+ min left$")).click()
         expect(current.get_by_role("button", name="Pause", exact=True)).to_be_visible()
         current.get_by_role("button", name="Pause", exact=True).click()
         expect(current.get_by_role("button", name="Resume", exact=True)).to_be_visible()
@@ -66,6 +68,7 @@ def test_forest_recovery_early_finish_retry_and_restart(browser, evidence, tmp_p
         page.reload()
         expect(current.get_by_role("img", name="Pine sapling", exact=True)).to_be_visible()
         assert http_json("GET", service.url + "/api/timer")[1]["active_session"]["tree"] == paused_tree
+        open_track_panel(page, "Forest")
 
         # A committed response can be lost. The retry cannot plant twice.
         payloads = []
@@ -78,7 +81,7 @@ def test_forest_recovery_early_finish_retry_and_restart(browser, evidence, tmp_p
         page.route(f"**/api/timer/{active.id}/finish", lose_finish_response)
         current.get_by_role("button", name="Finish early", exact=True).click()
         expect(page.get_by_role("region", name="Saved session outcome")).to_contain_text("Unfinished")
-        expect(forest).to_contain_text(task.title)
+        expect(forest.get_by_role("button", name=re.compile(re.escape(task.title)))).to_be_visible()
         assert len(payloads) == 1
         assert http_json("POST", service.url + f"/api/timer/{active.id}/finish", payloads[0])[0] == 200
         _, collection = http_json("GET", service.url + "/api/forest")
@@ -108,7 +111,8 @@ def test_forest_recovery_early_finish_retry_and_restart(browser, evidence, tmp_p
         assert http_json("GET", service.url + "/api/tasks")[1]["progress"] == {"completed": 0, "total": 2}
         page = context.new_page()
         page.goto(service.url + "/#track")
-        expect(page.get_by_role("region", name="Forest collection")).to_contain_text(task.title)
+        open_track_panel(page, "Forest")
+        expect(page.get_by_role("region", name="Forest collection").get_by_role("button", name=re.compile(re.escape(task.title)))).to_be_visible()
         with sqlite3.connect(data_dir / DATABASE_FILENAME) as conn:
             assert conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
             assert conn.execute("PRAGMA foreign_key_check").fetchall() == []

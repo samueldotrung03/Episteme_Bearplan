@@ -1,8 +1,9 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, vi } from "vitest";
+import { useState } from "react";
 import App from "./App";
-import { formatRemaining, TrackScreen, useCountdown } from "./Countdown";
+import { formatActive, formatRemaining, TrackScreen, useCountdown } from "./Countdown";
 import type { Planning, Project, ShopState, Task, TimerSession, TimerState, TreeSpecies } from "./api";
 
 const NOW = "2026-10-16T16:00:00.000000Z";
@@ -121,10 +122,10 @@ test("direct Track navigation selects unscheduled leaves and enforces whole minu
   const duration = screen.getByLabelText("Duration (minutes)");
   for (const value of ["0", "181", "1.5", ""]) {
     fireEvent.change(duration, { target: { value } });
-    expect(screen.getByRole("button", { name: "Start countdown" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Start focus" })).toBeDisabled();
   }
   fireEvent.change(duration, { target: { value: "180" } });
-  await user.click(screen.getByRole("button", { name: "Start countdown" }));
+  await user.click(screen.getByRole("button", { name: "Start focus" }));
   expect(await screen.findByRole("region", { name: "Current session" })).toHaveTextContent("180 minute countdown");
   expect(calls.find((call) => call.url === "/api/timer/start")?.body).toMatchObject({ task_id: LEAF, duration_minutes: 180, operation_id: expect.any(String) });
   expect(calls.some((call) => call.url.includes("/completion"))).toBe(false);
@@ -187,7 +188,7 @@ test("a weekly card opens Track by keyboard with the same task and existing dura
   expect(screen.getByLabelText("Duration (minutes)")).toHaveValue(9);
   expect(screen.getByRole("heading", { name: "Track" })).toHaveFocus();
   expect(calls.some((call) => call.url === "/api/timer/start")).toBe(false);
-  await user.click(screen.getByRole("button", { name: "Start countdown" }));
+  await user.click(screen.getByRole("button", { name: "Start focus" }));
   expect(await screen.findByRole("region", { name: "Current session" })).toBeVisible();
   expect(calls.find((call) => call.url === "/api/timer/start")?.body).toMatchObject({ task_id: LEAF, duration_minutes: 9 });
 });
@@ -198,7 +199,7 @@ test.each([{ label: "no tasks", tasks: [] }, { label: "all complete", tasks: [{ 
   render(<App />);
   expect(await screen.findByText(/No incomplete tasks to track/)).toHaveTextContent("Add a task or reopen a completed task in Plan");
   expect(screen.getByLabelText("Task to track")).toBeDisabled();
-  expect(screen.getByRole("button", { name: "Start countdown" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Start focus" })).toBeDisabled();
   expect(screen.getByLabelText("Duration (minutes)")).toBeEnabled();
 });
 
@@ -218,12 +219,12 @@ test("a stale completed-task rejection refreshes choices and preserves duration"
   await waitFor(() => expect(screen.getByLabelText("Task to track")).toBeEnabled());
   await user.selectOptions(screen.getByLabelText("Task to track"), LEAF);
   fireEvent.change(screen.getByLabelText("Duration (minutes)"), { target: { value: "17" } });
-  await user.click(screen.getByRole("button", { name: "Start countdown" }));
+  await user.click(screen.getByRole("button", { name: "Start focus" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("This task is complete. Reopen it or choose an incomplete task.");
   expect(await screen.findByText(/No incomplete tasks to track/)).toBeVisible();
   expect(screen.getByLabelText("Duration (minutes)")).toHaveValue(17);
   expect(within(screen.getByLabelText("Task to track")).queryByRole("option", { name: /Unscheduled reading/ })).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Start countdown" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Start focus" })).toBeDisabled();
   expect(calls.filter((call) => call.url.startsWith("/api/planning"))).toHaveLength(2);
   expect(calls.some((call) => call.url.includes("/completion"))).toBe(false);
 });
@@ -243,8 +244,8 @@ test.each(["running", "paused", "needs_review"] as const)("completing a task pre
   await user.click(within(compact).getByRole("button", { name: "Open Track" }));
   expect(screen.getByRole("region", { name: "Current session" })).toHaveTextContent(task.title);
   expect(screen.queryByLabelText("Task to track")).not.toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "Start countdown" })).not.toBeInTheDocument();
-  const finish = state === "needs_review" ? "Save confirmed time and finish" : "Finish early";
+  expect(screen.queryByRole("button", { name: "Start focus" })).not.toBeInTheDocument();
+  const finish = state === "needs_review" ? /^Save \d+ min$/ : "Finish early";
   await user.click(screen.getByRole("button", { name: finish }));
   expect(await screen.findByRole("region", { name: "Saved session outcome" })).toHaveTextContent(task.title);
   expect(screen.getByText(/No incomplete tasks to track/)).toBeVisible();
@@ -338,7 +339,7 @@ test("failed Start keeps inputs and uses the identical operation ID on retry", a
   });
   const user = userEvent.setup();
   render(<Harness />);
-  const start = await screen.findByRole("button", { name: "Start countdown" });
+  const start = await screen.findByRole("button", { name: "Start focus" });
   await waitFor(() => expect(start).toBeEnabled());
   fireEvent.change(screen.getByLabelText("Duration (minutes)"), { target: { value: "7" } });
   await user.click(start);
@@ -365,10 +366,12 @@ test("a lost successful Start response is acknowledged by poll and a later sessi
   });
   const user = userEvent.setup();
   render(<Harness />);
-  await waitFor(() => expect(screen.getByRole("button", { name: "Start countdown" })).toBeEnabled());
-  await user.click(screen.getByRole("button", { name: "Start countdown" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Start focus" })).toBeEnabled());
+  await user.click(screen.getByRole("button", { name: "Start focus" }));
   await user.click(await screen.findByRole("button", { name: "Finish early" }));
-  await user.click(await screen.findByRole("button", { name: "Start countdown" }));
+  // The saved card offers another session on the same unfinished task.
+  await user.click(await screen.findByRole("button", { name: "Focus again" }));
+  await user.click(await screen.findByRole("button", { name: "Start focus" }));
   await screen.findByRole("region", { name: "Current session" });
   expect(attempts).toHaveLength(2);
   expect(attempts[0].operation_id).not.toBe(attempts[1].operation_id);
@@ -378,12 +381,12 @@ test("a competing tab conflict refreshes the active session instead of creating 
   const { holder } = service();
   const user = userEvent.setup();
   render(<Harness />);
-  await waitFor(() => expect(screen.getByRole("button", { name: "Start countdown" })).toBeEnabled());
+  await waitFor(() => expect(screen.getByRole("button", { name: "Start focus" })).toBeEnabled());
   holder.state = running({ task_title: "Other tab's task" });
-  await user.click(screen.getByRole("button", { name: "Start countdown" }));
+  await user.click(screen.getByRole("button", { name: "Start focus" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Another session is active");
   expect(await screen.findByRole("region", { name: "Current session" })).toHaveTextContent("Other tab's task");
-  expect(screen.queryByRole("button", { name: "Start countdown" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Start focus" })).not.toBeInTheDocument();
 });
 
 test("refresh reconstructs paused state and interrupted sessions explicitly save confirmed time", async () => {
@@ -397,7 +400,7 @@ test("refresh reconstructs paused state and interrupted sessions explicitly save
   expect(await screen.findByRole("status", { name: "Session recovery" })).toHaveTextContent("The service restarted");
   expect(screen.queryByRole("button", { name: "Resume" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Finish early" })).not.toBeInTheDocument();
-  await user.click(screen.getByRole("button", { name: "Save confirmed time and finish" }));
+  await user.click(screen.getByRole("button", { name: /^Save \d+ min$/ }));
   expect(await screen.findByRole("region", { name: "Saved session outcome" })).toHaveTextContent("Interrupted · uncertain time excluded");
   expect(calls.find((call) => call.url.endsWith("/recover"))?.body).toMatchObject({ resolution: "finish", discard_uncertain: true, expected_revision: 1 });
 });
@@ -407,12 +410,16 @@ test("interruption review explains confirmed time and continues the same session
   const user = userEvent.setup();
   render(<Harness />);
   const review = await screen.findByRole("status", { name: "Session recovery" });
-  expect(review).toHaveTextContent("Confirmed active time: 0 min");
-  expect(review).toHaveTextContent("Time since the last saved checkpoint is excluded");
+  expect(review).toHaveTextContent("0 min focused");
+  expect(review).toHaveTextContent("Only confirmed active time counts");
   expect(review).toHaveTextContent("Last confirmed:");
-  expect(screen.getByRole("timer", { name: "Time remaining" })).toHaveTextContent("00:45");
+  // Recovery reads as confirmed focus; Resume names the remaining countdown, rounded up.
+  expect(screen.getByLabelText("Confirmed focus")).toHaveTextContent("0 min");
+  expect(screen.queryByRole("timer", { name: "Time remaining" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Resume · 1 min left" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Save 0 min" })).toBeEnabled();
   expect(screen.queryByRole("button", { name: "Resume" })).not.toBeInTheDocument();
-  const resume = screen.getByRole("button", { name: "Continue with confirmed time" });
+  const resume = screen.getByRole("button", { name: /^Resume · \d+ min left$/ });
   resume.focus();
   await user.keyboard("{Enter}");
   expect(await screen.findByRole("button", { name: "Pause" })).toBeEnabled();
@@ -429,7 +436,7 @@ test("measured sleep stays paused with an explanation until ordinary Resume", as
   const user = userEvent.setup();
   render(<Harness />);
   expect(await screen.findByText("Paused after sleep. Sleep time is excluded. Resume when you are ready.")).toBeVisible();
-  expect(screen.queryByRole("button", { name: "Continue with confirmed time" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /^Resume · \d+ min left$/ })).not.toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Resume" }));
   expect(await screen.findByRole("button", { name: "Pause" })).toBeEnabled();
   expect(holder.state.active_session?.active_seconds).toBe(15);
@@ -455,10 +462,10 @@ test("a lost recovery response replays the identical request once without adding
   });
   const user = userEvent.setup();
   render(<Harness />);
-  const resume = await screen.findByRole("button", { name: "Continue with confirmed time" });
+  const resume = await screen.findByRole("button", { name: /^Resume · \d+ min left$/ });
   await user.click(resume);
   expect(await screen.findByRole("alert")).toHaveTextContent("Your inputs are kept");
-  expect(screen.getByRole("timer")).toHaveTextContent("00:45");
+  expect(screen.getByLabelText("Confirmed focus")).toHaveTextContent("0 min");
   await user.click(resume);
   expect(await screen.findByRole("button", { name: "Pause" })).toBeEnabled();
   expect(attempts).toHaveLength(2);
@@ -479,11 +486,11 @@ test("an uncommitted recovery choice survives a page reload and retries its orig
   });
   const user = userEvent.setup();
   const first = render(<Harness />);
-  await user.click(await screen.findByRole("button", { name: "Save confirmed time and finish" }));
+  await user.click(await screen.findByRole("button", { name: /^Save \d+ min$/ }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Your inputs are kept");
   first.unmount();
   render(<Harness />);
-  await user.click(await screen.findByRole("button", { name: "Save confirmed time and finish" }));
+  await user.click(await screen.findByRole("button", { name: /^Save \d+ min$/ }));
   expect(await screen.findByRole("region", { name: "Saved session outcome" })).toHaveTextContent("0 min active time");
   expect(attempts).toHaveLength(2);
   expect(attempts[1]).toEqual(attempts[0]);
@@ -493,12 +500,12 @@ test("a stale recovery choice refreshes the state resolved in another tab", asyn
   const { holder, calls } = service(interrupted());
   const user = userEvent.setup();
   render(<Harness />);
-  const resume = await screen.findByRole("button", { name: "Continue with confirmed time" });
+  const resume = await screen.findByRole("button", { name: /^Resume · \d+ min left$/ });
   holder.state = running({ active_seconds: 15, remaining_seconds: 45, revision: 2 });
   await user.click(resume);
   expect(await screen.findByRole("alert")).toHaveTextContent("The countdown changed in another tab");
   expect(await screen.findByRole("button", { name: "Pause" })).toBeEnabled();
-  expect(screen.queryByRole("button", { name: "Continue with confirmed time" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /^Resume · \d+ min left$/ })).not.toBeInTheDocument();
   expect(calls.filter((call) => call.url.endsWith("/recover"))).toHaveLength(1);
   expect(sessionStorage.getItem("bearplans.timer.pending")).toBeNull();
 });
@@ -511,8 +518,8 @@ test("recovery disables both choices while saving and keeps the review if saving
     ? new Promise<Response>((_resolve, reject) => { rejectRequest = reject; }) : original(input, init));
   const user = userEvent.setup();
   render(<Harness />);
-  const resume = await screen.findByRole("button", { name: "Continue with confirmed time" });
-  const finish = screen.getByRole("button", { name: "Save confirmed time and finish" });
+  const resume = await screen.findByRole("button", { name: /^Resume · \d+ min left$/ });
+  const finish = screen.getByRole("button", { name: /^Save \d+ min$/ });
   await user.click(resume);
   expect(resume).toBeDisabled();
   expect(finish).toBeDisabled();
@@ -521,7 +528,7 @@ test("recovery disables both choices while saving and keeps the review if saving
   expect(await screen.findByRole("alert")).toHaveTextContent("Your inputs are kept");
   expect(resume).toBeEnabled();
   expect(finish).toBeEnabled();
-  expect(screen.getByRole("status", { name: "Session recovery" })).toHaveTextContent("Confirmed active time: 0 min");
+  expect(screen.getByRole("status", { name: "Session recovery" })).toHaveTextContent("0 min focused");
 });
 
 test("display ticks interpolate service remaining time, stop while paused, and never save expiry locally", async () => {
@@ -561,6 +568,39 @@ test("remaining display handles the three-hour cap and never goes negative", () 
   expect(formatRemaining(10800)).toBe("3:00:00");
   expect(formatRemaining(60.1)).toBe("01:01");
   expect(formatRemaining(-5)).toBe("00:00");
+});
+
+test("saved active time shows hours and minutes, and 59m 59s does not round up to an hour", () => {
+  expect(formatActive(0)).toBe("0 min");
+  expect(formatActive(25 * 60)).toBe("25 min");
+  expect(formatActive(59 * 60 + 59)).toBe("59 min");
+  expect(formatActive(3599.9)).toBe("59 min");
+  expect(formatActive(60 * 60)).toBe("1 h 0 min");
+  expect(formatActive(65 * 60)).toBe("1 h 5 min");
+  expect(formatRemaining(59)).toBe("00:59");
+});
+
+test("choosing a task sets the duration to its estimate, clamped from 1 to 180", async () => {
+  service();
+  const estimated = { ...task, estimate_minutes: 30 };
+  const huge = { ...task, id: "00000000-0000-4000-8000-000000000091", title: "Very long reading", estimate_minutes: 500 };
+  const bare = { ...task, id: "00000000-0000-4000-8000-000000000092", title: "No estimate reading", estimate_minutes: null };
+  const custom: Planning = { ...plan, tasks: [estimated, huge, bare] };
+  function Picker() {
+    const timer = useCountdown();
+    return <TrackScreen timer={timer} plan={custom} projects={[project]} requestedTaskId={null} visible />;
+  }
+  const user = userEvent.setup();
+  render(<Picker />);
+  const duration = await screen.findByLabelText("Duration (minutes)");
+  expect(duration).toHaveValue(25);
+  await user.selectOptions(screen.getByLabelText("Task to track"), estimated.id);
+  expect(duration).toHaveValue(30);
+  await user.selectOptions(screen.getByLabelText("Task to track"), huge.id);
+  expect(duration).toHaveValue(180);
+  fireEvent.change(duration, { target: { value: "12" } });
+  await user.selectOptions(screen.getByLabelText("Task to track"), bare.id);
+  expect(duration).toHaveValue(12);
 });
 
 test("browser countdown ticks never advance the confirmed tree stage, including pause and review", async () => {
@@ -627,12 +667,12 @@ test("only owned species are selectable, Start retains the chosen species on fai
   expect(within(species).queryByRole("option", { name: "Cherry" })).not.toBeInTheDocument();
   await user.selectOptions(species, "birch");
   fireEvent.change(screen.getByLabelText("Duration (minutes)"), { target: { value: "7" } });
-  await user.click(screen.getByRole("button", { name: "Start countdown" }));
+  await user.click(screen.getByRole("button", { name: "Start focus" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Your inputs are kept");
   expect(screen.getByLabelText("Task to track")).toHaveValue(LEAF);
   expect(screen.getByLabelText("Duration (minutes)")).toHaveValue(7);
   expect(species).toHaveValue("birch");
-  await user.click(screen.getByRole("button", { name: "Start countdown" }));
+  await user.click(screen.getByRole("button", { name: "Start focus" }));
   expect(await screen.findByRole("img", { name: "Birch seedling" })).toBeVisible();
   expect(screen.queryByLabelText("Tree species")).not.toBeInTheDocument();
   expect(screen.getByText(/This countdown keeps its chosen species/)).toBeVisible();
@@ -665,11 +705,13 @@ test("an older running service explains how to enable the shop while Pine tracki
   });
   const user = userEvent.setup();
   render(<Harness />);
+  // The shop opens on demand inside Track.
+  await user.click(screen.getByRole("button", { name: "Tree shop" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Restart BearPlans, then use Refresh shop");
   expect(screen.getByRole("alert")).toHaveTextContent("Pine countdowns are still available");
   expect(screen.getByLabelText("Tree species")).toHaveValue("pine");
-  expect(screen.getByRole("button", { name: "Start countdown" })).toBeEnabled();
-  await user.click(screen.getByRole("button", { name: "Start countdown" }));
+  expect(screen.getByRole("button", { name: "Start focus" })).toBeEnabled();
+  await user.click(screen.getByRole("button", { name: "Start focus" }));
   expect(await screen.findByRole("region", { name: "Current session" })).toBeVisible();
   expect(starts).toHaveLength(1);
   expect(starts[0]).toEqual({ operation_id: expect.any(String), task_id: LEAF, duration_minutes: 25 });
@@ -697,4 +739,115 @@ test("Ctrl+W, Ctrl+T and Ctrl+P open plan views from another screen", async () =
   expect(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("button", { name: "Projects" })).toHaveAttribute("aria-pressed", "true");
   await user.keyboard("{Control>}t{/Control}");
   expect(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("button", { name: "Today" })).toHaveAttribute("aria-pressed", "true");
+});
+
+// ---- Atelier S6 Track rebuild: saved card, Up next, keyboard and finish failure ----
+const NEXT = "00000000-0000-4000-8000-000000000011";
+const todayPlan: Planning = {
+  ...plan,
+  tasks: [{ ...task, title: "Read the primary source" }, { ...task, id: NEXT, title: "Outline the discussion", estimate_minutes: 20 }],
+  placements: [LEAF, NEXT].map((id, position) => ({ id: `placement-${position}`, task_id: id, planned_date: plan.today, position, created_at: NOW, updated_at: NOW, revision: 1 })),
+};
+
+function LiveHarness({ holder, onBack = () => undefined }: { holder: { plan: Planning }; onBack?: () => void }) {
+  const timer = useCountdown();
+  const [current, setCurrent] = useState(holder.plan);
+  return <>
+    {timer.error ? <p role="alert">{timer.error}</p> : null}
+    <TrackScreen timer={timer} plan={current} projects={[project]} requestedTaskId={null} visible
+      onTaskChanged={() => setCurrent(holder.plan)} onBackToToday={onBack} />
+  </>;
+}
+
+test("a saved session marks its task done with Undo, then Next readies the next task on Today", async () => {
+  const { holder, calls } = service({ ...empty(), last_session: session({ task_title: "Read the primary source", state: "finished", outcome: "completed", active_seconds: 60, remaining_seconds: 0, finished_at: NOW }) }, todayPlan);
+  const user = userEvent.setup();
+  render(<LiveHarness holder={holder} />);
+  const saved = await screen.findByRole("region", { name: "Saved session outcome" });
+  expect(saved).toHaveTextContent("Saved");
+  expect(within(saved).getByLabelText("Saved focus")).toHaveTextContent("1 min");
+  await user.click(within(saved).getByRole("button", { name: "Mark task done" }));
+  expect(await within(saved).findByRole("button", { name: "Marked done" })).toBeDisabled();
+  expect(screen.getByText("“Read the primary source” marked done")).toBeVisible();
+  expect(calls.filter((call) => call.url.endsWith("/completion")).map((call) => call.body)).toEqual([{ complete: true }]);
+  // Ctrl+Z reopens it from the toast.
+  await user.keyboard("{Control>}z{/Control}");
+  expect(await within(saved).findByRole("button", { name: "Mark task done" })).toBeEnabled();
+  expect(holder.plan.tasks[0].completed).toBe(false);
+  await user.click(within(saved).getByRole("button", { name: "Mark task done" }));
+  await user.click(await within(saved).findByRole("button", { name: "Next: Outline the discussion" }));
+  const form = screen.getByRole("form", { name: "New focus session" });
+  expect(form).toHaveTextContent("Outline the discussion");
+  expect(form).toHaveTextContent("Ready");
+  expect(screen.getByLabelText("Duration (minutes)")).toHaveValue(20);
+  expect(screen.getByRole("button", { name: "Start focus" })).toHaveFocus();
+  expect(calls.some((call) => call.url === "/api/timer/start")).toBe(false);
+});
+
+test("no task: Up next on Today lists today's tasks, arrows move between them, and Start uses the estimate", async () => {
+  const { holder, calls } = service(empty(), todayPlan);
+  const user = userEvent.setup();
+  render(<LiveHarness holder={holder} />);
+  const form = await screen.findByRole("form", { name: "New focus session" });
+  expect(form).toHaveTextContent("Nothing selected");
+  expect(form).toHaveTextContent("Pick a task to start");
+  expect(form).toHaveTextContent("No task");
+  expect(screen.getByRole("button", { name: "Start focus" })).toBeDisabled();
+  const rows = screen.getAllByRole("button", { name: /Read the primary source|Outline the discussion/ }).filter((button) => button.classList.contains("track-next-choose"));
+  expect(rows).toHaveLength(2);
+  rows[0].focus();
+  await user.keyboard("{ArrowDown}");
+  expect(rows[1]).toHaveFocus();
+  await user.click(screen.getByRole("button", { name: "Start focus on Outline the discussion" }));
+  expect(await screen.findByRole("region", { name: "Current session" })).toBeVisible();
+  expect(calls.find((call) => call.url === "/api/timer/start")?.body).toMatchObject({ task_id: NEXT, duration_minutes: 20 });
+});
+
+test("Track keys: Enter starts, Space pauses and resumes, Esc goes back to Today", async () => {
+  const { holder, calls } = service(empty(), todayPlan);
+  const onBack = vi.fn();
+  const user = userEvent.setup();
+  render(<LiveHarness holder={holder} onBack={onBack} />);
+  await user.selectOptions(await screen.findByLabelText("Task to track"), LEAF);
+  screen.getByRole("heading", { name: "Track" }).focus();
+  expect(screen.getByRole("form", { name: "New focus session" })).toHaveTextContent("Ready");
+  await user.keyboard("{Enter}");
+  expect(await screen.findByRole("button", { name: "Pause" })).toBeEnabled();
+  expect(screen.getByRole("region", { name: "Current session" })).toHaveTextContent("Focusing");
+  document.body.focus();
+  (document.activeElement as HTMLElement | null)?.blur();
+  await user.keyboard(" ");
+  expect(await screen.findByRole("button", { name: "Resume" })).toBeEnabled();
+  expect(screen.getByRole("region", { name: "Current session" })).toHaveTextContent("Paused");
+  (document.activeElement as HTMLElement | null)?.blur();
+  await user.keyboard(" ");
+  expect(await screen.findByRole("button", { name: "Pause" })).toBeEnabled();
+  expect(calls.filter((call) => call.url.endsWith("/pause"))).toHaveLength(1);
+  expect(calls.filter((call) => call.url.endsWith("/resume"))).toHaveLength(1);
+  await user.keyboard("{Escape}");
+  expect(onBack).toHaveBeenCalledTimes(1);
+});
+
+test("a failed finish shows Not saved yet and Try again replays the same finish", async () => {
+  const { holder, calls } = service(running(), todayPlan);
+  const original = vi.mocked(fetch).getMockImplementation()!;
+  let finishes = 0;
+  vi.mocked(fetch).mockImplementation(async (input, init) => {
+    if (String(input).endsWith("/finish") && ++finishes === 1) throw new TypeError("Disconnected");
+    return original(input, init);
+  });
+  const onBack = vi.fn();
+  const user = userEvent.setup();
+  render(<LiveHarness holder={holder} onBack={onBack} />);
+  await user.click(await screen.findByRole("button", { name: "Finish early" }));
+  const current = await screen.findByRole("region", { name: "Current session" });
+  await waitFor(() => expect(current).toHaveTextContent("Not saved yet"));
+  expect(current).toHaveTextContent("no confirmed time is lost");
+  await user.click(within(current).getByRole("button", { name: "Back to Today" }));
+  expect(onBack).toHaveBeenCalledTimes(1);
+  await user.click(within(current).getByRole("button", { name: "Try again" }));
+  expect(await screen.findByRole("region", { name: "Saved session outcome" })).toHaveTextContent("Finished early");
+  const sent = calls.filter((call) => call.url.endsWith("/finish"));
+  expect(sent).toHaveLength(1);
+  expect(finishes).toBe(2);
 });

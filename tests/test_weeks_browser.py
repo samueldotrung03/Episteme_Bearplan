@@ -42,6 +42,11 @@ def test_closed_week_and_reviewed_carryover_survive_changes_restart_and_lost_res
         preview = page.get_by_role("region", name="End week preview")
         expect(preview).to_contain_text("1 of 3 work items complete (33%)")
         expect(preview).to_contain_text("Frozen proof notes")
+        expect(preview).to_have_class(re.compile(r"\batelier-review-card\b"))
+        for width in (640, 800, 1440):
+            page.set_viewport_size({"width": width, "height": 900})
+            assert no_horizontal_overflow(page)
+        page.set_viewport_size({"width": 1600, "height": 1000})
         page.screenshot(path=evidence / "history-01-close-preview.png", full_page=True)
         preview.get_by_role("button", name="Cancel", exact=True).focus()
         page.keyboard.press("Enter")
@@ -64,6 +69,10 @@ def test_closed_week_and_reviewed_carryover_survive_changes_restart_and_lost_res
         expect(opened.get_by_role("checkbox", name="Reading", exact=True)).to_be_checked()
         expect(opened.get_by_label('Carry “Reading” to')).to_have_value((following + timedelta(days=2)).isoformat())
         page.screenshot(path=evidence / "history-01b-carryover-opened.png", full_page=True)
+        for width in (640, 800, 1440):
+            page.set_viewport_size({"width": width, "height": 900})
+            assert no_horizontal_overflow(page)
+        page.set_viewport_size({"width": 1600, "height": 1000})
         _, untouched = http_json("GET", service.url + "/api/planning")
         assert untouched["placements"] == []  # Preselection alone saves nothing.
 
@@ -114,6 +123,10 @@ def test_closed_week_and_reviewed_carryover_survive_changes_restart_and_lost_res
         page.get_by_role("button", name="Refresh carryover choices", exact=True).click()
         select_and_review()
         page.screenshot(path=evidence / "history-03-carryover-preview.png", full_page=True)
+        for width in (640, 800, 1440):
+            page.set_viewport_size({"width": width, "height": 900})
+            assert no_horizontal_overflow(page)
+        page.set_viewport_size({"width": 1600, "height": 1000})
 
         # Save on the service but lose its response. Retrying must use the same ID.
         attempts = []

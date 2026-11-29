@@ -1,5 +1,6 @@
 """Stats navigation, readable layouts, failure recovery and durable saved totals."""
 from datetime import UTC, datetime, timedelta
+import re
 
 import pytest
 
@@ -38,42 +39,68 @@ def test_statistics_known_totals_navigation_layout_retry_and_restart(browser, ev
     try:
         page.goto(service.url + "/#stats")
         stats = page.get_by_role("region", name="Statistics", exact=True)
-        expect(stats.get_by_text("1 of 2 complete (50%)", exact=True)).to_be_visible()
-        expect(stats.get_by_text("60 min 0 s", exact=True).first).to_be_visible()
-        expect(stats.get_by_text("Estimate: 60 min", exact=True)).to_be_visible()
-        expect(stats.get_by_text("Estimate: 999 min", exact=True)).to_have_count(0)
+        expect(stats.get_by_role("heading", level=2)).to_contain_text("Stats")
         expect(page.get_by_role("link", name="Stats", exact=True)).to_have_attribute("aria-current", "page")
-        assert no_horizontal_overflow(page)
+        # The fixture is historical, so the open week is empty while all-time totals stay exact.
+        expect(stats.get_by_text("No focus yet this week", exact=True)).to_be_visible()
+        expect(stats.get_by_text("Missed tasks", exact=True)).to_be_visible()
+        expect(stats.get_by_text("No closed week yet", exact=True)).to_be_visible()
+        expect(stats.get_by_role("list", name="Focus per day").get_by_role("listitem")).to_have_count(7)
+        stats.get_by_role("button", name=re.compile("^By project")).click()
+        projects = stats.get_by_role("table", name="Project statistics")
+        expect(projects.get_by_text("1 of 2 (50%)", exact=True)).to_be_visible()
+        expect(projects.locator("tfoot td[title='60 min 0 s']")).to_have_count(1)
+        stats.get_by_role("button", name=re.compile("^Estimates vs actual")).click()
+        tasks = stats.get_by_role("table", name="Task statistics")
+        expect(tasks.get_by_role("rowheader", name=re.compile(child.title))).to_be_visible()
+        expect(tasks.get_by_role("row", name=re.compile(child.title)).get_by_text("1h 00m", exact=True)).to_be_visible()
+        expect(tasks.get_by_text("16h 39m", exact=True)).to_have_count(0)  # the 999 min container estimate is excluded
+        stats.get_by_role("button", name="Recent sessions", exact=True).click()
+        sessions = page.get_by_role("dialog", name="Recent sessions")
+        expect(sessions.get_by_role("list", name="Saved sessions").get_by_role("listitem")).to_have_count(2)
+        for width in (1440, 800, 640):
+            page.set_viewport_size({"width": width, "height": 1000})
+            assert no_horizontal_overflow(page), width
+        page.set_viewport_size({"width": 1440, "height": 1000})
         page.screenshot(path=evidence / "stats-01-wide.png", full_page=True)
-        page.set_viewport_size({"width": 375, "height": 850})
-        assert no_horizontal_overflow(page)
+        page.set_viewport_size({"width": 640, "height": 900})
         page.screenshot(path=evidence / "stats-02-narrow.png", full_page=True)
         page.emulate_media(color_scheme="dark")
+        for width in (1440, 800, 640):
+            page.set_viewport_size({"width": width, "height": 1000})
+            assert no_horizontal_overflow(page), width
+        page.set_viewport_size({"width": 640, "height": 900})
         page.screenshot(path=evidence / "stats-03-dark.png", full_page=True)
         page.emulate_media(color_scheme="light")
+        page.set_viewport_size({"width": 375, "height": 850})
+        assert no_horizontal_overflow(page)
+        page.set_viewport_size({"width": 1440, "height": 1000})
+        page.keyboard.press("Escape")
+        expect(sessions).to_be_hidden()
+        expect(stats.get_by_role("button", name="Recent sessions", exact=True)).to_be_focused()
         stats.get_by_role("combobox").select_option(project.id)
-        expect(stats.get_by_role("list", name="Task statistics").get_by_text(essay.title, exact=True)).to_have_count(0)
+        expect(tasks.get_by_text(essay.title, exact=True)).to_have_count(0)
+        expect(projects.get_by_text("1 of 2 (50%)", exact=True)).to_be_visible()
         stats.get_by_role("combobox").select_option("")
         page.get_by_role("link", name="Plan", exact=True).click()
         expect(stats).to_be_hidden()
         page.get_by_role("link", name="Stats", exact=True).click()
-        expect(stats.get_by_text("1 of 2 complete (50%)", exact=True)).to_be_visible()
+        expect(projects.get_by_text("1 of 2 (50%)", exact=True)).to_be_visible()
 
         def unavailable(route):
             route.fulfill(status=503, content_type="application/json", body='{"error":{"message":"Synthetic unavailable saved data."}}')
         page.route("**/api/statistics", unavailable)
-        refresh = stats.get_by_role("button", name="Refresh statistics", exact=True)
-        refresh.focus()
-        page.keyboard.press("Enter")
+        page.evaluate("window.dispatchEvent(new Event('focus'))")
         expect(stats.get_by_role("alert")).to_contain_text("Showing the last loaded statistics")
-        expect(stats.get_by_text("1 of 2 complete (50%)", exact=True)).to_be_visible()
+        expect(projects.get_by_text("1 of 2 (50%)", exact=True)).to_be_visible()
         page.screenshot(path=evidence / "stats-04-read-error.png", full_page=True)
         page.unroute("**/api/statistics", unavailable)
-        refresh.focus()
+        retry = stats.get_by_role("button", name="Retry", exact=True)
+        retry.focus()
         page.keyboard.press("Enter")
         expect(stats.get_by_role("alert")).to_have_count(0)
         page.reload()
-        expect(stats.get_by_text("1 of 2 complete (50%)", exact=True)).to_be_visible()
+        expect(stats.get_by_text("No focus yet this week", exact=True)).to_be_visible()
         report = http_json("GET", service.url + "/api/statistics")[1]
         assert all_rows(db) == before
         page.close()

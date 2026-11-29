@@ -1,5 +1,6 @@
 """Verify Settings navigation with synthetic work and a disposable local service."""
 
+import re
 import threading
 import time
 
@@ -11,7 +12,7 @@ from backend.storage.db import open_database
 
 from backend.platform.paths import FRONTEND_DIST
 from tests.conftest import free_port, http_json
-from tests.test_e2e_browser import browser, evidence, no_horizontal_overflow, playwright_sync
+from tests.test_e2e_browser import browser, evidence, frontend_dist, no_horizontal_overflow, playwright_sync
 
 pytestmark = [
     pytest.mark.e2e,
@@ -22,7 +23,7 @@ pytestmark = [
 @pytest.fixture
 def settings_url(tmp_path):
     port = free_port()
-    app = create_app(open_database(tmp_path / "settings.sqlite3"), FRONTEND_DIST)
+    app = create_app(open_database(tmp_path / "settings.sqlite3"), frontend_dist())
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
@@ -54,6 +55,10 @@ def test_settings_returns_to_work_and_preserves_countdown(browser, evidence, set
         settings = nav.get_by_role("link", name="Settings")
         heading = page.get_by_role("heading", name="Settings", exact=True)
         back = page.get_by_role("button", name="Back to work")
+        sections = page.get_by_role("navigation", name="Settings sections")
+        pane = page.locator(".settings-pane")
+        google_row = pane.get_by_role("link", name=re.compile(r"^Google Calendar"))
+        bcourses_row = pane.get_by_role("link", name=re.compile(r"^bCourses"))
         expect(nav.get_by_role("link", name="Plan")).to_have_attribute("aria-current", "page")
         views = page.get_by_role("navigation", name="Plan views")
         views.get_by_role("button", name="Projects").click()
@@ -99,7 +104,7 @@ def test_settings_returns_to_work_and_preserves_countdown(browser, evidence, set
 
         page.get_by_role("button", name="Start tracking", exact=True).click()
         page.get_by_label("Duration (minutes)").fill("20")
-        page.get_by_role("button", name="Start countdown").click()
+        page.get_by_role("button", name="Start focus").click()
         current = page.get_by_role("region", name="Current session")
         pause = current.get_by_role("button", name="Pause", exact=True)
         expect(pause).to_be_enabled()
@@ -121,8 +126,9 @@ def test_settings_returns_to_work_and_preserves_countdown(browser, evidence, set
             expect(heading).to_be_focused()
             expect(page.get_by_role("complementary", name="Active countdown")).to_contain_text("Paused")
             if origin == "Track":
-                page.get_by_text("Manage courses (0 followed)").click()
-                expect(page.get_by_text("Save a bCourses token to load courses.")).to_be_visible()
+                sections.get_by_role("link", name=re.compile(r"^bCourses")).click()
+                expect(sections.get_by_role("link", name=re.compile(r"^bCourses"))).to_have_attribute("aria-current", "page")
+                expect(page.get_by_label("Access token", exact=True)).to_be_visible()
             back.click()
             expect(link).to_have_attribute("aria-current", "page")
         expect(page.get_by_role("complementary", name="Active countdown")).to_contain_text(task["title"])
@@ -133,19 +139,33 @@ def test_settings_returns_to_work_and_preserves_countdown(browser, evidence, set
             page.set_viewport_size({"width": width, "height": 900})
             settings.click()
             expect(back).to_be_visible()
-            expect(page.get_by_role("link", name="Review assignments")).to_be_visible()
-            expect(page.get_by_role("link", name="Open Google")).to_be_visible()
+            expect(sections.get_by_role("link", name="Connections")).to_have_attribute("aria-current", "page")
+            expect(google_row).to_be_visible()
+            expect(bcourses_row).to_be_visible()
             assert no_horizontal_overflow(page)
             page.screenshot(path=evidence / f"settings-{width}-dark.png")
             page.go_back()
             expect(nav.get_by_role("link", name="Assistant")).to_have_attribute("aria-current", "page")
         page.go_forward()
         expect(heading).to_be_focused()
-        page.get_by_role("link", name="Review assignments").click()
-        expect(page.get_by_role("region", name="bCourses")).to_be_visible()
+        # A connection row opens its pane in place and moves focus to the pane heading.
+        bcourses_row.click()
+        expect(page.get_by_role("heading", name="bCourses", exact=True)).to_be_focused()
+        assert page.evaluate("location.hash") == "#settings/bcourses"
+        sections.get_by_role("link", name="Connections").click()
+        google_row.click()
+        expect(page.get_by_role("region", name="Google Calendar")).to_be_visible()
+        expect(page.get_by_role("heading", name="Google Calendar", exact=True)).to_be_focused()
+        expect(sections.get_by_role("link", name=re.compile(r"^Google Calendar"))).to_have_attribute("aria-current", "page")
+        # Switching panes replaces the history entry, so Back still returns to the origin screen.
         page.go_back()
-        page.get_by_role("link", name="Open Google").click()
-        expect(page.get_by_role("region", name="Google")).to_be_visible()
+        expect(nav.get_by_role("link", name="Assistant")).to_have_attribute("aria-current", "page")
+        page.go_forward()
+        expect(page.get_by_role("region", name="Google Calendar")).to_be_visible()
+        for target, title in (("#settings/assistant", "Assistant"), ("#settings/data", "Data"), ("#settings/bcourses", "bCourses")):
+            page.goto(settings_url + "/" + target)
+            expect(page.locator(".settings-pane-title", has_text=title)).to_be_visible()
+            expect(sections.get_by_role("link", name=re.compile("^" + title))).to_have_attribute("aria-current", "page")
 
         direct = context.new_page()
         direct.goto(settings_url + "/#settings")
@@ -156,7 +176,17 @@ def test_settings_returns_to_work_and_preserves_countdown(browser, evidence, set
         context.close()
 
 
-def test_credential_dialogs_retry_and_clear_transient_input(browser, settings_url, evidence):
+def _saved_bcourses_token(route, settings_url):
+    """Serve the real connection status, reporting a saved bCourses token without storing one."""
+    if route.request.method != "GET":
+        route.fallback()
+        return
+    setup = route.fetch(url=settings_url + "/api/connections", method="GET").json()
+    setup["bcourses"].update(set=True, saved_at="2026-11-06T12:00:00Z")
+    route.fulfill(json=setup)
+
+
+def test_credential_forms_retry_and_clear_transient_input(browser, settings_url, evidence):
     expect = playwright_sync.expect
     page = browser.new_page(viewport={"width": 640, "height": 800}, color_scheme="dark")
     token_requests = []
@@ -165,7 +195,7 @@ def test_credential_dialogs_retry_and_clear_transient_input(browser, settings_ur
 
     def save_token(route):
         token_requests.append(route.request.method)
-        if len(token_requests) == 1:
+        if len(token_requests) in (1, 3):
             pending_token.append(route)
         else:
             route.fulfill(json={})
@@ -180,30 +210,52 @@ def test_credential_dialogs_retry_and_clear_transient_input(browser, settings_ur
     page.route("**/api/connections/bcourses", save_token)
     page.route("**/api/connections/google", save_google)
     try:
-        page.goto(settings_url + "/#settings")
-        trigger = page.get_by_role("button", name="Set up or replace bCourses token")
+        # First connection: the token steps and an inline field, no dialog.
+        page.goto(settings_url + "/#settings/bcourses")
+        expect(page.get_by_role("link", name="Open bCourses")).to_have_attribute("href", "https://bcourses.berkeley.edu/profile/settings")
+        inline = page.get_by_label("Access token", exact=True)
+        expect(inline).to_have_attribute("type", "password")
+        inline.fill("synthetic-token")
+        with page.expect_request("**/api/connections/bcourses"):
+            inline.press("Enter")
+        expect(page.get_by_role("status").filter(has_text="Waiting for BearPlans")).to_be_visible()
+        pending_token[0].fulfill(status=422, json={"error": {"message": "bCourses did not accept that token.", "field": "token"}})
+        expect(page.get_by_role("alert")).to_have_text("bCourses did not accept that token.")
+        expect(inline).to_be_focused()
+        expect(inline).to_have_accessible_description(re.compile("bCourses did not accept that token."))
+        expect(inline).to_have_value("synthetic-token")
+        page.screenshot(path=evidence / "settings-bcourses-inline-error-640-dark.png")
+        inline.fill("synthetic-retry")
+        # From here on BearPlans reports the token as saved, which shows the connected pane.
+        page.route("**/api/connections", lambda route: _saved_bcourses_token(route, settings_url))
+        inline.press("Enter")
+        expect(page.get_by_text("bCourses accepted your token. Choose the courses to follow below.")).to_be_visible()
+        expect(page.get_by_label("Access token", exact=True)).to_have_count(0)
+
+        # Replacing a saved token uses the dialog, which keeps the old token until accepted.
+        trigger = page.get_by_role("button", name="Replace token")
         trigger.focus()
         page.keyboard.press("Enter")
-        modal = page.get_by_role("dialog", name="Set up bCourses token")
+        modal = page.get_by_role("dialog", name="Replace bCourses token")
         token = modal.get_by_label("New bCourses token")
         expect(token).to_be_focused()
         expect(token).to_have_attribute("type", "password")
         page.keyboard.press("Shift+Tab")
         assert not trigger.evaluate("node => node === document.activeElement")
-        token.fill("synthetic-token")
+        token.fill("synthetic-replacement")
         with page.expect_request("**/api/connections/bcourses"):
             token.press("Enter")
         expect(modal.get_by_role("button", name="Cancel")).to_be_disabled()
         expect(modal.get_by_role("status")).to_contain_text("Waiting for BearPlans")
         page.keyboard.press("Escape")
         expect(modal).to_be_visible()
-        pending_token[0].fulfill(status=422, json={"error": {"message": "The previous token was kept.", "field": "token"}})
+        pending_token[1].fulfill(status=422, json={"error": {"message": "The previous token was kept.", "field": "token"}})
         alert = modal.get_by_role("alert")
         expect(alert).to_have_text("The previous token was kept.")
         expect(token).to_be_focused()
         expect(token).to_have_accessible_description("The previous token was kept.")
-        expect(token).to_have_value("synthetic-token")
-        token.fill("synthetic-retry")
+        expect(token).to_have_value("synthetic-replacement")
+        token.fill("synthetic-replacement-retry")
         token.press("Enter")
         expect(modal).to_have_count(0)
         expect(trigger).to_be_focused()
@@ -217,9 +269,10 @@ def test_credential_dialogs_retry_and_clear_transient_input(browser, settings_ur
         trigger.click()
         expect(token).to_have_value("")
         modal.get_by_role("button", name="Cancel").click()
-        assert token_requests == ["PUT", "PUT"]
+        assert token_requests == ["PUT", "PUT", "PUT", "PUT"]
 
-        google = page.get_by_role("button", name="Set up or replace Google sign-in file")
+        page.get_by_role("navigation", name="Settings sections").get_by_role("link", name=re.compile(r"^Google Calendar")).click()
+        google = page.get_by_role("button", name="Add sign-in file")
         google.click()
         modal = page.get_by_role("dialog", name="Set up Google sign-in file")
         file = modal.get_by_label("Google Desktop app JSON file")
@@ -250,7 +303,7 @@ def test_credential_dialogs_retry_and_clear_transient_input(browser, settings_ur
         page.close()
 
 
-def test_saved_bcourses_token_check_and_reviewed_removal(browser, evidence, settings_url, monkeypatch):
+def test_saved_bcourses_token_check_review_link_and_reviewed_disconnect(browser, evidence, settings_url, monkeypatch):
     from backend.platform.bcourses import TOKEN_KEY
     from backend.platform.secrets import write_secret
 
@@ -275,43 +328,53 @@ def test_saved_bcourses_token_check_and_reviewed_removal(browser, evidence, sett
         failures = []
         page.route("**/api/connections/bcourses/check", check)
         try:
-            page.goto(settings_url + "/#settings")
+            page.goto(settings_url + "/#settings/bcourses")
+            expect(page.locator(".settings-pane").get_by_text("Token saved", exact=True)).to_be_visible()
             check_button = page.get_by_role("button", name="Check saved token")
             check_button.click()
             expect(page.get_by_text("Check could not be confirmed.", exact=False)).to_be_visible()
             expect(page.get_by_text("Last check rejected", exact=False)).to_have_count(0)
             check_button.click()
             expect(page.get_by_text("Last check rejected", exact=False)).to_be_visible()
-            expect(page.get_by_text("Token saved", exact=True)).to_be_visible()
+            expect(page.locator(".settings-pane").get_by_text("bCourses refused the saved token", exact=True)).to_be_visible()
+            sections = page.get_by_role("navigation", name="Settings sections")
+            expect(sections.get_by_role("link", name=re.compile(r"^bCourses"))).to_contain_text("Token refused")
 
-            trigger = page.get_by_role("button", name="Remove token…")
+            # The separate assignment review screen stays one link away.
+            page.get_by_role("link", name="Review assignments").click()
+            expect(page.get_by_role("region", name="bCourses")).to_be_visible()
+            page.go_back()
+            expect(page.get_by_role("heading", name="bCourses", exact=True)).to_be_visible()
+
+            trigger = page.get_by_role("button", name="Disconnect bCourses…")
             trigger.click()
-            modal = page.get_by_role("dialog", name="Remove bCourses token?")
-            keep = modal.get_by_role("button", name="Keep token")
-            expect(keep).to_be_focused()
-            expect(modal).to_contain_text("cached assignments and tasks you added will stay")
-            page.screenshot(path=evidence / "settings-bcourses-remove-640-dark.png")
+            modal = page.get_by_role("dialog", name="Disconnect bCourses?")
+            cancel = modal.get_by_role("button", name="Cancel")
+            expect(cancel).to_be_focused()
+            expect(modal).to_contain_text("Course selections, cached assignments and the tasks you added stay as your own")
+            page.screenshot(path=evidence / "settings-bcourses-disconnect-640-dark.png")
             page.keyboard.press("Escape")
             expect(modal).to_have_count(0)
             expect(trigger).to_be_focused()
             assert http_json("GET", settings_url + "/api/connections")[1]["bcourses"]["set"]
 
             trigger.click()
-            keep.click()
+            cancel.click()
             expect(trigger).to_be_focused()
             trigger.click()
             page.route("**/api/connections/bcourses", lambda route: route.fulfill(
                 status=503, json={"error": {"message": "The token was not removed."}}
             ), times=1)
-            confirm = modal.get_by_role("button", name="Remove token", exact=True)
+            confirm = modal.get_by_role("button", name="Disconnect", exact=True)
             confirm.click()
-            expect(modal.get_by_role("alert")).to_contain_text("Removal could not be confirmed")
+            expect(modal.get_by_role("alert")).to_contain_text("Disconnect could not be confirmed")
             confirm.click()
             expect(modal).to_have_count(0)
-            expect(page.get_by_text("bCourses token removed from BearPlans.")).to_be_visible()
-            expect(page.get_by_role("button", name="Set up or replace bCourses token")).to_be_focused()
+            expect(page.get_by_text("bCourses disconnected. Its token was removed from BearPlans.")).to_be_visible()
+            expect(page.get_by_label("Access token", exact=True)).to_be_focused()
             assert no_horizontal_overflow(page)
             page.reload()
+            expect(page.get_by_label("Access token", exact=True)).to_be_visible()
             expect(check_button).to_have_count(0)
             assert not http_json("GET", settings_url + "/api/connections")[1]["bcourses"]["set"]
         finally:
@@ -329,17 +392,38 @@ def test_settings_layout_and_keyboard_dialog_at_review_sizes(browser, settings_u
         page.goto(settings_url + "/#settings")
         heading = page.get_by_role("heading", name="Settings", exact=True)
         expect(heading).to_be_focused()
-        expect(page.get_by_role("link", name="Review assignments")).to_be_visible()
-        expect(page.get_by_role("link", name="Open Google")).to_be_visible()
+        pane = page.locator(".settings-pane")
+        sections = page.get_by_role("navigation", name="Settings sections")
+        expect(pane.get_by_role("link", name=re.compile(r"^Google Calendar"))).to_be_visible()
+        expect(pane.get_by_role("link", name=re.compile(r"^bCourses"))).to_be_visible()
+        expect(page.get_by_text("BearPlans only talks to the services you connect here.", exact=False)).to_be_visible()
         assert no_horizontal_overflow(page)
+        shell = page.locator("section.settings-shell").evaluate("el => el.getBoundingClientRect().width")
+        if width >= 1440:
+            # The shell uses the page. The 224px list stays; the pane grows past the old 704px.
+            assert shell > 960
+            assert sections.evaluate("el => el.getBoundingClientRect().width") == 224
+            assert pane.evaluate("el => el.getBoundingClientRect().width") > 704
+        else:
+            assert shell <= 960
+        back = page.get_by_role("button", name="Back to work")
+        back.evaluate("el => el.focus({focusVisible: true})")
+        assert back.evaluate("el => getComputedStyle(el).outlineWidth") == "2px"
         page.screenshot(path=evidence / f"settings-review-{width}-{theme}.png", full_page=True)
 
-        trigger = page.get_by_role("button", name="Set up or replace bCourses token")
+        sections.get_by_role("link", name=re.compile(r"^bCourses")).click()
+        field = page.get_by_label("Access token", exact=True)
+        field.evaluate("el => el.focus({focusVisible: true})")
+        assert field.evaluate("el => getComputedStyle(el).outlineWidth") == "2px"
+        assert no_horizontal_overflow(page)
+        page.screenshot(path=evidence / f"settings-bcourses-{width}-{theme}.png", full_page=True)
+
+        sections.get_by_role("link", name=re.compile(r"^Google Calendar")).click()
+        trigger = page.get_by_role("button", name="Add sign-in file")
         trigger.focus()
         page.keyboard.press("Enter")
-        dialog = page.get_by_role("dialog", name="Set up bCourses token")
-        field = dialog.get_by_label("New bCourses token")
-        expect(field).to_be_focused()
+        dialog = page.get_by_role("dialog", name="Set up Google sign-in file")
+        expect(dialog.get_by_label("Google Desktop app JSON file")).to_be_focused()
         assert no_horizontal_overflow(page)
         page.screenshot(path=evidence / f"settings-dialog-{width}-{theme}.png")
         page.keyboard.press("Escape")
@@ -356,23 +440,21 @@ def test_credential_error_exposes_name_and_description_in_accessibility_tree(bro
         status=422, json={"error": {"message": "The previous token was kept.", "field": "token"}}
     ))
     try:
-        page.goto(settings_url + "/#settings")
-        page.get_by_role("button", name="Set up or replace bCourses token").click()
-        dialog = page.get_by_role("dialog", name="Set up bCourses token")
-        field = dialog.get_by_label("New bCourses token")
+        page.goto(settings_url + "/#settings/bcourses")
+        field = page.get_by_label("Access token", exact=True)
         field.fill("synthetic-token")
-        dialog.get_by_role("button", name="Check and save").click()
-        playwright_sync.expect(field).to_have_accessible_description("The previous token was kept.")
+        page.get_by_role("button", name="Connect", exact=True).click()
+        playwright_sync.expect(field).to_have_accessible_description(re.compile("The previous token was kept."))
         playwright_sync.expect(field).to_be_focused()
 
         cdp = page.context.new_cdp_session(page)
         tree = cdp.send("Accessibility.getFullAXTree")["nodes"]
         controls = [node for node in tree if node.get("role", {}).get("value") == "textbox"
-                    and node.get("name", {}).get("value") == "New bCourses token"]
+                    and node.get("name", {}).get("value") == "Access token"]
         assert len(controls) == 1
-        assert controls[0]["description"]["value"] == "The previous token was kept."
-        assert any(node.get("role", {}).get("value") == "dialog"
-                   and node.get("name", {}).get("value") == "Set up bCourses token" for node in tree)
+        assert "The previous token was kept." in controls[0]["description"]["value"]
+        assert any(node.get("role", {}).get("value") == "navigation"
+                   and node.get("name", {}).get("value") == "Settings sections" for node in tree)
         assert any(node.get("role", {}).get("value") == "alert" for node in tree)
     finally:
         page.close()
@@ -396,26 +478,23 @@ def test_settings_at_actual_chrome_200_percent_zoom(settings_url, tmp_path, evid
             page.goto(settings_url + "/#settings")
             assert page.evaluate("window.devicePixelRatio") == 2
             assert page.evaluate("window.innerWidth") == 320
-            expect(page.get_by_role("link", name="Review assignments")).to_be_visible()
-            expect(page.get_by_role("link", name="Open Google")).to_be_visible()
+            pane = page.locator(".settings-pane")
+            sections = page.get_by_role("navigation", name="Settings sections")
+            expect(pane.get_by_role("link", name=re.compile(r"^Google Calendar"))).to_be_visible()
+            expect(pane.get_by_role("link", name=re.compile(r"^bCourses"))).to_be_visible()
             assert no_horizontal_overflow(page)
             page.screenshot(path=evidence / f"settings-200-percent-{theme}.png", full_page=True)
-            trigger = page.get_by_role("button", name="Set up or replace bCourses token")
-            trigger.click()
-            dialog = page.get_by_role("dialog", name="Set up bCourses token")
-            expect(dialog.get_by_label("New bCourses token")).to_be_focused()
-            cancel = dialog.get_by_role("button", name="Cancel")
-            expect(cancel).to_be_visible()
-            box = dialog.bounding_box()
-            assert box is not None and box["y"] >= 0 and box["y"] + box["height"] <= 400
-            cancel.scroll_into_view_if_needed()
-            expect(cancel).to_be_in_viewport()
-            assert no_horizontal_overflow(page)
-            page.screenshot(path=evidence / f"settings-dialog-200-percent-{theme}.png")
-            page.keyboard.press("Escape")
-            expect(trigger).to_be_focused()
 
-            google = page.get_by_role("button", name="Set up or replace Google sign-in file")
+            sections.get_by_role("link", name=re.compile(r"^bCourses")).click()
+            field = page.get_by_label("Access token", exact=True)
+            field.scroll_into_view_if_needed()
+            expect(field).to_be_in_viewport()
+            expect(page.get_by_role("button", name="Connect", exact=True)).to_be_visible()
+            assert no_horizontal_overflow(page)
+            page.screenshot(path=evidence / f"settings-bcourses-200-percent-{theme}.png", full_page=True)
+
+            sections.get_by_role("link", name=re.compile(r"^Google Calendar")).click()
+            google = page.get_by_role("button", name="Add sign-in file")
             google.click()
             dialog = page.get_by_role("dialog", name="Set up Google sign-in file")
             expect(dialog.get_by_label("Google Desktop app JSON file")).to_be_focused()

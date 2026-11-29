@@ -41,6 +41,10 @@ test("End Week previews frozen task details and counts before any close write", 
   expect(screen.queryByRole("button", { name: "Close week" })).not.toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "End Week" }));
   const preview = within(await screen.findByRole("region", { name: "End week preview" }));
+  expect(screen.getByRole("region", { name: "End week preview" })).toHaveClass("atelier-review-card");
+  expect(screen.getByRole("button", { name: "Refresh end-week preview" })).toHaveClass("atelier-week-trigger");
+  expect(preview.getByRole("button", { name: "Close week" })).toHaveClass("atelier-review-primary");
+  expect(preview.getByRole("button", { name: "Cancel" })).toHaveClass("atelier-review-quiet");
   expect(preview.getByText("Original project / Original parent")).toBeInTheDocument();
   expect(preview.getByText("Original notes")).toBeInTheDocument();
   expect(preview.getByText("Due Oct 25, 2026")).toBeInTheDocument();
@@ -164,6 +168,9 @@ test("carryover explains completed/conflicting tasks and requires reviewing sele
   expect(screen.queryByRole("button", { name: "Apply carryover" })).not.toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Review carryover" }));
   const preview = within(await screen.findByRole("region", { name: "Carryover preview" }));
+  expect(screen.getByRole("region", { name: "Carryover choices" })).toHaveClass("atelier-review-card");
+  expect(screen.getByRole("region", { name: "Carryover preview" })).toHaveClass("atelier-review-card");
+  expect(preview.getByRole("button", { name: "Apply carryover" })).toHaveClass("atelier-review-primary");
   expect(preview.getByText("Planned Oct 23, 2026")).toBeInTheDocument();
   expect(preview.getByText("Original notes")).toBeInTheDocument();
   expect(calls.at(-1)?.body).toEqual({ selections: [{ task_id: "leaf", planned_date: "2026-10-23" }] });

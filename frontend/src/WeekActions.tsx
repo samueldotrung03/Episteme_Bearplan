@@ -4,6 +4,7 @@ import {
   type CarryoverOptions, type CarryoverPreview, type CarryoverSelection, type ClosePreview,
   type HistoricalTask, type Planning, type Task,
 } from "./api";
+import "./atelier-plan-order.css";
 
 type Run = (work: () => Promise<unknown>, done: string) => Promise<void>;
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeZone: "UTC" });
@@ -56,24 +57,24 @@ function EndWeek({ week, onRun, locked, onClosed }: { week: string; onRun: Run; 
     finally { setBusy(false); }
   }
   const tasks = new Map(preview?.snapshot.tasks.map((task) => [task.id, task]));
-  return <div className="week-actions">
-    <button ref={endWeekTrigger} type="button" className="secondary" disabled={busy || locked} onClick={() => void review()}>{busy ? "Working…" : preview ? "Refresh end-week preview" : "End Week"}</button>
-    {preview ? <section className="week-review" aria-label="End week preview">
+  return <div className="week-actions atelier-week-actions">
+    <button ref={endWeekTrigger} type="button" className="secondary atelier-week-trigger" disabled={busy || locked} onClick={() => void review()}>{busy ? "Working…" : preview ? "Refresh end-week preview" : "End Week"}</button>
+    {preview ? <section className="week-review atelier-review-card" aria-label="End week preview">
       <h3>Review before closing</h3>
       <p>{showDate(preview.snapshot.week_start)} – {showDate(preview.snapshot.week_end)}</p>
       <p>{preview.snapshot.completed} of {preview.snapshot.total} work items complete ({preview.snapshot.total ? Math.round(preview.snapshot.completed / preview.snapshot.total * 100) : 0}%).</p>
-      <p className="muted">Closing saves this plan and its completion as history; unfinished work counts as missed in Stats. Tasks stay unchanged. This build cannot reopen a closed week.</p>
+      <p className="muted atelier-snapshot-note">Closing saves this plan and its completion as history; unfinished work counts as missed in Stats. Tasks stay unchanged. This build cannot reopen a closed week.</p>
       {preview.snapshot.total > preview.snapshot.completed ? <p>After closing, choose which unfinished tasks to carry to next week.</p> : null}
       {preview.snapshot.placements.length ? <ul className="week-review-items">{preview.snapshot.placements.map((placement) => {
         const task = tasks.get(placement.task_id);
-        return task ? <li key={placement.id}>
+        return task ? <li key={placement.id} className="atelier-review-item">
           <WeekTaskDetails task={task} context={historicalContext(task)} />
           <p className="planned-meta">Planned {showDate(placement.planned_date)} · {task.completed ? "Complete" : "Unfinished"}</p>
         </li> : null;
       })}</ul> : <p>No planned work. This week will close with 0 of 0 complete (0%).</p>}
-      <div className="form-actions">
-        <button type="button" disabled={busy || locked} onClick={() => void close()}>Close week</button>
-        <button type="button" className="secondary" disabled={busy} onClick={() => { setPreview(null); setError(null); endWeekTrigger.current?.focus(); }}>Cancel</button>
+      <div className="form-actions atelier-review-actions">
+        <button type="button" className="atelier-review-primary" disabled={busy || locked} onClick={() => void close()}>Close week</button>
+        <button type="button" className="secondary atelier-review-quiet" disabled={busy} onClick={() => { setPreview(null); setError(null); endWeekTrigger.current?.focus(); }}>Cancel</button>
       </div>
     </section> : null}
     {error ? <p role="alert" className="error">{error} Review the preview again if the week has changed.</p> : null}
@@ -143,16 +144,16 @@ function Carryover({ week, onRun, locked, openOnMount = false }: { week: string;
     } catch (caught) { setError(message(caught)); }
     finally { setBusy(false); }
   }
-  return <div className="week-actions">
-    <button type="button" className="secondary" disabled={busy || locked} onClick={() => void load()}>{busy ? "Working…" : options ? "Refresh carryover choices" : "Carry unfinished work"}</button>
-    {options ? <section className="week-review" aria-label="Carryover choices">
+  return <div className="week-actions atelier-week-actions">
+    <button type="button" className="secondary atelier-week-trigger" disabled={busy || locked} onClick={() => void load()}>{busy ? "Working…" : options ? "Refresh carryover choices" : "Carry unfinished work"}</button>
+    {options ? <section className="week-review atelier-review-card" aria-label="Carryover choices">
       <h3>Choose unfinished work to carry over</h3>
       <p>Destination: {showDate(options.destination_start)} – {showDate(options.destination_end)}.</p>
-      <p className="muted">Each unfinished task starts on the same weekday next week. Uncheck any you don't want to carry or change its date, then review before applying. Carryover keeps the same task, deadline and notes; the closed week still counts it as missed. Currently completed work is excluded.</p>
+      <p className="muted atelier-snapshot-note">Each unfinished task starts on the same weekday next week. Uncheck any you don't want to carry or change its date, then review before applying. Carryover keeps the same task, deadline and notes; the closed week still counts it as missed. Currently completed work is excluded.</p>
       {options.candidates.length ? <ul className="week-review-items">{options.candidates.map((candidate) => {
         const task = candidate.task ?? candidate.snapshot_task;
         const checked = candidate.task_id in selected;
-        return <li key={candidate.task_id}>
+        return <li key={candidate.task_id} className="atelier-review-item">
           <label className="carryover-choice">
             <input type="checkbox" checked={checked} disabled={!candidate.eligible || busy || locked} onChange={(event) => select(candidate.task_id, event.target.checked ? candidate.suggested_date ?? options.destination_start : null)} />
             <span>{task.title}</span>
@@ -164,19 +165,21 @@ function Carryover({ week, onRun, locked, openOnMount = false }: { week: string;
           {checked ? <div className="field"><label htmlFor={`carry-date-${candidate.task_id}`}>Carry “{task.title}” to</label><input id={`carry-date-${candidate.task_id}`} type="date" value={selected[candidate.task_id]} min={options.destination_start} max={options.destination_end} required disabled={busy || locked} onChange={(event) => select(candidate.task_id, event.target.value)} /></div> : null}
         </li>;
       })}</ul> : <p>No unfinished work was recorded at closure.</p>}
-      <div className="form-actions">
-        <button type="button" disabled={busy || locked || !Object.keys(selected).length || Object.values(selected).some((date) => date < options.destination_start || date > options.destination_end)} onClick={() => void preview()}>Review carryover</button>
-        <button type="button" className="secondary" disabled={busy} onClick={() => { setOptions(null); setSelected({}); setReview(null); setError(null); }}>Cancel carryover</button>
+      <div className="form-actions atelier-review-actions">
+        <button type="button" className="atelier-review-primary" disabled={busy || locked || !Object.keys(selected).length || Object.values(selected).some((date) => date < options.destination_start || date > options.destination_end)} onClick={() => void preview()}>Review carryover</button>
+        <button type="button" className="secondary atelier-review-quiet" disabled={busy} onClick={() => { setOptions(null); setSelected({}); setReview(null); setError(null); }}>Cancel carryover</button>
       </div>
     </section> : null}
-    {review ? <section className="week-review" aria-label="Carryover preview">
+    {review ? <section className="week-review atelier-review-card" aria-label="Carryover preview">
       <h3>Review destination plans</h3>
       <p>The following tasks will be planned in the week immediately after this closed week.</p>
-      <ul className="week-review-items">{review.preview.items.map((item) => <li key={item.task_id}>
+      <ul className="week-review-items">{review.preview.items.map((item) => <li key={item.task_id} className="atelier-review-item">
         <WeekTaskDetails task={item.task} context={[item.project_name, item.parent_title].filter(Boolean).join(" / ")} />
         <p>Planned {showDate(item.planned_date)}{item.start_time ? ` at ${showTime(item.start_time)}` : ""}</p>
       </li>)}</ul>
-      <button type="button" disabled={busy || locked} onClick={() => void apply()}>Apply carryover</button>
+      <div className="form-actions atelier-review-actions">
+        <button type="button" className="atelier-review-primary" disabled={busy || locked} onClick={() => void apply()}>Apply carryover</button>
+      </div>
     </section> : null}
     {error ? <p role="alert" className="error">{error} Your selections are kept. Retry, or refresh choices and review again if task status has changed.</p> : null}
     {result ? <p role="status">{result}</p> : null}

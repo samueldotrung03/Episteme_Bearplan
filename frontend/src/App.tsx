@@ -17,19 +17,22 @@ import {
   type Task,
   type TaskEdit,
 } from "./api";
-import { TaskPlanning, WeeklyPlanner, usePlanning } from "./WeeklyPlanner";
+import { TaskPlanning, WeeklyPlanner, addDays, usePlanning, weekRange } from "./WeeklyPlanner";
 import { CompactTimer, StartTrackingButton, TrackScreen, useCountdown } from "./Countdown";
 import { Statistics } from "./Statistics";
 import { Today } from "./Today";
 import { Assistant } from "./Assistant";
-import { ConnectionPanels } from "./ConnectionPanels";
-import { ConnectionSetup, type SetupProvider } from "./ConnectionSetup";
-import { BCourses } from "./BCourses";
-import { Google, useGoogleChanges } from "./Google";
+import { useGoogleChanges } from "./Google";
+import { readSettingsPane, SettingsScreen } from "./Settings";
 import { TaskCaptureForm } from "./TaskCaptureForm";
+import { DoneView } from "./DoneView";
+import { openBCoursesReview, TaskSourceBadges } from "./BCoursesBadges";
 import { readPendingCapture } from "./taskCaptureRecovery";
+import { PRIMARY_BRAND_LOGOS } from "./assets/logos";
+import "./atelier-projects-drawer.css";
 
 const dueOn = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeZone: "UTC" });
+const planDateLabel = new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });
 
 function errorMessage(error: unknown): string {
   return error instanceof ApiError ? error.message : "Something went wrong. Please try again.";
@@ -47,14 +50,28 @@ function formatEstimate(minutes: number): string {
   return rest ? `${hours} h ${rest} min` : `${hours} h`;
 }
 
+function isTextEntry(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable || target.tagName === "TEXTAREA" || target.tagName === "SELECT") return true;
+  if (target instanceof HTMLInputElement) return !["checkbox", "radio", "button", "submit", "reset"].includes(target.type);
+  return false;
+}
+
+function visiblePlanControl(selector: string): HTMLElement | null {
+  return [...document.querySelectorAll<HTMLElement>(selector)].find((element) => !element.closest("[hidden], [inert], [aria-hidden='true']")) ?? null;
+}
+
+function focusPlanControl(element: HTMLElement | null | undefined) {
+  element?.focus({ preventScroll: true });
+}
+
 function readScreen() {
+  if (readSettingsPane()) return "settings";
   switch (window.location.hash) {
     case "#assistant": return "assistant";
     case "#track": return "track";
     case "#stats": return "stats";
     case "#bcourses": return "bcourses";
-    case "#google": return "google";
-    case "#settings": return "settings";
     default: return "plan";
   }
 }
@@ -80,28 +97,69 @@ export default function App() {
   const planning = usePlanning();
   const timer = useCountdown();
   const [screen, setScreen] = useState(readScreen);
-  const [planView, setPlanView] = useState<"today" | "week" | "projects">("today");
-  // Today and Week each carry their own copy of the plan view controls, so a
-  // view switch can hide the focused button. Keep keyboard focus on the
-  // matching control in the view that is now visible.
+  const [board, setBoard] = useState<"today" | "week">("today");
+  const [projectsOpen, setProjectsOpen] = useState(false);
+  const [projectListMode, setProjectListMode] = useState<"active" | "done">("active");
+  // One header stays mounted for Today and Week. The drawer covers it while
+  // open and has the only visible copy of these controls. Keep the page from
+  // scrolling the header when a click or key switches views.
   const planNavFocused = useRef(false);
-  function showPlanView(view: "today" | "week" | "projects") {
-    planNavFocused.current = document.activeElement instanceof HTMLElement && document.activeElement.closest(".plan-navigation") !== null;
-    setPlanView(view);
+  const heldScroll = useRef<number | null>(null);
+  const projectsOpenRef = useRef(false);
+  const wasProjectsOpen = useRef(false);
+  const focusAfterProjects = useRef<"projects-button" | "plan-control" | null>(null);
+  const closeProjectsButton = useRef<HTMLButtonElement>(null);
+  projectsOpenRef.current = projectsOpen;
+  function showBoard(view: "today" | "week") {
+    const active = document.activeElement;
+    const inPlanNav = active instanceof HTMLElement && active.closest(".plan-navigation") !== null;
+    const inLeavingBoard = active instanceof HTMLElement && active.closest(".plan-board, .plan-workspace") !== null;
+    planNavFocused.current = inPlanNav || inLeavingBoard;
+    if (view !== board || projectsOpenRef.current) heldScroll.current = window.scrollY;
+    if (projectsOpenRef.current) focusAfterProjects.current = "plan-control";
+    setBoard(view);
+    setProjectsOpen(false);
+  }
+  function openProjects() {
+    if (projectsOpenRef.current) return;
+    setProjectsOpen(true);
+  }
+  function closeProjects() {
+    if (!projectsOpenRef.current) return;
+    focusAfterProjects.current = "projects-button";
+    setProjectsOpen(false);
+  }
+  function toggleProjects() {
+    if (projectsOpenRef.current) closeProjects();
+    else openProjects();
   }
   useLayoutEffect(() => {
-    if (!planNavFocused.current) return;
+    const y = heldScroll.current;
+    heldScroll.current = null;
+    if (y !== null && y !== window.scrollY && typeof window.scrollTo === "function") window.scrollTo(0, y);
+    const opened = projectsOpen && !wasProjectsOpen.current;
+    const closed = !projectsOpen && wasProjectsOpen.current;
+    wasProjectsOpen.current = projectsOpen;
+    if (opened) {
+      planNavFocused.current = false;
+      focusPlanControl(closeProjectsButton.current);
+      return;
+    }
+    if (closed && focusAfterProjects.current === "projects-button") {
+      focusAfterProjects.current = null;
+      planNavFocused.current = false;
+      const projectsButton = [...document.querySelectorAll<HTMLElement>(".plan-navigation button")].find((button) =>
+        (button.textContent ?? "").includes("Projects") && !button.closest("[hidden], [inert], [aria-hidden='true']"));
+      focusPlanControl(projectsButton);
+      return;
+    }
+    if (!(planNavFocused.current || focusAfterProjects.current === "plan-control")) return;
     planNavFocused.current = false;
+    focusAfterProjects.current = null;
     const active = document.activeElement;
-    if (active instanceof HTMLElement && active !== document.body && !active.closest("[hidden]")) return;
-    const pressed = [...document.querySelectorAll<HTMLElement>(".plan-navigation button[aria-pressed=\"true\"]")].find((button) => !button.closest("[hidden]"));
-    pressed?.focus();
-  }, [planView]);
-  const [setup, setSetup] = useState<{ provider: SetupProvider } | null>(null);
-  const [setupNotice, setSetupNotice] = useState("");
-  const [credentialVersion, setCredentialVersion] = useState(0);
-  const [bcoursesCredentialVersion, setBCoursesCredentialVersion] = useState(0);
-  const [coursePanel, setCoursePanel] = useState<HTMLDivElement | null>(null);
+    if (active instanceof HTMLElement && active !== document.body && !active.closest("[hidden], [inert], [aria-hidden='true']")) return;
+    focusPlanControl(visiblePlanControl(".plan-navigation button[aria-pressed='true']"));
+  }, [projectsOpen, board]);
   const settingsEntry = useRef<HTMLAnchorElement>(null);
   const settingsHeading = useRef<HTMLHeadingElement>(null);
   const settingsReturn = useRef<{ screen: Exclude<ReturnType<typeof readScreen>, "settings">; scrollY: number } | null>(null);
@@ -144,9 +202,7 @@ export default function App() {
 
   useEffect(() => {
     const navigate = () => {
-      const next = readScreen();
-      if (next !== "settings") setSetup(null);
-      setScreen(next);
+      setScreen(readScreen());
     };
     window.addEventListener("hashchange", navigate);
     return () => window.removeEventListener("hashchange", navigate);
@@ -277,126 +333,247 @@ export default function App() {
   const parents = tasks?.filter((task) => task.parent_id === null) ?? [];
   const subtasksOf = (id: string) => tasks?.filter((task) => task.parent_id === id) ?? [];
 
-  // Add task opens the existing project-scoped form for the selected project.
-  // With no project chosen yet, it shows Projects so one can be chosen or added.
-  function addTaskFromPlan() {
-    setPlanView("projects");
-    if (selected && tasks !== null && !loadError) {
-      setTaskDraftProjects((ids) => ids.includes(selected.id) ? ids : [...ids, selected.id]);
-      setOpenTaskDraft(selected.id);
-    } else requestAnimationFrame(() => addProjectTrigger.current?.focus());
+  const taskDraftOpener = useRef<HTMLElement | null>(null);
+  function openTaskDraftFor(projectId: string, opener?: HTMLElement | null) {
+    taskDraftOpener.current = opener ?? null;
+    setTaskDraftProjects((ids) => ids.includes(projectId) ? ids : [...ids, projectId]);
+    setOpenTaskDraft(projectId);
+  }
+  function focusTaskDraftOpener(resolvedElsewhere: boolean) {
+    const opener = taskDraftOpener.current;
+    const usable = opener && opener.isConnected && !opener.closest("[hidden], [inert], [aria-hidden='true']");
+    if (resolvedElsewhere) tasksHeading.current?.focus();
+    else if (usable) opener.focus();
+    else addTaskTrigger.current?.focus();
+  }
+  // Add task from Today or Week opens the capture dialog on the current board.
+  // The dialog's Project field chooses the target. With no project yet, open
+  // Projects so one can be added.
+  function addTaskFromPlan(opener?: HTMLElement | null) {
+    if ((projects?.length ?? 0) > 0 && selected && !loadError) {
+      openTaskDraftFor(selected.id, opener ?? visiblePlanControl(".plan-add-task") ?? addTaskTrigger.current);
+      return;
+    }
+    openProjects();
+    requestAnimationFrame(() => addProjectTrigger.current?.focus());
+  }
+  function addTaskInProjects() {
+    if (!(selected && tasks !== null && !loadError)) {
+      addProjectTrigger.current?.focus();
+      return;
+    }
+    openTaskDraftFor(selected.id, addTaskTrigger.current);
   }
 
   // App-wide Ctrl shortcuts (user, Nov 14): Ctrl+N new task, Ctrl+T today, Ctrl+W week,
   // Ctrl+P projects, from any screen and while typing. On macOS Chrome these are free
   // (the browser uses Cmd); on Windows/Linux the browser keeps Ctrl+N/Ctrl+W, and the
   // plain-letter shortcuts on Today remain.
-  const shortcutActions = useRef({ addTaskFromPlan, setPlanView });
-  shortcutActions.current = { addTaskFromPlan, setPlanView };
+  const shortcutActions = useRef({ addTaskFromPlan, showBoard, toggleProjects });
+  shortcutActions.current = { addTaskFromPlan, showBoard, toggleProjects };
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (!event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.defaultPrevented) return;
-      const view = ({ n: "projects", t: "today", w: "week", p: "projects" } as const)[event.key.toLowerCase() as "n" | "t" | "w" | "p"];
-      if (!view || document.querySelector("dialog[open]")) return;
+      const key = event.key.toLowerCase();
+      if (!["n", "t", "w", "p"].includes(key) || document.querySelector("dialog[open]")) return;
       event.preventDefault();
       if (window.location.hash !== "#plan") window.location.hash = "plan";
       setScreen("plan");
-      if (event.key.toLowerCase() === "n") shortcutActions.current.addTaskFromPlan();
-      else shortcutActions.current.setPlanView(view);
+      if (key === "n") shortcutActions.current.addTaskFromPlan();
+      else if (key === "p") shortcutActions.current.toggleProjects();
+      else shortcutActions.current.showBoard(key === "t" ? "today" : "week");
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, []);
 
-  const planControls = <>
-    <nav className="plan-navigation" aria-label="Plan views">
-      <div className="segmented">
-        <button type="button" aria-pressed={planView === "today"} onClick={() => showPlanView("today")}>Today</button>
-        <button type="button" aria-pressed={planView === "week"} onClick={() => showPlanView("week")}>Week</button>
-      </div>
-      <button type="button" className="button-secondary" aria-pressed={planView === "projects"} onClick={() => showPlanView("projects")}>
-        <span className="icon icon-folder" aria-hidden="true" />Projects
-      </button>
-    </nav>
-    {planView !== "projects" ? <button type="button" className="button-secondary" aria-haspopup="dialog" onClick={addTaskFromPlan}>
+  const drawerActions = useRef({ closeProjects, addTaskInProjects });
+  drawerActions.current = { closeProjects, addTaskInProjects };
+  useEffect(() => {
+    if (!projectsOpen || screen !== "plan") return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (document.querySelector("dialog[open]")) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        drawerActions.current.closeProjects();
+        return;
+      }
+      if (isTextEntry(event.target)) return;
+      const key = event.key.toLowerCase();
+      if (key === "p") {
+        event.preventDefault();
+        drawerActions.current.closeProjects();
+      } else if (key === "n") {
+        event.preventDefault();
+        drawerActions.current.addTaskInProjects();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [projectsOpen, screen]);
+
+  // Alt+ArrowUp / Alt+ArrowDown reorder the focused open Today or week card.
+  // The card handles the key first and marks it so this does not move it twice.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.repeat || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+      if (document.querySelector("dialog[open]")) return;
+      const target = event.target;
+      if (!(target instanceof Element) || isTextEntry(target)) return;
+      const card = target.closest(".today-task, .planned-card");
+      if (!card || card.classList.contains("historical-card") || card.closest(".weekly-planner-closed, [hidden], [inert]")) return;
+      const earlier = event.key === "ArrowUp";
+      const button = [...card.querySelectorAll<HTMLButtonElement>("button.order-step")].find((item) => {
+        const label = item.getAttribute("aria-label") ?? "";
+        return earlier ? /earlier (today|on )/.test(label) : /later (today|on )/.test(label);
+      });
+      event.preventDefault();
+      if (button && !button.disabled) button.click();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
+
+  function viewSwitch() {
+    return <div className="segmented">
+      <button type="button" aria-pressed={board === "today" && !projectsOpen} onClick={() => showBoard("today")}>Today</button>
+      <button type="button" aria-pressed={board === "week" && !projectsOpen} onClick={() => showBoard("week")}>Week</button>
+    </div>;
+  }
+  function projectsButton() {
+    return <button type="button" className="button-secondary" aria-pressed={projectsOpen} onClick={openProjects}>
+      <span className="icon icon-folder" aria-hidden="true" />Projects
+    </button>;
+  }
+  function addTaskButton() {
+    return <button type="button" className="button-secondary plan-add-task" aria-haspopup="dialog" onClick={(event) => addTaskFromPlan(event.currentTarget)}>
       <span className="icon icon-plus" aria-hidden="true" />Add task
-    </button> : null}
-  </>;
+    </button>;
+  }
+  // Drawer copy. The page header is inert while the drawer is open, so this
+  // stays the only visible Plan views navigation.
+  function planControls() {
+    return <>
+      <nav className="plan-navigation" aria-label="Plan views">
+        {viewSwitch()}
+        {projectsButton()}
+      </nav>
+      {!projectsOpen ? addTaskButton() : null}
+    </>;
+  }
+  function planHeading() {
+    const plan = planning.plan;
+    if (board === "week") {
+      return <h2 id="planning-heading" className="plan-title plan-context-heading">
+        {plan ? <span className="week-range">{weekRange(plan.week_start, plan.week_end)}</span> : "Loading week…"}
+      </h2>;
+    }
+    return <h2 className="plan-title plan-context-heading">
+      <span id="today-heading">Today</span>
+      {plan ? <> <time dateTime={plan.today}>{planDateLabel.format(new Date(`${plan.today}T00:00:00Z`))}</time></> : null}
+    </h2>;
+  }
+  function weekNavigation() {
+    const plan = planning.plan;
+    const onWeek = board === "week" && !projectsOpen;
+    return <nav className="week-navigation" aria-label="Week navigation" aria-hidden={onWeek ? undefined : true} inert={onWeek ? undefined : true}>
+      <button type="button" className="icon-button" aria-label="Previous week" title="Previous week" disabled={!plan || planning.loading} onClick={() => { if (plan) void planning.navigate(addDays(plan.week_start, -7)); }}><span className="icon icon-chevron-left" aria-hidden="true" /></button>
+      <button type="button" className="button-secondary" disabled={planning.loading} onClick={() => void planning.navigate(undefined)}>Back to this week</button>
+      <button type="button" className="icon-button" aria-label="Next week" title="Next week" disabled={!plan || planning.loading} onClick={() => { if (plan) void planning.navigate(addDays(plan.week_start, 7)); }}><span className="icon icon-chevron-right" aria-hidden="true" /></button>
+    </nav>;
+  }
+
+  function loadErrorNotice() {
+    if (!loadError) return null;
+    return (
+      <p className="error load-error" role="alert">
+        {loadError}{" "}
+        <button type="button" className="link" onClick={() => void retry()}>
+          Try again
+        </button>
+      </p>
+    );
+  }
+
+  function pendingSaveNotice() {
+    if (!pendingCapture) return null;
+    return <section aria-label="Pending task save"><p role="status">A task save needs confirmation: {pendingCapture.title}.</p>
+      <button type="button" onClick={() => setReviewPendingCapture(value => !value)} aria-expanded={reviewPendingCapture}>Review pending task save</button>
+      {reviewPendingCapture ? <div>
+        <h2>Review pending task save</h2>
+        <p className="muted">{projects?.find(project => project.id === pendingCapture.project_id)?.name ?? "Project unavailable"}</p>
+        <TaskCaptureForm key={pendingCapture.operation_id} projectId={pendingCapture.project_id!}
+          onCancel={() => setReviewPendingCapture(false)}
+          onSaved={() => { setReviewPendingCapture(false); void run(async () => {}, "Task added.").catch(() => setStatus("Task saved. Refresh your views to see it.")); }} />
+      </div> : null}
+    </section>;
+  }
 
   return (
     <main className="page">
       <header className="page-head">
-        <div className="app-brand"><span className="icon icon-tree" aria-hidden="true" /><h1>BearPlans</h1></div>
+        <div className="app-brand"><picture className="app-brand-logo"><source media="(prefers-color-scheme: dark)" srcSet={PRIMARY_BRAND_LOGOS.dark} /><img className="app-brand-mark" src={PRIMARY_BRAND_LOGOS.light} width={28} height={28} alt="" aria-hidden="true" /></picture><h1>BearPlans</h1></div>
         <nav className="main-navigation" aria-label="Main navigation">
           <a href="#plan" aria-current={screen === "plan" ? "page" : undefined} onClick={() => setScreen("plan")}>Plan</a>
           <a href="#track" aria-current={screen === "track" ? "page" : undefined} onClick={() => openTrack()}>Track</a>
           <a href="#stats" aria-current={screen === "stats" ? "page" : undefined} onClick={() => setScreen("stats")}>Stats</a>
           <a href="#assistant" aria-current={screen === "assistant" ? "page" : undefined} onClick={() => setScreen("assistant")}>Assistant</a>
-          <a ref={settingsEntry} className="settings-entry" href="#settings" aria-current={screen === "settings" || screen === "bcourses" || screen === "google" ? "page" : undefined} onClick={openSettings} aria-label="Settings" title="Settings"><span className="icon icon-settings" aria-hidden="true" /></a>
+          <a ref={settingsEntry} className="settings-entry" href="#settings" aria-current={screen === "settings" || screen === "bcourses" ? "page" : undefined} onClick={openSettings} aria-label="Settings" title="Settings"><span className="icon icon-settings" aria-hidden="true" /></a>
         </nav>
       </header>
 
       {timer.error ? <p role="alert" className="error timer-error">{timer.error}{" "}<button type="button" className="link" onClick={timer.refresh}>Refresh timer</button></p> : null}
       {screen !== "track" ? <CompactTimer timer={timer} onOpen={() => openTrack()} /> : null}
-      <TrackScreen timer={timer} plan={planning.plan} projects={projects ?? []} requestedTaskId={trackingTaskId} requestToken={trackingRequest} visible={screen === "track"} planError={planning.error} onRefreshTasks={() => void planning.refresh()} />
+      <TrackScreen timer={timer} plan={planning.plan} projects={projects ?? []} requestedTaskId={trackingTaskId} requestToken={trackingRequest} visible={screen === "track"} planError={planning.error} onRefreshTasks={() => void planning.refresh()}
+        onTaskChanged={() => { void planning.refresh(); if (selectedId) void refreshTasks(selectedId); }}
+        onBackToToday={() => { if (window.location.hash !== "#plan") window.location.hash = "plan"; setScreen("plan"); showBoard("today"); }} />
       <Statistics visible={screen === "stats"} />
-      <BCourses key={bcoursesCredentialVersion} onOpenSettings={openSettings} visible={screen === "bcourses"}
-        settingsVisible={screen === "settings"} coursePanel={coursePanel} onChanged={() => { void retry(); void planning.refresh(); }} />
-      <Google onOpenSettings={openSettings} visible={screen === "google"} onChanged={() => { void retry(); void planning.refresh(); }} />
-      <Assistant visible={screen === "assistant"} projectId={selectedId} date={planning.plan?.week_start}
+      <Assistant visible={screen === "assistant"} projectId={selectedId} projectName={selected?.name ?? null} date={planning.plan?.week_start} onOpenSettings={openSettings}
         onChanged={() => { if (selectedId) void refreshTasks(selectedId); void planning.refresh(); void timer.refresh(); }} />
 
-      <section className="settings" aria-labelledby="settings-heading" hidden={screen !== "settings"}>
-        <div className="settings-heading">
-          <h2 id="settings-heading" ref={settingsHeading} tabIndex={-1}>Settings</h2>
-          <button type="button" onClick={backToWork}>Back to work</button>
-        </div>
-        <h3>Connections</h3>
-        <ConnectionPanels visible={screen === "settings"} credentialVersion={credentialVersion} coursePanelRef={setCoursePanel}
-          onReviewAssignments={openAssignmentReview}
-          onTokenRemoved={() => {
-            setBCoursesCredentialVersion((version) => version + 1);
-            setSetupNotice("");
-          }}
-          onSetup={(provider) => { setSetupNotice(""); setSetup({ provider }); }}
-          onSyncSettled={() => { void retry(); void planning.refresh(); }} />
-        {setupNotice ? <p role="status">{setupNotice}</p> : null}
-        {screen === "settings" && setup ? <ConnectionSetup provider={setup.provider} onDismiss={() => setSetup(null)} onSaved={(notice) => {
-          setCredentialVersion((version) => version + 1);
-          if (setup.provider === "bCourses") setBCoursesCredentialVersion((version) => version + 1);
-          setSetupNotice(notice ?? (setup.provider === "bCourses" ? "bCourses accepted your token. Open Manage courses to choose courses or refresh assignments." : "Google sign-in file saved. Open Google to check sign-in status."));
-          setSetup((current) => current === setup ? null : current);
-        }} /> : null}
-      </section>
+      <SettingsScreen visible={screen === "settings"} reviewVisible={screen === "bcourses"} headingRef={settingsHeading}
+        onBack={backToWork} onOpenSettings={openSettings} onReviewAssignments={openAssignmentReview}
+        onChanged={() => { void retry(); void planning.refresh(); }} />
 
       <div hidden={screen !== "plan"}>
 
-      {loadError ? (
-        <p className="error load-error" role="alert">
-          {loadError}{" "}
-          <button type="button" className="link" onClick={() => void retry()}>
-            Try again
-          </button>
-        </p>
-      ) : null}
-
-      {planView === "projects" ? <div className="plan-header plan-header-controls"><h2 id="projects-heading" className="plan-title">Projects</h2>{planControls}</div> : null}
-      {pendingCapture ? <section aria-label="Pending task save"><p role="status">A task save needs confirmation: {pendingCapture.title}.</p>
-        <button type="button" onClick={() => setReviewPendingCapture(value => !value)} aria-expanded={reviewPendingCapture}>Review pending task save</button>
-        {reviewPendingCapture ? <div>
-          <h2>Review pending task save</h2>
-          <p className="muted">{projects?.find(project => project.id === pendingCapture.project_id)?.name ?? "Project unavailable"}</p>
-          <TaskCaptureForm key={pendingCapture.operation_id} projectId={pendingCapture.project_id!}
-            onCancel={() => setReviewPendingCapture(false)}
-            onSaved={() => { setReviewPendingCapture(false); void run(async () => {}, "Task added.").catch(() => setStatus("Task saved. Refresh your views to see it.")); }} />
-        </div> : null}
-      </section> : null}
-      <div hidden={planView !== "today"}>
-      <Today headerActions={planControls} onAddTask={addTaskFromPlan} onShowWeek={() => setPlanView("week")} onShowProjects={() => setPlanView("projects")} visible={screen === "plan" && planView === "today"} lastSessionId={timer.state?.last_session?.id ?? null} plan={planning.plan} projects={projects ?? []} loading={planning.loading} error={planning.error} locked={mutations > 0 || planning.loading || Boolean(loadError) || Boolean(planning.error)} onRun={run} onTrack={openTrack} onRetry={() => void planning.refresh()} />
+      <header className="plan-page-header" inert={projectsOpen ? true : undefined} aria-hidden={projectsOpen ? true : undefined}>
+        <div className="plan-header-grid">
+          <nav className="plan-navigation" aria-label="Plan views">
+            {viewSwitch()}
+            <div className="plan-header-actions">
+              {projectsButton()}
+              {addTaskButton()}
+            </div>
+          </nav>
+          {planHeading()}
+          {weekNavigation()}
+        </div>
+      </header>
+      {!projectsOpen ? loadErrorNotice() : null}
+      {!projectsOpen ? pendingSaveNotice() : null}
+      <div className="plan-board" hidden={board !== "today"} inert={projectsOpen ? true : undefined} aria-hidden={projectsOpen ? true : undefined}>
+      <Today onAddTask={() => addTaskFromPlan()} onShowWeek={() => showBoard("week")} onShowProjects={openProjects} visible={screen === "plan" && board === "today" && !projectsOpen} lastSessionId={timer.state?.last_session?.id ?? null} plan={planning.plan} projects={projects ?? []} loading={planning.loading} error={planning.error} locked={mutations > 0 || planning.loading || Boolean(loadError) || Boolean(planning.error)} onRun={run} onTrack={openTrack} onRetry={() => void planning.refresh()} />
       </div>
 
-      <div className="workspace plan-workspace" hidden={planView === "today"}>
-        <div className="work-list" hidden={planView !== "projects"}>
+      <div className="workspace plan-workspace" hidden={board !== "week"} inert={projectsOpen ? true : undefined} aria-hidden={projectsOpen ? true : undefined}>
+        <WeeklyPlanner state={planning} projects={projects ?? []} onRun={run} locked={mutations > 0 || planning.loading || Boolean(loadError) || Boolean(planning.error)} onTrack={openTrack} />
+      </div>
+
+      <div className="projects-drawer-root" hidden={!projectsOpen}>
+        <div className="projects-drawer-scrim" aria-hidden="true" onClick={closeProjects} />
+        <div className="projects-drawer">
+          <header className="projects-drawer-header">
+            <h2 id="projects-heading" className="plan-title">Projects</h2>
+            <button ref={closeProjectsButton} type="button" className="button-secondary" onClick={closeProjects}>Close projects</button>
+            {planControls()}
+          </header>
+          <div className="projects-drawer-column">
+            {projectsOpen ? loadErrorNotice() : null}
+            {projectsOpen ? pendingSaveNotice() : null}
+            <div className="work-list">
           <section className="projects" aria-labelledby="projects-heading">
             {projects === null && !loadError ? <p className="muted">Loading…</p> : null}
             {projects !== null ? (
@@ -475,54 +652,34 @@ export default function App() {
               <h2 ref={tasksHeading} tabIndex={-1} id="tasks-heading">{selected.name}</h2>
               {progress ? <p className="muted">{progress.completed} of {progress.total} work items complete</p> : null}
               </div>
-              <button ref={addTaskTrigger} type="button" className="button-ink" aria-haspopup="dialog" disabled={tasks === null || Boolean(loadError)} onClick={() => {
-                setTaskDraftProjects((ids) => ids.includes(selected.id) ? ids : [...ids, selected.id]);
-                setOpenTaskDraft(selected.id);
-              }}><span className="icon icon-plus" aria-hidden="true" />{taskDraftProjects.includes(selected.id) ? "Continue task draft" : <><span className="visually-hidden">+</span>{" "}Add task</>}</button>
+              <div className="segmented projects-task-filter" role="group" aria-label="Tasks to show">
+                <button type="button" className="projects-filter-active" title="Active" aria-pressed={projectListMode === "active"} onClick={() => setProjectListMode("active")} />
+                <button type="button" className="projects-filter-done" title="Done" aria-pressed={projectListMode === "done"} onClick={() => setProjectListMode("done")} />
               </div>
-              {taskDraftProjects.map((projectId) => (
-                <TaskDraftDialog key={projectId} projectId={projectId} open={openTaskDraft === projectId && selected.id === projectId && planView === "projects" && screen === "plan"} onKeep={() => {
-                  setOpenTaskDraft(null);
-                  requestAnimationFrame(() => addTaskTrigger.current?.focus());
-                }}>
-                  <TaskCaptureForm
-                    projectId={projectId}
-                    onKeepDraft={() => { setOpenTaskDraft(null); requestAnimationFrame(() => addTaskTrigger.current?.focus()); }}
-                    onCancel={(resolvedElsewhere) => {
-                      setOpenTaskDraft(null);
-                      setTaskDraftProjects((ids) => ids.filter((id) => id !== projectId));
-                      if (resolvedElsewhere && selectedIdRef.current === projectId) {
-                        setTasks(null);
-                        setProgress(null);
-                        void refreshTasks(projectId);
-                        void planning.refresh();
-                      }
-                      requestAnimationFrame(() => {
-                        if (selectedIdRef.current !== projectId) return;
-                        if (resolvedElsewhere) tasksHeading.current?.focus();
-                        else addTaskTrigger.current?.focus();
-                      });
-                    }}
-                    onSaved={() => {
-                      setOpenTaskDraft(null);
-                      setTaskDraftProjects((ids) => ids.filter((id) => id !== projectId));
-                      if (selectedIdRef.current === projectId) requestAnimationFrame(() => addTaskTrigger.current?.focus());
-                      void run(async () => {}, "Task added.").catch(() => setStatus("Task saved. Refresh your views to see it."));
-                    }}
-                  />
-                </TaskDraftDialog>
-              ))}
-
+              <button ref={addTaskTrigger} type="button" className="button-ink" aria-haspopup="dialog" disabled={tasks === null || Boolean(loadError)} onClick={() => openTaskDraftFor(selected.id, addTaskTrigger.current)}><span className="icon icon-plus" aria-hidden="true" />{taskDraftProjects.includes(selected.id) ? "Continue task draft" : <><span className="visually-hidden">+</span>{" "}Add task</>}</button>
+              </div>
+              {projectListMode === "done" ? <ProjectsDone view={<DoneView
+                doneWeeks={planning.plan?.done_weeks ?? []}
+                doneCompleted={planning.plan?.done_completed ?? 0}
+                doneUnplanned={planning.plan?.done_unplanned ?? []}
+                today={planning.plan?.today ?? ""}
+                loading={planning.loading && !planning.plan}
+                error={planning.error}
+                onRetry={() => { void planning.refresh(); }}
+                onReopenTask={async (taskId) => { await run(() => setTaskCompletion(taskId, false), "Reopened."); }}
+              />} /> : <>
               {tasks === null && !loadError ? <p className="muted">Loading…</p> : null}
               {tasks !== null && parents.length === 0 ? <p className="muted">No tasks in this project yet.</p> : null}
 
               <ul className="tasks" aria-label={`Tasks in ${selected.name}`}>
                 {parents.map((task) => {
                   const children = subtasksOf(task.id);
+                  const marker = planning.plan?.source_markers?.[task.id] ?? null;
                   return (
                     <li key={task.id} className="task">
                       <TaskRow
                         task={task}
+                        source={marker ? <TaskSourceBadges marker={marker} taskTitle={task.title} onReviewChanges={openBCoursesReview} /> : null}
                         onToggle={(complete) =>
                           run(() => setTaskCompletion(task.id, complete), complete ? "Marked complete." : "Reopened.")
                         }
@@ -563,10 +720,13 @@ export default function App() {
 
                       {children.length ? (
                         <ul className="subtasks">
-                          {children.map((child) => (
+                          {children.map((child) => {
+                            const childMarker = planning.plan?.source_markers?.[child.id] ?? null;
+                            return (
                             <li key={child.id} className="task">
                               <TaskRow
                                 task={child}
+                                source={childMarker ? <TaskSourceBadges marker={childMarker} taskTitle={child.title} onReviewChanges={openBCoursesReview} /> : null}
                                 onToggle={(complete) =>
                                   run(() => setTaskCompletion(child.id, complete), complete ? "Marked complete." : "Reopened.")
                                 }
@@ -592,18 +752,55 @@ export default function App() {
                                 />
                               ) : null}
                             </li>
-                          ))}
+                            );
+                          })}
                         </ul>
                       ) : null}
                     </li>
                   );
                 })}
               </ul>
+              </>}
             </section>
           ) : null}
+            </div>
+          </div>
+          <p className="projects-drawer-hint"><kbd>P</kbd>{"  close · "}<kbd>N</kbd>{"  add task here"}</p>
         </div>
-      <div hidden={planView !== "week"}><WeeklyPlanner headerActions={planControls} state={planning} projects={projects ?? []} onRun={run} locked={mutations > 0 || planning.loading || Boolean(loadError) || Boolean(planning.error)} onTrack={openTrack} /></div>
       </div>
+
+      {taskDraftProjects.map((projectId) => (
+        <TaskDraftDialog key={projectId} projectId={projectId} open={openTaskDraft === projectId && selected?.id === projectId && screen === "plan"} onKeep={() => {
+          setOpenTaskDraft(null);
+          requestAnimationFrame(() => focusTaskDraftOpener(false));
+        }}>
+          <TaskCaptureForm
+            projectId={projectId}
+            projects={projects ?? []}
+            onKeepDraft={() => { setOpenTaskDraft(null); requestAnimationFrame(() => focusTaskDraftOpener(false)); }}
+            onCancel={(resolvedElsewhere) => {
+              setOpenTaskDraft(null);
+              setTaskDraftProjects((ids) => ids.filter((id) => id !== projectId));
+              if (resolvedElsewhere && selectedIdRef.current === projectId) {
+                setTasks(null);
+                setProgress(null);
+                void refreshTasks(projectId);
+                void planning.refresh();
+              }
+              requestAnimationFrame(() => {
+                if (selectedIdRef.current !== projectId) return;
+                focusTaskDraftOpener(resolvedElsewhere);
+              });
+            }}
+            onSaved={() => {
+              setOpenTaskDraft(null);
+              setTaskDraftProjects((ids) => ids.filter((id) => id !== projectId));
+              if (selectedIdRef.current === projectId) requestAnimationFrame(() => focusTaskDraftOpener(false));
+              void run(async () => {}, "Task added.").catch(() => setStatus("Task saved. Refresh your views to see it."));
+            }}
+          />
+        </TaskDraftDialog>
+      ))}
 
       </div>
 
@@ -619,6 +816,7 @@ function TaskRow({
   editing,
   extra,
   planning,
+  source,
   locked,
   onTrack,
 }: {
@@ -628,6 +826,7 @@ function TaskRow({
   editing: boolean;
   extra?: ReactNode;
   planning?: ReactNode;
+  source?: ReactNode;
   locked: boolean;
   onTrack: () => void;
 }) {
@@ -668,6 +867,7 @@ function TaskRow({
       />
       <div className="task-main">
         <label htmlFor={`done-${task.id}`} className="task-title">{task.title}</label>
+        {source}
         {!compact ? <><p className="task-meta muted">
           {derived ? (
             <span id={`derived-${task.id}`}>{task.completed_subtask_count} of {task.subtask_count} subtasks done</span>
@@ -686,6 +886,12 @@ function TaskRow({
       </div> : null}
     </div>
   );
+}
+
+/** Slot for the later Done view. `view` replaces the placeholder once DoneView is wired. */
+function ProjectsDone({ view }: { view?: ReactNode }) {
+  if (view) return view;
+  return <p className="projects-done-placeholder muted">Completed tasks for this project will appear here.</p>;
 }
 
 /** Create or edit a task. Submits only the fields the form actually carries. */

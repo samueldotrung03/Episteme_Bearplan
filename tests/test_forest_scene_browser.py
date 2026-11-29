@@ -1,0 +1,315 @@
+"""One isometric forest: shared ground, stable slots, and a readable dense plot.
+
+Disposable sqlite only. BEARPLANS_FRONTEND_DIST can point at an isolated build.
+"""
+from __future__ import annotations
+
+import re
+import threading
+import time
+from datetime import UTC, datetime
+from uuid import uuid4
+
+import pytest
+import uvicorn
+
+from backend.app import create_app
+from backend.domain.projects import create_project
+from backend.domain.tasks import create_task
+from backend.domain.timer import TimerService
+from backend.storage.db import open_database
+from tests.conftest import free_port, http_json
+from tests.test_e2e_browser import browser, evidence, frontend_dist, no_horizontal_overflow, open_track_panel, playwright_sync
+from tests.test_timer import FakeClock, observed
+
+pytestmark = [
+    pytest.mark.e2e,
+    pytest.mark.skipif(not (frontend_dist() / "index.html").is_file(), reason="frontend not built"),
+]
+
+COLUMNS = 4
+
+
+def _plant(timer, clock, task, stamp, species, minutes, seconds, early) -> None:
+    clock.wall = stamp
+    started = timer.start(task.id, minutes, str(uuid4()), species)
+    assert started.active_session is not None
+    observed(timer, clock, seconds)
+    if early:
+        timer.control(started.active_session.id, "finish")
+    assert timer.get().active_session is None
+
+
+def _seed(path, count: int) -> None:
+    db = open_database(path)
+    project = create_project(db, "Scene lab")
+    clock = FakeClock()
+    timer = TimerService(db, clock)
+    for index in range(count):
+        task = create_task(db, f"Plot {index + 1}", project_id=project.id, estimate_minutes=25)
+        # Full countdown is mature. Six minutes of ten is a sapling; two is a seedling.
+        seconds = (10 * 60, 6 * 60, 2 * 60)[index % 3]
+        _plant(
+            timer, clock, task,
+            datetime(2026, 10, 1 + index // 24, index % 24, 0, tzinfo=UTC),
+            "pine", 10, seconds, index % 3 != 0,
+        )
+    create_task(db, "New clearing", project_id=project.id, estimate_minutes=10)
+
+
+def _serve(tmp_path, name: str, count: int):
+    path = tmp_path / name
+    _seed(path, count)
+    port = free_port()
+    app = create_app(open_database(path), frontend_dist())
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    for _ in range(100):
+        if server.started:
+            break
+        time.sleep(0.05)
+    assert server.started
+    return server, thread, f"http://127.0.0.1:{port}"
+
+
+def _plots(page):
+    return page.evaluate(
+        """() => [...document.querySelectorAll(".forest-scene .tree-art")].map((el) => {
+          const box = el.getBoundingClientRect();
+          return {
+            slot: Number(el.dataset.slot), x: Number(el.dataset.x), z: Number(el.dataset.z),
+            y: Number(el.dataset.y), label: el.getAttribute("aria-label"),
+            width: box.width, height: box.height,
+          };
+        })"""
+    )
+
+
+def _tree_name(index: int) -> str:
+    stage = ("mature", "sapling", "seedling")[index % 3]
+    return f"Plot {index + 1}, Pine {stage}"
+
+
+def _popup_inside(page) -> None:
+    box = page.get_by_role("dialog").bounding_box()
+    viewport = page.viewport_size
+    assert box is not None and viewport is not None
+    assert box["x"] >= -1 and box["y"] >= -1
+    assert box["x"] + box["width"] <= viewport["width"] + 1
+    assert box["y"] + box["height"] <= viewport["height"] + 1
+
+
+def _scroll_state(page):
+    return page.evaluate(
+        """() => ({
+          x: Math.round(window.scrollX), y: Math.round(window.scrollY),
+          left: Math.round(document.querySelector(".forest-scene-frame").scrollLeft),
+          top: Math.round(document.querySelector(".forest-scene-frame").scrollTop),
+        })"""
+    )
+
+
+def _assert_ground(page, plots, count: int) -> None:
+    assert len(plots) == count
+    ordered = sorted(plots, key=lambda plot: plot["slot"])
+    assert [plot["slot"] for plot in ordered] == list(range(count))
+    for plot in ordered:
+        assert plot["x"] == plot["slot"] % COLUMNS
+        assert plot["z"] == plot["slot"] // COLUMNS
+        assert plot["y"] == {"seedling": 1, "sapling": 2, "mature": 3}[plot["label"].rsplit(" ", 1)[-1]]
+        assert plot["width"] >= 72 and plot["height"] >= 72, plot
+    depths = [plot["x"] + plot["z"] for plot in plots]
+    assert depths == sorted(depths)
+    # The plot scrolls inside its frame. It does not shrink trees to fit the page.
+    scale = page.evaluate(
+        """() => {
+          const scene = document.querySelector(".forest-scene");
+          const frame = document.querySelector(".forest-scene-frame");
+          const min = parseFloat(getComputedStyle(frame).getPropertyValue("--forest-scene-width"));
+          return { width: scene.getBoundingClientRect().width, min };
+        }"""
+    )
+    assert scale["width"] + 1 >= scale["min"], scale
+
+
+def test_six_trees_share_one_plot_and_a_new_session_appends(browser, evidence, tmp_path):
+    expect = playwright_sync.expect
+    server, thread, url = _serve(tmp_path, "scene.sqlite3", 6)
+    try:
+        page = browser.new_page(viewport={"width": 1440, "height": 900}, color_scheme="light")
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.goto(url + "/#track")
+        open_track_panel(page, "Forest")
+        forest = page.get_by_role("region", name="Forest collection")
+        expect(forest.get_by_role("group", name="Isometric forest")).to_be_visible()
+        expect(forest.get_by_role("list", name="Saved trees")).to_have_count(0)
+        expect(forest.locator(".forest-ledger")).to_have_count(0)
+        expect(forest).not_to_contain_text("confirmed active time")
+        expect(forest.locator(".forest-scene [role='button']")).to_have_count(6)
+        for index in range(6):
+            forest.get_by_role("button", name=_tree_name(index), exact=True).click()
+            dialog = forest.get_by_role("dialog", name=f"Plot {index + 1}", exact=True)
+            expect(dialog).to_be_visible()
+            expect(forest.get_by_role("dialog")).to_have_count(1)
+            expect(dialog).to_contain_text("Mature Pine" if index % 3 == 0 else "Unfinished Pine")
+            expect(dialog).to_contain_text("Scene lab")
+            expect(dialog).to_contain_text("confirmed active time")
+            expect(dialog).to_contain_text("minute countdown")
+            expect(dialog.locator("time")).to_have_count(2)
+            _popup_inside(page)
+        fills = {}
+        for width in (640, 1440, 1920):
+            for scheme in ("light", "dark"):
+                page.set_viewport_size({"width": width, "height": 900})
+                page.emulate_media(color_scheme=scheme)
+                expect(page.locator(".forest-top-top")).to_be_visible()
+                plots = _plots(page)
+                _assert_ground(page, plots, 6)
+                _popup_inside(page)
+                assert no_horizontal_overflow(page)
+                fills[scheme] = page.locator(".forest-top-top").evaluate("el => getComputedStyle(el).fill")
+        assert fills["light"] != fills["dark"]
+        page.set_viewport_size({"width": 1440, "height": 900})
+        page.emulate_media(color_scheme="light")
+        page.keyboard.press("Escape")
+        expect(forest.get_by_role("dialog")).to_have_count(0)
+        page.locator(".forest-scene .tree-art[data-slot='5']").scroll_into_view_if_needed()
+        hits = page.evaluate(
+            """() => {
+              const style = (selector) => getComputedStyle(document.querySelector(selector)).pointerEvents;
+              const trunk = document.querySelector(".forest-scene .tree-art[data-slot='5'] .tree-trunk");
+              const box = trunk.getBoundingClientRect();
+              const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+              const ground = document.querySelector(".forest-scene .tree-art[data-slot='5'] .tree-ground");
+              const gbox = ground.getBoundingClientRect();
+              const groundHit = document.elementFromPoint(gbox.x + gbox.width / 2, gbox.y + gbox.height / 2);
+              return {
+                ground: style(".forest-scene .tree-ground"),
+                top: style(".forest-top-top"),
+                grid: style(".forest-gridline"),
+                slot: hit && hit.closest(".tree-art") ? hit.closest(".tree-art").dataset.slot : null,
+                groundIsEllipse: !!(groundHit && groundHit.classList.contains("tree-ground")),
+              };
+            }"""
+        )
+        assert hits["ground"] == "none" and hits["top"] == "none" and hits["grid"] == "none", hits
+        assert hits["slot"] == "5", hits
+        assert hits["groundIsEllipse"] is False, hits
+        page.set_viewport_size({"width": 640, "height": 900})
+        page.evaluate(
+            """() => {
+              const frame = document.querySelector(".forest-scene-frame");
+              frame.scrollLeft = 80;
+              window.scrollTo(0, 80);
+            }"""
+        )
+        forest.get_by_role("button", name="Refresh forest").focus()
+        page.keyboard.press("Tab")
+        plot1 = forest.get_by_role("button", name="Plot 1, Pine mature", exact=True)
+        expect(plot1).to_be_focused()
+        before = _scroll_state(page)
+        focused = page.evaluate(
+            """() => {
+              const el = document.activeElement;
+              const ring = el && el.querySelector(".tree-focus");
+              return {
+                outline: parseFloat(getComputedStyle(el).outlineWidth) || 0,
+                ring: !!(ring && getComputedStyle(ring).display !== "none"),
+              };
+            }"""
+        )
+        assert focused["outline"] >= 2 or focused["ring"], focused
+        page.keyboard.press("Enter")
+        dialog = forest.get_by_role("dialog", name="Plot 1", exact=True)
+        expect(dialog.get_by_role("button", name="Close")).to_be_focused()
+        assert _scroll_state(page) == before
+        page.keyboard.press("Escape")
+        expect(forest.get_by_role("dialog")).to_have_count(0)
+        expect(plot1).to_be_focused()
+        assert _scroll_state(page) == before
+        page.keyboard.press("Space")
+        expect(dialog).to_be_visible()
+        expect(dialog.get_by_role("button", name="Close")).to_be_focused()
+        assert _scroll_state(page) == before
+        dialog.get_by_role("button", name="Close").click()
+        expect(plot1).to_be_focused()
+        assert _scroll_state(page) == before
+        plot1.click()
+        expect(dialog).to_be_visible()
+        toggle = page.get_by_role("group", name="More on Track").get_by_role("button", name="Forest", exact=True)
+        toggle.click()
+        expect(page.locator("#track-panel-forest")).to_be_hidden()
+        toggle.click()
+        expect(forest.get_by_role("dialog")).to_have_count(0)
+        forest.get_by_role("button", name="Plot 2, Pine sapling", exact=True).click()
+        expect(forest.get_by_role("dialog", name="Plot 2", exact=True)).to_contain_text("Unfinished Pine")
+        forest.get_by_role("button", name="Refresh forest").click()
+        expect(forest.get_by_role("dialog", name="Plot 2", exact=True)).to_contain_text("Unfinished Pine")
+        page.set_viewport_size({"width": 1440, "height": 900})
+        first = next(plot for plot in _plots(page) if plot["slot"] == 0)
+        page.screenshot(path=evidence / "forest-scene-1440-light.png", full_page=True)
+
+        _, tasks = http_json("GET", url + "/api/tasks")
+        clearing = next(task for task in tasks["tasks"] if task["title"] == "New clearing")
+        _, started = http_json("POST", url + "/api/timer/start", {
+            "task_id": clearing["id"], "duration_minutes": 1, "operation_id": str(uuid4()), "species": "pine",
+        })
+        assert http_json("POST", url + f"/api/timer/{started['active_session']['id']}/finish", {"operation_id": str(uuid4())})[0] == 200
+        page.get_by_role("button", name="Refresh forest").click()
+        expect(page.locator(".forest-scene .tree-art")).to_have_count(7)
+        after = _plots(page)
+        _assert_ground(page, after, 7)
+        kept = next(plot for plot in after if plot["slot"] == 0)
+        added = next(plot for plot in after if plot["slot"] == 6)
+        assert (kept["x"], kept["z"]) == (first["x"], first["z"]) == (0, 0)
+        assert (added["x"], added["z"]) == (2, 1)
+        expect(forest.get_by_role("button", name=re.compile(r"^New clearing, Pine"))).to_be_visible()
+        expect(forest.locator(".forest-ledger")).to_have_count(0)
+
+        open_track_panel(page, "Tree shop")
+        shop = page.get_by_role("region", name="Tree shop")
+        expect(shop.locator(".shop-species")).to_have_count(4)
+        expect(shop).to_contain_text("Pine")
+        expect(shop).to_contain_text("Birch")
+        expect(shop).to_contain_text("Oak")
+        expect(shop).to_contain_text("Cherry")
+        expect(shop.get_by_role("button", name="Buy Oak for 60 coins")).to_be_visible()
+        assert no_horizontal_overflow(page)
+        assert errors == []
+        page.close()
+    finally:
+        server.should_exit = True
+        thread.join(10)
+
+
+def test_a_dense_forest_keeps_every_tree_readable(browser, evidence, tmp_path):
+    expect = playwright_sync.expect
+    server, thread, url = _serve(tmp_path, "dense.sqlite3", 24)
+    try:
+        page = browser.new_page(viewport={"width": 640, "height": 900}, color_scheme="dark")
+        page.goto(url + "/#track")
+        open_track_panel(page, "Forest")
+        expect(page.locator(".forest-scene .tree-art")).to_have_count(24)
+        expect(page.get_by_role("list", name="Saved trees")).to_have_count(0)
+        expect(page.locator(".forest-ledger")).to_have_count(0)
+        expect(page.get_by_role("region", name="Forest collection")).not_to_contain_text("confirmed active time")
+        page.get_by_role("button", name="Plot 1, Pine mature", exact=True).click()
+        expect(page.get_by_role("dialog")).to_have_count(1)
+        for width, scheme in ((640, "dark"), (1440, "light"), (1920, "light")):
+            page.set_viewport_size({"width": width, "height": 900})
+            page.emulate_media(color_scheme=scheme)
+            _assert_ground(page, _plots(page), 24)
+            _popup_inside(page)
+            expect(page.get_by_role("dialog")).to_contain_text("Plot 1")
+            expect(page.get_by_role("dialog")).to_contain_text("confirmed active time")
+            assert no_horizontal_overflow(page)
+        expect(page.locator(".forest-scene [role='button']")).to_have_count(24)
+        page.set_viewport_size({"width": 1440, "height": 900})
+        page.emulate_media(color_scheme="light")
+        page.screenshot(path=evidence / "forest-scene-dense-1440.png", full_page=True)
+        page.close()
+    finally:
+        server.should_exit = True
+        thread.join(10)

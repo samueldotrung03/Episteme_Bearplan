@@ -93,10 +93,14 @@ def _validate_upgrade(path: Path) -> dict:
 
 
 def _publish(stage: Path, destination: Path) -> None:
-    with stage.open("rb") as handle:
+    # Windows FlushFileBuffers rejects a read-only handle with [Errno 9] Bad
+    # file descriptor. "r+b" keeps the bytes and lets os.fsync run on NTFS and POSIX.
+    with stage.open("r+b") as handle:
         os.fsync(handle.fileno())
     # A hard link is an atomic no-replace publication on the same filesystem.
     # Unlike replace()/POSIX rename(), this cannot overwrite a concurrent save.
+    # _stage then removes the temporary name; the destination link remains on
+    # NTFS and on POSIX.
     os.link(stage, destination)
     if os.name != "nt":
         descriptor = os.open(destination.parent, os.O_RDONLY)

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { vi } from "vitest";
 import type { Placement, Planning, Task } from "./api";
@@ -174,4 +174,93 @@ test("keyboard date form moves a card without dragging or adding another date", 
   expect(screen.getByRole("button", { name: "Move placement" })).toHaveFocus();
   await user.keyboard("{Enter}");
   await waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/placements/p1", expect.objectContaining({ method: "PATCH", body: JSON.stringify({ planned_date: "2026-10-16" }) })));
+});
+
+test("within-day reorder uses the order route and leaves start times in place", async () => {
+  let finish!: (response: Response) => void;
+  const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+  const other: Task = { ...task, id: "other", title: "Write notes" };
+  const timed = { ...source, start_time: "09:15" };
+  const second: Placement = { ...source, id: "p2", task_id: "other", start_time: "14:30", revision: 2 };
+  setup([timed, second], { tasks: [task, other] });
+  expect(screen.getByText(/9:15|09:15/)).toBeInTheDocument();
+  expect(screen.getByText(/2:30|14:30/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Move “Read chapter” earlier on Oct 15, 2026" })).toBeDisabled();
+  await userEvent.setup().click(screen.getByRole("button", { name: "Move “Read chapter” later on Oct 15, 2026" }));
+  expect(screen.getByText("Saving order…")).toBeInTheDocument();
+  const order = [{ id: "p1", revision: 1 }, { id: "p2", revision: 2 }];
+  expect(fetch).toHaveBeenCalledWith("/api/placements/p1/order", expect.objectContaining({
+    method: "PUT",
+    body: JSON.stringify({ planned_date: "2026-10-15", position: 1, source_order: order, destination_order: order }),
+  }));
+  expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).not.toHaveProperty("start_time");
+  finish(json(timed));
+  await waitFor(() => expect(screen.queryByText("Saving order…")).not.toBeInTheDocument());
+  fetch.mockResolvedValue(json(timed));
+  const unchanged = start();
+  drag(thursday().querySelectorAll(".planned-card")[0], "drop", unchanged);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  const data = start();
+  const target = thursday().querySelectorAll(".planned-card")[1];
+  drag(target, "dragover", data);
+  const status = screen.getByRole("status");
+  expect(status).toHaveTextContent("Reorder");
+  expect(status).toHaveTextContent("new position");
+  expect(status).not.toHaveTextContent("same day: no change");
+  drag(target, "drop", data);
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+  const dropped = JSON.parse(String(fetch.mock.calls[1][1]?.body));
+  expect(dropped.position).toBe(1);
+  expect(dropped).not.toHaveProperty("start_time");
+  expect(screen.getByText(/9:15|09:15/)).toBeInTheDocument();
+  expect(screen.getByText(/2:30|14:30/)).toBeInTheDocument();
+});
+
+test("an order conflict refreshes the week and tells the person to try again", async () => {
+  vi.spyOn(globalThis, "fetch").mockResolvedValue(json({
+    error: { code: "placement_order_conflict", message: "This day's plan changed. Refresh the plan and try again; nothing was changed.", field: "order" },
+  }, 409));
+  const other: Task = { ...task, id: "other", title: "Write notes" };
+  const { state } = setup([source, { ...source, id: "p2", task_id: "other" }], { tasks: [task, other] });
+  await userEvent.setup().click(screen.getByRole("button", { name: "Move “Read chapter” later on Oct 15, 2026" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("The plan was refreshed");
+  expect(screen.getByRole("alert")).toHaveTextContent("Try the move again");
+  expect(state.refresh).toHaveBeenCalledTimes(1);
+});
+
+test("a closed week with two tasks on one day has no reorder controls", () => {
+  const fetch = vi.spyOn(globalThis, "fetch");
+  const other: Task = { ...task, id: "other", title: "Write notes" };
+  setup([], {
+    tasks: [task, other],
+    closed_week: {
+      snapshot_version: 1, week_start: "2026-10-12", week_end: "2026-10-18", closed_at: at, timezone: "America/Los_Angeles",
+      tasks: [{ ...task, project_name: "Project", parent_title: null }, { ...other, project_name: "Project", parent_title: null }],
+      placements: [source, { ...source, id: "p2", task_id: "other" }], completed: 0, total: 2,
+    },
+  });
+  expect(screen.queryByRole("img", { name: /Move|Reorder/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /earlier on|later on/ })).not.toBeInTheDocument();
+  fireEvent.drop(thursday(), { dataTransfer: transfer() });
+  expect(fetch).not.toHaveBeenCalled();
+  fireEvent.keyDown(thursday(), { key: "ArrowDown", altKey: true });
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+test("Alt+ArrowDown on a focused open-week card reorders like Later", async () => {
+  const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(json({ id: "p1" }));
+  const other: Task = { ...task, id: "other", title: "Write notes" };
+  setup([source, { ...source, id: "p2", task_id: "other", revision: 2 }], { tasks: [task, other] });
+  const checkbox = screen.getByRole("checkbox", { name: "Read chapter, planned Oct 15, 2026" });
+  checkbox.focus();
+  await act(async () => {
+    fireEvent.keyDown(checkbox, { key: "ArrowDown", altKey: true });
+  });
+  const order = [{ id: "p1", revision: 1 }, { id: "p2", revision: 2 }];
+  await waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/placements/p1/order", expect.objectContaining({
+    method: "PUT",
+    body: JSON.stringify({ planned_date: "2026-10-15", position: 1, source_order: order, destination_order: order }),
+  })));
+  fireEvent.keyDown(checkbox, { key: "ArrowDown" });
+  expect(fetch).toHaveBeenCalledTimes(1);
 });

@@ -1,12 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, cancelGoogleSignIn, connectGoogle, disconnectGoogle, followGoogleCalendars, getGoogle, getGoogleCalendars, getGoogleChanges, refreshGoogleCalendars, resolveGoogleCreate, syncGoogleTasks, useGoogleAccount, verifyGoogleCreate, type GoogleCalendar, type GoogleState } from "./api";
+import { ApiError, cancelGoogleSignIn, connectGoogle, disconnectGoogle, followGoogleCalendars, getGoogle, getGoogleCalendars, getGoogleChanges, refreshGoogleCalendars, resolveGoogleCreate, setGoogleSyncPaused, syncGoogleTasks, useGoogleAccount, verifyGoogleCreate, type GoogleCalendar, type GoogleState } from "./api";
 
 import { ConnectionDialog } from "./ConnectionSetup";
+import { CheckRow, Row, Rows, SettingsGroup, syncedAt } from "./SettingsRows";
+import "./atelier-settings.css";
 
-const stampLabel = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 const message = (caught: unknown, fallback: string) => caught instanceof ApiError ? caught.message : fallback;
 
-export function Google({ visible, onChanged, onOpenSettings }: { visible: boolean; onChanged?: () => void; onOpenSettings?: React.MouseEventHandler<HTMLAnchorElement> }) {
+/** The Google Calendar settings pane (Figma S10b 121:22090 / 121:23192, S12 126:21474).
+ * BearPlans has no verified account identity, so the Account row never names one. */
+export function Google({ visible, onChanged, onSetup, onState, onCalendars, headingRef, refreshKey = 0 }: {
+  visible: boolean;
+  /** Changes when the saved sign-in file changes, so the pane reads its status again. */
+  refreshKey?: number;
+  onChanged?: () => void;
+  /** Opens the Google Desktop sign-in file dialog. */
+  onSetup?: () => void;
+  onState?: (state: GoogleState) => void;
+  onCalendars?: (calendars: GoogleCalendar[]) => void;
+  headingRef?: React.Ref<HTMLHeadingElement>;
+}) {
   const [state, setState] = useState<GoogleState | null>(null);
   const [statusReadThisVisit, setStatusReadThisVisit] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -23,10 +36,16 @@ export function Google({ visible, onChanged, onOpenSettings }: { visible: boolea
   const actionRunning = useRef(false);
   const [calendars, setCalendars] = useState<GoogleCalendar[]>([]);
   const [chosen, setChosen] = useState<Set<string>>(new Set());
-  const acceptCalendars = useCallback((list: GoogleCalendar[]) => {
+  const report = useRef({ onState, onCalendars });
+  report.current = { onState, onCalendars };
+  const acceptCalendars = useCallback((list: GoogleCalendar[], known = true) => {
     setCalendars(list);
     setChosen(new Set(list.filter((calendar) => calendar.followed).map((calendar) => calendar.calendar_id)));
+    if (known) report.current.onCalendars?.(list);
   }, []);
+  useEffect(() => {
+    if (state) report.current.onState?.(state);
+  }, [state]);
 
   const load = useCallback(async () => {
     if (!viewVisible.current) return;
@@ -62,6 +81,10 @@ export function Google({ visible, onChanged, onOpenSettings }: { visible: boolea
     };
   }, [visible, load]);
 
+  useEffect(() => {
+    if (refreshKey && viewVisible.current && !actionRunning.current) void load();
+  }, [refreshKey, load]);
+
   const connected = state?.connected ?? false;
   const pending = state?.sign_in_pending ?? false;
   const pendingAttemptId = state?.sign_in_attempt_id;
@@ -79,7 +102,7 @@ export function Google({ visible, onChanged, onOpenSettings }: { visible: boolea
   // Read the saved picker state. Preserve the existing first-visit refresh.
   useEffect(() => {
     if (!visible) return;
-    acceptCalendars([]);
+    acceptCalendars([], false);
     setCalendarError(null);
     if (!statusReadThisVisit || !connected || pending || changing || reviewRequired) return;
     const controller = new AbortController();
@@ -189,78 +212,176 @@ export function Google({ visible, onChanged, onOpenSettings }: { visible: boolea
     }
   }, "Google sync finished.");
 
-  return <section hidden={!visible} className="google" aria-label="Google" aria-busy={busy !== null}>
-    <div className="forest-heading"><h2>Google</h2>
-      <button type="button" disabled={controlsBusy || !connected || pending || reviewRequired || Boolean(uncertainCreate || tasks?.pending_create_unverified)} onClick={() => void sync()}>
-        {busy === "sync" ? "Syncing…" : paused ? "Sync once" : "Sync now"}</button>
-    </div>
-    <p className="muted">Every project, task and subtask is copied to Google Tasks: each project becomes a list with the same name. Checking or unchecking a task with no subtasks in Google can update it here. Other changes made in Google are replaced by BearPlans. Your own Google lists are never touched.</p>
-    {error && !recovery ? <p role="alert" className="error">{error}</p> : null}
-    {readError ? <div className="form-actions">
-      <p role="alert" className="error">Connection status could not be refreshed. {readError}</p>
-      <button type="button" disabled={busy !== null} onClick={() => void load()}>Retry status</button>
-    </div> : null}
-    {status ? <p role="status">{status}</p> : null}
+  const pauseOrResume = () => run(paused ? "resume" : "pause", () => setGoogleSyncPaused(!paused));
+  const needsSyncReview = Boolean(uncertainCreate || tasks?.pending_create_unverified);
+  const syncBlocked = controlsBusy || !connected || pending || reviewRequired || needsSyncReview;
+  const savedChoice = new Set(calendars.filter((calendar) => calendar.followed).map((calendar) => calendar.calendar_id));
+  const choiceChanged = chosen.size !== savedChoice.size || [...chosen].some((id) => !savedChoice.has(id));
+  const verified = tasks?.account_status === "verified";
+  const setupMissing = state?.setup === "missing" || state?.setup === "unusable";
 
-    {state?.setup === "unusable" ? <p role="alert" className="error">BearPlans could not use the saved Google Desktop sign-in file. <a href="#settings" onClick={onOpenSettings}>Open Settings</a> to replace it.</p> : null}
-    {state?.setup === "missing" ? <p className="google-setup">No Google sign-in file was found. <a href="#settings" onClick={onOpenSettings}>Open Settings</a> to add one.</p> : null}
-    {state?.configured ? <div className="google-connection">
-      <p>{pending ? "Waiting for you to finish signing in…" : connected ? "Google sign-in is saved." : "Sign in to Google to continue."}</p>
-      {changing ? <p>Updating the Google connection…</p>
-        : state.activity === "refreshing_calendars" ? <p>Refreshing calendars…</p>
-        : state.activity === "syncing" && busy !== "sync" ? <p>Syncing with Google…</p> : null}
-      {reviewRequired ? <p role="alert" className="error">{tasks?.account_status === "unowned_links"
-        ? "The existing Google links need an account review before they can be used."
-        : "This account cannot use the saved Google links. Reconnect with the previous account or review starting fresh."}</p> : null}
-      {tasks?.pending_create_unverified && connected ? <>
-        <p role="alert" className="error">A saved Google connection needs review. Verify this account to see the details.</p>
+  return <section hidden={!visible} className="google settings-pane-body" aria-labelledby="google-pane-heading" aria-busy={busy !== null}>
+    <h3 id="google-pane-heading" className="settings-pane-title" ref={headingRef} tabIndex={-1}>Google Calendar</h3>
+    {error && !recovery ? <p role="alert" className="error settings-callout">{error}</p> : null}
+    {readError ? <div className="settings-feedback">
+      <p role="alert" className="error settings-callout">Connection status could not be refreshed. {readError}</p>
+      <button type="button" className="secondary" disabled={busy !== null} onClick={() => void load()}>Retry status</button>
+    </div> : null}
+    {status ? <p role="status" className="settings-note">{status}</p> : null}
+    {!state && !readError ? <p role="status" className="settings-group-footer">Checking Google…</p> : null}
+
+    {setupMissing ? <SettingsGroup label="Account"
+      footer="BearPlans signs in with a Google Desktop app sign-in file that you download from Google Cloud. The file stays on this laptop.">
+      <Rows>
+        <Row icon="calendar" title={state?.setup === "unusable" ? "Sign-in file needs replacing" : "Not set up"}
+          detail={state?.setup === "unusable" ? "BearPlans could not use the saved Google Desktop sign-in file." : "Add a Google Desktop sign-in file to connect"}>
+          <button type="button" className="secondary" disabled={busy !== null || changing} onClick={onSetup}>
+            {state?.setup === "unusable" ? "Replace sign-in file" : "Add sign-in file"}</button>
+        </Row>
+      </Rows>
+    </SettingsGroup> : null}
+
+    {state?.configured && (!connected || pending) ? <>
+      <SettingsGroup footer="BearPlans reads the calendars you choose, publishes planned tasks with a start time to its own BearPlans calendar, and copies your projects and tasks to BearPlans lists in Google Tasks. Only this laptop holds the access.">
+        <Rows>
+          <Row icon="calendar" title={pending ? "Signing in…" : "Not connected"} detail="Sign in to see your events on Today and Week" />
+        </Rows>
+      </SettingsGroup>
+      {state.sign_in_error ? <p role="alert" className="error settings-callout">{state.sign_in_error}</p> : null}
+      {state.missing_permissions.length ? <p role="alert" className="error settings-callout">Some permissions were not given ({state.missing_permissions.join(", ")}). Choose Reconnect Google and tick every box.</p> : null}
+      {pending ? <div className="settings-actions">
+        <p className="settings-group-footer">Finish signing in in the browser window that opened.{signInLink && signInLink.attempt_id === pendingAttemptId
+          ? <> <a href={signInLink.url} target="_blank" rel="noopener noreferrer">Open Google sign-in</a> if the browser tab did not open.</> : null}</p>
+        {pendingAttemptId ? <button type="button" className="secondary" disabled={busy !== null}
+          onClick={() => void cancelSignIn(pendingAttemptId)}>Cancel sign-in</button> : null}
+      </div> : <div className="settings-actions">
+        <button type="button" disabled={!canConnect} onClick={() => setReviewingScope(true)}>{state.missing_permissions.length ? "Reconnect Google" : "Sign in with Google"}</button>
+        <button type="button" className="link" disabled={busy !== null || changing} onClick={onSetup}>Replace sign-in file</button>
+      </div>}
+    </> : null}
+
+    {state?.configured && connected && !pending ? <>
+      <SettingsGroup label="Account"
+        actions={<button type="button" className="link" disabled={busy !== null || changing} onClick={onSetup}>Replace sign-in file</button>}>
+        <Rows>
+          <Row icon="calendar" title="Google account" detail="Sign-in saved · only this laptop holds the access">
+            {state.missing_permissions.length || reviewRequired || state.sign_in_error
+              ? <button type="button" className="secondary" disabled={!canConnect} onClick={() => setReviewingScope(true)}>Reconnect Google</button> : null}
+          </Row>
+        </Rows>
+      </SettingsGroup>
+      {changing ? <p role="status" className="settings-note">Updating the Google connection…</p>
+        : state.activity === "refreshing_calendars" ? <p role="status" className="settings-note">Refreshing calendars…</p> : null}
+      {state.sign_in_error ? <p role="alert" className="error settings-callout">{state.sign_in_error}</p> : null}
+      {state.missing_permissions.length ? <p role="alert" className="error settings-callout">Some permissions were not given ({state.missing_permissions.join(", ")}). Choose Reconnect Google and tick every box.</p> : null}
+      {reviewRequired ? <div className="settings-safeguard">
+        <p role="alert" className="error settings-callout">{tasks?.account_status === "unowned_links"
+          ? "The existing Google links need an account review before they can be used."
+          : "This account cannot use the saved Google links. Reconnect with the previous account or review starting fresh."}</p>
+        {accountReviewKey ? <button type="button" className="secondary"
+          disabled={controlsBusy || !statusReadThisVisit || Boolean(readError)} onClick={() => {
+            setError(null);
+            setRecovery({ kind: "account", key: accountReviewKey });
+          }}>Review using this account…</button> : null}
+      </div> : null}
+      {tasks?.pending_create_unverified ? <div className="settings-safeguard">
+        <p role="alert" className="error settings-callout">A saved Google connection needs review. Verify this account to see the details.</p>
         <button type="button" className="secondary" disabled={controlsBusy || !statusReadThisVisit || Boolean(readError)}
           onClick={() => void run("verify", verifyGoogleCreate)}>Verify Google account</button>
-      </> : null}
-      {uncertainCreate ? <>
-        <p role="alert" className="error">A Google {uncertainCreate.kind.replace("_", " ")} may have been created, but BearPlans could not confirm it. Review this before syncing again.</p>
+      </div> : null}
+      {uncertainCreate ? <div className="settings-safeguard">
+        <p role="alert" className="error settings-callout">A Google {uncertainCreate.kind.replace("_", " ")} may have been created, but BearPlans could not confirm it. Review this before syncing again.</p>
         <button type="button" className="secondary" disabled={controlsBusy || !statusReadThisVisit || Boolean(readError)}
           onClick={() => { setError(null); setRecovery({ kind: "create", key: uncertainCreate.review_key }); }}>Review uncertain Google create…</button>
-      </> : null}
-      {state.sign_in_error ? <p role="alert" className="error">{state.sign_in_error}</p> : null}
-      {state.missing_permissions.length ? <p role="alert" className="error">Some permissions were not given ({state.missing_permissions.join(", ")}). Choose Reconnect Google and tick every box.</p> : null}
-      {pending ? <>
-        {signInLink && signInLink.attempt_id === pendingAttemptId
-          ? <p><a href={signInLink.url} target="_blank" rel="noopener noreferrer">Open Google sign-in</a> if the browser tab did not open.</p> : null}
-        {pendingAttemptId ? <button type="button" disabled={busy !== null}
-          onClick={() => void cancelSignIn(pendingAttemptId)}>Cancel sign-in</button> : null}
-      </> : <button type="button" disabled={!canConnect} onClick={() => setReviewingScope(true)}>{state.connected || state.missing_permissions.length ? "Reconnect Google" : "Connect Google"}</button>}
-      {connected && !pending && reviewRequired && accountReviewKey ? <button type="button" className="secondary"
-        disabled={controlsBusy || !statusReadThisVisit || Boolean(readError)} onClick={() => {
-          setError(null);
-          setRecovery({ kind: "account", key: accountReviewKey });
-        }}>Review using this account…</button> : null}
-      {connected ? <button type="button" className="link" disabled={busy !== null || changing || Boolean(readError)}
-        onClick={() => { setError(null); setRecovery({ kind: "disconnect" }); }}>Disconnect</button> : null}
-    </div> : null}
+      </div> : null}
+
+      {!reviewRequired ? <SettingsGroup label="Show events from"
+        footer="Events from these calendars appear on Today and Week, where any event can be added as a task. BearPlans never changes them. Changing the selection keeps tasks you already added."
+        actions={<>
+          {choiceChanged ? <button type="button" disabled={controlsBusy || !calendars.length} onClick={() => void run("follow", async () => {
+            acceptCalendars(await followGoogleCalendars(calendars[0].account_key, [...chosen]));
+            onChanged?.();
+          }, "Saved your calendars. Plan now shows events from your selection.")}>{busy === "follow" ? "Saving…" : "Save calendars"}</button> : null}
+          <button type="button" className="link" disabled={controlsBusy} onClick={() => void run("calendars", async () => {
+            acceptCalendars(await refreshGoogleCalendars());
+          }, "Updated your calendar list and events.")}>Refresh calendars</button>
+        </>}>
+        {calendarError ? <p role="alert" className="error settings-callout">{calendarError}</p> : null}
+        {calendars.length ? <fieldset className="settings-fieldset" disabled={controlsBusy}>
+          <legend className="settings-visually-hidden">Choose the calendars whose events you want to see</legend>
+          <ul className="settings-rows">
+            {calendars.map((calendar) => <CheckRow key={calendar.calendar_id}
+              title={<>{calendar.color ? <span className="calendar-swatch" style={{ background: calendar.color }} aria-hidden="true" /> : null}{calendar.summary}</>}
+              detail={calendar.is_primary ? "Your main calendar" : undefined}
+              checked={chosen.has(calendar.calendar_id)} onChange={(checked) => setChosen((current) => {
+                const next = new Set(current);
+                if (checked) next.add(calendar.calendar_id); else next.delete(calendar.calendar_id);
+                return next;
+              })} />)}
+          </ul>
+        </fieldset> : <Rows><Row title="No calendars found yet" detail="Choose Refresh calendars to read your calendar list from Google." /></Rows>}
+        {paused && !pausing ? <p className="settings-group-footer">Refresh calendars and Save calendars each contact Google once. Automatic sync stays paused.</p> : null}
+      </SettingsGroup> : null}
+
+      <SettingsGroup label="Writes to"
+        footer="A planned task with a start time becomes an event in the BearPlans calendar, with a reminder 30 minutes before; finishing the task removes it. Every project, task and subtask is copied to BearPlans lists in Google Tasks. Ticking a task there can tick it here; other changes made in Google are replaced. Your own calendars and task lists are never touched.">
+        <Rows>
+          <Row icon="calendar" title="BearPlans calendar"
+            detail={verified ? `Made by BearPlans in your Google account · ${tasks!.synced_events} upcoming ${tasks!.synced_events === 1 ? "event" : "events"}` : "Made by BearPlans in your Google account"} />
+          <Row icon="link" title="Google Tasks"
+            detail={verified ? `BearPlans lists · ${tasks!.synced_tasks} ${tasks!.synced_tasks === 1 ? "task" : "tasks"} in ${tasks!.synced_lists} ${tasks!.synced_lists === 1 ? "list" : "lists"}` : "Each project becomes a BearPlans list"} />
+        </Rows>
+      </SettingsGroup>
+
+      <SettingsGroup actions={<button type="button" className="link" disabled={controlsBusy || pending} onClick={() => void pauseOrResume()}>
+        {paused ? "Resume automatic sync" : "Pause automatic sync"}</button>}>
+        <Rows>
+          <Row title={busy === "sync" || state.activity === "syncing" ? "Syncing…" : tasks?.last_success_at ? `Last synced ${syncedAt(tasks.last_success_at)}` : "No successful full sync recorded"}
+            detail={pausing || busy === "pause" ? "Pausing… Waiting for current Google work to finish."
+              : busy === "resume" ? "Resuming automatic sync…"
+              : paused ? "Automatic sync is paused." : reviewRequired ? "Automatic sync is blocked until account review." : "Syncs every two minutes and shortly after a change"}>
+            <button type="button" className="secondary" disabled={syncBlocked} onClick={() => void sync()}>
+              {busy === "sync" ? "Syncing…" : paused ? "Sync once" : "Sync now"}</button>
+          </Row>
+        </Rows>
+        {tasks?.last_error && tasks.last_error !== error ? <p role="alert" className="error settings-callout">Last full sync failed: {tasks.last_error}</p> : null}
+      </SettingsGroup>
+
+      <SettingsGroup>
+        <Rows>
+          <li className="settings-row-item">
+            <button type="button" className="settings-row settings-row-danger" disabled={busy !== null || changing || Boolean(readError)}
+              onClick={() => { setError(null); setRecovery({ kind: "disconnect" }); }}>Disconnect Google Calendar…</button>
+          </li>
+        </Rows>
+      </SettingsGroup>
+    </> : null}
 
     {visible && recovery ? <ConnectionDialog
-      title={recovery.kind === "disconnect" ? "Disconnect Google?" : recovery.kind === "account" ? "Use this Google account?" : "Review uncertain Google create"}
+      title={recovery.kind === "disconnect" ? "Disconnect Google Calendar?" : recovery.kind === "account" ? "Use this Google account?" : "Review uncertain Google create"}
       busy={busy !== null} onDismiss={() => setRecovery(null)}>
       {recovery.kind === "disconnect" ? <>
-        <p>BearPlans will remove the saved Google sign-in here and stop Google sync. Your setup file, local work, and cached calendar events will stay. Copies already in Google will stay there.</p>
-        <p>BearPlans will ask Google to revoke access and report whether Google confirms it.</p>
-      </> : recovery.kind === "create" ? <>
+        <p className="settings-dialog-lead">BearPlans stops reading your calendars and syncing your plan with Google.</p>
+        <div className="settings-consequence">
+          <p>The BearPlans calendar, its events and the BearPlans task lists stay in your Google account. Your local work, setup file and cached calendar events stay here.</p>
+          <p>BearPlans will ask Google to revoke access and report whether Google confirms it.</p>
+        </div>
+      </> : recovery.kind === "create" ? <div className="settings-consequence">
         <p>Current local work (may have changed): <strong>{uncertainCreate?.context}</strong>. A copy may already exist in Google. Check your Google Tasks or BearPlans calendar before continuing. BearPlans cannot tell whether the earlier request succeeded.</p>
         <p>BearPlans will not link to any earlier copy or delete anything in Google. Check carefully before removing a copy yourself; matching names do not prove it is the same item. Continuing clears this local review, and a future sync may create a duplicate. {paused ? "Automatic sync stays paused." : "Automatic sync may run after you continue."}</p>
-      </> : <>
+      </div> : <div className="settings-consequence">
         <p>BearPlans will clear the previous Google sync links, calendar selections, and cached calendar events here. Your tasks, including imported tasks, and your history will stay. Copies in the previous Google account will stay there.</p>
         <p>The next sync will create new Google Tasks lists for all local projects and publish timed plans to a separate BearPlans calendar in this account. {paused ? "Automatic sync stays paused." : "Automatic sync may start after you confirm."}</p>
-      </>}
-      {error ? <p role="alert" className="error">{error}</p> : null}
+      </div>}
+      {error ? <p role="alert" className="error settings-callout">{error}</p> : null}
       <div className="form-actions">
         <button type="button" className="secondary" autoFocus disabled={busy !== null}
           onClick={() => setRecovery(null)}>Cancel</button>
-        <button type="button" disabled={busy !== null || changing || Boolean(readError)
+        <button type="button" className={recovery.kind === "disconnect" ? "settings-danger" : undefined} disabled={busy !== null || changing || Boolean(readError)
           || (recovery.kind === "account" && (!connected || pending || tasks?.account_review_key !== recovery.key))
           || (recovery.kind === "create" && (!connected || pending || uncertainCreate?.review_key !== recovery.key))}
           onClick={() => void (recovery.kind === "disconnect" ? disconnect() : recovery.kind === "account" ? adoptAccount(recovery.key) : resolveCreate(recovery.key))}>
-          {recovery.kind === "disconnect" ? "Disconnect Google" : recovery.kind === "account" ? "Use this account" : "Continue after review"}
+          {recovery.kind === "disconnect" ? (busy === "disconnect" ? "Disconnecting…" : "Disconnect") : recovery.kind === "account" ? "Use this account" : "Continue after review"}
         </button>
       </div>
     </ConnectionDialog> : null}
@@ -272,7 +393,7 @@ export function Google({ visible, onChanged, onOpenSettings }: { visible: boolea
         <li><strong>Publish timed plans.</strong> Incomplete tasks with a planned start time sync to the separate BearPlans calendar with a 30-minute reminder.</li>
         <li><strong>Sync tasks.</strong> All local projects, tasks and subtasks sync to BearPlans-created Google Tasks lists, including bCourses assignments you added. Task titles, notes and dates are shared. Checking or unchecking an individual task or subtask in Google can update it here. Parent completion follows its subtasks. Your personal Google Tasks lists stay untouched.</li>
       </ul>
-      <p className="muted">Calendar selection controls which events BearPlans reads. All local tasks are included in task sync.</p>
+      <p className="settings-dialog-lead">Calendar selection controls which events BearPlans reads. All local tasks are included in task sync.</p>
       <div className="form-actions">
         <button type="button" className="secondary" autoFocus onClick={() => setReviewingScope(false)}>Cancel</button>
         <button type="button" disabled={!canConnect} onClick={() => {
@@ -281,47 +402,6 @@ export function Google({ visible, onChanged, onOpenSettings }: { visible: boolea
         }}>Continue with Google</button>
       </div>
     </ConnectionDialog> : null}
-
-    {pausing ? <p role="status">Pausing… Waiting for current Google work to finish.</p>
-      : paused ? <p>Automatic sync is paused.</p> : null}
-    {tasks && connected ? <div className="google-tasks">
-      <h3>Google Tasks</h3>
-      {tasks.account_status === "verified" ? <p>{tasks.synced_tasks} {tasks.synced_tasks === 1 ? "task" : "tasks"} in {tasks.synced_lists} {tasks.synced_lists === 1 ? "list" : "lists"}.</p> : null}
-      <p>{tasks.last_success_at ? `Last full sync succeeded ${stampLabel.format(new Date(tasks.last_success_at))}.` : "No successful full sync recorded."}</p>
-      {tasks.last_error && tasks.last_error !== error ? <p role="alert" className="error">Last full sync failed: {tasks.last_error}</p> : null}
-      <h3>Google Calendar</h3>
-      {tasks.account_status === "verified" ? <p>{tasks.synced_events} upcoming {tasks.synced_events === 1 ? "event" : "events"} in the “BearPlans” calendar.</p> : null}
-      <p className="muted">Give a planned task a start time (open it on the Plan screen, then “Move or remove”) and it appears in the BearPlans calendar with a reminder 30 minutes before. Finishing the task removes the event.</p>
-      {!paused && !pausing && !reviewRequired ? <p className="muted">Automatic sync runs every two minutes and shortly after a change.</p> : null}
-    </div> : null}
-
-    {connected && !pending && !reviewRequired ? <div className="google-calendars">
-      <h3>Calendars to show</h3>
-      <p className="muted">Events from the calendars you tick appear beside each day on the Plan screen, where any event can be added as a task. BearPlans only reads these calendars. Changing your selection keeps tasks you already added and does not change which tasks sync to Google Tasks.</p>
-      {paused && !pausing ? <p className="muted">Refresh calendars and Save calendars each contact Google once. Automatic sync stays paused.</p> : null}
-      {calendarError ? <p role="alert" className="error">{calendarError}</p> : null}
-      {calendars.length ? <fieldset disabled={controlsBusy}>
-        <legend>Choose the calendars whose events you want to see</legend>
-        {calendars.map((calendar) => <label key={calendar.calendar_id}>
-          <input type="checkbox" checked={chosen.has(calendar.calendar_id)} onChange={(event) => setChosen((current) => {
-            const next = new Set(current);
-            if (event.target.checked) next.add(calendar.calendar_id); else next.delete(calendar.calendar_id);
-            return next;
-          })} />
-          {calendar.color ? <span className="calendar-swatch" style={{ background: calendar.color }} aria-hidden="true" /> : null}
-          {calendar.summary}{calendar.is_primary ? <span className="muted"> · main calendar</span> : null}
-        </label>)}
-      </fieldset> : <p className="muted">No calendars found yet.</p>}
-      <div className="form-actions">
-        <button type="button" disabled={controlsBusy || !calendars.length} onClick={() => void run("follow", async () => {
-          acceptCalendars(await followGoogleCalendars(calendars[0].account_key, [...chosen]));
-          onChanged?.();
-        }, "Saved your calendars. Plan now shows events from your selection.")}>{busy === "follow" ? "Saving…" : "Save calendars"}</button>
-        <button type="button" className="link" disabled={controlsBusy} onClick={() => void run("calendars", async () => {
-          acceptCalendars(await refreshGoogleCalendars());
-        }, "Updated your calendar list and events.")}>Refresh calendars</button>
-      </div>
-    </div> : null}
   </section>;
 }
 

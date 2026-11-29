@@ -3,7 +3,8 @@
 A leaf task may have distinct active planned dates, with at most one placement on
 each date. Closed-week placements are archived separately. Tasks, completion and
 deadlines are never cloned by scheduling. All task/placement/history reads in a
-planning view share a SQLite read transaction.
+planning view share a SQLite read transaction. Done weeks and bCourses source
+markers are live reads on that same transaction; they do not write or freeze rows.
 """
 
 from __future__ import annotations
@@ -15,10 +16,14 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict
 
+from backend.domain.bcourses import SOURCE as _BCOURSES_SOURCE
+from backend.domain.bcourses import local_due_date
 from backend.domain.calendar import application_today
 from backend.domain.errors import InvalidInput
 from backend.domain.tasks import Task, _children_of, _list_tasks, _require_task
 from backend.storage.db import Database, utc_now
+
+_BCOURSES_LABEL = "bCourses"
 
 _DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
@@ -76,6 +81,46 @@ class EarlierUnfinishedTask(BaseModel):
     estimate_minutes: int | None
 
 
+class DoneTask(BaseModel):
+    """One live completed leaf. The same task id may appear in more than one week."""
+
+    model_config = ConfigDict(frozen=True)
+
+    id: str
+    title: str
+    project_id: str
+    project_name: str
+    parent_id: str | None
+    parent_title: str | None
+    completed_at: datetime
+    deadline: date | None
+    estimate_minutes: int | None
+    planned_dates: list[date]
+
+
+class DoneWeek(BaseModel):
+    """A Monday–Sunday planned week, filed under the Monday's month."""
+
+    model_config = ConfigDict(frozen=True)
+
+    week_start: date
+    week_end: date
+    year: int
+    month: int
+    tasks: list[DoneTask]
+    completed: int
+
+
+class TaskSourceMarker(BaseModel):
+    """Read-only bCourses badge for one task. `due_changed` is a pending source review."""
+
+    model_config = ConfigDict(frozen=True)
+
+    source: str
+    label: str
+    due_changed: bool
+
+
 class PlanningSnapshot(BaseModel):
     today: date
     timezone: str
@@ -86,6 +131,10 @@ class PlanningSnapshot(BaseModel):
     earlier_unfinished: list[EarlierUnfinishedTask] = []
     closed_week: ClosedWeek | None = None
     closed_weeks: list[ClosedWeekSummary] = []
+    done_weeks: list[DoneWeek] = []
+    done_completed: int = 0
+    done_unplanned: list[DoneTask] = []
+    source_markers: dict[str, TaskSourceMarker] = {}
 
 
 class WeekConflict(InvalidInput):
@@ -198,6 +247,111 @@ def list_earlier_unfinished(db: Database, today: date) -> list[EarlierUnfinished
         return _earlier_unfinished(conn, _date(today, "today"))
 
 
+def _has_table(conn: sqlite3.Connection, name: str) -> bool:
+    return conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (name,),
+    ).fetchone() is not None
+
+
+def _done_task(row: sqlite3.Row, planned_dates: list[date]) -> DoneTask:
+    return DoneTask(
+        id=row["id"], title=row["title"], project_id=row["project_id"], project_name=row["project_name"],
+        parent_id=row["parent_id"], parent_title=row["parent_title"],
+        completed_at=datetime.fromisoformat(row["completed_at"]),
+        deadline=date.fromisoformat(row["deadline"]) if row["deadline"] else None,
+        estimate_minutes=row["estimate_minutes"], planned_dates=planned_dates,
+    )
+
+
+def _done_membership(conn: sqlite3.Connection) -> tuple[list[DoneWeek], list[DoneTask], int]:
+    """Live completed leaves grouped by saved planned week, plus leaves with no plan.
+
+    Membership is the union of active placements and closed-week placements.
+    Completion comes from the current task row, never from a frozen snapshot.
+    A leaf is listed once per week even when several of its dates fall in that week.
+    """
+    parts = []
+    if _has_table(conn, "planned_items"):
+        parts.append("SELECT task_id, planned_date FROM planned_items")
+    if _has_table(conn, "closed_placements"):
+        parts.append("SELECT task_id, planned_date FROM closed_placements")
+    if not parts:
+        return [], [], 0
+    rows = conn.execute(
+        f"""WITH membership AS ({" UNION ".join(parts)})
+            SELECT t.id, t.title, t.project_id, projects.name AS project_name,
+                   t.parent_id, parent.title AS parent_title, t.completed_at,
+                   t.deadline, t.estimate_minutes, membership.planned_date
+            FROM tasks t
+            JOIN projects ON projects.id = t.project_id
+            LEFT JOIN tasks parent ON parent.id = t.parent_id
+            LEFT JOIN membership ON membership.task_id = t.id
+            WHERE t.completed_at IS NOT NULL
+              AND NOT EXISTS (SELECT 1 FROM tasks child WHERE child.parent_id = t.id)
+            ORDER BY t.title COLLATE NOCASE, t.id, membership.planned_date"""
+    ).fetchall()
+    grouped: dict[str, list[sqlite3.Row]] = {}
+    order: list[str] = []
+    for row in rows:
+        if row["id"] not in grouped:
+            grouped[row["id"]] = []
+            order.append(row["id"])
+        grouped[row["id"]].append(row)
+    unplanned: list[DoneTask] = []
+    weeks: dict[date, list[DoneTask]] = {}
+    for task_id in order:
+        task_rows = grouped[task_id]
+        dates = sorted({date.fromisoformat(row["planned_date"]) for row in task_rows if row["planned_date"]})
+        if not dates:
+            unplanned.append(_done_task(task_rows[0], []))
+            continue
+        by_week: dict[date, list[date]] = {}
+        for day in dates:
+            monday, _sunday = week_bounds(day)
+            by_week.setdefault(monday, []).append(day)
+        for monday, week_dates in by_week.items():
+            weeks.setdefault(monday, []).append(_done_task(task_rows[0], week_dates))
+    done_weeks = []
+    for monday in sorted(weeks, reverse=True):
+        _monday, sunday = week_bounds(monday)
+        tasks = weeks[monday]
+        done_weeks.append(DoneWeek(
+            week_start=monday, week_end=sunday, year=monday.year, month=monday.month,
+            tasks=tasks, completed=len(tasks),
+        ))
+    completed = len({task.id for week in done_weeks for task in week.tasks})
+    return done_weeks, unplanned, completed
+
+
+def _marker_due(value: object) -> date | None:
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        return local_due_date(value)
+    except (ValueError, TypeError):
+        return None
+
+
+def _source_markers(conn: sqlite3.Connection) -> dict[str, TaskSourceMarker]:
+    """Map each live task imported from bCourses to its badge, in one query."""
+    if not _has_table(conn, "source_assignments"):
+        return {}
+    rows = conn.execute(
+        """SELECT a.task_id, a.due_at, a.accepted_due_at
+           FROM source_assignments a
+           JOIN tasks t ON t.id = a.task_id
+           WHERE a.status = 'added' AND a.task_id IS NOT NULL
+           ORDER BY a.task_id"""
+    ).fetchall()
+    return {
+        row["task_id"]: TaskSourceMarker(
+            source=_BCOURSES_SOURCE, label=_BCOURSES_LABEL,
+            due_changed=_marker_due(row["due_at"]) != _marker_due(row["accepted_due_at"]),
+        )
+        for row in rows
+    }
+
+
 def get_planning(db: Database, week: str | date | None = None, *, now: datetime | None = None) -> PlanningSnapshot:
     from backend.domain.weeks import _closed_week, _closed_week_summaries
 
@@ -205,12 +359,15 @@ def get_planning(db: Database, week: str | date | None = None, *, now: datetime 
     monday, sunday = week_bounds(today if week is None else week)
     with db.read() as conn:
         conn.execute("BEGIN")
+        done_weeks, done_unplanned, done_completed = _done_membership(conn)
         return PlanningSnapshot(
             today=today, timezone=timezone, week_start=monday, week_end=sunday,
             tasks=_list_tasks(conn), placements=_list_placements(conn),
             earlier_unfinished=_earlier_unfinished(conn, today),
             closed_week=_closed_week(conn, monday.isoformat()),
             closed_weeks=_closed_week_summaries(conn),
+            done_weeks=done_weeks, done_completed=done_completed, done_unplanned=done_unplanned,
+            source_markers=_source_markers(conn),
         )
 
 

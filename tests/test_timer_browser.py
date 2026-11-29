@@ -4,6 +4,7 @@ All task/session data is synthetic, in disposable directories outside the repo.
 """
 
 from datetime import date, timedelta
+import re
 import os
 import sqlite3
 import time
@@ -12,7 +13,7 @@ from uuid import uuid4
 import pytest
 
 from tests.conftest import Service, free_port, http_json
-from tests.test_e2e_browser import browser, evidence, no_horizontal_overflow, playwright_sync
+from tests.test_e2e_browser import browser, evidence, no_horizontal_overflow, open_track_panel, playwright_sync
 
 pytestmark = pytest.mark.e2e
 
@@ -39,7 +40,7 @@ def test_countdown_navigation_tabs_pause_retry_and_history(browser, evidence, tm
         expect(page.get_by_label("Task to track", exact=True)).to_have_value(child["id"])
         expect(page.get_by_label("Task to track").locator("option").filter(has_text="Seminar")).not_to_have_attribute("value", parent["id"])
         page.get_by_label("Duration (minutes)").fill("1")
-        page.get_by_role("button", name="Start countdown", exact=True).focus()
+        page.get_by_role("button", name="Start focus", exact=True).focus()
         page.keyboard.press("Enter")
         current = page.get_by_role("region", name="Current session")
         expect(current.get_by_role("heading", name=child["title"], exact=True)).to_be_visible()
@@ -152,15 +153,15 @@ def test_countdown_navigation_tabs_pause_retry_and_history(browser, evidence, tm
         # explicit decision to save confirmed time without the unknown gap.
         second.get_by_label("Task to track").select_option(other["id"])
         second.get_by_label("Duration (minutes)").fill("1")
-        second.get_by_role("button", name="Start countdown", exact=True).click()
+        second.get_by_role("button", name="Start focus", exact=True).click()
         expect(second.get_by_role("region", name="Current session")).to_contain_text(other["title"])
         assert service.stop() == 0
         service = Service(service.data_dir, service.port).start()
         second.reload()
-        expect(second.get_by_role("region", name="Current session")).to_contain_text("Needs review")
+        expect(second.get_by_role("region", name="Current session")).to_contain_text("Session interrupted")
         expect(second.get_by_role("button", name="Resume", exact=True)).to_have_count(0)
         second.screenshot(path=evidence / "timer-06-restart-review.png", full_page=True)
-        second.get_by_role("button", name="Save confirmed time and finish", exact=True).click()
+        second.get_by_role("button", name=re.compile(r"^Save \d+ min$")).click()
         expect(second.get_by_role("region", name="Saved session outcome")).to_contain_text("Interrupted · uncertain time excluded")
         assert errors == []
     finally:
@@ -178,7 +179,7 @@ def test_real_one_minute_countdown_expires_with_browser_closed(browser, evidence
         page.get_by_label("Task to track").select_option(task["id"])
         page.get_by_label("Duration (minutes)").fill("1")
         before = time.monotonic()
-        page.get_by_role("button", name="Start countdown", exact=True).click()
+        page.get_by_role("button", name="Start focus", exact=True).click()
         expect(page.get_by_role("region", name="Current session")).to_contain_text(task["title"])
         _, started = http_json("GET", service.url + "/api/timer")
         session_id = started["active_session"]["id"]
@@ -215,7 +216,10 @@ def test_real_one_minute_countdown_expires_with_browser_closed(browser, evidence
             page = reopened.new_page(viewport={"width": 1280, "height": 900})
             page.goto(service.url + "/#track")
             expect(page.get_by_role("region", name="Saved session outcome")).to_contain_text("Countdown completed")
-            expect(page.get_by_role("region", name="Forest collection")).to_contain_text("Mature Pine")
+            open_track_panel(page, "Forest")
+            forest = page.get_by_role("region", name="Forest collection")
+            forest.get_by_role("button", name="One real minute, unscheduled, Pine mature", exact=True).click()
+            expect(forest.get_by_role("dialog")).to_contain_text("Mature Pine")
             page.screenshot(path=evidence / "timer-05-real-expiry.png", full_page=True)
         finally:
             reopened.close()

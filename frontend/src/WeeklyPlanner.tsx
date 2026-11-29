@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useId, useRef, useState, type DragEvent, type ReactNode } from "react";
-import { ApiError, addGoogleEvent, assignTask, getPlanning, movePlacement, removePlacement, setPlacementTime, setTaskCompletion, type GoogleEvent, type Placement, type Planning, type Project, type Task } from "./api";
+import { useCallback, useEffect, useId, useRef, useState, type DragEvent } from "react";
+import { ApiError, addGoogleEvent, assignTask, getPlanning, movePlacement, orderPlacement, removePlacement, setPlacementTime, setTaskCompletion, type GoogleEvent, type Placement, type Planning, type Project, type SourceMarker, type Task } from "./api";
 import { WeekActions, WeekTaskDetails, historicalContext } from "./WeekActions";
 import { StartTrackingButton } from "./Countdown";
-import { formatPlanned } from "./Today";
+import { ORDER_CONFLICT_MESSAGE, formatPlanned, onNeighborReorderKey, orderedDay, placementOrder, positionBeside, positionForTarget } from "./Today";
+import { openBCoursesReview, TaskSourceBadges } from "./BCoursesBadges";
+import "./atelier-plan-order.css";
 
 const fullDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeZone: "UTC" });
 const dayName = new Intl.DateTimeFormat(undefined, { weekday: "long", timeZone: "UTC" });
@@ -235,17 +237,23 @@ export function CalendarEvents({ events, date, onRun, locked }: { events: Google
 }
 
 type DraggedPlacement = { placement: Placement; title: string };
-type DragControls = { start: (event: DragEvent<HTMLElement>, placement: Placement, task: Task) => void; end: () => void };
+type CardOrder = { earlier: boolean; later: boolean; onEarlier: () => void; onLater: () => void } | null;
+type DragControls = {
+  start: (event: DragEvent<HTMLElement>, placement: Placement, task: Task) => void;
+  end: () => void;
+  overCard: (event: DragEvent<HTMLElement>, placement: Placement) => void;
+  dropCard: (event: DragEvent<HTMLElement>, placement: Placement) => void;
+};
 
-function PlannedCard({ task, placement, context, onRun, locked, onTrack, drag }: { task: Task; placement: Placement; context: string; onRun: Run; locked: boolean; onTrack?: (taskId: string) => void; drag: DragControls }) {
+function PlannedCard({ task, placement, context, onRun, locked, onTrack, drag, order, reorderOver, marker }: { task: Task; placement: Placement; context: string; onRun: Run; locked: boolean; onTrack?: (taskId: string) => void; drag: DragControls; order: CardOrder; reorderOver: boolean; marker: SourceMarker | null }) {
   const id = useId();
   const checkboxRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   return (
-    <li className={`planned-card${task.completed ? " planned-card-done" : ""}`} onDragStart={(event) => {
+    <li className={`planned-card${task.completed ? " planned-card-done" : ""}${reorderOver ? " reorder-over" : ""}`} onKeyDown={(event) => onNeighborReorderKey(event, order)} onDragStart={(event) => {
       if (!(event.target instanceof Element) || !event.target.closest(".placement-drag-handle")) event.preventDefault();
-    }}>
+    }} onDragOver={(event) => drag.overCard(event, placement)} onDrop={(event) => drag.dropCard(event, placement)}>
       <div className="planned-card-heading" hidden={task.completed}>
         <span className="placement-drag-handle" draggable={!busy && !locked} role="img" aria-label={`Move “${task.title}” from ${showDate(placement.planned_date)}`} title="Move planned task. Date controls are available below." onDragStart={(event) => drag.start(event, placement, task)} onDragEnd={drag.end}>
           <svg width="12" height="18" viewBox="0 0 12 18" fill="currentColor" aria-hidden="true"><circle cx="3" cy="3" r="1.5" /><circle cx="9" cy="3" r="1.5" /><circle cx="3" cy="9" r="1.5" /><circle cx="9" cy="9" r="1.5" /><circle cx="3" cy="15" r="1.5" /><circle cx="9" cy="15" r="1.5" /></svg>
@@ -270,6 +278,7 @@ function PlannedCard({ task, placement, context, onRun, locked, onTrack, drag }:
         }} />
         <label htmlFor={id}>{task.title}</label>
       </div>
+      {marker ? <TaskSourceBadges marker={marker} taskTitle={task.title} onReviewChanges={openBCoursesReview} /> : null}
       <div hidden={task.completed}>
       {task.deadline || task.estimate_minutes ? <p className="planned-details planned-meta muted">
         {task.estimate_minutes ? <span>{task.estimate_minutes} min estimated</span> : null}
@@ -277,6 +286,10 @@ function PlannedCard({ task, placement, context, onRun, locked, onTrack, drag }:
         {task.deadline ? <span>Due {showDate(task.deadline)}</span> : null}
       </p> : null}
       <div className="planned-actions">
+        {order ? <span className="order-controls">
+          <button type="button" className="order-step" aria-label={`Move “${task.title}” earlier on ${showDate(placement.planned_date)}`} disabled={busy || locked || !order.earlier} onClick={order.onEarlier}>Earlier</button>
+          <button type="button" className="order-step" aria-label={`Move “${task.title}” later on ${showDate(placement.planned_date)}`} disabled={busy || locked || !order.later} onClick={order.onLater}>Later</button>
+        </span> : null}
         {onTrack ? <StartTrackingButton task={task} onTrack={() => onTrack(task.id)} disabled={busy || locked} /> : null}
         <details className="planned-move">
           <summary>Move or remove</summary>
@@ -289,18 +302,21 @@ function PlannedCard({ task, placement, context, onRun, locked, onTrack, drag }:
   );
 }
 
-export function WeeklyPlanner({ state, projects, onRun, locked, onTrack, headerActions }: { state: ReturnType<typeof usePlanning>; projects: Project[]; onRun: Run; locked: boolean; onTrack?: (taskId: string) => void; headerActions?: ReactNode }) {
+export function WeeklyPlanner({ state, projects, onRun, locked, onTrack }: { state: ReturnType<typeof usePlanning>; projects: Project[]; onRun: Run; locked: boolean; onTrack?: (taskId: string) => void }) {
   const { plan, selectedDay, setSelectedDay, loading, error, navigate, refresh } = state;
   const [dragged, setDragged] = useState<DraggedPlacement | null>(null);
   const draggedRef = useRef<DraggedPlacement | null>(null);
   const [overDay, setOverDay] = useState<string | null>(null);
+  const [overPlacement, setOverPlacement] = useState<string | null>(null);
   const [dragBusy, setDragBusy] = useState(false);
+  const [savingOrder, setSavingOrder] = useState(false);
   const dragBusyRef = useRef(false);
   const [dragError, setDragError] = useState<string | null>(null);
   const endDrag = useCallback(() => {
     draggedRef.current = null;
     setDragged(null);
     setOverDay(null);
+    setOverPlacement(null);
   }, []);
   useEffect(() => {
     const key = (event: KeyboardEvent) => { if (event.key === "Escape") endDrag(); };
@@ -328,6 +344,36 @@ export function WeeklyPlanner({ state, projects, onRun, locked, onTrack, headerA
     event.preventDefault();
     event.dataTransfer.dropEffect = "move";
     setOverDay(date);
+    setOverPlacement(null);
+  }
+  async function saveOrder(item: DraggedPlacement, position: number) {
+    if (!plan || dragLocked || dragBusyRef.current) return;
+    const day = orderedDay(plan.placements, item.placement.planned_date);
+    if (!day.some((placement) => placement.id === item.placement.id && placement.revision === item.placement.revision)) {
+      setDragError(ORDER_CONFLICT_MESSAGE);
+      void refresh();
+      return;
+    }
+    const order = placementOrder(day);
+    setDragError(null);
+    dragBusyRef.current = true;
+    setDragBusy(true);
+    setSavingOrder(true);
+    try {
+      // Same-day reorder sends the list the client read. start_time is not part of the request.
+      await onRun(() => orderPlacement(item.placement.id, item.placement.planned_date, position, order, order), `Reordered “${item.title}” on ${showDate(item.placement.planned_date)}.`);
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.code === "placement_order_conflict") {
+        setDragError(ORDER_CONFLICT_MESSAGE);
+        void refresh();
+      } else {
+        setDragError(`${message(caught)} Refresh the weekly plan to check its saved state before retrying.`);
+      }
+    } finally {
+      dragBusyRef.current = false;
+      setDragBusy(false);
+      setSavingOrder(false);
+    }
   }
   async function drop(event: DragEvent<HTMLElement>, date: string) {
     const item = draggedRef.current;
@@ -346,7 +392,9 @@ export function WeeklyPlanner({ state, projects, onRun, locked, onTrack, headerA
     setDragError(null);
     dragBusyRef.current = true;
     setDragBusy(true);
+    setSavingOrder(false);
     try {
+      // A date move appends on the destination day and keeps the placement's start time.
       await onRun(() => movePlacement(item.placement.id, date), `Moved “${item.title}” to ${showDate(date)}.`);
     } catch (caught) {
       setDragError(`${message(caught)} Refresh the weekly plan to check its saved state before retrying.`);
@@ -364,24 +412,36 @@ export function WeeklyPlanner({ state, projects, onRun, locked, onTrack, headerA
       const next = { placement, title: task.title };
       draggedRef.current = next;
       setDragged(next);
+      setOverPlacement(null);
       // Keep in-flow feedback in place while the native gesture starts; removing
       // it here would move the source card underneath the pointer.
     },
     end: endDrag,
+    overCard: (event, placement) => {
+      const item = draggedRef.current;
+      if (!item || dragLocked || item.placement.planned_date !== placement.planned_date) return;
+      event.preventDefault();
+      event.stopPropagation();
+      event.dataTransfer.dropEffect = "move";
+      setOverDay(placement.planned_date);
+      setOverPlacement(placement.id);
+    },
+    dropCard: (event, placement) => {
+      const item = draggedRef.current;
+      if (!item || item.placement.planned_date !== placement.planned_date) return;
+      event.preventDefault();
+      event.stopPropagation();
+      endDrag();
+      if (!plan || dragLocked || dragBusyRef.current) return;
+      const day = orderedDay(plan.placements, placement.planned_date);
+      const position = positionForTarget(day, item.placement.id, placement.id);
+      if (position === null) return;
+      void saveOrder(item, position);
+    },
   };
+  const reordering = Boolean(overPlacement && dragged && overPlacement !== dragged.placement.id && overDay === dragged.placement.planned_date);
   return (
     <section className={`weekly-planner${closed ? " weekly-planner-closed" : ""}`} aria-label="Weekly plan" aria-busy={loading}>
-      <div className="plan-header">
-        <h2 id="planning-heading" className="plan-title">
-          {plan ? <><span className="week-range">{weekRange(plan.week_start, plan.week_end)}</span><span className="plan-title-note"> {completed} of {total} done</span></> : "Loading week…"}
-        </h2>
-        <nav className="week-navigation" aria-label="Week navigation">
-          <button type="button" className="icon-button" aria-label="Previous week" title="Previous week" disabled={!plan || loading} onClick={() => void navigate(addDays(plan!.week_start, -7))}><span className="icon icon-chevron-left" aria-hidden="true" /></button>
-          <button type="button" className="button-secondary" disabled={loading} onClick={() => void navigate(undefined)}>Back to this week</button>
-          <button type="button" className="icon-button" aria-label="Next week" title="Next week" disabled={!plan || loading} onClick={() => void navigate(addDays(plan!.week_start, 7))}><span className="icon icon-chevron-right" aria-hidden="true" /></button>
-        </nav>
-        {headerActions}
-      </div>
       {plan ? <p className="timezone-note muted">Today is {showDate(plan.today)} · {plan.timezone}</p> : null}
       {plan ? <>
         <div className="week-state">
@@ -395,8 +455,8 @@ export function WeeklyPlanner({ state, projects, onRun, locked, onTrack, headerA
           {plan.closed_weeks.map((week) => <option key={week.week_start} value={week.week_start}>{showDate(week.week_start)} – {showDate(week.week_end)} · {week.completed}/{week.total} complete</option>)}
         </select></div> : null}
       </> : null}
-      {dragged ? <p className="drag-indicator" role="status"><strong>Move</strong> “{dragged.title}”{overDay ? ` · ${showDate(overDay)}` : " · drop on a highlighted day"}{overDay === dragged.placement.planned_date ? " · same day: no change" : overDay && duplicateDay(overDay) ? " · already planned here; choose another day" : ""}</p> : null}
-      {dragBusy ? <p className="planning-hint muted" role="status">Saving planned date…</p> : null}
+      {dragged ? <p className="drag-indicator" role="status"><strong>{reordering ? "Reorder" : "Move"}</strong> “{dragged.title}”{reordering ? ` · ${showDate(dragged.placement.planned_date)} · new position` : overDay ? ` · ${showDate(overDay)}` : " · drop on a highlighted day"}{!reordering && overDay === dragged.placement.planned_date ? " · same day: no change" : !reordering && overDay && duplicateDay(overDay) ? " · already planned here; choose another day" : ""}</p> : null}
+      {dragBusy ? <p className="planning-hint muted" role="status">{savingOrder ? "Saving order…" : "Saving planned date…"}</p> : null}
       {dragError ? <p role="alert" className="error">{dragError} <button type="button" className="link" disabled={loading || dragBusy} onClick={() => void refresh()}>Refresh weekly plan</button></p> : null}
       {error ? <p role="alert" className="error">{error} <button type="button" className="link" onClick={() => void refresh()}>Retry weekly plan</button></p> : null}
       {plan ? (
@@ -438,7 +498,22 @@ export function WeeklyPlanner({ state, projects, onRun, locked, onTrack, headerA
                         if (!task) return null;
                         const parent = task.parent_id ? tasksById.get(task.parent_id) : null;
                         const context = [projectById.get(task.project_id) ?? "Project", parent?.title].filter(Boolean).join(" / ");
-                        return <PlannedCard key={placement.id} task={task} placement={placement} context={context} onRun={onRun} locked={locked || loading || dragBusy} onTrack={onTrack} drag={dragControls} />;
+                        const dayOrder = orderedDay(plan.placements, date);
+                        const index = dayOrder.findIndex((item) => item.id === placement.id);
+                        const visibleIds = dayOrder.map((item) => item.id);
+                        const cardOrder = !task.completed && dayOrder.length > 1 ? {
+                          earlier: index > 0,
+                          later: index >= 0 && index < dayOrder.length - 1,
+                          onEarlier: () => {
+                            const position = positionBeside(dayOrder, placement.id, -1, visibleIds);
+                            if (position !== null) void saveOrder({ placement, title: task.title }, position);
+                          },
+                          onLater: () => {
+                            const position = positionBeside(dayOrder, placement.id, 1, visibleIds);
+                            if (position !== null) void saveOrder({ placement, title: task.title }, position);
+                          },
+                        } : null;
+                        return <PlannedCard key={placement.id} task={task} placement={placement} context={context} onRun={onRun} locked={locked || loading || dragBusy} onTrack={onTrack} drag={dragControls} order={cardOrder} reorderOver={overPlacement === placement.id && dragged?.placement.id !== placement.id} marker={plan.source_markers?.[task.id] ?? null} />;
                       })}
                     </ul>
                   ) : <p className="empty-day muted"><span aria-hidden="true">—</span><span className="visually-hidden">Nothing planned</span></p>}

@@ -16,6 +16,7 @@ from backend.platform.paths import DATABASE_FILENAME, FRONTEND_DIST
 from backend.storage.db import open_database
 from tests.conftest import Service, free_port, http_json
 from tests.test_assistant import FakeProvider
+from tests.test_assistant_browser import assert_assistant_layout
 from tests.test_e2e_browser import browser, evidence, no_horizontal_overflow, playwright_sync
 from tests.test_forest import all_rows
 
@@ -87,6 +88,17 @@ def test_choice_proposal_apply_undo_and_dismiss(browser, evidence, tmp_path, mon
         assert requests[1]["choice"] == {"slot": slot, "value": picked["value"]} and requests[1]["pending"]
         assert all_rows(db) == before  # Showing a proposal changes nothing.
         no_horizontal_overflow(page)
+        page.set_viewport_size({"width": 600, "height": 900})
+        assert_assistant_layout(page)
+        page.set_viewport_size({"width": 1440, "height": 1000})
+        assert_assistant_layout(page)
+        for scheme in ("light", "dark"):
+            page.emulate_media(color_scheme=scheme)
+            for width in (640, 800, 1440):
+                page.set_viewport_size({"width": width, "height": 900})
+                assert_assistant_layout(page)
+        page.emulate_media(color_scheme="light")
+        page.set_viewport_size({"width": 1440, "height": 1000})
         page.screenshot(path=str(evidence / "assistant-actions-02-proposal.png"), full_page=True)
 
         card.get_by_role("button", name="Apply", exact=True).click()
@@ -174,6 +186,16 @@ def test_week_carryover_card_apply_and_undo(browser, evidence, tmp_path, monkeyp
         expect(items.filter(has_text="Reading")).to_contain_text("Fri, Oct 23")
         assert all_rows(db) == before  # Showing the card changes nothing.
         assert no_horizontal_overflow(page)
+        page.set_viewport_size({"width": 640, "height": 900})
+        assert_assistant_layout(page)
+        page.set_viewport_size({"width": 1440, "height": 1000})
+        assert_assistant_layout(page)
+        page.emulate_media(color_scheme="dark")
+        for width in (640, 800, 1440):
+            page.set_viewport_size({"width": width, "height": 900})
+            assert_assistant_layout(page)
+        page.emulate_media(color_scheme="light")
+        page.set_viewport_size({"width": 1440, "height": 1000})
         page.screenshot(path=str(evidence / "assistant-carryover-01-proposal.png"), full_page=True)
 
         card.get_by_role("button", name="Apply", exact=True).click()

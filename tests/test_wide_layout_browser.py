@@ -1,0 +1,345 @@
+"""Maximized Atelier layout: usable width, readable prose, intact narrow screens.
+
+Disposable sqlite only. BEARPLANS_FRONTEND_DIST can point at an isolated build so
+the live frontend/dist bundle stays in place until this passes.
+"""
+from __future__ import annotations
+
+import json
+import threading
+import time
+from uuid import uuid4
+
+import pytest
+import uvicorn
+
+from backend.app import create_app
+from backend.domain.calendar import application_today
+from backend.domain.planning import create_placement
+from backend.domain.projects import create_project
+from backend.domain.tasks import create_task, set_task_completion
+from backend.domain.timer import TimerService
+from backend.storage.db import open_database
+from tests.conftest import free_port
+from tests.test_assistant_browser import assert_assistant_layout
+from tests.test_e2e_browser import browser, evidence, frontend_dist, no_horizontal_overflow, open_track_panel, playwright_sync
+from tests.test_timer import FakeClock, observed
+
+pytestmark = [
+    pytest.mark.e2e,
+    pytest.mark.skipif(not (frontend_dist() / "index.html").is_file(), reason="frontend not built"),
+]
+
+WIDTHS = (640, 800, 1440, 1920, 2560)
+
+
+def _seed(path) -> None:
+    db = open_database(path)
+    today, _zone = application_today()
+    project = create_project(db, "Layout lab")
+    tasks = []
+    for index in range(6):
+        task = create_task(db, f"Layout task {index + 1}", project_id=project.id, estimate_minutes=25)
+        create_placement(db, task.id, today)
+        tasks.append(task)
+    clock = FakeClock()
+    timer = TimerService(db, clock)
+    started = timer.start(tasks[0].id, 1, str(uuid4()))
+    assert started.active_session is not None
+    observed(timer, clock, 60)
+    assert timer.get().active_session is None
+    set_task_completion(db, tasks[4].id, True)
+    set_task_completion(db, tasks[5].id, True)
+
+
+@pytest.fixture
+def wide_url(tmp_path, monkeypatch):
+    monkeypatch.setenv("BEARPLANS_TIMEZONE", "America/Los_Angeles")
+    path = tmp_path / "wide.sqlite3"
+    _seed(path)
+    port = free_port()
+    app = create_app(open_database(path), frontend_dist())
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    try:
+        for _ in range(100):
+            if server.started:
+                break
+            time.sleep(0.05)
+        assert server.started
+        yield f"http://127.0.0.1:{port}"
+    finally:
+        server.should_exit = True
+        thread.join(10)
+
+
+def _read(page):
+    return page.evaluate(
+        """() => {
+          const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+          const q = (s) => document.querySelector(s);
+          const box = (el) => {
+            if (!el) return null;
+            const r = el.getBoundingClientRect();
+            const s = getComputedStyle(el);
+            const cols = s.gridTemplateColumns;
+            return {
+              width: r.width, left: r.left, right: r.right,
+              display: s.display, position: s.position,
+              columns: cols && cols !== "none" ? cols.trim().split(" ").filter(Boolean).length : 0,
+              maxWidth: parseFloat(s.maxWidth), padLeft: parseFloat(s.paddingLeft), marginLeft: parseFloat(s.marginLeft),
+            };
+          };
+          const shownDays = [...document.querySelectorAll(".week-board .day-column")]
+            .filter((el) => getComputedStyle(el).display !== "none").length;
+          const narrow = matchMedia("(max-width: 47.5rem)").matches;
+          const wide = matchMedia("(min-width: 90rem)").matches;
+          const wider = matchMedia("(min-width: 120rem)").matches;
+          const widest = matchMedia("(min-width: 160rem)").matches;
+          const weekSingle = matchMedia("(max-width: 81.25rem)").matches;
+          const settingsStack = matchMedia("(max-width: 45rem)").matches;
+          const settingsTight = matchMedia("(max-width: 60rem)").matches;
+          let pagePad = 1.5 * rem;
+          if (narrow) pagePad = 0.75 * rem;
+          else if (widest) pagePad = 3 * rem;
+          else if (wider) pagePad = 2.5 * rem;
+          const art = (selector) => {
+            const el = q(selector);
+            if (!el) return null;
+            const r = el.getBoundingClientRect();
+            return { width: r.width, height: r.height };
+          };
+          return {
+            rem, clientWidth: document.documentElement.clientWidth,
+            scrollWidth: document.documentElement.scrollWidth,
+            wide, wider, widest, weekSingle, settingsStack, settingsTight, pagePad,
+            page: box(q(".page")), head: box(q(".page-head")),
+            today: box(q(".today-view")), tasks: box(q(".today-view .today-tasks")),
+            days: shownDays, drawer: box(q(".projects-drawer")), done: box(q(".done-view")),
+            track: box(q(".track-screen")), timer: box(q(".track-timer")),
+            upNext: box(q(".track-up-next")),
+            forest: box(q(".forest-scene")), shop: box(q(".shop-grid")),
+            forestArt: art(".forest-scene .tree-art"), shopArt: art(".shop-species .tree-art"),
+            stats: box(q(".atelier-stats")), breakdowns: box(q(".atelier-stats-breakdowns")),
+            shell: box(q("section.settings-shell")),
+            nav: box(q(".settings-nav")), pane: box(q(".settings-pane")),
+            note: box(q(".settings-group-footer")),
+            prose: box(q(".assistant-suggestions > p")),
+          };
+        }"""
+    )
+
+
+def _near(actual, expected, tol=2) -> None:
+    assert abs(actual - expected) <= tol, (actual, expected)
+
+
+def test_wide_layout_uses_the_window_and_keeps_narrow_screens(browser, evidence, wide_url):
+    expect = playwright_sync.expect
+    context = browser.new_context(viewport={"width": 1440, "height": 1000})
+    page = context.new_page()
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    samples = []
+    try:
+        page.goto(wide_url + "/")
+        expect(page.locator(".today-view")).to_be_visible()
+        expect(page.locator(".today-view").get_by_text("Layout task 2", exact=True)).to_be_visible()
+        for scheme in ("light", "dark"):
+            page.emulate_media(color_scheme=scheme)
+            for width in WIDTHS:
+                page.set_viewport_size({"width": width, "height": 1000})
+                _screen_today(page, expect, samples, scheme, width)
+                _screen_week(page, expect, samples, scheme, width)
+                _screen_done(page, expect, samples, scheme, width)
+                _screen_track(page, expect, samples, scheme, width)
+                _screen_stats(page, expect, samples, scheme, width)
+                _screen_assistant(page, samples, scheme, width)
+                _screen_settings(page, expect, samples, scheme, width)
+            _nav(page, "Assistant").click()
+            expect(page.locator(".assistant-column")).to_be_visible()
+            page.set_viewport_size({"width": 640, "height": 900})
+            assert_assistant_layout(page)
+            page.set_viewport_size({"width": 2560, "height": 1100})
+            assert_assistant_layout(page)
+            jump = _read(page)
+            assert jump["prose"] and jump["prose"]["width"] <= float(jump["prose"]["maxWidth"]) + 1, jump
+        assert errors == []
+        (evidence / "wide-layout.json").write_text(json.dumps(samples, indent=2), encoding="utf-8")
+    finally:
+        page.close()
+        context.close()
+
+
+def _nav(page, name: str):
+    return page.get_by_role("navigation", name="Main navigation").get_by_role("link", name=name, exact=True)
+
+
+def _overflow(page) -> None:
+    assert no_horizontal_overflow(page), page.evaluate(
+        "() => ({scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth})"
+    )
+
+
+def _shell(page, sample) -> None:
+    geo = sample["geo"]
+    _overflow(page)
+    assert geo["head"]["position"] == "sticky", geo
+    _near(geo["page"]["width"], geo["clientWidth"])
+    _near(geo["page"]["padLeft"], geo["pagePad"])
+    _near(geo["head"]["marginLeft"], -geo["pagePad"])
+
+
+def _screen_today(page, expect, samples, scheme, width) -> None:
+    _nav(page, "Plan").click()
+    page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Today", exact=True).click()
+    expect(page.locator(".today-view")).to_be_visible()
+    expect(page.locator(".today-view .today-tasks")).to_be_visible()
+    geo = _read(page)
+    _shell(page, {"geo": geo})
+    if geo["wider"]:
+        assert geo["tasks"]["columns"] == 3, geo
+    elif geo["wide"]:
+        assert geo["tasks"]["columns"] == 2, geo
+    else:
+        assert geo["tasks"]["display"] != "grid", geo
+    if geo["wide"]:
+        assert geo["today"]["width"] > 880, geo
+    samples.append({"screen": "today", "scheme": scheme, "width": width, "client": geo["clientWidth"],
+                    "page": round(geo["page"]["width"], 1), "pad": round(geo["page"]["padLeft"], 1),
+                    "today": round(geo["today"]["width"], 1), "taskColumns": geo["tasks"]["columns"]})
+
+
+def _screen_week(page, expect, samples, scheme, width) -> None:
+    page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Week", exact=True).click()
+    expect(page.locator(".week-board")).to_be_visible()
+    geo = _read(page)
+    _shell(page, {"geo": geo})
+    assert geo["days"] == (1 if geo["weekSingle"] else 7), geo
+    samples.append({"screen": "week", "scheme": scheme, "width": width, "days": geo["days"]})
+
+
+def _screen_done(page, expect, samples, scheme, width) -> None:
+    page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Projects", exact=True).click()
+    expect(page.locator(".projects-drawer")).to_be_visible()
+    page.get_by_role("button", name="Layout lab", exact=True).click()
+    page.locator(".projects-filter-done").click()
+    expect(page.get_by_role("heading", name="Done", exact=True)).to_be_visible()
+    geo = _read(page)
+    _overflow(page)
+    rem = geo["rem"]
+    if geo["widest"]:
+        expected = min(64 * rem, geo["clientWidth"] - 4 * rem)
+    elif geo["wider"]:
+        expected = min(52 * rem, geo["clientWidth"] - 4 * rem)
+    elif geo["wide"]:
+        expected = min(40 * rem, geo["clientWidth"] - 3 * rem)
+    else:
+        expected = min(440, geo["clientWidth"] - 1.5 * rem)
+    _near(geo["drawer"]["width"], expected)
+    assert geo["done"]["width"] > 200, geo
+    if geo["wide"]:
+        assert geo["drawer"]["width"] > 440 and geo["done"]["width"] > 390, geo
+    else:
+        _near(geo["drawer"]["width"], 440)
+    page.keyboard.press("Escape")
+    expect(page.locator(".projects-drawer")).to_be_hidden()
+    samples.append({"screen": "done", "scheme": scheme, "width": width,
+                    "drawer": round(geo["drawer"]["width"], 1), "done": round(geo["done"]["width"], 1)})
+
+
+def _screen_track(page, expect, samples, scheme, width) -> None:
+    _nav(page, "Track").click()
+    expect(page.locator(".track-screen")).to_be_visible()
+    if page.locator(".track-up-next").count() == 0:
+        again = page.get_by_role("button", name="Focus again")
+        if again.count():
+            again.click()
+        page.locator("#tracking-task").select_option("")
+    expect(page.locator(".track-up-next")).to_be_visible()
+    open_track_panel(page, "Forest")
+    forest = page.get_by_role("region", name="Forest collection")
+    dialog = forest.get_by_role("dialog")
+    if dialog.count() == 0:
+        forest.get_by_role("button", name="Layout task 1, Pine mature", exact=True).click()
+    expect(dialog).to_contain_text("Layout task 1")
+    open_track_panel(page, "Tree shop")
+    expect(page.locator(".shop-species .tree-art").first).to_be_visible()
+    geo = _read(page)
+    _shell(page, {"geo": geo})
+    rem = geo["rem"]
+    assert geo["timer"]["width"] <= 42 * rem + 1, geo
+    if geo["track"]["width"] > 42 * rem + 80:
+        assert geo["timer"]["width"] < geo["track"]["width"] - 40, geo
+        _near((geo["timer"]["left"] - geo["track"]["left"]), (geo["track"]["right"] - geo["timer"]["right"]), tol=3)
+    if geo["wide"]:
+        assert geo["track"]["width"] > 704, geo
+    if geo["wider"]:
+        assert geo["upNext"]["columns"] == 3, geo
+    elif geo["wide"]:
+        assert geo["upNext"]["columns"] == 2, geo
+    else:
+        assert geo["upNext"]["display"] != "grid", geo
+    assert geo["shopArt"], geo
+    _near(geo["shopArt"]["width"], 6.5 * rem)
+    assert 6.5 * rem - 1 <= geo["shopArt"]["height"] <= 7.25 * rem + 1, geo["shopArt"]
+    assert geo["forestArt"] and geo["forestArt"]["width"] >= 72 and geo["forestArt"]["height"] >= 72, geo
+    assert geo["forest"] and geo["forest"]["width"] >= 280, geo
+    if geo["wide"]:
+        assert geo["forest"]["width"] >= 700, geo
+    assert geo["shop"]["columns"] >= 1, geo
+    samples.append({"screen": "track", "scheme": scheme, "width": width,
+                    "track": round(geo["track"]["width"], 1), "timer": round(geo["timer"]["width"], 1),
+                    "upNext": geo["upNext"]["columns"], "forest": round(geo["forest"]["width"], 1),
+                    "shop": geo["shop"]["columns"],
+                    "art": [round(geo["shopArt"]["width"], 1), round(geo["shopArt"]["height"], 1)],
+                    "tree": [round(geo["forestArt"]["width"], 1), round(geo["forestArt"]["height"], 1)]})
+
+
+def _screen_stats(page, expect, samples, scheme, width) -> None:
+    _nav(page, "Stats").click()
+    expect(page.locator(".atelier-stats")).to_be_visible()
+    expect(page.get_by_text("Focused this week", exact=True)).to_be_visible()
+    geo = _read(page)
+    _shell(page, {"geo": geo})
+    if geo["wide"]:
+        assert geo["stats"]["width"] > 960, geo
+        assert geo["breakdowns"]["columns"] == 2, geo
+    samples.append({"screen": "stats", "scheme": scheme, "width": width,
+                    "stats": round(geo["stats"]["width"], 1),
+                    "breakdowns": None if geo["breakdowns"] is None else geo["breakdowns"]["columns"]})
+
+
+def _screen_assistant(page, samples, scheme, width) -> None:
+    _nav(page, "Assistant").click()
+    assert_assistant_layout(page)
+    geo = _read(page)
+    _shell(page, {"geo": geo})
+    if geo["wide"]:
+        assert geo["prose"] and geo["prose"]["width"] + 40 < page.locator(".assistant-column").evaluate(
+            "el => el.getBoundingClientRect().width"
+        ), geo
+    samples.append({"screen": "assistant", "scheme": scheme, "width": width,
+                    "prose": None if not geo["prose"] else round(geo["prose"]["width"], 1)})
+
+
+def _screen_settings(page, expect, samples, scheme, width) -> None:
+    _nav(page, "Settings").click()
+    expect(page.locator("section.settings-shell")).to_be_visible()
+    expect(page.get_by_role("navigation", name="Settings sections")).to_be_visible()
+    geo = _read(page)
+    _shell(page, {"geo": geo})
+    if geo["settingsStack"]:
+        assert geo["nav"]["width"] > 300, geo
+    elif geo["settingsTight"]:
+        _near(geo["nav"]["width"], 200)
+    else:
+        _near(geo["nav"]["width"], 224)
+        assert geo["shell"]["width"] > 960 and geo["pane"]["width"] > 704, geo
+    if geo["note"] and geo["wide"]:
+        assert geo["note"]["width"] <= float(geo["note"]["maxWidth"]) + 1, geo
+        assert geo["note"]["width"] + 80 < geo["pane"]["width"], geo
+    samples.append({"screen": "settings", "scheme": scheme, "width": width,
+                    "shell": round(geo["shell"]["width"], 1), "nav": round(geo["nav"]["width"], 1),
+                    "pane": round(geo["pane"]["width"], 1)})

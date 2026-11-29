@@ -5,9 +5,10 @@ import { checkCapture, readPendingCapture, resolveRejectedCapture, startCapture,
 const message = (error: unknown) => error instanceof Error ? error.message : "Could not save. Try again.";
 const notify = (origin: object) => window.dispatchEvent(new CustomEvent("bearplans-capture-change", { detail: origin }));
 
-export function TaskCaptureForm({ projectId, onCancel, onSaved, onKeepDraft }: { projectId: string; onCancel: (resolvedElsewhere: boolean) => void; onSaved: () => void; onKeepDraft?: () => void }) {
+export function TaskCaptureForm({ projectId, projects, onCancel, onSaved, onKeepDraft }: { projectId: string; projects?: { id: string; name: string }[]; onCancel: (resolvedElsewhere: boolean) => void; onSaved: () => void; onKeepDraft?: () => void }) {
   const origin = useRef({});
   const [initial] = useState(() => { try { const pending = readPendingCapture(); return pending?.project_id === projectId ? pending : null; } catch { return null; } });
+  const [chosenProjectId, setChosenProjectId] = useState(initial?.project_id ?? projectId);
   const [title, setTitle] = useState(initial?.title ?? "");
   const [notes, setNotes] = useState(initial?.notes ?? "");
   const [deadline, setDeadline] = useState(initial?.deadline ?? "");
@@ -56,7 +57,7 @@ export function TaskCaptureForm({ projectId, onCancel, onSaved, onKeepDraft }: {
 
   function saved() { setPending(null); setRejected(false); notify(origin.current); onSaved(); }
   function capture(): TaskCapture {
-    return { operation_id: crypto.randomUUID(), project_id: projectId, title: title.trim(), notes: notes.trim() || null,
+    return { operation_id: crypto.randomUUID(), project_id: chosenProjectId, title: title.trim(), notes: notes.trim() || null,
       deadline: deadline || null, estimate_minutes: estimate ? Number(estimate) : null, planned_date: day || null };
   }
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -107,6 +108,7 @@ export function TaskCaptureForm({ projectId, onCancel, onSaved, onKeepDraft }: {
   }
   return <form ref={form} className="task-form capture-form" data-busy={busy} onSubmit={submit}>
     <h3 id={onKeepDraft ? `capture-heading-${projectId}` : undefined}>New task</h3>
+    {projects && projects.length > 0 ? <div className="field"><label htmlFor={`capture-project-${uid}`}>Project</label><select id={`capture-project-${uid}`} value={chosenProjectId} disabled={locked} onChange={e => { if (!locked) setChosenProjectId(e.target.value); }}>{projects.some((project) => project.id === chosenProjectId) ? null : <option value={chosenProjectId}>Project unavailable</option>}{projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}</select></div> : null}
     <div className="field"><label htmlFor={`capture-title-${uid}`}>Title</label><input ref={titleInput} autoFocus id={`capture-title-${uid}`} value={title} disabled={locked} onChange={e => setTitle(e.target.value)} required aria-invalid={titleTooLong || undefined} aria-describedby={titleTooLong ? `capture-title-error-${uid}` : undefined} /></div>
     <div className="field-row">
       <div className="field"><label htmlFor={`capture-deadline-${uid}`}>Deadline</label><input id={`capture-deadline-${uid}`} type="date" value={deadline} disabled={locked} onChange={e => setDeadline(e.target.value)} /></div>

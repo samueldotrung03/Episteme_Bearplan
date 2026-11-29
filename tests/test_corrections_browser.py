@@ -14,7 +14,7 @@ from backend.platform.paths import DATABASE_FILENAME, FRONTEND_DIST
 from backend.storage.db import open_database
 from tests.conftest import Service, free_port, http_json
 from tests.test_corrections import HOUR, seeded
-from tests.test_e2e_browser import browser, evidence, no_horizontal_overflow, playwright_sync
+from tests.test_e2e_browser import browser, evidence, no_horizontal_overflow, open_track_panel, playwright_sync
 from tests.test_forest import all_rows
 
 pytestmark = [pytest.mark.e2e, pytest.mark.skipif(not (FRONTEND_DIST / "index.html").is_file(), reason="frontend not built")]
@@ -54,7 +54,7 @@ def test_reviewed_correction_lost_response_reload_reversal_and_restart(browser, 
     try:
         page.route(f"**/api/sessions/{session}/correction", lose_first_response)
         page.goto(service.url + "/#stats")
-        page.get_by_role("button", name="Saved session corrections", exact=True).click()
+        page.get_by_role("button", name="Recent sessions", exact=True).click()
         correction = page.get_by_role("region", name="Saved session corrections", exact=True)
         correction.get_by_role("button", name="Correct saved time", exact=True).click()
         correction.get_by_label(re.compile("Interval 1 active seconds")).fill("1800")
@@ -65,12 +65,21 @@ def test_reviewed_correction_lost_response_reload_reversal_and_restart(browser, 
         expect(review).to_contain_text("Qualified → Below goal")
         assert all_rows(db) == original
         page.screenshot(path=evidence / "correction-01-preview-wide.png", full_page=True)
-        page.set_viewport_size({"width": 375, "height": 850})
-        assert no_horizontal_overflow(page)
+        for width in (1440, 800, 640):
+            page.set_viewport_size({"width": width, "height": 1000})
+            assert no_horizontal_overflow(page), width
+        page.set_viewport_size({"width": 640, "height": 900})
         page.screenshot(path=evidence / "correction-02-preview-narrow.png", full_page=True)
         page.emulate_media(color_scheme="dark")
+        for width in (1440, 800, 640):
+            page.set_viewport_size({"width": width, "height": 1000})
+            assert no_horizontal_overflow(page), width
+        page.set_viewport_size({"width": 640, "height": 900})
         page.screenshot(path=evidence / "correction-03-preview-dark.png", full_page=True)
         page.emulate_media(color_scheme="light")
+        page.set_viewport_size({"width": 375, "height": 850})
+        assert no_horizontal_overflow(page)
+        page.set_viewport_size({"width": 1440, "height": 1000})
         apply = review.get_by_role("button", name="Apply correction", exact=True)
         apply.focus(); page.keyboard.press("Enter")
         expect(correction.get_by_role("alert")).to_contain_text("Cannot reach")
@@ -80,9 +89,9 @@ def test_reviewed_correction_lost_response_reload_reversal_and_restart(browser, 
         assert list_forest(db)[0].id == tree_id and list_forest(db)[0].outcome == "unfinished"
         after_apply = all_rows(db)
         page.reload()
-        page.get_by_role("button", name="Saved session corrections", exact=True).click()
+        page.get_by_role("button", name="Recent sessions", exact=True).click()
         correction.get_by_role("button", name="Retry correction", exact=True).click()
-        expect(correction.get_by_text(re.compile("Correction saved"))).to_be_visible()
+        expect(page.get_by_role("status").filter(has_text=re.compile("Saved 30 min for"))).to_be_visible()
         assert packets[0] == packets[1] and all_rows(db) == after_apply
         assert http_json("GET", service.url + "/api/statistics")[1]["active_microseconds"] == HOUR // 2
         saved_day = next(day for day in http_json("GET", service.url + "/api/streaks")[1]["days"]
@@ -90,9 +99,12 @@ def test_reviewed_correction_lost_response_reload_reversal_and_restart(browser, 
         assert saved_day["active_microseconds"] == HOUR // 2 and not saved_day["qualified"]
         # The actual shop reflects the adjustment and blocks new purchases.
         page.get_by_role("link", name="Track", exact=True).click()
+        open_track_panel(page, "Tree shop")
         expect(page.get_by_role("button", name="Buy Oak for 60 coins", exact=True)).to_be_disabled()
         expect(page.get_by_text("Session correction", exact=True)).to_have_count(1)
         page.get_by_role("link", name="Stats", exact=True).click()
+        # Leaving Stats was an outside click, so the idle popover closed; reopen it.
+        page.get_by_role("button", name="Recent sessions", exact=True).click()
         expect(correction.get_by_role("button", name="Refresh saved sessions", exact=True)).to_be_enabled()
         correction.get_by_text("Correction history (1)", exact=True).click()
         correction.get_by_role("button", name="Prepare reversal of latest correction", exact=True).click()

@@ -5,6 +5,7 @@ network or real token is involved; Add/Refresh go through the real routes and DB
 """
 from __future__ import annotations
 
+import re
 import threading
 import time
 
@@ -18,7 +19,7 @@ from backend.platform.paths import FRONTEND_DIST
 from backend.storage.db import open_database
 from tests.conftest import free_port, http_json
 from tests.test_bcourses import FakeClient
-from tests.test_e2e_browser import browser, evidence, no_horizontal_overflow, playwright_sync
+from tests.test_e2e_browser import browser, evidence, frontend_dist, no_horizontal_overflow, playwright_sync
 
 pytestmark = [pytest.mark.e2e, pytest.mark.skipif(not (FRONTEND_DIST / "index.html").is_file(), reason="frontend not built")]
 
@@ -29,7 +30,7 @@ def served(tmp_path, monkeypatch):
     db = open_database(tmp_path / "bearplans.sqlite3")
     fake = FakeClient()
     port = free_port()
-    server = uvicorn.Server(uvicorn.Config(create_app(db, FRONTEND_DIST, bcourses_client=fake),
+    server = uvicorn.Server(uvicorn.Config(create_app(db, frontend_dist(), bcourses_client=fake),
                                            host="127.0.0.1", port=port, log_level="warning"))
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
@@ -43,8 +44,13 @@ def served(tmp_path, monkeypatch):
 
 
 def test_choose_courses_add_assignment_and_review_due_change(browser, evidence, served):
+    from backend.platform.bcourses import TOKEN_KEY
+    from backend.platform.secrets import write_secret
+
     expect = playwright_sync.expect
     url, db, fake = served
+    # The course pane is the saved-token state. The injected client still serves the courses.
+    write_secret(TOKEN_KEY, "synthetic-bcourses-token")
     page = browser.new_page(viewport={"width": 1440, "height": 1000}, locale="en-US", timezone_id="America/Los_Angeles")
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -60,17 +66,17 @@ def test_choose_courses_add_assignment_and_review_due_change(browser, evidence, 
         assert fake.calls == []
         tab.get_by_role("link", name="Manage courses in Settings").click()
         settings = page.get_by_role("region", name="Settings")
-        settings.get_by_text("Manage courses (0 followed)").click()
-        expect(settings.get_by_text("Refresh to load your bCourses course list.")).to_be_visible()
+        # Courses are a pane, not a disclosure on the connections list.
+        settings.get_by_role("navigation", name="Settings sections").get_by_role("link", name=re.compile(r"^bCourses")).click()
+        expect(settings.get_by_text("Choose Sync now to load your bCourses course list.")).to_be_visible()
         assert fake.calls == []
         page.set_viewport_size({"width": 640, "height": 850})
         page.emulate_media(color_scheme="dark")
-        settings.get_by_role("button", name="Refresh", exact=True).click()
+        settings.get_by_role("button", name="Sync now", exact=True).click()
         course = settings.get_by_role("checkbox", name="MATH 54 - Linear Algebra")
         course.check()
         assert no_horizontal_overflow(page)
         courses = settings.get_by_role("group", name="Choose the courses whose assignments you want to see")
-        assert courses.evaluate("node => node.scrollHeight > node.clientHeight")
         last_course = courses.get_by_role("checkbox").last
         last_course.focus()
         expect(last_course).to_be_in_viewport()
@@ -81,7 +87,7 @@ def test_choose_courses_add_assignment_and_review_due_change(browser, evidence, 
         expect(course).to_be_checked()
         assert list_tasks(db) == []
         fake.fail = None
-        settings.get_by_role("button", name="Refresh", exact=True).click()
+        settings.get_by_role("button", name="Sync now", exact=True).click()
         expect(settings.get_by_role("status")).to_contain_text("Updated from bCourses.")
         settings.get_by_role("link", name="Review assignments").click()
         expect(tab.get_by_role("heading", name="bCourses", exact=True)).to_be_focused()
@@ -94,6 +100,17 @@ def test_choose_courses_add_assignment_and_review_due_change(browser, evidence, 
         expect(tab.get_by_role("list", name="Assignments with no due date").get_by_role("listitem")).to_have_count(2)
         assert [t.title for t in list_tasks(db)] == []  # Nothing imported before Add.
         assert no_horizontal_overflow(page)
+        for width, scheme in ((1440, "light"), (800, "light"), (640, "dark")):
+            page.set_viewport_size({"width": width, "height": 900})
+            page.emulate_media(color_scheme=scheme)
+            assert no_horizontal_overflow(page)
+            section = page.locator("section.bcourses").evaluate("el => el.getBoundingClientRect().width")
+            client = page.evaluate("document.documentElement.clientWidth")
+            assert section <= client + 1
+            if width >= 1440:
+                assert section > 880
+        page.set_viewport_size({"width": 1440, "height": 1000})
+        page.emulate_media(color_scheme="light")
         page.screenshot(path=str(evidence / "bcourses-02-review.png"), full_page=True)
 
         tab.get_by_role("button", name="Dismiss “Reading reflection”").click()
@@ -114,6 +131,7 @@ def test_choose_courses_add_assignment_and_review_due_change(browser, evidence, 
         fake.by_course["1"][0]["due_at"] = "2099-11-10T07:59:00Z"
         tab.get_by_role("button", name="Refresh", exact=True).click()
         changed = tab.get_by_role("list", name="Due date changed")
+        expect(tab.locator(".settings-sync-change")).to_be_visible()
         expect(changed).to_contain_text("Your task: Fri, Nov 6 → bCourses: Mon, Nov 9")
         page.screenshot(path=str(evidence / "bcourses-03-due-changed.png"), full_page=True)
         changed.get_by_role("button", name="Use new due date").click()
@@ -125,11 +143,13 @@ def test_choose_courses_add_assignment_and_review_due_change(browser, evidence, 
         assert no_horizontal_overflow(page)
         page.screenshot(path=str(evidence / "bcourses-04-narrow.png"), full_page=True)
         tab.get_by_role("link", name="Manage courses in Settings").click()
+        settings.get_by_role("navigation", name="Settings sections").get_by_role("link", name=re.compile(r"^bCourses")).click()
         course.uncheck()
         settings.get_by_role("button", name="Save courses").click()
-        expect(settings.get_by_text("Manage courses (0 followed)")).to_be_visible()
+        expect(course).not_to_be_checked()
+        expect(settings.get_by_role("button", name="Save courses")).to_have_count(0)
         page.reload()
-        settings.get_by_text("Manage courses (0 followed)").click()
+        settings.get_by_role("navigation", name="Settings sections").get_by_role("link", name=re.compile(r"^bCourses")).click()
         expect(course).to_be_enabled()
         expect(course).not_to_be_checked()
         assert [task.id for task in list_tasks(db)] == [tasks[0].id]
