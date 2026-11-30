@@ -44,7 +44,10 @@ function parseSeconds(value: string): number {
 
 type Toast = { saved: string; title: string; coins: string | null; sessionId: string | null };
 
-export function Corrections({ visible, onApplied, onReveal, toastVisible = visible }: { visible: boolean; onApplied: () => void; onReveal?: () => void; toastVisible?: boolean }) {
+export function Corrections({ visible, onApplied, onReveal, toastVisible = visible, title = "Recent sessions", emptyLabel = "No saved sessions yet.", include }: {
+  visible: boolean; onApplied: () => void; onReveal?: () => void; toastVisible?: boolean;
+  title?: string; emptyLabel?: string; include?: (session: SavedSession) => boolean;
+}) {
   const [sessions, setSessions] = useState<SavedSession[] | null>(null);
   const [selected, setSelected] = useState<SavedSession | null>(null);
   const [values, setValues] = useState<Record<string, string>>({});
@@ -173,9 +176,10 @@ export function Corrections({ visible, onApplied, onReveal, toastVisible = visib
   }, [selectedId]);
 
   const editing = Boolean(selected || review);
+  const shown = sessions?.filter((session) => include?.(session) ?? true);
   return <section hidden={!visible} className="session-corrections atelier-sessions" aria-label="Saved session corrections">
     <div className="atelier-sessions-head">
-      <div><h3>Recent sessions</h3><p>{editing ? "Enter reviews · Esc cancels" : "Correct a time here and Stats updates."}</p></div>
+      <div><h3>{title}</h3><p>{editing ? "Enter reviews · Esc cancels" : "Correct a time here and Stats updates."}</p></div>
       <button type="button" className="atelier-sessions-refresh" aria-label="Refresh saved sessions" disabled={busy || loading} onClick={() => void refresh()}>Refresh</button>
     </div>
     {loading ? <p role="status" className="atelier-sessions-note">Loading saved sessions…</p> : null}
@@ -184,8 +188,8 @@ export function Corrections({ visible, onApplied, onReveal, toastVisible = visib
       <p>A correction request is awaiting a confirmed response. Retry this exact request to check its saved result, including after reload.</p>
       <button type="button" className="atelier-stats-button atelier-stats-button-primary" disabled={busy} onClick={() => void save(pending)}>Retry correction</button>
     </div> : null}
-    {sessions?.length === 0 ? <p className="atelier-sessions-note">No saved sessions yet.</p> : null}
-    {sessions && sessions.length > 0 ? <ul className="atelier-sessions-list" aria-label="Saved sessions">{sessions.map((session) => {
+    {shown && shown.length === 0 ? <p className="atelier-sessions-note">{emptyLabel}</p> : null}
+    {shown && shown.length > 0 ? <ul className="atelier-sessions-list" aria-label="Saved sessions">{shown.map((session) => {
       const open = !pending && selected?.id === session.id;
       const locked = busy || Boolean(pending) || Boolean(selected) || Boolean(session.blocked_reason);
       const started = session.intervals[0]?.started_at ?? session.finished_at;

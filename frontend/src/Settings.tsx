@@ -7,6 +7,7 @@ import { BCourses } from "./BCourses";
 import { BCoursesConnection } from "./ConnectionPanels";
 import { ConnectionSetup, type SetupProvider } from "./ConnectionSetup";
 import { Google } from "./Google";
+import { applyAppearance, readAppearance, type Appearance } from "./appearance";
 import { Row, Rows, SettingsGroup, Tile, RowText, syncedAt, type SettingsIcon } from "./SettingsRows";
 import "./atelier-settings.css";
 
@@ -14,7 +15,7 @@ import "./atelier-settings.css";
    flexible pane. Pane changes replace the history entry, so Back to work
    and the browser Back button still return to the screen Settings was opened from. */
 
-export type SettingsPane = "connections" | "google" | "bcourses" | "assistant" | "data";
+export type SettingsPane = "connections" | "google" | "bcourses" | "assistant" | "data" | "appearance";
 
 const PANE_HASH: Record<SettingsPane, string> = {
   connections: "#settings",
@@ -22,6 +23,7 @@ const PANE_HASH: Record<SettingsPane, string> = {
   bcourses: "#settings/bcourses",
   assistant: "#settings/assistant",
   data: "#settings/data",
+  appearance: "#settings/appearance",
 };
 
 export function readSettingsPane(hash = window.location.hash): SettingsPane | null {
@@ -77,6 +79,32 @@ function NavItem({ pane, current, icon, label, status, onSelect }: {
 
 function PaneTitle({ children, headingRef }: { children: React.ReactNode; headingRef: React.Ref<HTMLHeadingElement> }) {
   return <h3 className="settings-pane-title" ref={headingRef} tabIndex={-1}>{children}</h3>;
+}
+
+const APPEARANCE_CHOICES: { value: Appearance; label: string }[] = [
+  { value: "system", label: "System" },
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+];
+
+function AppearancePane({ headingRef }: { headingRef: React.Ref<HTMLHeadingElement> }) {
+  const [choice, setChoice] = useState<Appearance>(() => readAppearance());
+  const choose = (next: Appearance) => {
+    setChoice(next);
+    applyAppearance(next);
+  };
+  return <div className="settings-pane-body">
+    <PaneTitle headingRef={headingRef}>Appearance</PaneTitle>
+    <SettingsGroup footer="System follows this device. Light and Dark stay fixed until you change them.">
+      <fieldset className="appearance-choices">
+        <legend className="visually-hidden">Appearance</legend>
+        {APPEARANCE_CHOICES.map((item) => <label key={item.value} className="appearance-choice">
+          <input type="radio" name="appearance" value={item.value} checked={choice === item.value} onChange={() => choose(item.value)} />
+          {item.label}
+        </label>)}
+      </fieldset>
+    </SettingsGroup>
+  </div>;
 }
 
 const PREFERRED_MODELS = ["qwen3:8b", "qwen3:4b"];
@@ -292,6 +320,7 @@ export function SettingsScreen({ visible, reviewVisible, headingRef, onBack, onO
           <NavItem pane="bcourses" current={pane} label="bCourses" status={bcoursesLine} onSelect={selectPane} />
           <NavItem pane="assistant" current={pane} icon="sparkle" label="Assistant" onSelect={selectPane} />
           <NavItem pane="data" current={pane} icon="folder" label="Data" onSelect={selectPane} />
+          <NavItem pane="appearance" current={pane} icon="appearance" label="Appearance" onSelect={selectPane} />
         </nav>
         <div className="settings-pane">
           {setupNotice ? <p role="status" className="settings-note">{setupNotice}</p> : null}
@@ -336,6 +365,7 @@ export function SettingsScreen({ visible, reviewVisible, headingRef, onBack, onO
           {pane === "assistant" ? <AssistantPane visible={visible} headingRef={paneHeading} /> : null}
           {pane === "data" ? <DataPane credentials={credentials} credentialError={credentialError}
             onRetry={() => setRetry((value) => value + 1)} headingRef={paneHeading} /> : null}
+          {pane === "appearance" ? <AppearancePane headingRef={paneHeading} /> : null}
         </div>
       </div>
       {visible && setup ? <ConnectionSetup provider={setup.provider} onDismiss={() => setSetup(null)} onSaved={(notice) => {

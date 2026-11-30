@@ -550,9 +550,14 @@
 
 @media (prefers-color-scheme: dark) {
   @media (max-width: 64rem) {
-    .assistant-rail { border-color: var(--color-line-strong); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4); }
-    .is-rail-open > .assistant-scrim { background: rgba(0, 0, 0, 0.45); }
+    :root:not([data-theme="light"]) .assistant-rail { border-color: var(--color-line-strong); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4); }
+    :root:not([data-theme="light"]) .is-rail-open > .assistant-scrim { background: rgba(0, 0, 0, 0.45); }
   }
+}
+
+@media (max-width: 64rem) {
+  :root[data-theme="dark"] .assistant-rail { border-color: var(--color-line-strong); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4); }
+  :root[data-theme="dark"] .is-rail-open > .assistant-scrim { background: rgba(0, 0, 0, 0.45); }
 }
 
 @media (prefers-reduced-motion: reduce) {

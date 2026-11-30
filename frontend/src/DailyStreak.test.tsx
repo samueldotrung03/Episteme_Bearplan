@@ -166,6 +166,15 @@ test("compact Today streak shows saved minutes and accessible day states", async
   expect(await within(region).findByText("2-day streak")).toBeVisible();
   expect(within(region).getByText("30 of 60 min focused today")).toBeVisible();
   expect(within(region).getByRole("list", { name: "Last seven days" })).toHaveTextContent("W");
+  const dots = region.querySelectorAll(".today-streak-dot");
+  expect(dots).toHaveLength(7);
+  expect(dots[0]).toHaveClass("missed");
+  expect(dots[0]).not.toHaveClass("qualified");
+  expect(dots[1]).toHaveClass("qualified");
+  expect(dots[1]).not.toHaveClass("missed");
+  expect(dots[6]).toHaveClass("today");
+  expect(dots[6]).not.toHaveClass("missed");
+  expect(dots[6]).not.toHaveClass("qualified");
   expect(within(region).getByLabelText(/Oct 21: not qualified, today/)).toBeInTheDocument();
 });
 

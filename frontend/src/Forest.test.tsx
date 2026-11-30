@@ -175,3 +175,21 @@ test("a tree opens from the keyboard, closes with Escape or Close, and drops a s
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(screen.queryByRole("button", { name: "Transcribe interviews, Pine mature" })).not.toBeInTheDocument();
 });
+
+test("an include filter packs the matching trees and an empty match keeps the plot and sky", async () => {
+  vi.spyOn(globalThis, "fetch").mockResolvedValue(json({ trees: [
+    tree(),
+    tree({ id: "tree-2", session_id: "session-2", task_title: "Other work", project_name: "Inbox" }),
+  ] }));
+  const { rerender } = render(<ForestCollection visible lastSessionId={null} include={(item) => item.project_name === "Original seminar"} />);
+  expect(await screen.findByRole("button", { name: "Reading at session start, Pine mature" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Other work, Pine mature" })).not.toBeInTheDocument();
+  rerender(<ForestCollection visible lastSessionId={null} include={() => false} />);
+  expect(screen.queryByRole("button", { name: /Pine/ })).not.toBeInTheDocument();
+  expect(screen.queryByText(/Your forest is ready to grow/)).not.toBeInTheDocument();
+  const sky = document.querySelector(".forest-sky");
+  expect(sky).toHaveAttribute("aria-hidden", "true");
+  expect(sky?.querySelector(".forest-sun")).not.toBeNull();
+  expect(sky?.querySelector(".forest-moon")).not.toBeNull();
+  expect(document.querySelector(".forest-scene")).not.toBeNull();
+});

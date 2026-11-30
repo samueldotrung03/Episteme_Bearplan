@@ -112,8 +112,13 @@ export interface StatisticsState {
   weeks?: { week_start: string; week_end: string; completed: number; total: number; missed: number }[];
 }
 
-export function getStatistics(signal?: AbortSignal): Promise<StatisticsState> {
-  return request<StatisticsState>("/api/statistics", { signal });
+export function getStatistics(signal?: AbortSignal, query?: { start?: string; end?: string; projectIds?: string[] }): Promise<StatisticsState> {
+  const params = new URLSearchParams();
+  if (query?.start) params.set("start", query.start);
+  if (query?.end) params.set("end", query.end);
+  for (const id of query?.projectIds ?? []) params.append("project_id", id);
+  const search = params.toString();
+  return request<StatisticsState>(`/api/statistics${search ? `?${search}` : ""}`, { signal });
 }
 
 export interface IntervalEdit { id: string; active_microseconds: number }

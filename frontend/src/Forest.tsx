@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { ApiError, getForest, type ForestTree } from "./api";
 import { formatActive, formatStamp } from "./Countdown";
 import { artOrigin, painterOrder, placeForest, sceneLayout } from "./forestScene";
@@ -61,7 +61,9 @@ function TreePopup({ tree, onClose }: { tree: ForestTree; onClose: () => void })
   const closeRef = useRef<HTMLButtonElement>(null);
   const context = [tree.project_name, tree.parent_title].filter(Boolean).join(" / ");
   const onCloseRef = useRef(onClose);
+  const treeIdRef = useRef(tree.id);
   onCloseRef.current = onClose;
+  treeIdRef.current = tree.id;
 
   useLayoutEffect(() => {
     const popup = popupRef.current;
@@ -95,8 +97,39 @@ function TreePopup({ tree, onClose }: { tree: ForestTree; onClose: () => void })
       event.stopPropagation();
       onCloseRef.current();
     };
+    const targetElement = (target: EventTarget | null) => target instanceof Element ? target : target instanceof Node ? target.parentElement : null;
+    const onPointerDown = (event: PointerEvent) => {
+      const element = targetElement(event.target);
+      if (element?.closest(".forest-tree-popup")) return;
+      const control = element?.closest("[data-tree-id]");
+      // This popup unmounts before the tree's click, which would select the same tree again.
+      if (control?.getAttribute("data-tree-id") === treeIdRef.current) {
+        let timer = 0;
+        const stopClick = (click: MouseEvent) => {
+          const clickElement = targetElement(click.target);
+          if (clickElement && control.contains(clickElement)) {
+            click.preventDefault();
+            click.stopPropagation();
+          }
+          removeFollowUp();
+        };
+        const removeFollowUp = () => {
+          window.clearTimeout(timer);
+          document.removeEventListener("click", stopClick, true);
+          document.removeEventListener("pointercancel", removeFollowUp, true);
+        };
+        document.addEventListener("click", stopClick, true);
+        document.addEventListener("pointercancel", removeFollowUp, true);
+        timer = window.setTimeout(removeFollowUp, 1000);
+      }
+      onCloseRef.current();
+    };
     document.addEventListener("keydown", onKey, true);
-    return () => document.removeEventListener("keydown", onKey, true);
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => {
+      document.removeEventListener("keydown", onKey, true);
+      document.removeEventListener("pointerdown", onPointerDown);
+    };
   }, []);
 
   return <div
@@ -117,11 +150,52 @@ function TreePopup({ tree, onClose }: { tree: ForestTree; onClose: () => void })
   </div>;
 }
 
+function skyTransform(viewBox: string): string {
+  const [minX, minY, width] = viewBox.split(" ").map(Number);
+  return `translate(${(minX + width - 64).toFixed(2)} ${(minY - 78).toFixed(2)})`;
+}
+
+function sceneViewBox(viewBox: string): string {
+  const [minX, minY, width, height] = viewBox.split(" ").map(Number);
+  const sky = 150;
+  return `${minX.toFixed(2)} ${(minY - sky).toFixed(2)} ${width.toFixed(2)} ${(height + sky).toFixed(2)}`;
+}
+
 function ForestScene({ trees, selectedId, onSelect }: { trees: ForestTree[]; selectedId: string | null; onSelect: (id: string) => void }) {
   const placed = placeForest(trees);
   const layout = sceneLayout(placed);
+  const skyKey = useId().replace(/[^A-Za-z0-9_-]/g, "");
+  const sunGlow = `forest-sun-glow-${skyKey}`;
+  const moonShade = `forest-moon-shade-${skyKey}`;
+  const moonGlow = `forest-moon-glow-${skyKey}`;
+  const moon = "M12.5,-15.61 A20,20 0 1 0 12.5,15.61 A16,16 0 1 1 12.5,-15.61 Z";
   return <div className="forest-scene-frame" style={{ "--forest-scene-width": `${Math.ceil(layout.width)}px` } as CSSProperties}>
-    <svg className="forest-scene" viewBox={layout.viewBox} role="group" aria-label="Isometric forest">
+    <svg className="forest-scene" viewBox={sceneViewBox(layout.viewBox)} role="group" aria-label="Isometric forest">
+      <g className="forest-sky" aria-hidden="true" transform={skyTransform(layout.viewBox)}>
+        <defs>
+          <filter id={sunGlow} x="-70%" y="-70%" width="240%" height="240%" colorInterpolationFilters="sRGB">
+            <feGaussianBlur stdDeviation="5" />
+          </filter>
+          <filter id={moonGlow} x="-40%" y="-40%" width="180%" height="180%" colorInterpolationFilters="sRGB">
+            <feGaussianBlur stdDeviation="2.4" />
+          </filter>
+          <linearGradient id={moonShade} x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stopColor="#f7f1e4" />
+            <stop offset="0.42" stopColor="#efe6d2" />
+            <stop offset="1" stopColor="#e0d0b0" />
+          </linearGradient>
+        </defs>
+        <g className="forest-sun">
+          <circle className="forest-sun-glow" r="22" filter={`url(#${sunGlow})`} />
+          <path className="forest-sun-rays" d="M0,-16 V-34 M0,16 V34 M16,0 H34 M-16,0 H-34 M11.3,-11.3 L24,-24 M11.3,11.3 L24,24 M-11.3,-11.3 L-24,-24 M-11.3,11.3 L-24,24" />
+          <circle r="22" />
+          <circle className="forest-sun-highlight" cx="-6" cy="-6" r="8" />
+        </g>
+        <g className="forest-moon">
+          <path className="forest-moon-glow" d={moon} filter={`url(#${moonGlow})`} />
+          <path fill={`url(#${moonShade})`} d={moon} />
+        </g>
+      </g>
       {layout.faces.map((face) => <path key={face.key} d={face.d} className={face.className} />)}
       <path className="forest-gridline" d={layout.grid} />
       {painterOrder(placed).map((plot) => {
@@ -139,7 +213,9 @@ function ForestScene({ trees, selectedId, onSelect }: { trees: ForestTree[]; sel
   </div>;
 }
 
-export function ForestCollection({ visible, lastSessionId }: { visible: boolean; lastSessionId: string | null }) {
+export function ForestCollection({ visible, lastSessionId, include }: {
+  visible: boolean; lastSessionId: string | null; include?: (tree: ForestTree) => boolean;
+}) {
   const [trees, setTrees] = useState<ForestTree[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -205,8 +281,12 @@ export function ForestCollection({ visible, lastSessionId }: { visible: boolean;
     return () => cancelAnimationFrame(frame);
   }, [selectedId]);
 
-  const placed = trees && trees.length > 0 ? placeForest(trees) : [];
-  const selected = placed.find((plot) => plot.tree.id === selectedId)?.tree ?? null;
+  const shown = trees ? trees.filter((tree) => include?.(tree) ?? true) : null;
+  const shownKey = shown?.map((tree) => tree.id).join("\n") ?? "";
+  useEffect(() => {
+    if (selectedId && shown && !shown.some((tree) => tree.id === selectedId)) setSelectedId(null);
+  }, [selectedId, shownKey]);
+  const selected = shown?.find((tree) => tree.id === selectedId) ?? null;
 
   return <section className="forest-collection" aria-label="Forest collection" aria-busy={loading}>
     <div className="forest-heading">
@@ -217,9 +297,10 @@ export function ForestCollection({ visible, lastSessionId }: { visible: boolean;
     {loading ? <p className="muted" role="status">Loading forest…</p> : null}
     {error ? <p className="error" role="alert">{error} Use Refresh forest to try again.</p> : null}
     {trees?.length === 0 && !loading && !error ? <p className="forest-empty">Your forest is ready to grow. Finish a new countdown to save your first tree. Early finishes save an unfinished tree and your confirmed work.</p> : null}
-    {placed.length > 0 ? <>
+    {shown && shown.length === 0 && trees && trees.length > 0 && !loading && !error ? <ForestScene trees={[]} selectedId={null} onSelect={() => undefined} /> : null}
+    {shown && shown.length > 0 ? <>
       <p className="muted forest-scene-note">One rectangular plot. Older trees stand farther back. A newly saved tree takes the next open square, and its stage is its height. Select a tree for its session.</p>
-      <ForestScene trees={trees ?? []} selectedId={selected?.id ?? null} onSelect={selectTree} />
+      <ForestScene trees={shown} selectedId={selected?.id ?? null} onSelect={selectTree} />
       {selected ? <TreePopup tree={selected} onClose={closePopup} /> : null}
     </> : null}
   </section>;

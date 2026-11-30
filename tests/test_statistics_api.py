@@ -1,6 +1,7 @@
 from datetime import timedelta
 from uuid import uuid4
 
+from backend.domain.projects import create_project
 from backend.domain.tasks import create_task
 from backend.storage.db import StorageError
 from tests.test_forest import all_rows
@@ -56,3 +57,26 @@ def test_structured_storage_and_corrupt_interval_errors_keep_records(db, monkeyp
     monkeypatch.setattr(db, "connect", unavailable)
     result = client.get("/api/statistics")
     assert result.status_code == 503 and result.json()["error"]["code"] == "storage_unavailable"
+
+
+def test_statistics_query_validates_the_range_and_leaves_the_unfiltered_body_unchanged(db, monkeypatch):
+    monkeypatch.setenv("BEARPLANS_TIMEZONE", "UTC")
+    math = create_project(db, "Math")
+    exercises = create_task(db, "Exercises", project_id=math.id)
+    essay = create_task(db, "Essay")
+    saved_interval(db, NOW - timedelta(hours=2), NOW - timedelta(hours=1), HOUR, task=exercises)
+    saved_interval(db, NOW - timedelta(hours=1), NOW - timedelta(minutes=30), HOUR // 2, task=essay)
+    _, client, _ = setup_api(db)
+    original = client.get("/api/statistics")
+    assert original.status_code == 200
+    body = original.json()
+    missing = client.get("/api/statistics", params={"start": "2026-10-19"})
+    assert missing.status_code == 422 and missing.json()["error"]["field"] == "start"
+    backwards = client.get("/api/statistics", params={"start": "2026-10-25", "end": "2026-10-19"})
+    assert backwards.status_code == 422 and backwards.json()["error"]["field"] == "end"
+    scoped = client.get("/api/statistics", params={"start": "2026-10-19", "end": "2026-10-25", "project_id": math.id})
+    assert scoped.status_code == 200
+    payload = scoped.json()
+    assert payload["today"] == body["today"] and payload["projects"] == body["projects"]
+    assert payload["active_microseconds"] == HOUR
+    assert client.get("/api/statistics").json() == body

@@ -6,9 +6,13 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --color-glass-strong: rgba(31, 28, 25, 0.88);
   }
+}
+
+:root[data-theme="dark"] {
+  --color-glass-strong: rgba(31, 28, 25, 0.88);
 }
 
 .projects-drawer-root {

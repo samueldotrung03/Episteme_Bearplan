@@ -1,5 +1,5 @@
 """Independent totals for the all-time report; only disposable saved records."""
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from uuid import uuid4
 
 import pytest
@@ -168,3 +168,57 @@ def test_missed_counts_unfinished_planned_leaves_per_closed_week_even_after_carr
     counts = {row.title: row.missed_count for row in view.tasks}
     assert counts == {"Proof": 2, "Reading": 0, "Not closed yet": 0}
     assert all_rows(db) == before
+
+
+def test_scoped_statistics_filter_time_tasks_and_weeks_without_changing_the_full_report(db):
+    from backend.domain.weeks import close_week, preview_close
+
+    math = create_project(db, "Math")
+    kept = create_task(db, "Kept", project_id=math.id)
+    other = create_task(db, "Other")
+    set_task_completion(db, kept.id, True)
+    create_placement(db, kept.id, "2026-10-14")
+    create_placement(db, other.id, "2026-10-15")
+    close_week(db, "2026-10-12", preview_close(db, "2026-10-12").preview_token)
+    create_placement(db, kept.id, "2026-10-20")
+    saved_interval(db, NOW - timedelta(hours=2), NOW - timedelta(hours=1), HOUR, task=kept)
+    saved_interval(db, NOW - timedelta(hours=1), NOW - timedelta(minutes=30), HOUR // 2, task=other)
+    full = get_statistics(db, now=NOW)
+    scoped = get_statistics(
+        db, now=NOW, start=date(2026, 10, 19), end=date(2026, 10, 25), project_ids=frozenset({math.id}),
+    )
+    assert scoped.active_microseconds == HOUR
+    assert scoped.session_count == full.session_count
+    assert [(row.project_id, row.name) for row in scoped.projects] == [(row.project_id, row.name) for row in full.projects]
+    assert [row.task_id for row in scoped.tasks] == [row.task_id for row in full.tasks]
+    september = get_statistics(db, now=NOW, start=date(2026, 9, 1), end=date(2026, 9, 30))
+    assert september.active_microseconds == 0 and september.completion.total == 0
+    assert get_statistics(db, now=NOW).model_dump() == full.model_dump()
+    october = get_statistics(db, now=NOW, start=date(2026, 10, 1), end=date(2026, 10, 31))
+    closed = next(week for week in october.weeks if week.week_start.isoformat() == "2026-10-12")
+    assert (closed.completed, closed.total, closed.missed) == (1, 2, 1)
+    math_october = get_statistics(
+        db, now=NOW, start=date(2026, 10, 1), end=date(2026, 10, 31), project_ids=frozenset({math.id}),
+    )
+    math_closed = next(week for week in math_october.weeks if week.week_start.isoformat() == "2026-10-12")
+    assert (math_closed.completed, math_closed.total, math_closed.missed) == (1, 1, 0)
+    this_week = get_statistics(db, now=NOW, start=date(2026, 10, 19), end=date(2026, 10, 25))
+    assert all(week.week_start.isoformat() != "2026-10-12" for week in this_week.weeks)
+    both = get_statistics(db, now=NOW, start=date(2026, 10, 12), end=date(2026, 10, 25))
+    assert (both.completion.completed, both.completion.total) == (1, 2)
+
+
+def test_scoped_tasks_done_counts_a_placed_container_once(db):
+    parent = create_task(db, "Container")
+    done = create_task(db, "Done", parent_id=parent.id)
+    waiting = create_task(db, "Waiting", parent_id=parent.id)
+    set_task_completion(db, done.id, True)
+    with db.write() as conn:
+        conn.execute(
+            "INSERT INTO planned_items (id, task_id, planned_date, created_at, updated_at, revision) "
+            "VALUES (?, ?, '2026-10-20', ?, ?, 1)",
+            (str(uuid4()), parent.id, iso(NOW), iso(NOW)),
+        )
+    create_placement(db, waiting.id, "2026-10-21")
+    view = get_statistics(db, now=NOW, start=date(2026, 10, 19), end=date(2026, 10, 25))
+    assert (view.completion.completed, view.completion.total) == (1, 2)

@@ -22,6 +22,11 @@ export function weekOf(date: string): { start: string; end: string; days: string
   return { start, end: days[6], days };
 }
 
+/** "Oct 23". A single chosen day, not a span. */
+export function formatDay(date: string): string {
+  return monthDay.format(asDate(date));
+}
+
 /** "Oct 26 – Nov 1", or "Oct 19 – 25" inside one month. */
 export function formatRange(start: string, end: string): string {
   const [a, b] = [asDate(start), asDate(end)];
@@ -32,6 +37,49 @@ export function formatRange(start: string, end: string): string {
 /** "Mon 26" */
 export function dayLabel(date: string): string {
   return `${weekday.format(asDate(date))} ${asDate(date).getUTCDate()}`;
+}
+
+/** Every calendar date from start through end, inclusive. */
+export function eachDay(start: string, end: string): string[] {
+  if (end < start) return [];
+  const days: string[] = [];
+  let cursor = start;
+  while (cursor <= end && days.length < 4000) {
+    days.push(cursor);
+    cursor = addDays(cursor, 1);
+  }
+  return days;
+}
+
+/** The service month containing `today`, including its future days. */
+export function monthRange(today: string): { start: string; end: string } {
+  const [year, month] = today.split("-");
+  const last = new Date(Date.UTC(Number(year), Number(month), 0)).getUTCDate();
+  return { start: `${year}-${month}-01`, end: `${year}-${month}-${String(last).padStart(2, "0")}` };
+}
+
+/** The service year containing `today`, including its future days. */
+export function yearRange(today: string): { start: string; end: string } {
+  const year = today.slice(0, 4);
+  return { start: `${year}-01-01`, end: `${year}-12-31` };
+}
+
+/** The service calendar date of an instant. A "System local" label uses this browser's zone. */
+export function serviceDay(isoStamp: string, timezone: string): string {
+  const zone = timezone.startsWith("System local") || timezone.trim() === "" ? undefined : timezone;
+  try {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit",
+    }).formatToParts(new Date(isoStamp));
+    const read = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value ?? "";
+    const year = read("year");
+    const month = read("month");
+    const day = read("day");
+    if (year && month && day) return `${year}-${month}-${day}`;
+  } catch {
+    // An unknown zone name falls through to the UTC calendar date.
+  }
+  return isoStamp.slice(0, 10);
 }
 
 /** Whole saved minutes, floored so the display never claims unconfirmed time. */

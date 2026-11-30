@@ -102,7 +102,7 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --color-canvas: #171513;
     --color-surface: #1f1c19;
     --color-surface-raised: #27231f;
@@ -174,7 +174,87 @@
     --ink-cherry-petal-deep: #c97890;
     --ink-cherry-midrib: #5c7340;
     --ink-cherry-mark: var(--tree-cherry-mark);
+    color-scheme: dark;
   }
+}
+
+  :root[data-theme="dark"] {
+    --color-canvas: #171513;
+    --color-surface: #1f1c19;
+    --color-surface-raised: #27231f;
+    --color-surface-sunken: #2f2a25;
+    --color-ink: #f1ece6;
+    --color-ink-muted: #ab9f94;
+    --color-ink-inverse: #1b1815;
+    --color-line: rgba(241, 236, 230, 0.12);
+    --color-line-strong: rgba(241, 236, 230, 0.24);
+    --color-accent: #5fae86;
+    --color-on-accent: #0e1a13;
+    --color-wood-100: #3b3024;
+    --color-wood-200: #6b5641;
+    --color-wood-400: #c9a072;
+    --color-warning: #e0a64a;
+    --color-glass: rgba(31, 28, 25, 0.72);
+    --border: #3a342e;
+    --error: #ff8a8f;
+
+    --tree-ground: #3a342e;
+    --tree-pine: var(--color-accent);
+    --tree-pine-deep: #3d8a66;
+    --tree-pine-bark: #c4a27a;
+    --tree-pine-groove: #5c4034;
+    --tree-birch-leaf: #c5d48a;
+    --tree-birch-leaf-deep: #a8bc62;
+    --tree-birch-young: #d7b98a;
+    --tree-birch-bark: #efe6d2;
+    --tree-birch-base: #2a2622;
+    --tree-birch-mark: #2a2622;
+    --tree-cherry-mark: #4a2c28;
+    --tree-oak: #8fb56a;
+    --tree-oak-deep: #6e9a4e;
+    --tree-oak-bark: #c4a27a;
+    --tree-oak-groove: #5c4034;
+    --tree-cherry-bark: #e0b2a8;
+    --tree-cherry-leaf: #a3b57a;
+    --tree-cherry-bloom: #e7a8ba;
+    --tree-cherry-halo: #a85d73;
+    --tree-highlight: var(--color-accent);
+
+    --ink-pine-shade: var(--tree-pine-deep);
+    --ink-pine-needle: var(--tree-pine);
+    --ink-pine-trunk: var(--tree-pine-bark);
+    --ink-pine-trunk-light: #edd7b8;
+    --ink-pine-limb: #8d6948;
+    --ink-pine-groove: var(--tree-pine-groove);
+    --ink-birch-shade: var(--tree-birch-leaf-deep);
+    --ink-birch-leaf: var(--tree-birch-leaf);
+    --ink-birch-bark: var(--tree-birch-bark);
+    --ink-birch-twig: #6a5e52;
+    --ink-birch-scaffold: #a89880;
+    --ink-birch-midrib: #7e9440;
+    --ink-oak-shade: var(--tree-oak-deep);
+    --ink-oak-leaf: var(--tree-oak);
+    --ink-oak-highlight: #dceab0;
+    --ink-oak-limb: #8d6948;
+    --ink-oak-trunk: var(--tree-oak-bark);
+    --ink-oak-trunk-light: #e4c7a2;
+    --ink-oak-midrib: #4e6a32;
+    --ink-oak-groove: var(--tree-oak-groove);
+    --ink-cherry-shade: #7d8f55;
+    --ink-cherry-leaf: var(--tree-cherry-leaf);
+    --ink-cherry-bark: var(--tree-cherry-bark);
+    --ink-cherry-trunk-light: #f3d8cc;
+    --ink-cherry-limb: #c98980;
+    --ink-cherry-bud: var(--tree-cherry-bloom);
+    --ink-cherry-petal: #f3c0cc;
+    --ink-cherry-petal-deep: #c97890;
+    --ink-cherry-midrib: #5c7340;
+    --ink-cherry-mark: var(--tree-cherry-mark);
+    color-scheme: dark;
+  }
+
+:root[data-theme="light"] {
+  color-scheme: light;
 }
 
 * {
@@ -1112,8 +1192,10 @@ details > summary:focus-visible {
 .main-navigation .settings-entry img { display: block; }
 
 @media (prefers-color-scheme: dark) {
-  .main-navigation .settings-entry img { filter: invert(1); }
+  :root:not([data-theme="light"]) .main-navigation .settings-entry img { filter: invert(1); }
 }
+
+:root[data-theme="dark"] .main-navigation .settings-entry img { filter: invert(1); }
 
 @media (max-width: 47.5rem) {
   .page-head { margin: -1.25rem -0.75rem 1.25rem; padding: 0.75rem; }
@@ -1397,6 +1479,22 @@ path.tree-bark { fill: none; stroke: var(--tree-stroke); }
 .forest-scene .forest-top-side { fill: var(--color-wood-200); stroke: var(--color-ink); stroke-width: 2.5; stroke-opacity: 0.28; }
 .forest-scene .forest-top-top { fill: var(--color-wood-100); stroke: var(--color-ink); stroke-width: 3; stroke-opacity: 0.4; }
 .forest-scene .forest-gridline { fill: none; stroke: var(--color-ink); stroke-width: 2; stroke-opacity: 0.2; }
+.forest-scene .forest-sun,
+.forest-scene .forest-moon { display: none; }
+.forest-scene .forest-sun { fill: #e7b15a; }
+.forest-scene .forest-moon { fill: #efe6d2; }
+.forest-scene .forest-sun-glow { fill: #f0c36e; opacity: 0.9; }
+.forest-scene .forest-sun-highlight { fill: #f6d7a2; }
+.forest-scene .forest-sun-rays { fill: none; stroke: #e8b86a; stroke-width: 3.5; stroke-linecap: round; }
+.forest-scene .forest-moon-glow { fill: #efe6d2; opacity: 0.8; }
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) .forest-scene .forest-sun { display: inline; }
+}
+:root[data-theme="light"] .forest-scene .forest-sun { display: inline; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .forest-scene .forest-moon { display: inline; }
+}
+:root[data-theme="dark"] .forest-scene .forest-moon { display: inline; }
 .forest-tree-popup {
   position: fixed;
   z-index: 40;
@@ -1614,10 +1712,10 @@ path.tree-bark { fill: none; stroke: var(--tree-stroke); }
 .today-streak-copy .error { margin: 0; }
 .today-streak-days { display: flex; align-items: flex-end; gap: var(--space-2); list-style: none; margin: 0; padding: 0; }
 .today-streak-days li { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); color: var(--color-ink-muted); font-size: 12px; }
-.today-streak-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--color-line-strong); }
-.today-streak-dot.qualified { background: var(--color-ink); }
-.today-streak-dot.missed { background: var(--color-wood-200); }
-.today-streak-dot.today:not(.qualified) { background: transparent; border: var(--stroke-control) solid var(--color-ink); }
+.today-streak-dot { width: 12px; height: 12px; border: var(--stroke-control) solid transparent; border-radius: 50%; background-color: var(--color-line-strong); }
+.today-streak-dot.qualified { background-color: var(--color-ink); border-color: transparent; }
+.today-streak-dot.missed { background-color: transparent; border-color: var(--color-line-strong); }
+.today-streak-dot.today:not(.qualified) { background-color: transparent; border-color: var(--color-ink); }
 
 /* Plan header: title, Today/Week segmented control, Projects and Add task. */
 .plan-header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }

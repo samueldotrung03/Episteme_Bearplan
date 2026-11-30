@@ -78,6 +78,7 @@ describe("Settings shell", () => {
     expect(await within(nav).findByRole("link", { name: /bCourses Connected · 2 courses/ })).toBeVisible();
     expect(within(nav).getByRole("link", { name: "Assistant" })).toHaveAttribute("href", "#settings/assistant");
     expect(within(nav).getByRole("link", { name: "Data" })).toHaveAttribute("href", "#settings/data");
+    expect(within(nav).getByRole("link", { name: "Appearance" })).toHaveAttribute("href", "#settings/appearance");
     expect(screen.getByText("BearPlans only talks to the services you connect here. Everything else stays on this laptop.")).toBeVisible();
 
     const pane = screen.getByRole("heading", { name: "Connections", level: 3 }).closest(".settings-pane-body") as HTMLElement;
@@ -93,6 +94,27 @@ describe("Settings shell", () => {
     expect(window.location.hash).toBe("#settings/data");
     expect(screen.getByText("~/AppData/Local/BearPlans")).toBeVisible();
     expect(screen.getByRole("heading", { name: "Google Calendar", level: 3, hidden: true })).not.toBeVisible();
+  });
+
+  it("Appearance stores the choice and sets the document theme", async () => {
+    mockProviders();
+    const user = userEvent.setup();
+    document.documentElement.removeAttribute("data-theme");
+    localStorage.removeItem("bearplans.appearance");
+    renderSettings();
+    await user.click(await screen.findByRole("link", { name: "Appearance" }));
+    expect(window.location.hash).toBe("#settings/appearance");
+    await user.click(screen.getByRole("radio", { name: "Dark" }));
+    expect(document.documentElement).toHaveAttribute("data-theme", "dark");
+    expect(localStorage.getItem("bearplans.appearance")).toBe("dark");
+    await user.click(screen.getByRole("radio", { name: "Light" }));
+    expect(document.documentElement).toHaveAttribute("data-theme", "light");
+    expect(localStorage.getItem("bearplans.appearance")).toBe("light");
+    await user.click(screen.getByRole("radio", { name: "System" }));
+    expect(document.documentElement).not.toHaveAttribute("data-theme");
+    expect(localStorage.getItem("bearplans.appearance")).toBe("system");
+    document.documentElement.removeAttribute("data-theme");
+    localStorage.removeItem("bearplans.appearance");
   });
 
   it("keeps provider evidence when status fails and retries the read", async () => {

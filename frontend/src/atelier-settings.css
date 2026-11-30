@@ -13,10 +13,15 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  .settings-shell,
-  .connection-dialog.atelier-dialog {
+  :root:not([data-theme="light"]) .settings-shell,
+  :root:not([data-theme="light"]) .connection-dialog.atelier-dialog {
     --settings-danger: #e2735c;
   }
+}
+
+:root[data-theme="dark"] .settings-shell,
+:root[data-theme="dark"] .connection-dialog.atelier-dialog {
+  --settings-danger: #e2735c;
 }
 
 /* ---------- Page column ---------- */
@@ -453,6 +458,36 @@ section.bcourses:not([hidden]) { max-width: none; }
 .settings-icon-sparkle { --icon: url("./assets/atelier/sparkle-assistant.svg"); }
 .settings-icon-folder { --icon: url("./assets/atelier/folder.svg"); }
 .settings-icon-link { --icon: url("./assets/atelier/link-md.svg"); }
+.settings-icon-appearance { --icon: url("./assets/atelier/settings.svg"); }
+
+.appearance-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 0;
+}
+
+.appearance-choice {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: var(--space-2);
+  min-height: var(--size-control);
+  color: var(--color-ink);
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.appearance-choice input {
+  flex: none;
+  width: 1.15rem;
+  height: 1.15rem;
+  min-width: 1.15rem;
+  margin: 0;
+  padding: 0;
+}
 .settings-icon-check { --icon: url("./assets/atelier/check-assistant.svg"); }
 
 /* ---------- Notices and callouts ---------- */
@@ -846,14 +881,23 @@ section.bcourses:not([hidden]) { max-width: none; }
 }
 
 @media (prefers-color-scheme: dark) {
-  .connection-dialog.atelier-dialog {
+  :root:not([data-theme="light"]) .connection-dialog.atelier-dialog {
     border-color: var(--color-line);
     box-shadow: 0 8px 32px rgb(0 0 0 / 45%);
   }
 
-  .connection-dialog.atelier-dialog::backdrop {
+  :root:not([data-theme="light"]) .connection-dialog.atelier-dialog::backdrop {
     background: rgb(0 0 0 / 55%);
   }
+}
+
+:root[data-theme="dark"] .connection-dialog.atelier-dialog {
+  border-color: var(--color-line);
+  box-shadow: 0 8px 32px rgb(0 0 0 / 45%);
+}
+
+:root[data-theme="dark"] .connection-dialog.atelier-dialog::backdrop {
+  background: rgb(0 0 0 / 55%);
 }
 
 /* ---------- Reflow ---------- */

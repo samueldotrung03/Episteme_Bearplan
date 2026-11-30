@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, vi } from "vitest";
 import { Statistics } from "./Statistics";
 import type { Planning, StatisticsState, StreakState, Task } from "./api";
-import { chartScale, compactMinutes, formatRange, plannedThisWeek, previousMonthAverage, weekOf } from "./statsModel";
+import { chartScale, compactMinutes, eachDay, formatDay, formatRange, monthRange, plannedThisWeek, previousMonthAverage, serviceDay, weekOf, yearRange } from "./statsModel";
 
 const MIN = 60_000_000;
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -40,19 +40,30 @@ const plan = (over: Partial<Planning> = {}): Planning => ({
     placement("p4", "parent", "2026-10-24"), placement("p5", "b", "2026-10-27")], ...over,
 });
 
-type Routes = { stats?: () => Response | Promise<Response>; streaks?: () => Response; planning?: () => Response; sessions?: () => Response };
+type Routes = {
+  stats?: (path: string) => Response | Promise<Response>;
+  streaks?: () => Response; planning?: () => Response; sessions?: () => Response; forest?: () => Response;
+};
 function serve(routes: Routes = {}) {
   return vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
     const path = String(input);
     if (path.startsWith("/api/streaks")) return routes.streaks?.() ?? json(streak());
     if (path.startsWith("/api/planning")) return routes.planning?.() ?? json(plan());
     if (path.startsWith("/api/sessions")) return routes.sessions?.() ?? json({ sessions: [] });
-    return routes.stats ? routes.stats() : json(report());
+    if (path.startsWith("/api/forest")) return routes.forest?.() ?? json({ trees: [] });
+    if (path.startsWith("/api/statistics")) return routes.stats ? routes.stats(path) : json(report());
+    return json({ error: { message: `Unexpected ${path}` } }, 500);
   });
 }
-const statsCalls = (fetcher: ReturnType<typeof serve>) => fetcher.mock.calls.filter(([path]) => String(path) === "/api/statistics");
+const statsCalls = (fetcher: ReturnType<typeof serve>) => fetcher.mock.calls.filter(([path]) => String(path).startsWith("/api/statistics"));
+const scopeLine = () => document.querySelector(".atelier-stats-scope");
 const tile = (label: string) => within(screen.getByText(label).parentElement!);
 const open = (user: ReturnType<typeof userEvent.setup>, name: RegExp) => user.click(screen.getByRole("button", { name }));
+const projectButton = () => screen.getByRole("button", { name: /^Projects,/ });
+async function pickProject(user: ReturnType<typeof userEvent.setup>, name: string) {
+  if (!screen.queryByRole("listbox", { name: "Projects" })) await user.click(projectButton());
+  await user.click(screen.getByRole("option", { name }));
+}
 
 beforeEach(() => localStorage.clear());
 
@@ -70,6 +81,12 @@ test("week helpers follow Monday–Sunday weeks, previous-month averages and the
   expect(chartScale([30, 85, 60])).toEqual({ top: 90, step: 30 });
   expect(chartScale([200])).toEqual({ top: 240, step: 60 });
   expect(plannedThisWeek(plan())).toEqual({ planned: 4, done: 2 });  // a, b, c1, c2 once each; next week's b ignored
+  expect(formatDay("2026-10-23")).toBe("Oct 23");
+  expect(monthRange("2026-10-23")).toEqual({ start: "2026-10-01", end: "2026-10-31" });
+  expect(yearRange("2026-10-23")).toEqual({ start: "2026-01-01", end: "2026-12-31" });
+  expect(eachDay("2026-10-19", "2026-10-21")).toEqual(["2026-10-19", "2026-10-20", "2026-10-21"]);
+  expect(serviceDay("2026-10-24T06:30:00Z", "America/Los_Angeles")).toBe("2026-10-23");
+  expect(serviceDay("2026-10-24T07:30:00Z", "America/Los_Angeles")).toBe("2026-10-24");
 });
 
 test("header, figures and chart show the open week from saved time, the streak and the plan", async () => {
@@ -78,18 +95,22 @@ test("header, figures and chart show the open week from saved time, the streak a
       { date: "2026-10-19", active_microseconds: 30 * MIN, completed: 0 },
       { date: "2026-10-22", active_microseconds: 85 * MIN + 1, completed: 0 },
       { date: "2026-10-23", active_microseconds: 45 * MIN, completed: 1 }],
-    weeks: [{ week_start: "2026-10-12", week_end: "2026-10-18", completed: 4, total: 6, missed: 2 }],
   })) });
   render(<Statistics visible />);
   const stats = await screen.findByRole("region", { name: "Statistics" });
-  expect(within(stats).getByRole("heading", { level: 2 })).toHaveTextContent("StatsOct 19 – 25");
+  expect(within(stats).queryByRole("heading", { level: 2 })).not.toBeInTheDocument();
+  expect(within(stats).getByRole("button", { name: "Dashboard" })).toHaveAttribute("aria-pressed", "true");
   expect(await screen.findByText("3-day streak")).toBeVisible();
   expect(screen.getByText("60 of 60 min focused today")).toBeVisible();
-  const focused = screen.getByText("Focused this week").parentElement!;
+  expect(scopeLine()).toHaveTextContent(/^All$/);
+  expect(scopeLine()?.closest(".atelier-stats-lower")).toBeNull();
+  expect(scopeLine()?.closest(".atelier-stats-stage")).not.toBeNull();
+  const focused = screen.getByText("Focused").parentElement!;
   expect(within(focused).getByText("2h 40m")).toHaveAttribute("title", "160 min 0.000001 s");
-  expect(within(screen.getByText("Tasks done").parentElement!).getByText("2")).toBeVisible();
-  expect(screen.getByText("of 4 planned")).toBeVisible();
-  expect(screen.getByText("last closed week, Oct 12 – 18")).toBeVisible();
+  expect(within(screen.getByText("Tasks done").parentElement!).getByText("1")).toBeVisible();
+  expect(screen.getByText("of 3 planned")).toBeVisible();
+  expect(tile("Missed tasks").getByText("—")).toBeVisible();
+  expect(screen.getByText("No closed week in this range.")).toBeVisible();
   // A tile never shows a goal it cannot edit: there is no goal storage yet.
   expect(screen.queryByRole("button", { name: /Edit|Set goal/ })).not.toBeInTheDocument();
   expect(screen.getByText("Today 45 min · September average 52 min a day")).toBeVisible();
@@ -101,7 +122,9 @@ test("header, figures and chart show the open week from saved time, the streak a
   expect(screen.getByText("goal 60")).toBeVisible();
   expect(screen.getByText("avg 52")).toBeVisible();
   expect(screen.getByText("90 min")).toBeVisible();
-  expect(fetcher).toHaveBeenCalledWith("/api/statistics", expect.objectContaining({ signal: expect.any(AbortSignal) }));
+  expect(statsCalls(fetcher).map(([path]) => String(path))).toEqual([
+    "/api/statistics", "/api/statistics?start=2026-10-19&end=2026-10-25"]);
+  expect(screen.queryByRole("button", { name: "Recent sessions" })).not.toBeInTheDocument();
 });
 
 test("collapsed breakdowns open to project, closed-week and estimate tables with exact totals", async () => {
@@ -113,44 +136,95 @@ test("collapsed breakdowns open to project, closed-week and estimate tables with
   })) });
   const user = userEvent.setup();
   render(<Statistics visible />);
-  const byProject = await screen.findByRole("button", { name: "By project · 2" });
-  expect(byProject).toHaveAttribute("aria-expanded", "false");
-  expect(screen.queryByRole("table", { name: "Project statistics" })).not.toBeInTheDocument();
-  await user.click(byProject);
-  const projects = within(screen.getByRole("table", { name: "Project statistics" }));
-  expect(projects.getByRole("rowheader", { name: "Math" })).toBeVisible();
-  expect(projects.getByText("1 of 3 (33.33%)")).toBeVisible();
-  expect(projects.getByText("1h 00m", { selector: "tfoot td" })).toHaveAttribute("title", "60 min 0.000001 s");
-
+  expect(screen.queryByRole("button", { name: /^By project/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /^Estimates vs actual/ })).not.toBeInTheDocument();
+  await screen.findByRole("button", { name: /^By closed week · 2$/ });
   await open(user, /^By closed week · 2$/);
   const weeks = within(screen.getByRole("table", { name: "Weekly statistics" }));
   expect(weeks.getByRole("rowheader", { name: "Oct 12 – 18" })).toBeVisible();
   expect(weeks.getByText("4 of 6")).toBeVisible();
   expect(within(weeks.getByRole("rowheader", { name: "All closed weeks" }).closest("tr")!).getByText("3")).toBeVisible();
-
-  await open(user, /^Estimates vs actual · 3$/);
-  const tasks = within(screen.getByRole("table", { name: "Task statistics" }));
-  expect(tasks.getByText("Math / Problem set · Complete")).toBeVisible();
-  expect(tasks.getByText("1h 00m", { selector: "td" })).toBeVisible();
-  expect(tasks.getAllByText("Not set")).toHaveLength(2);
-  expect(tasks.getByText(/Historical work · no current leaf/)).toBeVisible();
-  expect(tasks.getByText(/Missed 2×/)).toBeVisible();
-  expect(tasks.getAllByText(/Missed \d/)).toHaveLength(1);  // Zero misses are not listed.
 });
 
-test("project filter affects task details and leaves overall totals explicit", async () => {
+test("the name line and Focused follow the chosen projects immediately", async () => {
+  const fetcher = serve({ stats: (path) => json(path.includes("project_id=inbox") && !path.includes("project_id=math") ? report({
+    days: [{ date: "2026-10-23", active_microseconds: 45 * MIN, completed: 1 }],
+    completion: { completed: 1, total: 1, percent: 100 }, active_microseconds: 45 * MIN,
+  }) : report()) });
+  const user = userEvent.setup();
+  render(<Statistics visible />);
+  expect(await screen.findByText("of 3 planned")).toBeVisible();
+  expect(scopeLine()).toHaveTextContent(/^All$/);
+  expect(projectButton()).toHaveTextContent(/^All$/);
+  await pickProject(user, "Inbox");
+  expect(scopeLine()).toHaveTextContent(/^Inbox$/);
+  await user.keyboard("{Escape}");
+  expect(projectButton()).toHaveTextContent(/^Inbox$/);
+  expect(tile("Focused").getByText("45 min")).toBeVisible();
+  expect(fetcher.mock.calls.some(([path]) => String(path).includes("project_id=inbox"))).toBe(true);
+  await pickProject(user, "Math");
+  expect(scopeLine()).toHaveTextContent(/^Math, Inbox$/);
+  await user.keyboard("{Escape}");
+  expect(projectButton()).toHaveTextContent(/^Math, Inbox$/);
+  await pickProject(user, "Inbox");
+  expect(scopeLine()).toHaveTextContent(/^Math$/);
+  await pickProject(user, "Math");
+  expect(scopeLine()).toHaveTextContent(/^All$/);
+  expect(screen.getByRole("option", { name: "All projects" })).toHaveAttribute("aria-selected", "true");
+  await pickProject(user, "Inbox");
+  await pickProject(user, "All projects");
+  expect(scopeLine()).toHaveTextContent(/^All$/);
+});
+
+test("the only project can be chosen on its own", async () => {
+  const inbox = report().projects[1];
+  serve({ stats: () => json(report({ projects: [inbox] })) });
+  const user = userEvent.setup();
+  render(<Statistics visible />);
+  await screen.findByText("of 3 planned");
+  await pickProject(user, "Inbox");
+  expect(scopeLine()).toHaveTextContent(/^Inbox$/);
+  expect(screen.getByRole("option", { name: "All projects" })).toHaveAttribute("aria-selected", "false");
+  await user.keyboard("{Escape}");
+  expect(projectButton()).toHaveTextContent(/^Inbox$/);
+  await pickProject(user, "All projects");
+  expect(scopeLine()).toHaveTextContent(/^All$/);
+});
+
+test("the project menu searches by name and closes on Escape or an outside click", async () => {
   serve();
   const user = userEvent.setup();
   render(<Statistics visible />);
-  await user.click(await screen.findByRole("button", { name: /^Estimates vs actual/ }));
-  const filter = screen.getByRole("combobox", { name: "Filter task details by project" });
-  await user.selectOptions(filter, "inbox");
-  expect(screen.queryByText("Exercises")).not.toBeInTheDocument();
-  expect(screen.getByText("Essay")).toBeVisible();
-  await user.click(screen.getByRole("button", { name: /^By project/ }));
-  expect(screen.getByText("1 of 3 (33.33%)")).toBeVisible();
-  await user.selectOptions(filter, "");
-  expect(screen.getByText("Exercises")).toBeVisible();
+  await screen.findByText("of 3 planned");
+  const projects = projectButton();
+  expect(projects).toHaveAttribute("aria-expanded", "false");
+  expect(screen.queryByRole("option", { name: "Inbox" })).not.toBeInTheDocument();
+  await user.click(projects);
+  expect(screen.queryByRole("button", { name: /^Projects,/ })).not.toBeInTheDocument();
+  const search = screen.getByRole("searchbox", { name: "Find a project" });
+  expect(search.closest(".atelier-stats-projects-menu")).toBeNull();
+  expect(search.closest(".atelier-stats-projects")).toBe(screen.getByRole("listbox", { name: "Projects" }).parentElement);
+  expect(search).toHaveFocus();
+  expect(screen.getByRole("option", { name: "All projects" })).toBeVisible();
+  expect(screen.getByRole("option", { name: "Math" })).toBeVisible();
+  await user.type(search, "inb");
+  expect(screen.queryByRole("option", { name: "Math" })).not.toBeInTheDocument();
+  expect(screen.getByRole("option", { name: "Inbox" })).toBeVisible();
+  await user.clear(search);
+  expect(screen.getByRole("option", { name: "Math" })).toBeVisible();
+  search.focus();
+  await user.keyboard("{ArrowDown}");
+  expect(screen.getByRole("option", { name: "All projects" })).toHaveFocus();
+  await user.keyboard("{ArrowDown}");
+  expect(screen.getByRole("option", { name: "Math" })).toHaveFocus();
+  await user.keyboard("{ArrowUp}");
+  expect(screen.getByRole("option", { name: "All projects" })).toHaveFocus();
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("listbox", { name: "Projects" })).not.toBeInTheDocument();
+  expect(projectButton()).toHaveFocus();
+  await user.click(projects);
+  await user.click(scopeLine()!);
+  expect(screen.queryByRole("listbox", { name: "Projects" })).not.toBeInTheDocument();
 });
 
 test("a failed refresh keeps the last loaded report and Retry recovers by keyboard", async () => {
@@ -162,25 +236,27 @@ test("a failed refresh keeps the last loaded report and Retry recovers by keyboa
   render(<Statistics visible />);
   expect(screen.getByRole("status")).toHaveTextContent("Loading statistics…");
   await act(async () => release());
-  expect(await screen.findByText("of 4 planned")).toBeVisible();
+  await act(async () => release());
+  expect(await screen.findByText("of 3 planned")).toBeVisible();
   fail = true;
   await act(async () => fireEvent(window, new Event("focus")));
   expect(await screen.findByRole("alert")).toHaveTextContent("Saved data unavailable. Your saved sessions are safe. Showing the last loaded statistics.");
-  expect(screen.getByText("of 4 planned")).toBeVisible();
+  expect(screen.getByText("of 3 planned")).toBeVisible();
   fail = false;
   const retry = screen.getByRole("button", { name: "Retry" });
   retry.focus();
   await user.keyboard("{Enter}");
   await act(async () => release());
+  await act(async () => release());
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-  expect(statsCalls(fetcher)).toHaveLength(3);
+  expect(statsCalls(fetcher)).toHaveLength(5);
 });
 
 test("navigation aborts and ignores stale results, re-entry and focus request fresh statistics", async () => {
   let resolve!: (response: Response) => void;
   let first = true;
   const fetcher = serve({ stats: () => {
-    if (!first) return json(report({ projects: [report().projects[0]] }));
+    if (!first) return json(report({ completion: { completed: 7, total: 9, percent: 77.78 } }));
     first = false;
     return new Promise((done) => { resolve = done; });
   } });
@@ -190,9 +266,10 @@ test("navigation aborts and ignores stale results, re-entry and focus request fr
   expect(signal?.aborted).toBe(true);
   await act(async () => resolve(json(report({ projects: [] }))));
   view.rerender(<Statistics visible />);
-  expect(await screen.findByRole("button", { name: "By project · 1" })).toBeVisible();
+  expect(await screen.findByText("of 9 planned")).toBeVisible();
   await act(async () => fireEvent(window, new Event("focus")));
-  expect(statsCalls(fetcher)).toHaveLength(3);
+  expect(statsCalls(fetcher)).toHaveLength(5);
+  expect(screen.getByText("of 9 planned")).toBeVisible();
 });
 
 test("unreadable data, older service and an empty week have usable recovery and empty states", async () => {
@@ -207,36 +284,106 @@ test("unreadable data, older service and an empty week have usable recovery and 
   fireEvent.click(within(failure).getByRole("button", { name: "Retry" }));
   expect(await screen.findByText("No focus yet this week")).toBeVisible();
   expect(screen.getByText("Start a timer on Today and each day’s minutes appear here.")).toBeVisible();
-  expect(tile("Focused this week").getByText("0 min")).toBeVisible();
+  expect(tile("Focused").getByText("0 min")).toBeVisible();
   expect(screen.getByText("of 0 planned")).toBeVisible();
-  expect(screen.getByText("No closed week yet")).toBeVisible();
+  expect(screen.getByText("No closed week in this range.")).toBeVisible();
   expect(screen.queryByRole("button", { name: /^By / })).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Recent sessions" })).toBeDisabled();
-  expect(statsCalls(fetcher)).toHaveLength(2);
+  expect(screen.getByRole("heading", { name: "History" })).toBeVisible();
+  expect(await screen.findByText("No sessions are in this view.")).toBeVisible();
+  expect(statsCalls(fetcher)).toHaveLength(3);
 });
 
 test("plan or streak failures leave the saved figures readable", async () => {
   serve({ planning: () => json({ error: { message: "Plan locked." } }, 503), streaks: () => json({ error: { message: "No." } }, 503) });
   render(<Statistics visible />);
-  expect(await screen.findByText("Planned tasks unavailable")).toBeVisible();
-  expect(screen.getByText("Streak unavailable")).toBeVisible();
+  expect(screen.queryByText("Planned tasks unavailable")).not.toBeInTheDocument();
+  expect(await screen.findByText("Streak unavailable")).toBeVisible();
   expect(screen.queryByText("goal 60")).not.toBeInTheDocument();
-  expect(tile("Focused this week").getByText("1h 00m")).toBeVisible();
+  expect(tile("Focused").getByText("1h 00m")).toBeVisible();
 });
 
-test("Recent sessions opens the corrections popover, Escape closes it and restores focus", async () => {
-  serve();
+const session = (over: Record<string, unknown>) => ({
+  id: "session-1", task_title: "Problem set", project_name: "Math", parent_title: null,
+  finished_at: "2026-10-23T20:00:00Z", duration_minutes: 30, active_microseconds: 30 * MIN,
+  outcome: "completed", revision: 1, blocked_reason: null, coin_contribution: null, intervals: [], history: [],
+  ...over,
+});
+
+const forestTree = (over: Record<string, unknown>) => ({
+  id: "tree-1", species: "pine", stage: "mature", progress: 1, outcome: "mature", session_id: "session-1",
+  task_title: "Forest art", project_name: "Math", parent_title: null,
+  started_at: "2026-10-23T17:00:00Z", finished_at: "2026-10-23T18:00:00Z", duration_minutes: 60, active_seconds: 3600,
+  ...over,
+});
+
+test("Dashboard and Forest keep one filter, and Forest hides trees outside it", async () => {
+  serve({
+    sessions: () => json({ sessions: [] }),
+    forest: () => json({ trees: [
+      forestTree({}),
+      forestTree({ id: "tree-2", session_id: "session-2", task_title: "Inbox art", project_name: "Inbox" }),
+      forestTree({ id: "tree-3", session_id: "session-3", task_title: "September art", finished_at: "2026-09-01T18:00:00Z" }),
+    ] }),
+  });
   const user = userEvent.setup();
   render(<Statistics visible />);
-  const button = await screen.findByRole("button", { name: "Recent sessions" });
-  await vi.waitFor(() => expect(button).toBeEnabled());
-  await user.click(button);
-  expect(button).toHaveAttribute("aria-expanded", "true");
-  const dialog = screen.getByRole("dialog", { name: "Recent sessions" });
-  expect(within(dialog).getByRole("region", { name: "Saved session corrections" })).toBeVisible();
-  expect(await within(dialog).findByText("No saved sessions yet.")).toBeVisible();
+  await screen.findByText("of 3 planned");
+  await user.click(screen.getByRole("button", { name: "Forest" }));
+  expect(screen.getByRole("button", { name: "Forest" })).toHaveAttribute("aria-pressed", "true");
+  expect(await screen.findByRole("button", { name: "Forest art, Pine mature" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Inbox art, Pine mature" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "September art, Pine mature" })).not.toBeInTheDocument();
+  await pickProject(user, "Inbox");
+  expect(screen.getByRole("button", { name: "Inbox art, Pine mature" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Forest art, Pine mature" })).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Dashboard" }));
+  expect(screen.getByRole("combobox", { name: "Day range" })).toHaveValue("week");
+  expect(scopeLine()).toHaveTextContent(/^Inbox$/);
+});
+
+test("a manual range names the span, moves by arrow keys, and Escape returns focus", async () => {
+  const fetcher = serve();
+  const user = userEvent.setup();
+  render(<Statistics visible />);
+  await screen.findByText("of 3 planned");
+  const range = screen.getByRole("combobox", { name: "Day range" });
+  await user.selectOptions(range, "manual");
+  const dialog = await screen.findByRole("dialog", { name: "Choose dates" });
+  await user.click(within(dialog).getByRole("button", { name: "19" }));
+  expect(screen.getByRole("button", { name: "Oct 19 – 23" })).toBeVisible();
+  await vi.waitFor(() => expect(statsCalls(fetcher).some(([path]) => String(path).includes("start=2026-10-19&end=2026-10-23"))).toBe(true));
+  await user.click(within(dialog).getByRole("button", { name: "21" }));
+  expect(screen.getByRole("button", { name: "Oct 21" })).toBeVisible();
+  const before = statsCalls(fetcher).length;
+  await user.click(within(dialog).getByRole("button", { name: "21" }));
+  expect(screen.getByRole("button", { name: "Oct 21" })).toBeVisible();
+  expect(statsCalls(fetcher)).toHaveLength(before);
+  within(dialog).getByRole("button", { name: "21" }).focus();
+  await user.keyboard("{ArrowRight}");
+  expect(within(dialog).getByRole("button", { name: "22" })).toHaveFocus();
   await user.keyboard("{Escape}");
-  expect(dialog).not.toBeVisible();
-  expect(button).toHaveFocus();
-  expect(button).toHaveAttribute("aria-expanded", "false");
+  expect(screen.queryByRole("dialog", { name: "Choose dates" })).not.toBeInTheDocument();
+  expect(range).toHaveFocus();
+});
+
+test("History lists saved sessions in the shared range and projects", async () => {
+  serve({ sessions: () => json({ sessions: [
+    session({ id: "in", task_title: "Problem set" }),
+    session({ id: "other", task_title: "Essay draft", project_name: "Inbox", finished_at: "2026-10-23T21:00:00Z" }),
+    session({ id: "old", task_title: "Old notes", finished_at: "2026-09-01T20:00:00Z" }),
+  ] }) });
+  const user = userEvent.setup();
+  render(<Statistics visible />);
+  expect(await screen.findByText("Problem set")).toBeVisible();
+  expect(screen.getByText("Essay draft")).toBeVisible();
+  expect(screen.queryByText("Old notes")).not.toBeInTheDocument();
+  await pickProject(user, "Inbox");
+  expect(screen.getByText("Essay draft")).toBeVisible();
+  expect(screen.queryByText("Problem set")).not.toBeInTheDocument();
+  await user.selectOptions(screen.getByRole("combobox", { name: "Day range" }), "manual");
+  const dialog = await screen.findByRole("dialog", { name: "Choose dates" });
+  await user.click(within(dialog).getByRole("button", { name: "20" }));
+  await user.click(within(dialog).getByRole("button", { name: "20" }));
+  expect(await screen.findByText("No sessions are in this view.")).toBeVisible();
+  expect(screen.queryByText("Problem set")).not.toBeInTheDocument();
 });

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { ApiError, controlTimer, getTimer, recoverTimer, setTaskCompletion, startTimer, type Planning, type Project, type Task, type TimerState, type TreeSpecies } from "./api";
-import { ForestCollection } from "./Forest";
 import { SessionTree } from "./Tree";
 import { TreeShop, useShop } from "./Shop";
 import { DailyStreak } from "./DailyStreak";
@@ -258,7 +257,7 @@ export function TrackScreen({ timer, plan, projects, requestedTaskId, requestTok
   const [completing, setCompleting] = useState(false);
   const [completionError, setCompletionError] = useState<string | null>(null);
   const [toast, setToast] = useState<{ id: string; title: string } | null>(null);
-  const [panels, setPanels] = useState({ streak: false, shop: false, forest: false });
+  const [panels, setPanels] = useState({ streak: false, shop: false });
   const shop = useShop(visible, timer.state?.last_session?.id ?? null);
   const heading = useRef<HTMLHeadingElement>(null);
   const card = useRef<HTMLElement | null>(null);
@@ -627,11 +626,9 @@ export function TrackScreen({ timer, plan, projects, requestedTaskId, requestTok
     <div className="track-more" role="group" aria-label="More on Track">
       <button type="button" className="button-tertiary" aria-expanded={panels.streak} aria-controls="track-panel-streak" onClick={() => toggle("streak")}>Streak details</button>
       <button type="button" className="button-tertiary" aria-expanded={shopOpen} aria-controls="track-panel-shop" disabled={Boolean(shop.pending)} onClick={() => toggle("shop")}>Tree shop</button>
-      <button type="button" className="button-tertiary" aria-expanded={panels.forest} aria-controls="track-panel-forest" onClick={() => toggle("forest")}>Forest</button>
     </div>
     <div id="track-panel-streak" className="track-panel" hidden={!panels.streak}>{panels.streak ? <DailyStreak visible={visible} lastSessionId={lastSession?.id ?? null} /> : null}</div>
     <div id="track-panel-shop" className="track-panel" hidden={!shopOpen}>{shopOpen ? <TreeShop shop={shop} /> : null}</div>
-    <div id="track-panel-forest" className="track-panel" hidden={!panels.forest}>{panels.forest ? <ForestCollection visible={visible} lastSessionId={lastSession?.id ?? null} /> : null}</div>
 
     {toast ? <div className="track-toast" role="status" onFocus={() => setToastHeld(true)} onBlur={() => setToastHeld(false)} onPointerEnter={() => setToastHeld(true)} onPointerLeave={() => setToastHeld(false)}>
       <span>“{toast.title}” marked done</span>

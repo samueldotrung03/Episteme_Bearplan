@@ -4,7 +4,16 @@ Updated November 29, 2026. Read [AGENTS.md](../AGENTS.md) before resuming.
 Finished work and evidence are in [COMPLETED.md](COMPLETED.md); this file is the
 single current handoff.
 
-## Active work: missing screens on the combined app (Nov 29)
+## Active work: Stats Dashboard and Forest (Nov 29)
+
+On November 29, 2026 the user said “okay, go ahead and execute the plan.” Stats now
+opens on a Dashboard and Forest switch, with one day range, one project filter,
+History on the Dashboard, and an Appearance setting. Six user-owned gates stay
+open (G-14, G-16, G-18, G-04, G-05, G-06). None were closed or deferred. Not
+committed. Disposable app: http://127.0.0.1:8771/.
+[Review](reviews/2026-11-29-stats-dashboard-forest.md).
+
+## Earlier: missing screens on the combined app (Nov 29)
 
 On November 29, 2026 the user asked: "what about assistant, setting, the forest
 3d layer that contains tree, besides, check all the new update that are not in
