@@ -209,6 +209,93 @@ def test_direct_backend_held_instance_uses_same_safe_reuse_behavior(tmp_path: Pa
     assert entry.main(["--no-browser"]) == expected
 
 
+def test_pip_install_uses_system_bundle_when_interpreter_has_no_cas(monkeypatch, tmp_path: Path):
+    bundle = tmp_path / "cert.pem"
+    bundle.write_bytes(b"bundle")
+    python = tmp_path / "python"
+    monkeypatch.setattr(launch, "_system_ca_bundle", lambda: bundle)
+    monkeypatch.setattr(launch, "_interpreter_has_ca_certs", lambda path: False)
+    command = launch._pip_install_command(python)
+    assert command[0] == str(python)
+    assert command[command.index("--cert") + 1] == str(bundle)
+    assert command[-2:] == ["-r", str(launch.REQUIREMENTS)]
+
+
+def test_pip_install_keeps_default_trust_when_cas_exist(monkeypatch, tmp_path: Path):
+    bundle = tmp_path / "cert.pem"
+    bundle.write_bytes(b"bundle")
+    monkeypatch.setattr(launch, "_system_ca_bundle", lambda: bundle)
+    monkeypatch.setattr(launch, "_interpreter_has_ca_certs", lambda path: True)
+    assert "--cert" not in launch._pip_install_command(tmp_path / "python")
+
+
+def test_pip_install_keeps_default_trust_when_system_bundle_is_absent(monkeypatch, tmp_path: Path):
+    # An empty CA list must not invent a bundle path. Windows has no
+    # /etc/ssl/cert.pem, so its pip command stays unchanged.
+    monkeypatch.setattr(launch, "_system_ca_bundle", lambda: Path("/no/such/cert.pem"))
+    monkeypatch.setattr(launch, "_interpreter_has_ca_certs", lambda path: False)
+    assert "--cert" not in launch._pip_install_command(tmp_path / "python")
+
+
+def test_ca_probe_reads_this_process_without_spawning(monkeypatch):
+    monkeypatch.setattr(launch.subprocess, "run", lambda *args, **kwargs: pytest.fail("spawned"))
+    monkeypatch.setattr(launch.ssl.SSLContext, "get_ca_certs", lambda self: [])
+    assert launch._interpreter_has_ca_certs(Path(sys.executable)) is False
+
+
+def test_ca_probe_treats_exit_1_as_an_empty_store(monkeypatch, tmp_path: Path):
+    target = tmp_path / "python"
+    seen = []
+
+    def fake_run(command, capture_output, timeout):
+        seen.append(command)
+        return SimpleNamespace(returncode=1)
+
+    monkeypatch.setattr(launch.subprocess, "run", fake_run)
+    assert launch._interpreter_has_ca_certs(target) is False
+    assert seen[0][0] == str(target) and "get_ca_certs" in seen[0][2]
+
+
+def test_ca_probe_keeps_default_trust_when_the_interpreter_cannot_be_asked(monkeypatch, tmp_path: Path):
+    def boom(*args, **kwargs):
+        raise OSError("missing")
+
+    monkeypatch.setattr(launch.subprocess, "run", boom)
+    assert launch._interpreter_has_ca_certs(tmp_path / "missing-python") is True
+
+
+def test_live_interpreter_pip_command_follows_its_ca_store():
+    command = launch._pip_install_command(Path(sys.executable))
+    bundle = launch._system_ca_bundle()
+    expects_bundle = not launch.ssl.create_default_context().get_ca_certs() and bundle.is_file()
+    assert ("--cert" in command) is expects_bundle
+    if expects_bundle:
+        assert command[command.index("--cert") + 1] == str(bundle)
+
+
+def test_ensure_python_env_installs_with_the_pip_command(monkeypatch, tmp_path: Path):
+    python = Path("venv-python")
+    recorded = []
+    monkeypatch.setattr(launch, "VENV_STAMP", tmp_path / "stamp")
+    monkeypatch.setattr(launch, "_venv_python", lambda: python)
+    monkeypatch.setattr(launch, "_venv_version", lambda path: "3.12.8")
+    monkeypatch.setattr(launch, "_hash_files", lambda paths: "hash")
+    monkeypatch.setattr(launch, "_stamp_matches", lambda stamp, value: False)
+    monkeypatch.setattr(launch, "_run", lambda command, cwd=launch.ROOT: recorded.append(command))
+    assert launch.ensure_python_env() == python
+    assert recorded == [launch._pip_install_command(python)]
+
+
+def test_ensure_python_env_skips_install_when_the_stamp_matches(monkeypatch):
+    python = Path("venv-python")
+    monkeypatch.setattr(launch, "_venv_python", lambda: python)
+    monkeypatch.setattr(launch, "_venv_version", lambda path: "3.12.8")
+    monkeypatch.setattr(launch, "_hash_files", lambda paths: "hash")
+    monkeypatch.setattr(launch, "_stamp_matches", lambda stamp, value: True)
+    monkeypatch.setattr(launch, "_run", lambda *args, **kwargs: pytest.fail("stamp matches"))
+    assert launch.ensure_python_env() == python
+
+
 def test_launcher_identity_imports_without_site_packages():
     result = subprocess.run(
         [sys.executable, "-S", "-c", "import sys; import launch; from backend.platform.build_info import current_build; assert len(current_build().build_fingerprint) == 64; assert 'pydantic' not in sys.modules; assert 'uvicorn' not in sys.modules; print('stdlib bootstrap passed')"],

@@ -15,6 +15,7 @@ from __future__ import annotations
 import hashlib
 import shutil
 import signal
+import ssl
 import subprocess
 import sys
 from pathlib import Path
@@ -81,6 +82,49 @@ def _venv_version(python: Path) -> str | None:
     return version
 
 
+def _system_ca_bundle() -> Path:
+    return Path("/etc/ssl/cert.pem")
+
+
+def _same_interpreter(python: Path) -> bool:
+    try:
+        return Path(python).resolve() == Path(sys.executable).resolve()
+    except OSError:
+        return False
+
+
+def _interpreter_has_ca_certs(python: Path) -> bool:
+    """True when that interpreter's default trust store has a CA certificate.
+
+    python.org macOS builds ship with an empty OpenSSL list, so pip cannot
+    download requirements. The venv interpreter is the one that runs pip; ask
+    it when it is not this process. A probe that cannot run keeps pip's default.
+    """
+    if _same_interpreter(python):
+        return bool(ssl.create_default_context().get_ca_certs())
+    script = "import ssl; raise SystemExit(0 if ssl.create_default_context().get_ca_certs() else 1)"
+    try:
+        result = subprocess.run([str(python), "-c", script], capture_output=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return True
+    return result.returncode != 1
+
+
+def _pip_install_command(python: Path) -> list[str]:
+    """Pinned install. Verification stays on.
+
+    When the installing interpreter has no CA certificates and the system
+    bundle exists, point pip at that bundle. Windows and interpreters that
+    already have a CA list keep pip's default trust store.
+    """
+    command = [str(python), "-m", "pip", "install"]
+    bundle = _system_ca_bundle()
+    if not _interpreter_has_ca_certs(python) and bundle.is_file():
+        command += ["--cert", str(bundle)]
+    command += ["--disable-pip-version-check", "-q", "-r", str(REQUIREMENTS)]
+    return command
+
+
 def ensure_python_env() -> Path:
     python = _venv_python()
     version = _venv_version(python)
@@ -93,7 +137,7 @@ def ensure_python_env() -> Path:
     wanted = f"{version}:{_hash_files([REQUIREMENTS])}"
     if not _stamp_matches(VENV_STAMP, wanted):
         print("Installing Python dependencies ...")
-        _run([str(python), "-m", "pip", "install", "--disable-pip-version-check", "-q", "-r", str(REQUIREMENTS)])
+        _run(_pip_install_command(python))
         VENV_STAMP.write_text(wanted, encoding="utf-8")
     return python
 
