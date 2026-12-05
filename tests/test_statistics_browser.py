@@ -47,17 +47,21 @@ def test_statistics_known_totals_navigation_layout_retry_and_restart(browser, ev
         done = stats.locator(".atelier-stats-tile", has_text="Tasks done")
         missed = stats.locator(".atelier-stats-tile", has_text="Missed tasks")
         history = stats.get_by_role("list", name="Saved sessions").get_by_role("listitem")
+        chart = stats.get_by_role("region", name="Focus per day")
         # The fixture is historical, so the open week is empty while all-time totals stay exact.
-        expect(stats.get_by_text("No focus yet this week", exact=True)).to_be_visible()
-        expect(stats.get_by_role("list", name="Focus per day").get_by_role("listitem")).to_have_count(7)
+        expect(chart.get_by_text("No data recorded", exact=True)).to_be_visible()
+        expect(chart.get_by_text("Start a timer on Today and each day’s minutes appear here.", exact=True)).to_be_visible()
+        expect(stats.get_by_role("list", name="Focus per day")).to_have_count(0)
         expect(missed).to_contain_text("No closed week in this range.")
         expect(history).to_have_count(0)
+        expect(stats.get_by_text("Saved sessions in this range will appear here.", exact=True)).to_be_visible()
         stats.get_by_label("Day range").select_option("all")
         expect(focused).to_have_attribute("title", "60 min 0 s")
         # Tasks done counts planned work only; the fixture places no task on a day.
         expect(done.locator(".atelier-stats-tile-value")).to_have_text("0")
         expect(done).to_contain_text("of 0 planned")
-        expect(stats.get_by_text("No focus in this range", exact=True)).to_have_count(0)
+        expect(chart.get_by_text("No data recorded", exact=True)).to_have_count(0)
+        expect(stats.get_by_role("list", name="Focus per day")).to_be_visible()
         expect(history).to_have_count(2)
         # One project narrows every figure to that project's saved work.
         stats.get_by_role("button", name="Projects, All", exact=True).click()
@@ -107,7 +111,7 @@ def test_statistics_known_totals_navigation_layout_retry_and_restart(browser, ev
         page.keyboard.press("Enter")
         expect(stats.get_by_role("alert")).to_have_count(0)
         page.reload()
-        expect(stats.get_by_text("No focus yet this week", exact=True)).to_be_visible()
+        expect(chart.get_by_text("No data recorded", exact=True)).to_be_visible()
         report = http_json("GET", service.url + "/api/statistics")[1]
         assert all_rows(db) == before
         page.close()
