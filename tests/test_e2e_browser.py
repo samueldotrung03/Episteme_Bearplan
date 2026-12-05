@@ -58,8 +58,27 @@ def no_horizontal_overflow(page) -> bool:
     return page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
 
 
+def open_forest(page) -> None:
+    """The Forest lives under Stats › Forest. Show every tree, not only this week's."""
+    expect = playwright_sync.expect
+    page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Stats", exact=True).click()
+    stats = page.get_by_role("region", name="Statistics", exact=True)
+    switch = stats.get_by_role("group", name="Stats view").get_by_role("button", name="Forest", exact=True)
+    expect(switch).to_be_visible()
+    if switch.get_attribute("aria-pressed") != "true":
+        switch.click()
+    stats.get_by_label("Day range").select_option("all")
+    expect(page.get_by_role("region", name="Forest collection")).to_be_visible()
+
+
+def open_track(page) -> None:
+    """Return to Track without reloading, so its state stays as it was."""
+    page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Track", exact=True).click()
+    playwright_sync.expect(page.get_by_role("region", name="Track", exact=True)).to_be_visible()
+
+
 def open_track_panel(page, name: str) -> None:
-    """Track keeps Forest, Tree shop and Streak details behind on-demand toggles."""
+    """Track keeps Tree shop and Streak details behind on-demand toggles."""
     toggle = page.get_by_role("group", name="More on Track").get_by_role("button", name=name, exact=True)
     playwright_sync.expect(toggle).to_be_visible()
     if toggle.get_attribute("aria-expanded") != "true":

@@ -443,6 +443,14 @@ known-risk acceptance.
   a review, a recorded command result or the user's own report. Remove the row and
   record the pass at the top of `docs/COMPLETED.md` with that evidence. Missing
   evidence keeps the gate open.
+- **Restyle-only screens (user decision, November 15, 2026).** The user's words:
+  "Restyle-only Atelier screens (no API, schema or saved-data change) no longer
+  open their own blocking gate. Add each screen's acceptance check to G-12 in the
+  "can wait" table, and I will review them together at the end. Work that changes
+  saved data or adds a migration still gets its own blocking gate." So a
+  restyle-only Atelier slice appends its acceptance check to G-12 instead of
+  adding a row, and does not count against the limit. Any slice that changes the
+  API, schema or saved data still adds its own row in the matching blocking table.
 - **Deferring or moving gates.** Only the user defers a gate, accepts it as
   unverified or moves it between tables, in the current chat. Record the date and
   the user's words in the row. A proposed default or an agent's judgment is never

@@ -1,5 +1,35 @@
 # BearPlans — completed work log
 
+## 2026-11-15 — Atelier restyle-only screens A5–A10; gate rule change
+
+User decisions (Nov 15): restyle-only Atelier screens no longer open their own
+blocking gate; each adds its check to G-12 ("can wait"), recorded in `AGENTS.md`,
+`docs/GATES.md` and `docs/PROGRESS.md`. Built without stopping, in plan order:
+A5 Done ([review](reviews/2026-11-15-atelier-a5-done.md)), A6 Track
+([review](reviews/2026-11-15-atelier-a6-track.md)), A7 Close week
+([review](reviews/2026-11-15-atelier-a7-close-week.md)), A8 Stats and the
+simplified Forest with a details dialog ([review](reviews/2026-11-15-atelier-a8-stats.md)),
+A9 Settings ([review](reviews/2026-11-15-atelier-a9-settings.md)), A10 Assistant
+([review](reviews/2026-11-15-atelier-a10-assistant.md)). No API, schema or
+saved-data change. Gaps needing new data or behaviour are listed in PROGRESS and
+each review, not built.
+Changed: `AGENTS.md`, `docs/GATES.md`, `docs/PROGRESS.md`, `frontend/src/Done.tsx`
+(new), `App.tsx`, `Countdown.tsx`, `WeekActions.tsx`, `Statistics.tsx`,
+`Forest.tsx`, `ConnectionPanels.tsx`, `Assistant.tsx`, `styles.css`,
+`assets/atelier/book.svg`, `calendar.svg` (new); tests `Done.test.tsx` (new),
+`App.test.tsx`, `Statistics.test.tsx`, `Forest.test.tsx`, `Assistant.test.tsx`,
+`tests/test_statistics_browser.py`, `tests/test_assistant_browser.py`; evidence `reviews/evidence/2026-11-15-atelier-a5-a10/`.
+Checks: A5 full check failed one browser test
+(`test_compact_week_reopen_failure_retry[375-dark]`, focus); it passed alone
+twice and was most likely caused by rebuilding `dist` during the check. A5–A8
+full check failed `test_statistics_known_totals_navigation_layout_retry_and_restart`
+(content moved into closed disclosures and the new hero format); test updated,
+passes alone. A run after A10 failed
+`test_assistant_sources_keyboard_narrow_failure_and_cancel` (sources now in a
+closed disclosure); test opens it with the keyboard, passes alone. Final
+`python3 tools/check.py`: all 4 steps passed (typecheck; 229 frontend tests;
+build; 1186 backend/browser passed, 1 skipped; 318 s). Commit: not yet (user commits).
+
 ## 2026-11-14 — Gates G-15 and G-17 passed; G-14/G-16 fixes
 
 The user reviewed G-14 to G-17 on a disposable instance (port 8766).

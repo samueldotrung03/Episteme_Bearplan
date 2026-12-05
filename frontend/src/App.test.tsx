@@ -1126,7 +1126,7 @@ test("Projects opens as a drawer over Today and closes back to that board", asyn
   const dialog = await screen.findByRole("dialog", { name: "New task" });
   expect(within(dialog).getByRole("combobox", { name: "Project" })).toHaveValue(MATH);
   await user.click(within(dialog).getByRole("button", { name: "Keep draft while this page is open" }));
-  expect(screen.getByRole("button", { name: "Continue task draft" })).toHaveFocus();
+  await waitFor(() => expect(screen.getByRole("button", { name: "Continue task draft" })).toHaveFocus());
 
   await user.keyboard("p");
   const projectsButton = () => within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("button", { name: "Projects" });

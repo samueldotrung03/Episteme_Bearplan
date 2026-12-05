@@ -15,7 +15,7 @@ from backend.domain.timer import TimerService
 from backend.platform.paths import DATABASE_FILENAME
 from backend.storage.db import open_database
 from tests.conftest import Service, free_port, http_json
-from tests.test_e2e_browser import browser, evidence, no_horizontal_overflow, open_track_panel, playwright_sync
+from tests.test_e2e_browser import browser, evidence, no_horizontal_overflow, open_forest, open_track_panel, playwright_sync
 from tests.test_timer import FakeClock, observed
 
 pytestmark = pytest.mark.e2e
@@ -166,7 +166,6 @@ def test_shop_lost_response_reload_stale_balance_species_and_restart(browser, ev
         page.reload()
         expect(current.get_by_role("img", name="Birch seedling", exact=True)).to_be_visible()
         open_track_panel(page, "Tree shop")
-        open_track_panel(page, "Forest")
         expect(current.get_by_role("button", name="Resume", exact=True)).to_be_visible()
         page.screenshot(path=evidence / "shop-03-owned-active-wide.png", full_page=True)
         current.get_by_role("button", name="Finish early", exact=True).click()
@@ -174,6 +173,7 @@ def test_shop_lost_response_reload_stale_balance_species_and_restart(browser, ev
         expect(outcome).to_contain_text("Unfinished Birch")
         expect(outcome).to_contain_text("Earned 0 coins")
         expect(shop).to_contain_text("Your coins: 30")
+        open_forest(page)
         forest = page.get_by_role("region", name="Forest collection", exact=True)
         expect(forest.get_by_role("button", name="Synthetic shop work, Birch seedling", exact=True)).to_be_visible()
         expect(forest.get_by_role("button", name="Synthetic shop work, Pine mature", exact=True)).to_be_visible()

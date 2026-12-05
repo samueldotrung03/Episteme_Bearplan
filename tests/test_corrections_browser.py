@@ -17,6 +17,14 @@ from tests.test_corrections import HOUR, seeded
 from tests.test_e2e_browser import browser, evidence, no_horizontal_overflow, open_track_panel, playwright_sync
 from tests.test_forest import all_rows
 
+
+def show_all_history(page) -> None:
+    """History sits on the Stats Dashboard and follows its day range. The seeded
+    session is from yesterday, which can be last week, so show all time."""
+    stats = page.get_by_role("region", name="Statistics", exact=True)
+    stats.get_by_label("Day range").select_option("all")
+    playwright_sync.expect(page.get_by_role("region", name="Saved session corrections", exact=True)).to_be_visible()
+
 pytestmark = [pytest.mark.e2e, pytest.mark.skipif(not (FRONTEND_DIST / "index.html").is_file(), reason="frontend not built")]
 
 
@@ -54,7 +62,7 @@ def test_reviewed_correction_lost_response_reload_reversal_and_restart(browser, 
     try:
         page.route(f"**/api/sessions/{session}/correction", lose_first_response)
         page.goto(service.url + "/#stats")
-        page.get_by_role("button", name="Recent sessions", exact=True).click()
+        show_all_history(page)
         correction = page.get_by_role("region", name="Saved session corrections", exact=True)
         correction.get_by_role("button", name="Correct saved time", exact=True).click()
         correction.get_by_label(re.compile("Interval 1 active seconds")).fill("1800")
@@ -89,7 +97,7 @@ def test_reviewed_correction_lost_response_reload_reversal_and_restart(browser, 
         assert list_forest(db)[0].id == tree_id and list_forest(db)[0].outcome == "unfinished"
         after_apply = all_rows(db)
         page.reload()
-        page.get_by_role("button", name="Recent sessions", exact=True).click()
+        show_all_history(page)
         correction.get_by_role("button", name="Retry correction", exact=True).click()
         expect(page.get_by_role("status").filter(has_text=re.compile("Saved 30 min for"))).to_be_visible()
         assert packets[0] == packets[1] and all_rows(db) == after_apply
@@ -103,8 +111,7 @@ def test_reviewed_correction_lost_response_reload_reversal_and_restart(browser, 
         expect(page.get_by_role("button", name="Buy Oak for 60 coins", exact=True)).to_be_disabled()
         expect(page.get_by_text("Session correction", exact=True)).to_have_count(1)
         page.get_by_role("link", name="Stats", exact=True).click()
-        # Leaving Stats was an outside click, so the idle popover closed; reopen it.
-        page.get_by_role("button", name="Recent sessions", exact=True).click()
+        show_all_history(page)
         expect(correction.get_by_role("button", name="Refresh saved sessions", exact=True)).to_be_enabled()
         correction.get_by_text("Correction history (1)", exact=True).click()
         correction.get_by_role("button", name="Prepare reversal of latest correction", exact=True).click()

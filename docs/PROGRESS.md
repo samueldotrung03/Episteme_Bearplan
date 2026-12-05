@@ -4,6 +4,28 @@ Updated November 29, 2026. Read [AGENTS.md](../AGENTS.md) before resuming.
 Finished work and evidence are in [COMPLETED.md](COMPLETED.md); this file is the
 single current handoff.
 
+## Done, not committed: tests updated after pulling the Nov 29 commits (Dec 1)
+
+On December 1, 2026 the user asked to pull GitHub (now at 12aee2d), then said
+"Yes, investigate" the failures and "Yes, rewrite them". No app code changed.
+- Vitest: one App.test assertion checked focus before the requestAnimationFrame
+  focus restore ran; it now waits (`await waitFor`).
+- Eight browser tests targeted the pre-Atelier screens. New helpers in
+  `tests/test_e2e_browser.py`: `open_forest` (Stats › Forest, Day range All time)
+  and `open_track`. Updated: test_forest_browser, test_forest_scene_browser (Stats
+  view switch replaces the Track toggle; Refresh forest is pressed from the
+  keyboard because a pointer press outside the tree popup closes it by design),
+  test_shop_browser, test_timer_browser, test_corrections_browser (History on
+  the Dashboard, All time), test_statistics_browser (Focused, Tasks done and
+  History replace the removed By project / Estimates tables and Recent sessions),
+  test_wide_layout_browser (Forest geometry is now checked on Stats).
+- Results: typecheck and build passed; Vitest 329 passed, 1 skipped; pytest
+  1212 passed, 1 skipped (Windows-only clock test).
+- For the user to decide: Stats History filters sessions by saved project
+  *name*, while Focused filters by project *id*. After a project rename, History
+  under a project filter would leave out that project's older sessions. Not
+  changed.
+
 ## Active work: Stats Dashboard and Forest (Nov 29)
 
 On November 29, 2026 the user said “okay, go ahead and execute the plan.” Stats now
@@ -31,6 +53,58 @@ combines that interface with the tree artwork. Six user-owned gates stay open
 (G-14, G-16, G-18, G-04, G-05, G-06). None were closed or deferred. Not
 committed. Disposable app: http://127.0.0.1:8771/ with a copied pine forest.
 [Review](reviews/2026-11-29-atelier-and-trees.md).
+
+## Earlier: restyle-only Atelier screens A5–A10 (Nov 15, code superseded)
+
+Merge note, December 1, 2026: when the Nov 29 GitHub commits (dd823fa, 1f33fc5,
+12aee2d) were pulled, the A5–A10 code changes conflicted with the newer Atelier
+screens and were not merged; the GitHub versions were kept. The A5–A10 code is
+kept in `git stash` ("local A5-A10 work before pulling 12aee2d"). The reviews,
+evidence and gate decisions below are kept.
+
+User's words, Nov 15: "Restyle-only Atelier screens (no API, schema or saved-data
+change) no longer open their own blocking gate. Add each screen's acceptance check
+to G-12 in the "can wait" table, and I will review them together at the end. Work
+that changes saved data or adds a migration still gets its own blocking gate."
+Recorded in AGENTS.md (gate section); G-12 moved to "Gates that can wait" in
+`docs/GATES.md`.
+
+Build authorization, same message: "Build the remaining restyle-only screens in
+the plan's order without stopping for my review between them: Done, Track, Close
+week, Stats, Settings, Assistant. Run the full check and write a review for each,
+and list anything that needs new data or behaviour instead of building it."
+Stats slice: simplify the Forest so each tree card shows only the picture and
+task title (plus a mark for unfinished trees); clicking it or Enter/Space opens
+its details (species, project and parent task, active time, countdown length,
+started and saved times), keyboard reachable, closes with Escape and returns
+focus to the card (the user's message was cut off at "return focus to the";
+"card" assumed). Open user-owned blocking gates when this started: six (G-14,
+G-16, G-18, G-04, G-05, G-06); this is the user's explicit instruction to build.
+B3 drag wiring stays on hold.
+
+| Slice | Status | Review |
+| --- | --- | --- |
+| A5 Done | Built, recorded under G-12 | [A5](reviews/2026-11-15-atelier-a5-done.md) |
+| A6 Track | Built, recorded under G-12 | [A6](reviews/2026-11-15-atelier-a6-track.md) |
+| A7 Close week | Built, recorded under G-12 | [A7](reviews/2026-11-15-atelier-a7-close-week.md) |
+| A8 Stats (with Forest details) | Built, recorded under G-12 | [A8](reviews/2026-11-15-atelier-a8-stats.md) |
+| A9 Settings | Built, recorded under G-12 | [A9](reviews/2026-11-15-atelier-a9-settings.md) |
+| A10 Assistant | Built, recorded under G-12 | [A10](reviews/2026-11-15-atelier-a10-assistant.md) |
+
+**Not built: needs new data or behaviour (for the user to decide).** Details in
+each review.
+
+- *New data (would need backend/schema work and a blocking gate):* goals and the
+  goal editor (weekly focus, tasks, per project; S6/S7/S8); weekly-scoped Stats
+  (focus this week, tasks done of planned); monthly average; saved chat history
+  for the Assistant (sidebar, search, pins, folders, rename, move, delete + Undo);
+  Settings Data section (export, delete) and Assistant settings section.
+- *New behaviour (frontend, no saved-data change):* one combined Close week flow
+  (dialog, then per-row day pickers with "Not carried" and Confirm carryover);
+  completing a task from Track and "next task"; screen-specific keys (Track
+  Enter/Space/Esc, Close week D/Ctrl+Enter/Esc, Done Enter/P); Done as a side
+  panel over Today; separate Google and bCourses settings pages; answer cards with
+  Start / Open in Projects in the Assistant; "· N min focused" on Done.
 
 ## Earlier: gate review fixes for G-14 and G-16 (Nov 14)
 

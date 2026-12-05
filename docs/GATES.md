@@ -51,7 +51,7 @@ the full `python3 tools/check.py` run is required before handoff.
 
 Each of these covered a feature that can be left out of the alpha, or a condition
 with no known way to test it. **User decision, November 11, 2026:** first "We can
-wait for these all", then "yes accept them as unverified". All six are accepted
+wait for these all", then "yes accept them as unverified". All six were accepted (G-12 moved to "can wait" by the user on Nov 15)
 as unverified: they no longer count as open gates or block anything. They have
 **not passed**. No review, roadmap or alpha decision may describe these checks as
 passed or verified; say "accepted as unverified by the user, Nov 11, 2026".
@@ -65,7 +65,31 @@ Rows are kept so the check can still be run later; a later pass moves the row to
 | G-09 | Google Calendar/Tasks work with your real account, including signing in again with the same account | User | Requires your real account and separate permission for any remote writes; about 30 minutes | Google sync in the alpha | [Google sync review](reviews/2026-11-02-google-sync.md), [settings handoff](../frontend/plans/settings-connections/IMPLEMENTATION_HANDOFF.md) | Nov 2 | Accepted as unverified, Nov 11 |
 | G-10 | The app behaves well when the whole Mac is offline | User | Turn off Wi-Fi, use the app and the Settings connections, turn it back on; about 15 minutes | Connections in the alpha | [Settings handoff](../frontend/plans/settings-connections/IMPLEMENTATION_HANDOFF.md) | Nov 6 | Accepted as unverified, Nov 11 |
 | G-11 | Known risk: continuing an interrupted Google create can make a duplicate remote item | User decides | Decide whether to accept this known limitation; 1 minute | Google sync in the alpha | [Create-guard review](reviews/2026-11-06-google-create-guard.md) | Nov 6 | Accepted as unverified, Nov 11 |
-| G-12 | Design and runtime acceptance of the rest of the UX redesign (UX-06–36: Plan, Week, history and secondary screens) | User and Agent | Per screen, after each is rebuilt; hours in total | The finished redesign, not the alpha | [PROGRESS](PROGRESS.md) "Open follow-ups and gates" | Nov 2 | Accepted as unverified, Nov 11 |
+
+## Gates that can wait
+
+Not blocking the trial or the alpha, and not counted in the limit. **User decision,
+November 15, 2026:** restyle-only Atelier screens (no API, schema or saved-data
+change) add their acceptance check to G-12 here instead of opening their own
+blocking gate; the user reviews them together at the end.
+
+| ID | What must be checked | Owner | What to do, roughly how long | Blocks | Evidence | Opened | User decision |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| G-12 | Design and runtime acceptance of the rest of the UX redesign (UX-06–36: Plan, Week, history and secondary screens) | User and Agent | Review all restyle-only Atelier screens together at the end, on disposable data, light and dark, wide and narrow. Per-screen checks are listed below the table; hours in total | The finished redesign, not the alpha | [PROGRESS](PROGRESS.md) "Open follow-ups and gates" | Nov 2 | Moved here from "accepted as unverified" by the user, Nov 15: "Add each screen's acceptance check to G-12 in the \"can wait\" table, and I will review them together at the end" |
+
+### G-12 per-screen checks (restyle-only Atelier screens)
+
+Added as each screen is built; each links its review. Check on disposable data,
+light and dark, wide (1440) and narrow (640).
+
+| Screen | Added | What to check, roughly how long | Review |
+| --- | --- | --- | --- |
+| A5 Done | Nov 15 | Projects → Done: completed work grouped by week, "This week: N done", Reopen a task and see it return to its project and Today; 5 minutes | [A5](reviews/2026-11-15-atelier-a5-done.md) |
+| A6 Track | Nov 15 | Start a task from Today: the card shows Ready and its estimate as the big time; start, pause, resume, finish early; check the progress line and that the streak, shop and forest below still work; 10 minutes | [A6](reviews/2026-11-15-atelier-a6-track.md) |
+| A7 Close week | Nov 15 | Week → End Week: Done/Unfinished tiles and rows; Close week; Carry unfinished work, change a date, Review carryover, Apply; 10 minutes | [A7](reviews/2026-11-15-atelier-a7-close-week.md) |
+| A8 Stats + Forest | Nov 15 | Stats tiles, Focus per day (hover a bar), open each section; on Track, click a forest tree or press Enter/Space on it, read the details, close with Escape and see focus back on the tree; 10 minutes | [A8](reviews/2026-11-15-atelier-a8-stats.md) |
+| A9 Settings | Nov 15 | Settings: title, Back to work, bCourses and Google cards and their buttons; 5 minutes | [A9](reviews/2026-11-15-atelier-a9-settings.md) |
+| A10 Assistant | Nov 15 | Ask a question: your question shows as a bubble, then the answer, then the composer; open Saved records used; widen and narrow the window; 10 minutes | [A10](reviews/2026-11-15-atelier-a10-assistant.md) |
 
 ## Found in the same lists but not gates
 
@@ -86,4 +110,4 @@ passes, delete its row and record the pass in [COMPLETED.md](COMPLETED.md) with
 the evidence. When the user defers a gate or accepts it as unverified, move it
 to the matching section with the date and the user's words. A gate that blocks
 neither the trial nor the alpha and that the user has not yet decided goes in a
-"can wait" section (none exists today).
+"can wait" section.

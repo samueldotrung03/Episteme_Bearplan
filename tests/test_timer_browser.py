@@ -13,7 +13,7 @@ from uuid import uuid4
 import pytest
 
 from tests.conftest import Service, free_port, http_json
-from tests.test_e2e_browser import browser, evidence, no_horizontal_overflow, open_track_panel, playwright_sync
+from tests.test_e2e_browser import browser, evidence, no_horizontal_overflow, open_forest, open_track_panel, playwright_sync
 
 pytestmark = pytest.mark.e2e
 
@@ -216,7 +216,7 @@ def test_real_one_minute_countdown_expires_with_browser_closed(browser, evidence
             page = reopened.new_page(viewport={"width": 1280, "height": 900})
             page.goto(service.url + "/#track")
             expect(page.get_by_role("region", name="Saved session outcome")).to_contain_text("Countdown completed")
-            open_track_panel(page, "Forest")
+            open_forest(page)
             forest = page.get_by_role("region", name="Forest collection")
             forest.get_by_role("button", name="One real minute, unscheduled, Pine mature", exact=True).click()
             expect(forest.get_by_role("dialog")).to_contain_text("Mature Pine")

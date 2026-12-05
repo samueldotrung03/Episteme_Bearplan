@@ -19,7 +19,7 @@ from backend.domain.tasks import create_task
 from backend.domain.timer import TimerService
 from backend.storage.db import open_database
 from tests.conftest import free_port, http_json
-from tests.test_e2e_browser import browser, evidence, frontend_dist, no_horizontal_overflow, open_track_panel, playwright_sync
+from tests.test_e2e_browser import browser, evidence, frontend_dist, no_horizontal_overflow, open_forest, open_track, open_track_panel, playwright_sync
 from tests.test_timer import FakeClock, observed
 
 pytestmark = [
@@ -141,7 +141,7 @@ def test_six_trees_share_one_plot_and_a_new_session_appends(browser, evidence, t
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto(url + "/#track")
-        open_track_panel(page, "Forest")
+        open_forest(page)
         forest = page.get_by_role("region", name="Forest collection")
         expect(forest.get_by_role("group", name="Isometric forest")).to_be_visible()
         expect(forest.get_by_role("list", name="Saved trees")).to_have_count(0)
@@ -238,14 +238,18 @@ def test_six_trees_share_one_plot_and_a_new_session_appends(browser, evidence, t
         assert _scroll_state(page) == before
         plot1.click()
         expect(dialog).to_be_visible()
-        toggle = page.get_by_role("group", name="More on Track").get_by_role("button", name="Forest", exact=True)
-        toggle.click()
-        expect(page.locator("#track-panel-forest")).to_be_hidden()
-        toggle.click()
+        # Leaving the Forest view and coming back closes the open tree popup.
+        views = page.get_by_role("group", name="Stats view")
+        views.get_by_role("button", name="Dashboard", exact=True).click()
+        expect(forest).to_have_count(0)
+        views.get_by_role("button", name="Forest", exact=True).click()
+        expect(forest).to_be_visible()
         expect(forest.get_by_role("dialog")).to_have_count(0)
         forest.get_by_role("button", name="Plot 2, Pine sapling", exact=True).click()
         expect(forest.get_by_role("dialog", name="Plot 2", exact=True)).to_contain_text("Unfinished Pine")
-        forest.get_by_role("button", name="Refresh forest").click()
+        # A pointer press outside the popup closes it by design, so refresh from the keyboard.
+        forest.get_by_role("button", name="Refresh forest").focus()
+        page.keyboard.press("Enter")
         expect(forest.get_by_role("dialog", name="Plot 2", exact=True)).to_contain_text("Unfinished Pine")
         page.set_viewport_size({"width": 1440, "height": 900})
         first = next(plot for plot in _plots(page) if plot["slot"] == 0)
@@ -268,6 +272,7 @@ def test_six_trees_share_one_plot_and_a_new_session_appends(browser, evidence, t
         expect(forest.get_by_role("button", name=re.compile(r"^New clearing, Pine"))).to_be_visible()
         expect(forest.locator(".forest-ledger")).to_have_count(0)
 
+        open_track(page)
         open_track_panel(page, "Tree shop")
         shop = page.get_by_role("region", name="Tree shop")
         expect(shop.locator(".shop-species")).to_have_count(4)
@@ -290,7 +295,7 @@ def test_a_dense_forest_keeps_every_tree_readable(browser, evidence, tmp_path):
     try:
         page = browser.new_page(viewport={"width": 640, "height": 900}, color_scheme="dark")
         page.goto(url + "/#track")
-        open_track_panel(page, "Forest")
+        open_forest(page)
         expect(page.locator(".forest-scene .tree-art")).to_have_count(24)
         expect(page.get_by_role("list", name="Saved trees")).to_have_count(0)
         expect(page.locator(".forest-ledger")).to_have_count(0)

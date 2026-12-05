@@ -22,7 +22,7 @@ from backend.domain.timer import TimerService
 from backend.storage.db import open_database
 from tests.conftest import free_port
 from tests.test_assistant_browser import assert_assistant_layout
-from tests.test_e2e_browser import browser, evidence, frontend_dist, no_horizontal_overflow, open_track_panel, playwright_sync
+from tests.test_e2e_browser import browser, evidence, frontend_dist, no_horizontal_overflow, open_forest, open_track_panel, playwright_sync
 from tests.test_timer import FakeClock, observed
 
 pytestmark = [
@@ -121,7 +121,7 @@ def _read(page):
             upNext: box(q(".track-up-next")),
             forest: box(q(".forest-scene")), shop: box(q(".shop-grid")),
             forestArt: art(".forest-scene .tree-art"), shopArt: art(".shop-species .tree-art"),
-            stats: box(q(".atelier-stats")), breakdowns: box(q(".atelier-stats-breakdowns")),
+            stats: box(q(".atelier-stats")),
             shell: box(q("section.settings-shell")),
             nav: box(q(".settings-nav")), pane: box(q(".settings-pane")),
             note: box(q(".settings-group-footer")),
@@ -258,12 +258,6 @@ def _screen_track(page, expect, samples, scheme, width) -> None:
             again.click()
         page.locator("#tracking-task").select_option("")
     expect(page.locator(".track-up-next")).to_be_visible()
-    open_track_panel(page, "Forest")
-    forest = page.get_by_role("region", name="Forest collection")
-    dialog = forest.get_by_role("dialog")
-    if dialog.count() == 0:
-        forest.get_by_role("button", name="Layout task 1, Pine mature", exact=True).click()
-    expect(dialog).to_contain_text("Layout task 1")
     open_track_panel(page, "Tree shop")
     expect(page.locator(".shop-species .tree-art").first).to_be_visible()
     geo = _read(page)
@@ -284,31 +278,43 @@ def _screen_track(page, expect, samples, scheme, width) -> None:
     assert geo["shopArt"], geo
     _near(geo["shopArt"]["width"], 6.5 * rem)
     assert 6.5 * rem - 1 <= geo["shopArt"]["height"] <= 7.25 * rem + 1, geo["shopArt"]
-    assert geo["forestArt"] and geo["forestArt"]["width"] >= 72 and geo["forestArt"]["height"] >= 72, geo
-    assert geo["forest"] and geo["forest"]["width"] >= 280, geo
-    if geo["wide"]:
-        assert geo["forest"]["width"] >= 700, geo
     assert geo["shop"]["columns"] >= 1, geo
     samples.append({"screen": "track", "scheme": scheme, "width": width,
                     "track": round(geo["track"]["width"], 1), "timer": round(geo["timer"]["width"], 1),
-                    "upNext": geo["upNext"]["columns"], "forest": round(geo["forest"]["width"], 1),
-                    "shop": geo["shop"]["columns"],
-                    "art": [round(geo["shopArt"]["width"], 1), round(geo["shopArt"]["height"], 1)],
-                    "tree": [round(geo["forestArt"]["width"], 1), round(geo["forestArt"]["height"], 1)]})
+                    "upNext": geo["upNext"]["columns"], "shop": geo["shop"]["columns"],
+                    "art": [round(geo["shopArt"]["width"], 1), round(geo["shopArt"]["height"], 1)]})
 
 
 def _screen_stats(page, expect, samples, scheme, width) -> None:
     _nav(page, "Stats").click()
-    expect(page.locator(".atelier-stats")).to_be_visible()
-    expect(page.get_by_text("Focused this week", exact=True)).to_be_visible()
+    stats = page.locator(".atelier-stats")
+    expect(stats).to_be_visible()
+    views = page.get_by_role("group", name="Stats view")
+    views.get_by_role("button", name="Dashboard", exact=True).click()
+    expect(page.get_by_role("heading", name="Focus per day", exact=True)).to_be_visible()
     geo = _read(page)
     _shell(page, {"geo": geo})
     if geo["wide"]:
         assert geo["stats"]["width"] > 960, geo
-        assert geo["breakdowns"]["columns"] == 2, geo
+    stats_width = geo["stats"]["width"]
+
+    # The Forest lives under Stats › Forest; its tree popup opens over the plot.
+    open_forest(page)
+    forest = page.get_by_role("region", name="Forest collection")
+    dialog = forest.get_by_role("dialog")
+    if dialog.count() == 0:
+        forest.get_by_role("button", name="Layout task 1, Pine mature", exact=True).click()
+    expect(dialog).to_contain_text("Layout task 1")
+    geo = _read(page)
+    _shell(page, {"geo": geo})
+    assert geo["forestArt"] and geo["forestArt"]["width"] >= 72 and geo["forestArt"]["height"] >= 72, geo
+    assert geo["forest"] and geo["forest"]["width"] >= 280, geo
+    if geo["wide"]:
+        assert geo["forest"]["width"] >= 700, geo
     samples.append({"screen": "stats", "scheme": scheme, "width": width,
-                    "stats": round(geo["stats"]["width"], 1),
-                    "breakdowns": None if geo["breakdowns"] is None else geo["breakdowns"]["columns"]})
+                    "stats": round(stats_width, 1), "forest": round(geo["forest"]["width"], 1),
+                    "tree": [round(geo["forestArt"]["width"], 1), round(geo["forestArt"]["height"], 1)]})
+    views.get_by_role("button", name="Dashboard", exact=True).click()
 
 
 def _screen_assistant(page, samples, scheme, width) -> None:

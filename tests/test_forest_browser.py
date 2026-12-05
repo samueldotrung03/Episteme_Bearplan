@@ -15,7 +15,7 @@ from backend.domain.timer import TimerService
 from backend.platform.paths import DATABASE_FILENAME
 from backend.storage.db import open_database
 from tests.conftest import Service, free_port, http_json
-from tests.test_e2e_browser import browser, evidence, no_horizontal_overflow, open_track_panel, playwright_sync
+from tests.test_e2e_browser import browser, evidence, no_horizontal_overflow, open_forest, open_track, playwright_sync
 from tests.test_timer import FakeClock, observed
 
 pytestmark = pytest.mark.e2e
@@ -46,11 +46,12 @@ def test_forest_recovery_early_finish_retry_and_restart(browser, evidence, tmp_p
         page.goto(service.url + "/#track")
         current = page.get_by_role("region", name="Current session")
         forest = page.get_by_role("region", name="Forest collection")
-        open_track_panel(page, "Forest")
         expect(current).to_contain_text("Session interrupted")
         expect(current.get_by_role("img", name="Pine sapling", exact=True)).to_be_visible()
+        open_forest(page)
         expect(forest.get_by_role("button", name=re.compile(re.escape(completed_task.title)))).to_be_visible()
         expect(forest.get_by_role("button", name=re.compile(re.escape(task.title)))).to_have_count(0)
+        open_track(page)
         _, reviewed = http_json("GET", service.url + "/api/timer")
         assert reviewed["active_session"]["tree"]["id"] == tree_id
         assert reviewed["active_session"]["tree"]["progress"] == 0.6
@@ -68,7 +69,6 @@ def test_forest_recovery_early_finish_retry_and_restart(browser, evidence, tmp_p
         page.reload()
         expect(current.get_by_role("img", name="Pine sapling", exact=True)).to_be_visible()
         assert http_json("GET", service.url + "/api/timer")[1]["active_session"]["tree"] == paused_tree
-        open_track_panel(page, "Forest")
 
         # A committed response can be lost. The retry cannot plant twice.
         payloads = []
@@ -81,7 +81,6 @@ def test_forest_recovery_early_finish_retry_and_restart(browser, evidence, tmp_p
         page.route(f"**/api/timer/{active.id}/finish", lose_finish_response)
         current.get_by_role("button", name="Finish early", exact=True).click()
         expect(page.get_by_role("region", name="Saved session outcome")).to_contain_text("Unfinished")
-        expect(forest.get_by_role("button", name=re.compile(re.escape(task.title)))).to_be_visible()
         assert len(payloads) == 1
         assert http_json("POST", service.url + f"/api/timer/{active.id}/finish", payloads[0])[0] == 200
         _, collection = http_json("GET", service.url + "/api/forest")
@@ -96,6 +95,8 @@ def test_forest_recovery_early_finish_retry_and_restart(browser, evidence, tmp_p
         page.unroute(f"**/api/timer/{active.id}/finish", lose_finish_response)
         page.get_by_role("button", name="Refresh timer", exact=True).click()
         expect(page.get_by_role("alert")).to_have_count(0)
+        open_forest(page)
+        expect(forest.get_by_role("button", name=re.compile(re.escape(task.title)))).to_be_visible()
 
         page.set_viewport_size({"width": 1440, "height": 950})
         page.screenshot(path=evidence / "forest-03-collection-wide.png", full_page=True)
@@ -111,7 +112,7 @@ def test_forest_recovery_early_finish_retry_and_restart(browser, evidence, tmp_p
         assert http_json("GET", service.url + "/api/tasks")[1]["progress"] == {"completed": 0, "total": 2}
         page = context.new_page()
         page.goto(service.url + "/#track")
-        open_track_panel(page, "Forest")
+        open_forest(page)
         expect(page.get_by_role("region", name="Forest collection").get_by_role("button", name=re.compile(re.escape(task.title)))).to_be_visible()
         with sqlite3.connect(data_dir / DATABASE_FILENAME) as conn:
             assert conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
