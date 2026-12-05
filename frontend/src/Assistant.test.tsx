@@ -346,3 +346,106 @@ test("Escape stops an answer in progress and returns the question to the compose
   expect(screen.getByRole("textbox", { name: "Question" })).toHaveValue("Long one");
   expect(screen.queryByRole("button", { name: "Stop answering" })).not.toBeInTheDocument();
 });
+
+async function askedChat(user: ReturnType<typeof userEvent.setup>, question = "Seminar prep") {
+  await screen.findByRole("option", { name: "qwen3:4b" });
+  await user.type(screen.getByRole("textbox", { name: "Question" }), question);
+  await user.click(screen.getByRole("button", { name: "Ask" }));
+  await screen.findByText("A model reply.");
+  return screen.getByRole("complementary", { name: "Chats" });
+}
+
+test("renaming from the rail updates the row and the open chat heading", async () => {
+  vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(json(status)).mockResolvedValue(json(reply));
+  const user = userEvent.setup();
+  render(<Assistant visible projectId={null} />);
+  const rail = within(await askedChat(user, "How much saved time?"));
+  await user.click(rail.getByRole("button", { name: "Rename chat How much saved time?" }));
+  const field = rail.getByRole("textbox", { name: "Name for chat How much saved time?" });
+  expect(field).toHaveFocus();
+  await user.clear(field);
+  await user.type(field, "  Weekly review  ");
+  await user.keyboard("{Enter}");
+  expect(rail.getByRole("button", { name: "Weekly review" })).toBeVisible();
+  expect(screen.getByRole("heading", { level: 2, name: "Weekly review" })).toBeVisible();
+  expect(rail.getByRole("button", { name: "Rename chat Weekly review" })).toBeVisible();
+  expect(screen.getByText("A model reply.")).toBeVisible();
+});
+
+test("Escape cancels a rename; a blank name restores the automatic title", async () => {
+  vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(json(status)).mockResolvedValue(json(reply));
+  const user = userEvent.setup();
+  render(<Assistant visible projectId={null} />);
+  const rail = within(await askedChat(user, "Seminar prep"));
+  await user.click(rail.getByRole("button", { name: "Rename chat Seminar prep" }));
+  const field = rail.getByRole("textbox", { name: "Name for chat Seminar prep" });
+  await user.clear(field);
+  await user.type(field, "Temporary name");
+  await user.keyboard("{Escape}");
+  expect(rail.getByRole("button", { name: "Seminar prep" })).toBeVisible();
+  expect(screen.getByRole("heading", { level: 2, name: "Seminar prep" })).toBeVisible();
+  expect(rail.queryByRole("textbox", { name: /Name for chat/ })).not.toBeInTheDocument();
+
+  await user.click(rail.getByRole("button", { name: "Rename chat Seminar prep" }));
+  const again = rail.getByRole("textbox", { name: "Name for chat Seminar prep" });
+  await user.clear(again);
+  await user.type(again, "   ");
+  await user.keyboard("{Enter}");
+  expect(rail.getByRole("button", { name: "Seminar prep" })).toBeVisible();
+  expect(screen.getByRole("heading", { level: 2, name: "Seminar prep" })).toBeVisible();
+});
+
+test("search matches a custom chat name", async () => {
+  vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(json(status)).mockResolvedValue(json(reply));
+  const user = userEvent.setup();
+  render(<Assistant visible projectId={null} />);
+  const rail = within(await askedChat(user, "Seminar prep"));
+  await user.click(rail.getByRole("button", { name: "Rename chat Seminar prep" }));
+  await user.clear(rail.getByRole("textbox", { name: "Name for chat Seminar prep" }));
+  await user.type(rail.getByRole("textbox", { name: "Name for chat Seminar prep" }), "Biology notes{Enter}");
+  const search = rail.getByRole("searchbox", { name: "Search chats" });
+  await user.type(search, "biology");
+  expect(rail.getByRole("heading", { name: "1 result" })).toBeVisible();
+  expect(rail.getByRole("button", { name: "Biology notes" })).toBeVisible();
+  await user.clear(search);
+  await user.type(search, "Seminar prep");
+  expect(rail.getByRole("heading", { name: "1 result" })).toBeVisible();
+  expect(rail.getByRole("button", { name: /^Biology notes/ })).toBeVisible();
+  expect(rail.getByText("Seminar prep")).toBeVisible();
+});
+
+test("renaming leaves messages and an applied proposal card unchanged", async () => {
+  const applied = { operation_id: "op", kind: "complete_task", summary: 'Mark "Essay" complete', applied_at: "x", undoable: true, replayed: false };
+  vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(json(status)).mockResolvedValueOnce(json(proposing)).mockResolvedValueOnce(json(applied));
+  const user = userEvent.setup();
+  render(<Assistant visible projectId={null} />);
+  await ask(user);
+  await user.click(screen.getByRole("button", { name: "Apply" }));
+  expect(await screen.findByText("Applied.")).toBeVisible();
+  const rail = within(screen.getByRole("complementary", { name: "Chats" }));
+  await user.click(rail.getByRole("button", { name: "Rename chat Complete Essay" }));
+  await user.clear(rail.getByRole("textbox", { name: "Name for chat Complete Essay" }));
+  await user.type(rail.getByRole("textbox", { name: "Name for chat Complete Essay" }), "Essay wrap-up{Enter}");
+  expect(screen.getByRole("heading", { level: 2, name: "Essay wrap-up" })).toBeVisible();
+  expect(screen.getByText("A model reply.")).toBeVisible();
+  expect(screen.getByText("Applied.")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Undo" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Apply" })).not.toBeInTheDocument();
+});
+
+test("the open chat heading can rename; blur saves and names are capped at 80 characters", async () => {
+  vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(json(status)).mockResolvedValue(json(reply));
+  const user = userEvent.setup();
+  const view = render(<Assistant visible projectId={null} />);
+  await askedChat(user, "Seminar prep");
+  const head = within(view.container.querySelector(".assistant-pane-head") as HTMLElement);
+  await user.click(head.getByRole("button", { name: "Rename chat Seminar prep" }));
+  const field = head.getByRole("textbox", { name: "Name for chat Seminar prep" });
+  const long = "N".repeat(90);
+  await user.clear(field);
+  await user.type(field, long);
+  expect(field).toHaveValue("N".repeat(80));
+  await user.click(screen.getByRole("textbox", { name: "Question" }));
+  expect(screen.getByRole("heading", { level: 2, name: "N".repeat(80) })).toBeVisible();
+  expect(within(screen.getByRole("complementary", { name: "Chats" })).getByRole("button", { name: "N".repeat(80) })).toBeVisible();
+});

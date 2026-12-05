@@ -116,10 +116,19 @@ function Proposal({ proposal, state, update, onChanged }: {
 
 /** One question and its reply. Chats live only in this page; nothing here is saved. */
 interface Turn { id: string; question: string; reply?: AssistantReply }
-interface Chat { id: string; created: number; turns: Turn[]; pending: Record<string, unknown> | null }
+interface Chat { id: string; created: number; turns: Turn[]; pending: Record<string, unknown> | null; name?: string }
 interface Flight { chatId: string; turnId: string; newChat: boolean }
+const CHAT_NAME_MAX = 80;
 
-const chatTitle = (chat: Chat) => chat.turns[0]?.reply ? chat.turns[0].question : "New chat";
+const derivedTitle = (chat: Chat) => chat.turns[0]?.reply ? chat.turns[0].question : "New chat";
+const chatTitle = (chat: Chat) => {
+  const custom = chat.name?.trim();
+  return custom ? custom : derivedTitle(chat);
+};
+const normalizeChatName = (value: string) => {
+  const trimmed = value.trim().slice(0, CHAT_NAME_MAX);
+  return trimmed || undefined;
+};
 
 const DAY = 86_400_000;
 const monthGroup = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" });
@@ -135,14 +144,55 @@ function groupLabel(created: number, now: number) {
 function searchChats(chats: Chat[], query: string) {
   const needle = query.trim().toLowerCase();
   return chats.flatMap((chat) => {
-    const texts = [chatTitle(chat), ...chat.turns.flatMap((turn) => [turn.question, turn.reply?.answer ?? ""])];
+    const title = chatTitle(chat);
+    const texts = [title, derivedTitle(chat), ...chat.turns.flatMap((turn) => [turn.question, turn.reply?.answer ?? ""])];
     const hit = texts.find((text) => text.toLowerCase().includes(needle));
     if (hit === undefined) return [];
     const at = hit.toLowerCase().indexOf(needle);
     const start = Math.max(0, at - 32);
     const snippet = `${start > 0 ? "…" : ""}${hit.slice(start, at + needle.length + 48)}${at + needle.length + 48 < hit.length ? "…" : ""}`;
-    return [{ chat, snippet: hit === chatTitle(chat) ? null : snippet }];
+    return [{ chat, snippet: hit === title ? null : snippet }];
   });
+}
+
+function RenameField({ value, label, className, onChange, onCommit, onCancel }: {
+  value: string; label: string; className?: string;
+  onChange: (value: string) => void; onCommit: () => void; onCancel: () => void;
+}) {
+  return <input className={`assistant-chat-rename-field${className ? ` ${className}` : ""}`} value={value} maxLength={CHAT_NAME_MAX}
+    aria-label={label} autoFocus onFocus={(event) => event.currentTarget.select()}
+    onChange={(event) => onChange(event.target.value.slice(0, CHAT_NAME_MAX))}
+    onBlur={onCommit}
+    onKeyDown={(event) => {
+      if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onCancel(); }
+      if (event.key === "Enter") { event.preventDefault(); event.stopPropagation(); onCommit(); }
+    }} />;
+}
+
+function ChatRow({ chat, current, snippet, renaming, draft, onOpen, onBeginRename, onDraft, onCommit, onCancel }: {
+  chat: Chat; current: boolean; snippet?: string | null; renaming: boolean; draft: string;
+  onOpen: () => void; onBeginRename: () => void; onDraft: (value: string) => void; onCommit: () => void; onCancel: () => void;
+}) {
+  const title = renaming ? (draft || derivedTitle(chat)) : chatTitle(chat);
+  if (renaming) {
+    return <li>
+      <div className="assistant-chat-item is-renaming">
+        <RenameField value={draft} label={`Name for chat ${chatTitle(chat)}`} onChange={onDraft} onCommit={onCommit} onCancel={onCancel} />
+      </div>
+    </li>;
+  }
+  return <li>
+    <div className={`assistant-chat-item${current ? " is-current" : ""}`}>
+      <button type="button" className={`assistant-chat-row${snippet ? " assistant-chat-result" : ""}`} aria-current={current ? "true" : undefined} onClick={onOpen}>
+        <span className="assistant-chat-title">{title}</span>
+        {snippet ? <span className="assistant-chat-snippet">{snippet}</span> : null}
+      </button>
+      <button type="button" className="assistant-chat-rename assistant-rail-rename" data-rename-chat={chat.id}
+        aria-label={`Rename chat ${title}`} title="Rename" onClick={onBeginRename}>
+        <span className="icon icon-pencil" aria-hidden="true" />
+      </button>
+    </div>
+  </li>;
 }
 
 /** First sentence as the answer's lead line, the rest as body text, when that reads naturally. */
@@ -176,12 +226,16 @@ export function Assistant({ visible, projectId, date, projectName, onChanged, on
   const [cards, setCards] = useState<Record<string, CardState>>({});
   const [query, setQuery] = useState("");
   const [railOpen, setRailOpen] = useState(false);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState("");
+  const [renameSource, setRenameSource] = useState<"rail" | "heading">("rail");
   const request = useRef<AbortController | null>(null);
   const statusRequest = useRef<AbortController | null>(null);
   const flight = useRef<Flight | null>(null);
   const newChatButton = useRef<HTMLButtonElement | null>(null);
   const railToggle = useRef<HTMLButtonElement | null>(null);
   const lastTurn = useRef<HTMLDivElement | null>(null);
+  const renameSession = useRef<{ id: string; draft: string; source: "rail" | "heading" } | null>(null);
 
   const active = chats.find((chat) => chat.id === activeId) ?? null;
   const pending = active?.pending ?? null;
@@ -308,6 +362,40 @@ export function Assistant({ visible, projectId, date, projectName, onChanged, on
     setRailOpen(false);
   }
 
+  function applyRename(id: string, draft: string) {
+    const name = normalizeChatName(draft);
+    setChats((list) => list.map((chat) => chat.id === id ? { ...chat, name } : chat));
+  }
+
+  function endRename(save: boolean) {
+    const session = renameSession.current;
+    if (!session) return;
+    renameSession.current = null;
+    if (save) applyRename(session.id, session.draft);
+    setRenamingId(null);
+    const selector = session.source === "heading"
+      ? `.assistant-pane-head-rename[data-rename-chat="${session.id}"]`
+      : `.assistant-rail-rename[data-rename-chat="${session.id}"]`;
+    window.setTimeout(() => (document.querySelector(selector) as HTMLElement | null)?.focus(), 0);
+  }
+
+  function beginRename(chat: Chat, source: "rail" | "heading") {
+    if (renameSession.current && renameSession.current.id !== chat.id) applyRename(renameSession.current.id, renameSession.current.draft);
+    const draft = (renameSession.current?.id === chat.id ? renameSession.current.draft : chat.name) ?? derivedTitle(chat);
+    renameSession.current = { id: chat.id, draft, source };
+    setRenamingId(chat.id);
+    setRenameSource(source);
+    setRenameDraft(draft);
+    setActiveId(chat.id);
+    setAskError(null);
+  }
+
+  function updateRenameDraft(value: string) {
+    const next = value.slice(0, CHAT_NAME_MAX);
+    setRenameDraft(next);
+    if (renameSession.current) renameSession.current.draft = next;
+  }
+
   useEffect(() => { if (railOpen) newChatButton.current?.focus(); }, [railOpen]);
 
   const updateCard = (key: string) => (next: (current: CardState) => CardState) =>
@@ -346,20 +434,17 @@ export function Assistant({ visible, projectId, date, projectName, onChanged, on
         {results ? <>
           {results.length ? <>
             <h3 className="assistant-rail-group">{results.length} {results.length === 1 ? "result" : "results"}</h3>
-            <ul>{results.map(({ chat, snippet }) => <li key={chat.id}>
-              <button type="button" className="assistant-chat-row assistant-chat-result" aria-current={chat.id === activeId ? "true" : undefined} onClick={() => openChat(chat.id)}>
-                <span className="assistant-chat-title">{chatTitle(chat)}</span>
-                {snippet ? <span className="assistant-chat-snippet">{snippet}</span> : null}
-              </button>
-            </li>)}</ul>
+            <ul>{results.map(({ chat, snippet }) => <ChatRow key={chat.id} chat={chat} current={chat.id === activeId} snippet={snippet}
+              renaming={renamingId === chat.id && renameSource === "rail"} draft={renameDraft}
+              onOpen={() => openChat(chat.id)} onBeginRename={() => beginRename(chat, "rail")}
+              onDraft={updateRenameDraft} onCommit={() => endRename(true)} onCancel={() => endRename(false)} />)}</ul>
           </> : <p className="assistant-rail-note">No chats match “{query.trim()}”. Search looks at chat titles and messages in this window.</p>}
         </> : chats.length ? groups.map((group) => <div key={group.label} className="assistant-rail-section">
           <h3 className="assistant-rail-group">{group.label}</h3>
-          <ul>{group.chats.map((chat) => <li key={chat.id}>
-            <button type="button" className="assistant-chat-row" aria-current={chat.id === activeId ? "true" : undefined} onClick={() => openChat(chat.id)}>
-              <span className="assistant-chat-title">{chatTitle(chat)}</span>
-            </button>
-          </li>)}</ul>
+          <ul>{group.chats.map((chat) => <ChatRow key={chat.id} chat={chat} current={chat.id === activeId}
+            renaming={renamingId === chat.id && renameSource === "rail"} draft={renameDraft}
+            onOpen={() => openChat(chat.id)} onBeginRename={() => beginRename(chat, "rail")}
+            onDraft={updateRenameDraft} onCommit={() => endRename(true)} onCancel={() => endRename(false)} />)}</ul>
         </div>) : <p className="assistant-rail-note">Your chats will appear here.</p>}
       </div>
     </aside>
@@ -372,7 +457,16 @@ export function Assistant({ visible, projectId, date, projectName, onChanged, on
             aria-label={railOpen ? "Hide chats" : "Show chats"} title={railOpen ? "Hide chats" : "Show chats"} onClick={() => railOpen ? closeRail() : setRailOpen(true)}>
             <span className="icon icon-sidebar" aria-hidden="true" />
           </button>
-          <h2 className={active ? undefined : "visually-hidden"}>{active ? chatTitle(active) : "New chat"}</h2>
+          {active && renamingId === active.id && renameSource === "heading"
+            ? <RenameField value={renameDraft} label={`Name for chat ${chatTitle(active)}`} onChange={updateRenameDraft}
+              onCommit={() => endRename(true)} onCancel={() => endRename(false)} />
+            : <>
+              <h2 className={active ? undefined : "visually-hidden"}>{active ? (renamingId === active.id ? renameDraft : chatTitle(active)) : "New chat"}</h2>
+              {active ? <button type="button" className="assistant-chat-rename assistant-pane-head-rename" data-rename-chat={active.id}
+                aria-label={`Rename chat ${chatTitle(active)}`} title="Rename" onClick={() => beginRename(active, "heading")}>
+                <span className="icon icon-pencil" aria-hidden="true" />
+              </button> : null}
+            </>}
         </header>
         <p className="assistant-context">{context}</p>
 

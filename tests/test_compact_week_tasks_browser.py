@@ -24,7 +24,7 @@ def test_compact_week_reopen_failure_retry(browser, evidence, tmp_path, width, t
                     return
             route.continue_()
         page.route(f"**/api/tasks/{task['id']}/completion", handle)
-        page.goto(service.url)
+        page.goto(service.url + "/#plan")
         page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Week").click()
         card = page.locator(".planned-card").filter(has_text="Read primary source")
         checkbox = card.get_by_role("checkbox")

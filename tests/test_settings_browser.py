@@ -50,7 +50,7 @@ def test_settings_returns_to_work_and_preserves_countdown(browser, evidence, set
         _, task = http_json("POST", settings_url + "/api/tasks", {
             "title": "Read the primary source", "project_id": project["id"],
         })
-        page.goto(settings_url)
+        page.goto(settings_url + "/#plan")
         nav = page.get_by_role("navigation", name="Main navigation")
         settings = nav.get_by_role("link", name="Settings")
         heading = page.get_by_role("heading", name="Settings", exact=True)

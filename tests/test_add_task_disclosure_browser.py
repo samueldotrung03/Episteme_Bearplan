@@ -10,7 +10,7 @@ def test_escape_does_not_hide_in_flight_save(browser, tmp_path):
     service = Service(tmp_path / "task-dialog-busy", free_port()).start()
     page = browser.new_page()
     try:
-        page.goto(service.url)
+        page.goto(service.url + "/#plan")
         page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Projects").click()
         page.get_by_role("button", name="+ Add task", exact=True).click()
         page.get_by_label("Title", exact=True).fill("Save in progress")
@@ -33,7 +33,7 @@ def test_task_dialog_keeps_draft_and_traps_keyboard(browser, evidence, tmp_path,
     service = Service(tmp_path / f"task-dialog-{width}-{theme}", free_port()).start()
     page = browser.new_page(viewport={"width": width, "height": 900}, color_scheme=theme)
     try:
-        page.goto(service.url)
+        page.goto(service.url + "/#plan")
         page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Projects").click()
         add = page.get_by_role("button", name="+ Add task", exact=True)
         add.click()
@@ -73,7 +73,7 @@ def test_add_task_retry_cancel_and_focus(browser, evidence, tmp_path, width, the
         route.continue_()
     page.route("**/api/task-captures", handle)
     try:
-        page.goto(service.url)
+        page.goto(service.url + "/#plan")
         page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Projects").click()
         add = page.get_by_role("button", name="+ Add task", exact=True)
         expect(page.get_by_label("Title", exact=True)).to_have_count(0)

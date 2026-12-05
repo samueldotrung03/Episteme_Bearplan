@@ -1,4 +1,5 @@
 import { useId, useRef, useState, type ReactNode } from "react";
+import { EmptyState } from "./EmptyState";
 import "./atelier-done-badges.css";
 
 export type DoneTask = {
@@ -228,7 +229,7 @@ export function DoneView({ doneWeeks, doneCompleted, doneUnplanned, today, onReo
       <p>{error}</p>
       {onRetry ? <button type="button" className="done-retry" onClick={onRetry}>Try again</button> : null}
     </div> : null}
-    {!listed && !loading && !error ? <p className="done-empty">No completed tasks yet.</p> : null}
+    {!listed && !loading && !error ? <EmptyState hint="Complete a task to see it here." /> : null}
     {listed ? <div className="done-groups">
       {groups.map((year) => <section key={year.year} className="done-year" aria-label={String(year.year)}>
         <h3>{year.year}</h3>

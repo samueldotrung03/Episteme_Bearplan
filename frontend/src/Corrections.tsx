@@ -2,6 +2,7 @@ import { formatStamp } from "./Countdown";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { ApiError, applyCorrection, getSavedSessions, previewCorrection, type CorrectionDraft, type CorrectionPreview, type PendingCorrection, type SavedSession } from "./api";
+import { EmptyState } from "./EmptyState";
 import { savedDuration } from "./savedTime";
 import { compactDuration } from "./statsModel";
 
@@ -44,9 +45,9 @@ function parseSeconds(value: string): number {
 
 type Toast = { saved: string; title: string; coins: string | null; sessionId: string | null };
 
-export function Corrections({ visible, onApplied, onReveal, toastVisible = visible, title = "Recent sessions", emptyLabel = "No saved sessions yet.", include }: {
+export function Corrections({ visible, onApplied, onReveal, toastVisible = visible, title = "Recent sessions", emptyHint = "Finish a focus session to see it here.", include }: {
   visible: boolean; onApplied: () => void; onReveal?: () => void; toastVisible?: boolean;
-  title?: string; emptyLabel?: string; include?: (session: SavedSession) => boolean;
+  title?: string; emptyHint?: string; include?: (session: SavedSession) => boolean;
 }) {
   const [sessions, setSessions] = useState<SavedSession[] | null>(null);
   const [selected, setSelected] = useState<SavedSession | null>(null);
@@ -188,7 +189,7 @@ export function Corrections({ visible, onApplied, onReveal, toastVisible = visib
       <p>A correction request is awaiting a confirmed response. Retry this exact request to check its saved result, including after reload.</p>
       <button type="button" className="atelier-stats-button atelier-stats-button-primary" disabled={busy} onClick={() => void save(pending)}>Retry correction</button>
     </div> : null}
-    {shown && shown.length === 0 ? <p className="atelier-sessions-note">{emptyLabel}</p> : null}
+    {shown && shown.length === 0 && !loading ? <EmptyState hint={emptyHint} /> : null}
     {shown && shown.length > 0 ? <ul className="atelier-sessions-list" aria-label="Saved sessions">{shown.map((session) => {
       const open = !pending && selected?.id === session.id;
       const locked = busy || Boolean(pending) || Boolean(selected) || Boolean(session.blocked_reason);

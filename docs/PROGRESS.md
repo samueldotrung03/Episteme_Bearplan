@@ -1,13 +1,48 @@
 # BearPlans — current progress
 
-Updated November 29, 2026. Read [AGENTS.md](../AGENTS.md) before resuming.
+Updated December 4, 2026. Read [AGENTS.md](../AGENTS.md) before resuming.
 Finished work and evidence are in [COMPLETED.md](COMPLETED.md); this file is the
 single current handoff.
 
-## Done, not committed: tests updated after pulling the Nov 29 commits (Dec 1)
+## Done: four interface changes (Dec 4)
+
+On December 4, 2026 the user asked to combine four already-verified frontend
+changes into this workspace so they can commit once. Committed as `0bd035a` on
+`ao/dev/task-combine-four/root` and merged into main. Independent verification
+recorded all four as PASS and the combination as clean. Applied in order: chat
+rename, dark-mode logos/icons, “No data recorded” empty states, Feed page with
+Run sync. No patch conflicts.
+
+Reviews: [assistant chat rename](reviews/2026-12-04-assistant-chat-rename.md),
+[dark-mode logos/icons](reviews/2026-12-04-dark-mode-icons.md),
+[“No data recorded” empty states](reviews/2026-12-04-no-data-empty-states.md),
+[Feed page with Run sync](reviews/2026-12-04-feed-page.md).
+
+Six user-owned gates stay open (G-14, G-16, G-18, G-04, G-05, G-06). None were
+closed or deferred.
+
+The Keep-draft focus race is covered by `waitFor` (empty-states and the Dec 1
+test commit) plus `/#plan` in `beforeEach` (Feed). The eight stale e2e locators
+on base `12aee2d` (Forest / Recent sessions on Track, Stats `h2`) are rewritten
+in `12d091b` (`open_forest` / `open_track`) and merged with this work:
+`test_forest_recovery_early_finish_retry_and_restart`,
+`test_six_trees_share_one_plot_and_a_new_session_appends`,
+`test_a_dense_forest_keeps_every_tree_readable`,
+`test_shop_lost_response_reload_stale_balance_species_and_restart`,
+`test_wide_layout_uses_the_window_and_keeps_narrow_screens`,
+`test_statistics_known_totals_navigation_layout_retry_and_restart`,
+`test_reviewed_correction_lost_response_reload_reversal_and_restart`,
+`test_real_one_minute_countdown_expires_with_browser_closed`.
+
+Smoke on disposable data, port 8795: Feed opens first; Assistant rename
+works; Appearance=Dark shows the nocturne lotus; Track → Streak details
+says “No data recorded”. Instance stopped.
+
+## Done: tests updated after pulling the Nov 29 commits (Dec 1)
 
 On December 1, 2026 the user asked to pull GitHub (now at 12aee2d), then said
 "Yes, investigate" the failures and "Yes, rewrite them". No app code changed.
+Committed as `12d091b`.
 - Vitest: one App.test assertion checked focus before the requestAnimationFrame
   focus restore ran; it now waits (`await waitFor`).
 - Eight browser tests targeted the pre-Atelier screens. New helpers in
@@ -26,13 +61,13 @@ On December 1, 2026 the user asked to pull GitHub (now at 12aee2d), then said
   under a project filter would leave out that project's older sessions. Not
   changed.
 
-## Active work: Stats Dashboard and Forest (Nov 29)
+## Earlier: Stats Dashboard and Forest (Nov 29)
 
 On November 29, 2026 the user said “okay, go ahead and execute the plan.” Stats now
 opens on a Dashboard and Forest switch, with one day range, one project filter,
-History on the Dashboard, and an Appearance setting. Six user-owned gates stay
-open (G-14, G-16, G-18, G-04, G-05, G-06). None were closed or deferred. Not
-committed. Disposable app: http://127.0.0.1:8771/.
+History on the Dashboard, and an Appearance setting. Committed in `1f33fc5`.
+Six user-owned gates stay open (G-14, G-16, G-18, G-04, G-05, G-06). None were
+closed or deferred.
 [Review](reviews/2026-11-29-stats-dashboard-forest.md).
 
 ## Earlier: missing screens on the combined app (Nov 29)
@@ -40,18 +75,18 @@ committed. Disposable app: http://127.0.0.1:8771/.
 On November 29, 2026 the user asked: "what about assistant, setting, the forest
 3d layer that contains tree, besides, check all the new update that are not in
 the current app". Assistant, Settings, the isometric forest plot, and the shared
-Plan header were copied from episteme-12. The new tree drawings stayed. Six
-user-owned gates stay open (G-14, G-16, G-18, G-04, G-05, G-06). None were
-closed or deferred. Not committed. Disposable app: http://127.0.0.1:8771/.
+Plan header were copied from episteme-12. The new tree drawings stayed.
+Committed in `dd823fa`. Six user-owned gates stay open (G-14, G-16, G-18, G-04,
+G-05, G-06). None were closed or deferred.
 [Review](reviews/2026-11-29-missing-screens.md).
 
 ## Earlier: Atelier interface and tree art (Nov 29)
 
 On November 29, 2026 the user said "ok go ahead" to putting the already-built
 Atelier interface and the new trees into one app and opening it. This worktree
-combines that interface with the tree artwork. Six user-owned gates stay open
-(G-14, G-16, G-18, G-04, G-05, G-06). None were closed or deferred. Not
-committed. Disposable app: http://127.0.0.1:8771/ with a copied pine forest.
+combines that interface with the tree artwork. Committed in `dd823fa`. Six
+user-owned gates stay open (G-14, G-16, G-18, G-04, G-05, G-06). None were
+closed or deferred.
 [Review](reviews/2026-11-29-atelier-and-trees.md).
 
 ## Earlier: restyle-only Atelier screens A5–A10 (Nov 15, code superseded)

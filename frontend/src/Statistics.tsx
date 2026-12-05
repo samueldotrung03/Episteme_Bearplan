@@ -9,6 +9,7 @@ import {
   monthRange, previousMonthAverage, savedOn, serviceDay, sumBetween, weekOf, wholeMinutes, yearRange,
 } from "./statsModel";
 import { DayCalendar } from "./DayCalendar";
+import { EmptyState } from "./EmptyState";
 import "./atelier-stats.css";
 
 type Range = { start: string; end: string };
@@ -359,10 +360,10 @@ function Dashboard({ base, shown, streak, visible, includeSession, onApplied }: 
     <FocusChart dates={eachDay(shown.range.start, shown.range.end)} saved={saved} today={base.today}
       goal={streak ? wholeMinutes(streak.threshold_microseconds) : null}
       average={weekChart ? previousMonthAverage(savedOn(base), week.start) : null}
-      emptyTitle={weekChart ? "No focus yet this week" : "No focus in this range"} />
+      emptyHint={weekChart ? "Start a timer on Today and each day’s minutes appear here." : "Saved focus in this range will appear here."} />
     {weeks.length ? <ByClosedWeek state={shown.report} saved={saved} /> : null}
     <Corrections visible={visible} onApplied={onApplied} toastVisible={visible} title="History"
-      emptyLabel="No sessions are in this view." include={includeSession} />
+      emptyHint="Saved sessions in this range will appear here." include={includeSession} />
   </>;
 }
 
@@ -377,9 +378,9 @@ function Tile({ label, value, exact, caption, hero = false }: { label: string; v
 const PLOT = 180;
 const LABEL_GAP = 15;
 
-function FocusChart({ dates, saved, today, goal, average, emptyTitle }: {
+function FocusChart({ dates, saved, today, goal, average, emptyHint }: {
   dates: string[]; saved: Map<string, number>; today: string; goal: number | null;
-  average: { month: string; minutes: number | null } | null; emptyTitle: string;
+  average: { month: string; minutes: number | null } | null; emptyHint: string;
 }) {
   const days = dates.map((date) => ({
     date, future: date > today,
@@ -400,7 +401,7 @@ function FocusChart({ dates, saved, today, goal, average, emptyTitle }: {
   const tickLabels = ticks.filter((tick) => !refs.some((ref) => Math.abs(ref.at - y(tick)) < LABEL_GAP))
     .map((tick) => ({ tick, text: tick === top ? `${tick} min` : String(tick) }));
   const titleId = useId();
-  const headline = empty ? emptyTitle : average
+  const headline = average
     ? `Today ${compactMinutes(todayMinutes)} · ${average.minutes !== null ? `${average.month} average ${average.minutes} min a day` : `no focus saved in ${average.month} to average yet`}`
     : `Today ${compactMinutes(todayMinutes)}`;
   const wide = dates.length > 14;
@@ -408,9 +409,9 @@ function FocusChart({ dates, saved, today, goal, average, emptyTitle }: {
   return <section className="atelier-stats-card atelier-stats-chart" aria-labelledby={titleId}>
     <div className="atelier-stats-chart-head">
       <h3 id={titleId}>Focus per day</h3>
-      <p>{headline}</p>
+      {empty ? null : <p>{headline}</p>}
     </div>
-    <div className={`atelier-stats-chart-scroll${wide ? " is-wide" : ""}`}>
+    {empty ? <EmptyState className="atelier-stats-chart-empty" hint={emptyHint} /> : <div className={`atelier-stats-chart-scroll${wide ? " is-wide" : ""}`}>
       <div className="atelier-stats-plot" style={{ "--bar-count": String(dates.length) } as CSSProperties}>
         <div className="atelier-stats-plot-area" aria-hidden="true">
           {ticks.filter((tick) => tick > 0).map((tick) => <span key={tick} className="atelier-stats-gridline" style={{ top: y(tick) }} />)}
@@ -431,9 +432,8 @@ function FocusChart({ dates, saved, today, goal, average, emptyTitle }: {
             <span className="atelier-stats-day" aria-hidden="true">{dayLabel(day.date)}</span>
           </li>)}
         </ol>
-        {empty ? <p className="atelier-stats-chart-empty">Start a timer on Today and each day’s minutes appear here.</p> : null}
       </div>
-    </div>
+    </div>}
   </section>;
 }
 

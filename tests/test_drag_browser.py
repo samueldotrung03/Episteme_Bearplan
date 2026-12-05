@@ -136,7 +136,7 @@ def test_native_move_alt_move_cancel_controls_keyboard_and_narrow_days(browser, 
         placement_requests = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.on("request", lambda request: placement_requests.append(request.method) if "/api/placements" in request.url and request.method != "GET" else None)
-        page.goto(service.url)
+        page.goto(service.url + "/#plan")
         page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Week").click()
         expect(handle(page, task["title"], monday)).to_be_visible()
         expect(day_column(page, monday).locator(".planned-context")).to_have_text("Inbox / Seminar paper")
@@ -317,7 +317,7 @@ def test_native_drag_failures_stale_conflicts_and_closed_source(browser, evidenc
         page.set_default_timeout(5000)
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
-        page.goto(service.url)
+        page.goto(service.url + "/#plan")
         page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Week").click()
         expect(handle(page, task["title"], monday)).to_be_visible()
         check_board_dates(page, placements=1)
@@ -405,7 +405,7 @@ def test_within_day_reorder_keeps_time_conflict_retries_and_closed_week_is_read_
         page.set_default_timeout(5000)
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
-        page.goto(service.url)
+        page.goto(service.url + "/#plan")
         page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Week").click()
         for width in (640, 800, 1440):
             page.set_viewport_size({"width": width, "height": 900})

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { ApiError, getStreaks, type StreakState } from "./api";
+import { EmptyState } from "./EmptyState";
 
 // Service dates are calendar dates. UTC formatting prevents the browser's zone
 // from shifting them, including when the browser and service are on different days.
@@ -81,6 +82,7 @@ export function DailyStreak({ visible, lastSessionId, compact = false }: { visib
 
   const today = state?.days.find((day) => day.date === state.today);
   const active = today?.active_microseconds ?? 0;
+  const recorded = Boolean(state && (state.current_streak > 0 || state.days.some((day) => day.active_microseconds > 0)));
 
   if (compact) return <CompactStreak state={state} loading={loading} error={error} onRefresh={() => void refresh()} />;
 
@@ -91,7 +93,8 @@ export function DailyStreak({ visible, lastSessionId, compact = false }: { visib
     </div>
     {loading ? <p className="muted" role="status">Loading daily streak…</p> : null}
     {error ? <p className="error" role="alert">{error}{state ? " Showing the last loaded progress." : ""}</p> : null}
-    {state ? <>
+    {state && !recorded && !loading ? <EmptyState hint="Finish a focus session to start your streak." /> : null}
+    {state && recorded ? <>
       <p className="streak-count"><strong>{state.current_streak}</strong> {state.current_streak === 1 ? "day" : "days"} in your current streak</p>
       <p className="muted">{state.streak_through ? <>Through <time dateTime={state.streak_through}>{dayLabel.format(asDate(state.streak_through))}</time>. </> : null}
         {today?.qualified ? "Today qualifies." : state.current_streak > 0 ? "Today can still qualify; your streak through yesterday stays intact." : "Save 60 active minutes in a day to begin a streak."}</p>

@@ -133,6 +133,7 @@ test("direct Track navigation selects unscheduled leaves and enforces whole minu
 
 test("leaf Start tracking opens Track with that task and keeps the duration across navigation", async () => {
   service();
+  window.history.replaceState(null, "", "/#plan");
   const user = userEvent.setup();
   render(<App />);
   fireEvent.click(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("button", { name: "Projects" }));
@@ -165,6 +166,7 @@ test("new-session choices include scheduled and unscheduled incomplete leaves ac
 
 test("completed project leaves hide new-session entry", async () => {
   const { calls } = service(empty(), { ...plan, tasks: [{ ...task, completed: true }] });
+  window.history.replaceState(null, "", "/#plan");
   render(<App />);
   fireEvent.click(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("button", { name: "Projects" }));
   expect(await screen.findByLabelText(task.title)).toBeChecked();
@@ -233,6 +235,7 @@ test.each(["running", "paused", "needs_review"] as const)("completing a task pre
   const active = running({ state, deadline_at: state === "running" ? "2026-10-16T16:01:00.000000Z" : null });
   const { holder, calls } = service(active, { ...plan, tasks: [task] });
   const user = userEvent.setup();
+  window.history.replaceState(null, "", "/#plan");
   render(<App />);
   const compact = await screen.findByRole("complementary", { name: "Active countdown" });
   fireEvent.click(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("button", { name: "Projects" }));
@@ -279,6 +282,7 @@ test("starting from the same task again reselects it after a different Track cho
     return original(input, init);
   });
   const user = userEvent.setup();
+  window.history.replaceState(null, "", "/#plan");
   render(<App />);
   fireEvent.click(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("button", { name: "Projects" }));
   await user.click(await screen.findByRole("button", { name: "Start tracking" }));
@@ -310,6 +314,7 @@ test("direct Track exposes a task-choice load failure and retries without changi
 
 test("the compact timer remains available while Plan operations are usable", async () => {
   service(running());
+  window.history.replaceState(null, "", "/#plan");
   const user = userEvent.setup();
   render(<App />);
   fireEvent.click(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("button", { name: "Projects" }));
@@ -720,6 +725,7 @@ test("an older running service explains how to enable the shop while Pine tracki
 test("Start from Plan sets the countdown to the task's estimate", async () => {
   const estimated = { ...task, estimate_minutes: 40 };
   service(empty(), { ...plan, tasks: [estimated], placements: [{ id: "placement", task_id: LEAF, planned_date: plan.today, created_at: NOW, updated_at: NOW, revision: 1 }] });
+  window.history.replaceState(null, "", "/#plan");
   const user = userEvent.setup();
   render(<App />);
   await user.click(await screen.findByRole("button", { name: `Start ${estimated.title}` }));

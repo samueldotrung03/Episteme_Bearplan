@@ -169,14 +169,11 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  background: url("./assets/atelier/hatch-lines.svg") left center / auto 100% repeat-x;
+  background-color: currentColor;
+  -webkit-mask: url("./assets/atelier/hatch-lines.svg") left center / auto 100% repeat-x;
+  mask: url("./assets/atelier/hatch-lines.svg") left center / auto 100% repeat-x;
+  mask-mode: alpha;
 }
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .track-screen.track-screen .track-rail-excluded { filter: invert(1); }
-}
-
-:root[data-theme="dark"] .track-screen.track-screen .track-rail-excluded { filter: invert(1); }
 
 @media (prefers-reduced-motion: reduce) {
   .track-screen.track-screen .track-rail-fill { transition: none; }

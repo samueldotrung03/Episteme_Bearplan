@@ -132,7 +132,8 @@ test("loading, older-service failure and empty retry remain usable", async () =>
   await act(async () => resolve(json({}, 404)));
   expect(await screen.findByRole("alert")).toHaveTextContent("Restart BearPlans");
   await user.click(screen.getByRole("button", { name: "Refresh saved sessions" }));
-  expect(await screen.findByText("No saved sessions yet.")).toBeVisible();
+  expect(await screen.findByText("No data recorded")).toBeVisible();
+  expect(screen.getByText("Finish a focus session to see it here.")).toBeVisible();
 });
 
 test("one queued retry cannot delete another tab's pending request", async () => {

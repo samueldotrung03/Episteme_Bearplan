@@ -371,19 +371,7 @@
 }
 
 .atelier-stats-chart-empty {
-  position: absolute;
-  top: 36px;
-  left: 0;
-  right: 56px;
-  height: 180px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0 var(--space-4);
-  color: var(--color-ink-muted);
-  font-size: 13px;
-  line-height: 1.5;
-  text-align: center;
+  margin: 0 var(--space-4) var(--space-4);
 }
 
 /* Collapsed breakdowns (6:217 Disclosure) and their open tables (102:18488–102:18835). */

@@ -224,3 +224,31 @@ test("purchase is not sent if its retry request cannot be persisted before sendi
   expect(await screen.findByRole("alert")).toHaveTextContent("No purchase was sent");
   expect(fetcher.mock.calls.every(([, init]) => !init?.method)).toBe(true);
 });
+
+test("coin history with no entries uses the shared empty state and keeps the catalog", async () => {
+  vi.spyOn(globalThis, "fetch").mockResolvedValue(json(state({ recent_entries: [] })));
+  render(<Harness />);
+  expect(await screen.findByText("No data recorded")).toBeVisible();
+  expect(screen.getByText("Finish a focus session to earn coins.")).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Pine" })).toBeVisible();
+  expect(screen.getByText("Recent coin activity").closest("details")).toHaveAttribute("open");
+});
+
+test("coin history with entries lists them and hides the empty state", async () => {
+  vi.spyOn(globalThis, "fetch").mockResolvedValue(json(state({
+    recent_entries: [{ id: "entry-1", kind: "session_award", amount: 25, session_id: "s1", species: null, created_at: "2026-12-04T20:00:00.000000Z" }],
+  })));
+  const user = userEvent.setup();
+  render(<Harness />);
+  await user.click(await screen.findByText("Recent coin activity"));
+  expect(screen.getByText("Session saved")).toBeVisible();
+  expect(screen.getByText("+25 coins")).toBeVisible();
+  expect(screen.queryByText("No data recorded")).not.toBeInTheDocument();
+});
+
+test("loading the shop does not pretend coin activity is empty", () => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise(() => {}));
+  render(<Harness />);
+  expect(screen.getByRole("status")).toHaveTextContent("Loading coins and species");
+  expect(screen.queryByText("No data recorded")).not.toBeInTheDocument();
+});

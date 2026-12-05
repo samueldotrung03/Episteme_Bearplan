@@ -1,5 +1,56 @@
 # BearPlans — completed work log
 
+## 2026-12-04 — Four interface changes combined (chat rename, dark logos, empty states, Feed)
+
+Combined four already-verified frontend slices. Base `12aee2d`. Applied in order:
+Assistant chat rename, dark-mode logos/icons, “No data recorded” empty states,
+Feed page with Run sync. No patch conflicts. Untracked `shop-annotated.png` from
+the empty-states worktree was not brought in. Committed as `0bd035a` on
+`ao/dev/task-combine-four/root` and merged into main.
+
+Reviews:
+[assistant chat rename](reviews/2026-12-04-assistant-chat-rename.md),
+[dark-mode logos/icons](reviews/2026-12-04-dark-mode-icons.md),
+[“No data recorded” empty states](reviews/2026-12-04-no-data-empty-states.md),
+[Feed page with Run sync](reviews/2026-12-04-feed-page.md).
+
+**Changed files (summary):** Assistant rename UI/CSS/tests; appearance/favicon
+and BrandMark for dark logos; shared `EmptyState` on Track streak details,
+Forest, Shop coin history, Stats Focus/History, and Plan Done; Feed landing
+(`Feed.tsx`, `feedModel.ts`, `feedSync.ts`, nav default `#feed`) plus Plan-first
+e2e `goto /#plan`; four review files and their evidence PNGs; this log and
+`docs/PROGRESS.md`.
+
+**Checks (this combination, macOS, disposable data, before merging the Dec 1
+test rewrites):**
+
+- `npm --prefix frontend test` — **362 passed, 1 skipped** (pre-existing
+  ConnectionPanels `it.skip`).
+- `python3 tools/check.py --fast` — **PASS** in 110.8s (typecheck; 362 passed /
+  1 skipped; build; 1132 passed, 1 skipped, 81 deselected).
+- `python3 tools/check.py` (full) — typecheck, frontend tests, and build PASS;
+  backend/browser **8 failed, 1205 passed, 1 skipped**. The eight failures were
+  the known pre-existing stale locators on base `12aee2d` (Forest / Recent
+  sessions on Track, Stats `h2`); rewritten in `12d091b` and merged with this
+  work:
+  `test_forest_recovery_early_finish_retry_and_restart`,
+  `test_six_trees_share_one_plot_and_a_new_session_appends`,
+  `test_a_dense_forest_keeps_every_tree_readable`,
+  `test_shop_lost_response_reload_stale_balance_species_and_restart`,
+  `test_wide_layout_uses_the_window_and_keeps_narrow_screens`,
+  `test_statistics_known_totals_navigation_layout_retry_and_restart`,
+  `test_reviewed_correction_lost_response_reload_reversal_and_restart`,
+  `test_real_one_minute_countdown_expires_with_browser_closed`.
+  `App.test.tsx` Keep-draft focus is covered with `waitFor`.
+
+**Smoke (disposable data `/tmp/bearplans-combine-sNJefK`, port 8795):** Feed
+opens first; Assistant heading rename “Weekly review” → “Sprint planning”
+(messages unchanged); Appearance=Dark shows the nocturne lotus; Track →
+Streak details heading “No data recorded”. Stopped after the walkthrough.
+Never used port 8771 or the real data folder; no bCourses/Google refresh.
+
+Open: six user-owned gates (G-14, G-16, G-18, G-04, G-05, G-06).
+
 ## 2026-11-15 — Atelier restyle-only screens A5–A10; gate rule change
 
 User decisions (Nov 15): restyle-only Atelier screens no longer open their own
@@ -28,7 +79,10 @@ passes alone. A run after A10 failed
 `test_assistant_sources_keyboard_narrow_failure_and_cancel` (sources now in a
 closed disclosure); test opens it with the keyboard, passes alone. Final
 `python3 tools/check.py`: all 4 steps passed (typecheck; 229 frontend tests;
-build; 1186 backend/browser passed, 1 skipped; 318 s). Commit: not yet (user commits).
+build; 1186 backend/browser passed, 1 skipped; 318 s). Reviews, evidence, gate
+notes and the later Stats/Forest browser-test rewrites are in `12d091b`. The
+A5–A10 application code was superseded by the Nov 29 Atelier commits and was
+not merged.
 
 ## 2026-11-14 — Gates G-15 and G-17 passed; G-14/G-16 fixes
 
