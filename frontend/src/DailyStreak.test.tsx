@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, vi } from "vitest";
 import { DailyStreak } from "./DailyStreak";
+import { NO_DATA_RECORDED } from "./EmptyState";
 import type { StreakState } from "./api";
 
 const HOUR = 3_600_000_000;
@@ -88,9 +89,9 @@ test("the service calendar and timezone replace stale browser-day assumptions on
   render(<DailyStreak visible lastSessionId={null} />);
   await screen.findByRole("progressbar");
   fireEvent.focus(window);
-  expect(await screen.findByRole("progressbar", { name: "Today · Oct 22: 0 min of 60 min saved" })).toBeVisible();
-  expect(screen.getByText(/Dates use Pacific\/Auckland/)).toBeVisible();
-  expect(screen.getByText(/Save 60 active minutes in a day to begin a streak/)).toBeVisible();
+  expect(await screen.findByText(NO_DATA_RECORDED)).toBeVisible();
+  expect(screen.getByText("Finish a focus session to start your streak.")).toBeVisible();
+  expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
   expect(fetcher).toHaveBeenCalledTimes(2);
 });
 
@@ -176,6 +177,30 @@ test("compact Today streak shows saved minutes and accessible day states", async
   expect(dots[6]).not.toHaveClass("missed");
   expect(dots[6]).not.toHaveClass("qualified");
   expect(within(region).getByLabelText(/Oct 21: not qualified, today/)).toBeInTheDocument();
+});
+
+test("streak details with no saved minutes show the shared empty state", async () => {
+  vi.spyOn(globalThis, "fetch").mockResolvedValue(json(streak({
+    current_streak: 0, streak_through: null,
+    days: [{ date: "2026-10-21", active_microseconds: 0, qualified: false }],
+  })));
+  render(<DailyStreak visible lastSessionId={null} />);
+  expect(await screen.findByText(NO_DATA_RECORDED)).toBeVisible();
+  expect(screen.getByText("Finish a focus session to start your streak.")).toBeVisible();
+  expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+  expect(screen.queryByText(currentStreak(0))).not.toBeInTheDocument();
+});
+
+test("loading and a failed read stay distinct from the empty streak", async () => {
+  let finish!: (value: Response) => void;
+  vi.spyOn(globalThis, "fetch").mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }))
+    .mockResolvedValueOnce(json({ error: { message: "Saved sessions could not be read." } }, 503));
+  render(<DailyStreak visible lastSessionId={null} />);
+  expect(screen.getByRole("status")).toHaveTextContent("Loading daily streak");
+  expect(screen.queryByText(NO_DATA_RECORDED)).not.toBeInTheDocument();
+  await act(async () => finish(json({ error: { message: "Saved sessions could not be read." } }, 503)));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Saved sessions could not be read.");
+  expect(screen.queryByText(NO_DATA_RECORDED)).not.toBeInTheDocument();
 });
 
 test("compact streak handles invalid service data and allows retry", async () => {

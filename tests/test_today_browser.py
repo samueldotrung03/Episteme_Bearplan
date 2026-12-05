@@ -35,11 +35,13 @@ def test_today_completion_reopen_and_focus(browser, evidence, tmp_path, width, t
         page = context.new_page()
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
-        page.goto(service.url)
+        page.goto(service.url + "/#plan")
         nav = page.get_by_role("navigation", name="Main navigation")
-        # Atelier app bar: four destinations plus Settings; bCourses and Google live in Settings.
-        for name in ("Plan", "Track", "Stats", "Assistant", "Settings"):
+        # Atelier app bar: Feed first, then Plan, Track, Stats, Assistant, plus Settings.
+        # bCourses and Google live in Settings.
+        for name in ("Feed", "Plan", "Track", "Stats", "Assistant", "Settings"):
             expect(nav.get_by_role("link", name=name, exact=True)).to_be_visible()
+        expect(nav.get_by_role("link", name="Plan")).to_have_attribute("aria-current", "page")
         for name in ("bCourses", "Google"):
             expect(nav.get_by_role("link", name=name, exact=True)).to_have_count(0)
         settings_icon = nav.get_by_role("link", name="Settings").locator(".icon")
@@ -101,7 +103,7 @@ def test_today_many_tasks_remain_reachable_and_start_correct_task(browser, tmp_p
             http_json("POST", service.url + "/api/placements", {"task_id": task["id"], "planned_date": planning["today"]})
             last = task
         page = context.new_page()
-        page.goto(service.url)
+        page.goto(service.url + "/#plan")
         today = page.get_by_role("region", name="Today")
         expect(today.get_by_text("7 unfinished · 0 complete · your order", exact=True)).to_be_visible()
         start = today.get_by_role("button", name="Start Sample task 7")
@@ -123,7 +125,7 @@ def test_plan_views_preserve_draft_and_week(browser, evidence, tmp_path, width, 
     service = Service(tmp_path / f"plan-views-{width}", free_port()).start()
     page = browser.new_page(viewport={"width": width, "height": 900}, color_scheme=theme)
     try:
-        page.goto(service.url)
+        page.goto(service.url + "/#plan")
         nav = page.get_by_role("navigation", name="Plan views")
         today = nav.get_by_role("button", name="Today")
         week = nav.get_by_role("button", name="Week")
@@ -176,7 +178,7 @@ def test_today_earlier_unfinished_move_to_today(browser, evidence, tmp_path, wid
             _, task = http_json("POST", service.url + "/api/tasks", {"title": title, "project_id": project["id"], "estimate_minutes": 30})
             code, _ = http_json("POST", service.url + "/api/placements", {"task_id": task["id"], "planned_date": (today - dt.timedelta(days=offset)).isoformat()})
             assert code < 300
-        page.goto(service.url)
+        page.goto(service.url + "/#plan")
         today_view = page.get_by_role("region", name="Today")
         toggle = today_view.get_by_role("button", name="Earlier unfinished · 2")
         expect(toggle).to_be_visible()
@@ -210,7 +212,7 @@ def test_today_reorder_keeps_start_time_and_a_conflict_can_be_retried(browser, t
         _, second = http_json("POST", service.url + "/api/placements", {"task_id": afternoon["id"], "planned_date": planning["today"]})
         assert http_json("PUT", service.url + f"/api/placements/{first['id']}/time", {"start_time": "14:00"})[0] == 200
         assert http_json("PUT", service.url + f"/api/placements/{second['id']}/time", {"start_time": "09:30"})[0] == 200
-        page.goto(service.url)
+        page.goto(service.url + "/#plan")
         today = page.get_by_role("region", name="Today")
         expect(today.get_by_text("14:00", exact=True)).to_be_visible()
         expect(today.get_by_text("09:30", exact=True)).to_be_visible()

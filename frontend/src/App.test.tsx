@@ -2,7 +2,11 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { beforeEach, vi } from "vitest";
 
-beforeEach(() => { localStorage.clear(); Object.defineProperty(navigator, "locks", { configurable: true, value: { request: (_name: string, work: () => Promise<unknown>) => work() } }); });
+beforeEach(() => {
+  localStorage.clear();
+  window.history.replaceState(null, "", "/#plan");
+  Object.defineProperty(navigator, "locks", { configurable: true, value: { request: (_name: string, work: () => Promise<unknown>) => work() } });
+});
 import App from "./App";
 import type { Placement, Project, Task } from "./api";
 import { addDays } from "./WeeklyPlanner";
@@ -1115,7 +1119,8 @@ test("Projects opens as a drawer over Today and closes back to that board", asyn
   expect(within(filter).getByRole("button", { name: "Done" })).toHaveAttribute("aria-pressed", "false");
   expect(screen.getByRole("list", { name: "Tasks in Math 55" })).toBeVisible();
   await user.click(within(filter).getByRole("button", { name: "Done" }));
-  expect(await screen.findByText("No completed tasks yet.")).toBeVisible();
+  expect(await screen.findByText("No data recorded")).toBeVisible();
+  expect(screen.getByText("Complete a task to see it here.")).toBeVisible();
   expect(screen.queryByText("Completed tasks for this project will appear here.")).not.toBeInTheDocument();
   expect(screen.queryByRole("list", { name: "Tasks in Math 55" })).not.toBeInTheDocument();
   await user.click(within(filter).getByRole("button", { name: "Active" }));
@@ -1126,7 +1131,7 @@ test("Projects opens as a drawer over Today and closes back to that board", asyn
   const dialog = await screen.findByRole("dialog", { name: "New task" });
   expect(within(dialog).getByRole("combobox", { name: "Project" })).toHaveValue(MATH);
   await user.click(within(dialog).getByRole("button", { name: "Keep draft while this page is open" }));
-  expect(screen.getByRole("button", { name: "Continue task draft" })).toHaveFocus();
+  await waitFor(() => expect(screen.getByRole("button", { name: "Continue task draft" })).toHaveFocus());
 
   await user.keyboard("p");
   const projectsButton = () => within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("button", { name: "Projects" });

@@ -22,12 +22,14 @@ import { CompactTimer, StartTrackingButton, TrackScreen, useCountdown } from "./
 import { Statistics } from "./Statistics";
 import { Today } from "./Today";
 import { Assistant } from "./Assistant";
+import { Feed } from "./Feed";
 import { useGoogleChanges } from "./Google";
 import { readSettingsPane, SettingsScreen } from "./Settings";
 import { TaskCaptureForm } from "./TaskCaptureForm";
 import { DoneView } from "./DoneView";
 import { openBCoursesReview, TaskSourceBadges } from "./BCoursesBadges";
 import { readPendingCapture } from "./taskCaptureRecovery";
+import { useResolvedAppearance } from "./appearance";
 import { PRIMARY_BRAND_LOGOS } from "./assets/logos";
 import "./atelier-projects-drawer.css";
 
@@ -68,12 +70,19 @@ function focusPlanControl(element: HTMLElement | null | undefined) {
 function readScreen() {
   if (readSettingsPane()) return "settings";
   switch (window.location.hash) {
+    case "#feed": return "feed";
+    case "#plan": return "plan";
     case "#assistant": return "assistant";
     case "#track": return "track";
     case "#stats": return "stats";
     case "#bcourses": return "bcourses";
-    default: return "plan";
+    default: return "feed";
   }
+}
+
+function BrandMark() {
+  const theme = useResolvedAppearance();
+  return <img className="app-brand-logo app-brand-mark" src={PRIMARY_BRAND_LOGOS[theme]} width={28} height={28} alt="" aria-hidden="true" />;
 }
 
 function TaskDraftDialog({ projectId, open, onKeep, children }: { projectId: string; open: boolean; onKeep: () => void; children: ReactNode }) {
@@ -254,6 +263,25 @@ export default function App() {
     setScreen("track");
     window.location.hash = "track";
     timer.refresh();
+  }
+
+  function openTaskFromFeed(task: Task) {
+    setSelectedId(task.project_id);
+    const plan = planning.plan;
+    const dates = (plan?.placements ?? []).filter((placement) => placement.task_id === task.id).map((placement) => placement.planned_date);
+    const onToday = Boolean(plan && dates.includes(plan.today));
+    const inWeek = Boolean(plan && dates.some((date) => date >= plan.week_start && date <= plan.week_end));
+    if (onToday) showBoard("today");
+    else if (inWeek) showBoard("week");
+    else showBoard("today");
+    setProjectsOpen(!onToday && !inWeek);
+    setScreen("plan");
+    if (window.location.hash !== "#plan") window.location.hash = "plan";
+    requestAnimationFrame(() => {
+      const row = document.querySelector<HTMLElement>(`[data-task-id="${task.id}"], #done-${task.id}`);
+      row?.scrollIntoView?.({ block: "nearest" });
+      row?.focus?.({ preventScroll: true });
+    });
   }
 
   const loadProjects = useCallback(() => {
@@ -514,8 +542,9 @@ export default function App() {
   return (
     <main className="page">
       <header className="page-head">
-        <div className="app-brand"><picture className="app-brand-logo"><source media="(prefers-color-scheme: dark)" srcSet={PRIMARY_BRAND_LOGOS.dark} /><img className="app-brand-mark" src={PRIMARY_BRAND_LOGOS.light} width={28} height={28} alt="" aria-hidden="true" /></picture><h1>BearPlans</h1></div>
+        <div className="app-brand"><BrandMark /><h1>BearPlans</h1></div>
         <nav className="main-navigation" aria-label="Main navigation">
+          <a href="#feed" aria-current={screen === "feed" ? "page" : undefined} onClick={() => setScreen("feed")}>Feed</a>
           <a href="#plan" aria-current={screen === "plan" ? "page" : undefined} onClick={() => setScreen("plan")}>Plan</a>
           <a href="#track" aria-current={screen === "track" ? "page" : undefined} onClick={() => openTrack()}>Track</a>
           <a href="#stats" aria-current={screen === "stats" ? "page" : undefined} onClick={() => setScreen("stats")}>Stats</a>
@@ -526,6 +555,7 @@ export default function App() {
 
       {timer.error ? <p role="alert" className="error timer-error">{timer.error}{" "}<button type="button" className="link" onClick={timer.refresh}>Refresh timer</button></p> : null}
       {screen !== "track" ? <CompactTimer timer={timer} onOpen={() => openTrack()} /> : null}
+      {screen === "feed" ? <Feed visible plan={planning.plan} projects={projects ?? []} loading={planning.loading} error={planning.error} onRetry={() => planning.refresh()} onOpenTask={openTaskFromFeed} /> : null}
       <TrackScreen timer={timer} plan={planning.plan} projects={projects ?? []} requestedTaskId={trackingTaskId} requestToken={trackingRequest} visible={screen === "track"} planError={planning.error} onRefreshTasks={() => void planning.refresh()}
         onTaskChanged={() => { void planning.refresh(); if (selectedId) void refreshTasks(selectedId); }}
         onBackToToday={() => { if (window.location.hash !== "#plan") window.location.hash = "plan"; setScreen("plan"); showBoard("today"); }} />
@@ -772,12 +802,12 @@ export default function App() {
       {taskDraftProjects.map((projectId) => (
         <TaskDraftDialog key={projectId} projectId={projectId} open={openTaskDraft === projectId && selected?.id === projectId && screen === "plan"} onKeep={() => {
           setOpenTaskDraft(null);
-          requestAnimationFrame(() => focusTaskDraftOpener(false));
+          queueMicrotask(() => focusTaskDraftOpener(false));
         }}>
           <TaskCaptureForm
             projectId={projectId}
             projects={projects ?? []}
-            onKeepDraft={() => { setOpenTaskDraft(null); requestAnimationFrame(() => focusTaskDraftOpener(false)); }}
+            onKeepDraft={() => { setOpenTaskDraft(null); queueMicrotask(() => focusTaskDraftOpener(false)); }}
             onCancel={(resolvedElsewhere) => {
               setOpenTaskDraft(null);
               setTaskDraftProjects((ids) => ids.filter((id) => id !== projectId));

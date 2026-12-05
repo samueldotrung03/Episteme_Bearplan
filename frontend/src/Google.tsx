@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, cancelGoogleSignIn, connectGoogle, disconnectGoogle, followGoogleCalendars, getGoogle, getGoogleCalendars, getGoogleChanges, refreshGoogleCalendars, resolveGoogleCreate, setGoogleSyncPaused, syncGoogleTasks, useGoogleAccount, verifyGoogleCreate, type GoogleCalendar, type GoogleState } from "./api";
 
 import { ConnectionDialog } from "./ConnectionSetup";
+import { EmptyState } from "./EmptyState";
 import { CheckRow, Row, Rows, SettingsGroup, syncedAt } from "./SettingsRows";
 import "./atelier-settings.css";
 
@@ -319,7 +320,7 @@ export function Google({ visible, onChanged, onSetup, onState, onCalendars, head
                 return next;
               })} />)}
           </ul>
-        </fieldset> : <Rows><Row title="No calendars found yet" detail="Choose Refresh calendars to read your calendar list from Google." /></Rows>}
+        </fieldset> : <EmptyState hint="Choose Refresh calendars to read your calendar list from Google." />}
         {paused && !pausing ? <p className="settings-group-footer">Refresh calendars and Save calendars each contact Google once. Automatic sync stays paused.</p> : null}
       </SettingsGroup> : null}
 

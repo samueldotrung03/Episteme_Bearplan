@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, getShop, purchaseSpecies, type ShopSpecies, type ShopState, type TreeSpecies } from "./api";
+import { EmptyState } from "./EmptyState";
 import { speciesName, TreeArtwork } from "./Tree";
 
 const PENDING_KEY = "bearplans.shop.pending";
@@ -136,7 +137,8 @@ export function TreeShop({ shop }: { shop: Shop }) {
         {shop.busy ? "Checking purchase…" : `Retry ${speciesName(shop.pending.species)} purchase for ${shop.pending.expectedPrice} coins`}
       </button>
     </div> : null}
-    {shop.state ? <ul className="shop-grid">
+    {shop.state && shop.state.species.length === 0 ? <EmptyState hint="Species will appear here once the shop is ready." /> : null}
+    {shop.state && shop.state.species.length > 0 ? <ul className="shop-grid">
       {shop.state.species.map((item) => <li key={item.id} className="shop-species">
         <TreeArtwork decorative tree={{ id: `shop-${item.id}`, species: item.id, stage: "mature", progress: 1, outcome: "mature" }} />
         <h4>{item.name}</h4>
@@ -148,13 +150,13 @@ export function TreeShop({ shop }: { shop: Shop }) {
         </>}
       </li>)}
     </ul> : null}
-    {shop.state && shop.state.recent_entries.length > 0 ? <details className="coin-history">
+    {shop.state ? <details className="coin-history" open={shop.state.recent_entries.length === 0}>
       <summary>Recent coin activity</summary>
-      <ul>{shop.state.recent_entries.map((entry) => <li key={entry.id}>
+      {shop.state.recent_entries.length > 0 ? <ul>{shop.state.recent_entries.map((entry) => <li key={entry.id}>
         <span>{entry.kind === "purchase" && entry.species ? `${speciesName(entry.species)} purchase` : entry.kind === "session_adjustment" ? "Session correction" : "Session saved"}</span>
         <strong>{entry.amount > 0 ? "+" : ""}{entry.amount} coins</strong>
         <time dateTime={entry.created_at}>{new Date(entry.created_at).toLocaleString()}</time>
-      </li>)}</ul>
+      </li>)}</ul> : <EmptyState hint="Finish a focus session to earn coins." />}
     </details> : null}
     <p className="muted">Species are cosmetic and stay yours. Choose an owned species before starting your next countdown.</p>
   </section>;

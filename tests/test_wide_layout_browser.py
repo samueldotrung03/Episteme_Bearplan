@@ -143,7 +143,7 @@ def test_wide_layout_uses_the_window_and_keeps_narrow_screens(browser, evidence,
     page.on("pageerror", lambda error: errors.append(str(error)))
     samples = []
     try:
-        page.goto(wide_url + "/")
+        page.goto(wide_url + "/#plan")
         expect(page.locator(".today-view")).to_be_visible()
         expect(page.locator(".today-view").get_by_text("Layout task 2", exact=True)).to_be_visible()
         for scheme in ("light", "dark"):

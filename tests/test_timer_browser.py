@@ -33,7 +33,7 @@ def test_countdown_navigation_tabs_pause_retry_and_history(browser, evidence, tm
         page = context.new_page()
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
-        page.goto(service.url)
+        page.goto(service.url + "/#plan")
         page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Projects").click()
         row = page.locator(".subtasks > .task").filter(has=page.get_by_label(child["title"], exact=True))
         row.get_by_role("button", name="Start tracking", exact=True).click()

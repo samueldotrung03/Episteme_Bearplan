@@ -302,7 +302,7 @@ body {
 }
 
 .app-brand img { display: block; }
-.app-brand-logo { display: inline-flex; flex: none; }
+.app-brand-logo { display: block; flex: none; }
 .app-brand-mark { display: block; flex: none; width: 28px; height: 28px; }
 .page-head h1 { margin: 0; font-size: 0.9375rem; line-height: 1.4; }
 
@@ -1698,6 +1698,25 @@ path.tree-bark { fill: none; stroke: var(--tree-stroke); }
 .today-task-complete .today-task-title { color: var(--color-ink-muted); text-decoration: line-through; font-size: 14px; }
 .today-completed { display: flex; flex-direction: column; gap: var(--space-2); }
 .today-empty { margin: 0; padding: var(--space-6); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-ink-muted); }
+.empty-state {
+  margin: 0;
+  padding: var(--space-6);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-ink-muted);
+}
+.empty-state-title {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+.empty-state-hint {
+  margin: var(--space-2) 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+}
 .disclosure { display: inline-flex; align-self: flex-start; align-items: center; gap: var(--space-2); height: var(--size-control); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--color-ink-muted); font-size: 13px; font-weight: 500; }
 .disclosure:hover { background: color-mix(in srgb, var(--color-ink) 6%, transparent); }
 .disclosure .icon { width: 16px; height: 16px; transition: transform 120ms ease; }
@@ -1788,7 +1807,7 @@ path.tree-bark { fill: none; stroke: var(--tree-stroke); }
 .button-secondary[aria-pressed="true"] { border-color: var(--color-ink); }
 
 /* Line icons from the Atelier library, drawn as masks so they take the text colour. */
-.icon { display: inline-block; flex: none; width: 20px; height: 20px; background-color: currentColor; -webkit-mask: var(--icon) center / var(--icon-size, auto) no-repeat; mask: var(--icon) center / var(--icon-size, auto) no-repeat; }
+.icon { display: inline-block; flex: none; width: 20px; height: 20px; background-color: currentColor; -webkit-mask: var(--icon) center / var(--icon-size, auto) no-repeat; mask: var(--icon) center / var(--icon-size, auto) no-repeat; mask-mode: alpha; }
 .icon-tree { --icon: url("./assets/atelier/tree.svg"); }
 .icon-settings { --icon: url("./assets/atelier/settings.svg"); }
 .icon-folder { --icon: url("./assets/atelier/folder.svg"); }

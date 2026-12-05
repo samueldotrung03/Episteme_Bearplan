@@ -34,7 +34,7 @@ def test_closed_week_and_reviewed_carryover_survive_changes_restart_and_lost_res
         page = browser.new_page(viewport={"width": 1600, "height": 1000}, locale="en-US")
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
-        page.goto(service.url)
+        page.goto(service.url + "/#plan")
         page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Week").click()
         expect(page.get_by_text("Open week", exact=True)).to_be_visible()
         page.get_by_role("button", name="End Week", exact=True).focus()

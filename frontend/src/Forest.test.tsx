@@ -2,6 +2,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { vi } from "vitest";
 import { ForestCollection } from "./Forest";
+import { NO_DATA_RECORDED } from "./EmptyState";
 import type { ForestTree } from "./api";
 
 const tree = (over: Partial<ForestTree> = {}): ForestTree => ({
@@ -41,9 +42,9 @@ test("the forest shows saved mature and unfinished outcomes with historical sess
 test("an empty forest explains new-session eligibility and unfinished trees", async () => {
   vi.spyOn(globalThis, "fetch").mockResolvedValue(json({ trees: [] }));
   render(<ForestCollection visible lastSessionId={null} />);
-  expect(await screen.findByText(/Your forest is ready to grow/)).toBeVisible();
+  expect(await screen.findByText(NO_DATA_RECORDED)).toBeVisible();
+  expect(screen.getByText("Finish a focus session to grow your first tree.")).toBeVisible();
   expect(screen.getByText(/Trees begin with new countdowns/)).toHaveTextContent("earlier sessions stay unchanged");
-  expect(screen.getByText(/Early finishes save an unfinished tree/)).toBeVisible();
 });
 
 test("forest failures preserve the saved collection and offer a working retry", async () => {
@@ -67,7 +68,7 @@ test("forest loads on Track visibility and refreshes when another session is fin
   const { rerender } = render(<ForestCollection visible={false} lastSessionId={null} />);
   expect(fetcher).not.toHaveBeenCalled();
   rerender(<ForestCollection visible lastSessionId={null} />);
-  await screen.findByText(/Your forest is ready to grow/);
+  await screen.findByText(NO_DATA_RECORDED);
   fetcher.mockResolvedValue(json({ trees: [tree()] }));
   rerender(<ForestCollection visible lastSessionId="session-1" />);
   expect(await screen.findByRole("button", { name: "Reading at session start, Pine mature" })).toBeVisible();
@@ -85,7 +86,7 @@ test("a superseded forest response cannot replace newer session results", async 
   await act(async () => resolveOld(json({ trees: [] })));
   await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2));
   expect(screen.getByRole("button", { name: "Newest saved work, Pine mature" })).toBeVisible();
-  expect(screen.queryByText(/Your forest is ready to grow/)).not.toBeInTheDocument();
+  expect(screen.queryByText(NO_DATA_RECORDED)).not.toBeInTheDocument();
 });
 
 test("saved trees share one isometric plot in oldest-first slots", async () => {
@@ -186,7 +187,7 @@ test("an include filter packs the matching trees and an empty match keeps the pl
   expect(screen.queryByRole("button", { name: "Other work, Pine mature" })).not.toBeInTheDocument();
   rerender(<ForestCollection visible lastSessionId={null} include={() => false} />);
   expect(screen.queryByRole("button", { name: /Pine/ })).not.toBeInTheDocument();
-  expect(screen.queryByText(/Your forest is ready to grow/)).not.toBeInTheDocument();
+  expect(screen.queryByText(NO_DATA_RECORDED)).not.toBeInTheDocument();
   const sky = document.querySelector(".forest-sky");
   expect(sky).toHaveAttribute("aria-hidden", "true");
   expect(sky?.querySelector(".forest-sun")).not.toBeNull();

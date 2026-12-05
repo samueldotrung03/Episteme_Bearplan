@@ -334,6 +334,8 @@ describe("Google calendars to show", () => {
       "/api/google/calendars/refresh?automatic=true",
       expect.objectContaining({ method: "POST", signal: expect.any(AbortSignal) }),
     ));
+    expect(await screen.findByText("No data recorded")).toBeVisible();
+    expect(screen.getByText("Choose Refresh calendars to read your calendar list from Google.")).toBeVisible();
   });
 
   it("lists calendars and saves the chosen ones", async () => {

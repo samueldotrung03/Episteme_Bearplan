@@ -13,7 +13,7 @@ def test_reopen_compact_task_by_keyboard(browser, evidence, tmp_path, width, the
     try:
         _, task = http_json("POST", service.url + "/api/tasks", {"title": "Review the source", "notes": "Keep this detail", "estimate_minutes": 30})
         http_json("PUT", service.url + f"/api/tasks/{task['id']}/completion", {"complete": True})
-        page.goto(service.url)
+        page.goto(service.url + "/#plan")
         page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Projects").click()
         checkbox = page.get_by_label("Review the source", exact=True)
         row = checkbox.locator("xpath=ancestor::div[contains(@class, 'task-row')]")

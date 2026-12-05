@@ -107,7 +107,7 @@ def test_shared_plan_header_keeps_its_place(browser, evidence, tmp_path, monkeyp
         page = context.new_page()
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
-        page.goto(url)
+        page.goto(url + "/#plan")
         expect(page.get_by_role("region", name="Today")).to_be_visible()
         _settle(page)
 

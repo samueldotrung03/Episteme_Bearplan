@@ -13,7 +13,7 @@ def test_crowded_project_scroll_and_edit(browser, evidence, tmp_path, width, the
     try:
         for index in range(15):
             http_json("POST", service.url + "/api/tasks", {"title": f"Task {index:02d} with a long descriptive name"})
-        page.goto(service.url)
+        page.goto(service.url + "/#plan")
         page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Projects").click()
         task_list = page.get_by_role("list", name="Tasks in Inbox")
         assert task_list.evaluate("element => element.scrollHeight > element.clientHeight")

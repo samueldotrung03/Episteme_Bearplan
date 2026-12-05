@@ -1,0 +1,209 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, vi } from "vitest";
+import App from "./App";
+import { Feed } from "./Feed";
+import type { BCoursesState, GoogleState, Placement, Planning, Project, Task } from "./api";
+import * as api from "./api";
+
+const at = "2026-10-14T16:00:00.000000Z";
+const PROJECT = "00000000-0000-4000-8000-00000000aaaa";
+
+function task(id: string, title: string, over: Partial<Task> = {}): Task {
+  return {
+    id, project_id: PROJECT, parent_id: null, title, notes: "", deadline: null, estimate_minutes: null,
+    completed: false, completed_at: null, subtask_count: 0, completed_subtask_count: 0,
+    created_at: at, updated_at: at, revision: 1, ...over,
+  };
+}
+
+function placement(id: string, taskId: string, date: string): Placement {
+  return { id, task_id: taskId, planned_date: date, created_at: at, updated_at: at, revision: 1 };
+}
+
+function plan(over: Partial<Planning> = {}): Planning {
+  return {
+    today: "2026-10-15", timezone: "America/Los_Angeles",
+    week_start: "2026-10-12", week_end: "2026-10-18",
+    tasks: [], placements: [], ...over,
+  };
+}
+
+const project: Project = { id: PROJECT, name: "Math 55", is_default: true, created_at: at, updated_at: at, revision: 1 };
+
+const seeded = plan({
+  tasks: [
+    task("today-plan", "Today reading"),
+    task("today-done", "Done today", { completed: true }),
+    task("overdue", "Overdue paper", { deadline: "2026-10-10" }),
+    task("due-today", "Due today quiz", { deadline: "2026-10-15" }),
+    task("later", "Later problem set", { deadline: "2026-10-17" }),
+    task("next-week", "Next week essay", { deadline: "2026-10-22" }),
+    task("no-due", "No due date"),
+  ],
+  placements: [
+    placement("p1", "today-plan", "2026-10-15"),
+    placement("p2", "today-done", "2026-10-15"),
+  ],
+});
+
+const disconnectedBCourses: BCoursesState = {
+  configured: false, sync: { last_attempt_at: null, last_success_at: null, last_error: null },
+  courses: [], assignments: [],
+};
+
+const disconnectedGoogle: GoogleState = {
+  setup: "missing", activity: "idle", connection_changing: false, pausing: false,
+  configured: false, connected: false, sign_in_pending: false, sign_in_attempt_id: null,
+  sign_in_error: null, missing_permissions: [], status: "not_set_up", revoked: null,
+  tasks: {
+    last_attempt_at: null, last_success_at: null, last_error: null, paused_at: null, syncing: false,
+    account_status: "unverified", account_review_key: null, other_account: false,
+    synced_lists: 0, synced_tasks: 0, synced_events: 0,
+  },
+};
+
+const connectedBCourses: BCoursesState = { ...disconnectedBCourses, configured: true };
+const connectedGoogle: GoogleState = { ...disconnectedGoogle, setup: "configured", configured: true, connected: true, status: "working" };
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+}
+
+function fakeApp(planning = seeded) {
+  const calls: { url: string; method: string }[] = [];
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const url = String(input);
+    const method = init?.method ?? "GET";
+    calls.push({ url, method });
+    if (url === "/api/timer") return json({ server_now: at, active_session: null, last_session: null });
+    if (url === "/api/forest") return json({ trees: [] });
+    if (url === "/api/streaks") return json({ today: "2026-10-15", timezone: "America/Los_Angeles", threshold_microseconds: 1, current_streak: 0, streak_through: null, days: [] });
+    if (url === "/api/shop") return json({ balance: 0, coins_per_minute: 1, species: [{ id: "pine", name: "Pine", price: 0, owned: true }], recent_entries: [] });
+    if (url.startsWith("/api/planning")) return json(planning);
+    if (url === "/api/projects") return json({ projects: [project] });
+    if (url.startsWith("/api/tasks")) return json({ tasks: planning.tasks, progress: { completed: 0, total: 1 } });
+    if (url === "/api/google/changes") return json({ version: 0 });
+    if (url === "/api/bcourses" && method === "GET") return json(disconnectedBCourses);
+    if (url === "/api/google" && method === "GET") return json(disconnectedGoogle);
+    if (url === "/api/bcourses/refresh") return json(disconnectedBCourses);
+    if (url.startsWith("/api/google/calendars/refresh")) return json([]);
+    throw new Error(`unexpected ${method} ${url}`);
+  });
+  return calls;
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  window.history.replaceState(null, "", "/");
+});
+
+test("empty feed states are plain", () => {
+  render(<Feed visible plan={plan()} projects={[]} loading={false} error={null} onRetry={vi.fn()} onOpenTask={vi.fn()} />);
+  expect(screen.getByRole("heading", { name: "Feed" })).toBeVisible();
+  expect(screen.getByText("No tasks planned for today")).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Needs review" })).toBeVisible();
+  expect(screen.getByText("Nothing due this week")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Run" })).toBeEnabled();
+});
+
+test("counts today's unfinished plans and lists due work in importance order", () => {
+  const open = vi.fn();
+  render(<Feed visible plan={seeded} projects={[project]} loading={false} error={null} onRetry={vi.fn()} onOpenTask={open} />);
+  expect(screen.getByText("1 task today")).toBeVisible();
+  const list = screen.getByRole("list", { name: "Needs review" });
+  const items = within(list).getAllByRole("button");
+  expect(items.map((item) => item.textContent)).toEqual([
+    "Overdue paperOverdue · Oct 10, 2026 · Math 55",
+    "Due today quizDue today · Oct 15, 2026 · Math 55",
+    "Later problem setLater this week · Oct 17, 2026 · Math 55",
+  ]);
+  expect(screen.queryByText("Next week essay")).not.toBeInTheDocument();
+  expect(screen.queryByText("No due date")).not.toBeInTheDocument();
+  fireEvent.click(items[0]);
+  expect(open).toHaveBeenCalledWith(expect.objectContaining({ id: "overdue", title: "Overdue paper" }));
+});
+
+test("Run with nothing connected reports both services and does not call refresh", async () => {
+  const getBCourses = vi.spyOn(api, "getBCourses").mockResolvedValue(disconnectedBCourses);
+  const getGoogle = vi.spyOn(api, "getGoogle").mockResolvedValue(disconnectedGoogle);
+  const refreshBCourses = vi.spyOn(api, "refreshBCourses").mockResolvedValue(disconnectedBCourses);
+  const refreshCalendars = vi.spyOn(api, "refreshGoogleCalendars").mockResolvedValue([]);
+  const onRetry = vi.fn();
+  const user = userEvent.setup();
+  render(<Feed visible plan={plan()} projects={[]} loading={false} error={null} onRetry={onRetry} onOpenTask={vi.fn()} />);
+  expect(getBCourses).not.toHaveBeenCalled();
+  expect(getGoogle).not.toHaveBeenCalled();
+  await user.click(screen.getByRole("button", { name: "Run" }));
+  const live = screen.getByRole("status");
+  expect(live).toHaveTextContent("bCourses: Not connected.");
+  expect(within(live).getAllByRole("link", { name: "Open Settings" })[0]).toHaveAttribute("href", "#settings/bcourses");
+  expect(live).toHaveTextContent("Google Calendar: Not connected.");
+  expect(within(live).getAllByRole("link", { name: "Open Settings" })[1]).toHaveAttribute("href", "#google");
+  expect(refreshBCourses).not.toHaveBeenCalled();
+  expect(refreshCalendars).not.toHaveBeenCalled();
+  expect(onRetry).toHaveBeenCalledTimes(1);
+});
+
+test("Run refreshes connected services and reports success or failure per service", async () => {
+  vi.spyOn(api, "getBCourses").mockResolvedValue(connectedBCourses);
+  vi.spyOn(api, "getGoogle").mockResolvedValue(connectedGoogle);
+  let finishBCourses!: (value: BCoursesState) => void;
+  const refreshBCourses = vi.spyOn(api, "refreshBCourses").mockImplementation(
+    () => new Promise((resolve) => { finishBCourses = resolve; }),
+  );
+  const refreshCalendars = vi.spyOn(api, "refreshGoogleCalendars").mockRejectedValue(new api.ApiError("Cannot reach Google."));
+  const user = userEvent.setup();
+  render(<Feed visible plan={plan()} projects={[]} loading={false} error={null} onRetry={vi.fn()} onOpenTask={vi.fn()} />);
+  const run = screen.getByRole("button", { name: "Run" });
+  const pending = user.click(run);
+  await waitFor(() => expect(run).toBeDisabled());
+  expect(run).toHaveAttribute("aria-busy", "true");
+  expect(screen.getByRole("status")).toHaveTextContent("Syncing connected services");
+  finishBCourses(connectedBCourses);
+  await pending;
+  expect(refreshBCourses).toHaveBeenCalledTimes(1);
+  expect(refreshCalendars).toHaveBeenCalledTimes(1);
+  const live = screen.getByRole("status");
+  expect(live).toHaveTextContent("bCourses: Synced.");
+  expect(live).toHaveTextContent("Google Calendar: Cannot reach Google.");
+  expect(run).toBeEnabled();
+});
+
+test("opening the app with no hash shows Feed first; #plan still opens Plan", async () => {
+  fakeApp();
+  const user = userEvent.setup();
+  render(<App />);
+  const nav = screen.getByRole("navigation", { name: "Main navigation" });
+  const links = within(nav).getAllByRole("link").map((link) => link.getAttribute("href"));
+  expect(links.slice(0, 5)).toEqual(["#feed", "#plan", "#track", "#stats", "#assistant"]);
+  expect(within(nav).getByRole("link", { name: "Feed" })).toHaveAttribute("aria-current", "page");
+  expect(await screen.findByRole("heading", { name: "Feed" })).toBeVisible();
+  expect(screen.getByText("1 task today")).toBeVisible();
+  await user.click(within(nav).getByRole("link", { name: "Plan" }));
+  expect(within(nav).getByRole("link", { name: "Plan" })).toHaveAttribute("aria-current", "page");
+  expect(screen.getByRole("navigation", { name: "Plan views" })).toBeVisible();
+  expect(screen.queryByRole("region", { name: "Feed" })).not.toBeInTheDocument();
+});
+
+test("Feed Run does not fire refresh endpoints until it is pressed", async () => {
+  const calls = fakeApp();
+  render(<App />);
+  await screen.findByRole("heading", { name: "Feed" });
+  expect(calls.some((call) => call.url.includes("/refresh") || call.url.includes("/tasks/sync"))).toBe(false);
+  await userEvent.click(screen.getByRole("button", { name: "Run" }));
+  await screen.findByText(/bCourses: Not connected/);
+  expect(calls.filter((call) => call.url === "/api/bcourses/refresh")).toHaveLength(0);
+  expect(calls.filter((call) => call.url.includes("/calendars/refresh"))).toHaveLength(0);
+  expect(calls.filter((call) => call.url.includes("/tasks/sync"))).toHaveLength(0);
+});
+
+test("a review item opens that task in Plan", async () => {
+  fakeApp();
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByRole("button", { name: /Overdue paper/ }));
+  expect(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "Plan" })).toHaveAttribute("aria-current", "page");
+  expect(await screen.findByRole("heading", { name: "Projects" })).toBeVisible();
+  expect(await screen.findByRole("checkbox", { name: "Overdue paper" })).toBeVisible();
+});

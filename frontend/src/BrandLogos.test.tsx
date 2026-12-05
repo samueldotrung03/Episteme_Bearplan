@@ -1,6 +1,7 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, vi } from "vitest";
 import App from "./App";
+import { applyAppearance } from "./appearance";
 import { BACKUP_BRAND_LOGOS, PRIMARY_BRAND_LOGOS } from "./assets/logos";
 
 const logoFiles = [
@@ -13,6 +14,7 @@ const logoSources = import.meta.glob("./assets/logos/*.svg", { query: "?raw", im
 
 beforeEach(() => {
   localStorage.clear();
+  document.documentElement.removeAttribute("data-theme");
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
     const url = String(input);
     const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
@@ -47,19 +49,28 @@ test("primary and backup maps point at the chosen marks", () => {
   expect(new Set([PRIMARY_BRAND_LOGOS.dark, PRIMARY_BRAND_LOGOS.light, BACKUP_BRAND_LOGOS.dark, BACKUP_BRAND_LOGOS.light]).size).toBe(4);
 });
 
-test("the app bar uses the primary lotus picture", async () => {
+test("the app bar uses the primary lotus for the effective theme", async () => {
+  applyAppearance("light");
   render(<App />);
   expect(await screen.findByRole("heading", { name: "BearPlans", level: 1 })).toBeVisible();
-  const picture = document.querySelector(".app-brand picture.app-brand-logo");
-  expect(picture).not.toBeNull();
-  const source = picture?.querySelector("source");
-  const image = picture?.querySelector("img.app-brand-mark");
-  expect(source).toHaveAttribute("media", "(prefers-color-scheme: dark)");
-  expect(source).toHaveAttribute("srcset", PRIMARY_BRAND_LOGOS.dark);
+  const image = document.querySelector("img.app-brand-logo.app-brand-mark");
+  expect(image).not.toBeNull();
   expect(image).toHaveAttribute("src", PRIMARY_BRAND_LOGOS.light);
   expect(image).toHaveAttribute("width", "28");
   expect(image).toHaveAttribute("height", "28");
   expect(image).toHaveAttribute("alt", "");
   expect(image).toHaveAttribute("aria-hidden", "true");
+  expect(document.querySelector(".app-brand picture")).toBeNull();
   expect(document.querySelector(".app-brand .icon-tree")).toBeNull();
+});
+
+test("the app bar swaps to the dark lotus when Appearance is Dark", async () => {
+  applyAppearance("light");
+  render(<App />);
+  const image = await screen.findByRole("heading", { name: "BearPlans", level: 1 }).then(
+    (heading) => heading.parentElement?.querySelector("img.app-brand-mark"),
+  );
+  expect(image).toHaveAttribute("src", PRIMARY_BRAND_LOGOS.light);
+  applyAppearance("dark");
+  await waitFor(() => expect(document.querySelector("img.app-brand-mark")).toHaveAttribute("src", PRIMARY_BRAND_LOGOS.dark));
 });

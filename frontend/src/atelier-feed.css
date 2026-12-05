@@ -1,0 +1,112 @@
+/* Feed landing screen. Tokens and type match Atelier Stats / Settings. */
+
+.atelier-feed:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  width: 100%;
+  max-width: 42rem;
+  margin: 0 auto var(--space-12);
+  padding: 28px 0 0;
+  color: var(--color-ink);
+}
+
+.atelier-feed[hidden] {
+  display: none;
+}
+
+.atelier-feed h2,
+.atelier-feed h3,
+.atelier-feed p {
+  margin: 0;
+}
+
+.atelier-feed-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.atelier-feed-title {
+  font-size: 28px;
+  font-weight: 500;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+}
+
+.atelier-feed-summary {
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.atelier-feed-review h3 {
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.3;
+  margin-bottom: var(--space-3);
+}
+
+.atelier-feed-empty {
+  color: var(--color-ink-muted);
+}
+
+.atelier-feed-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.atelier-feed-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  min-height: 60px;
+  padding: var(--space-3) var(--space-4);
+  border: var(--stroke-control) solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+  color: var(--color-ink);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+.atelier-feed-item:hover {
+  background: color-mix(in srgb, var(--color-ink) 4%, var(--color-surface-raised));
+}
+
+.atelier-feed-item-title {
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.atelier-feed-item-meta {
+  font-size: 13px;
+  color: var(--color-ink-muted);
+}
+
+.atelier-feed-results {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.atelier-feed-result {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.atelier-feed-result a {
+  color: var(--color-accent);
+}

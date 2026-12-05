@@ -19,7 +19,7 @@ def test_m1_create_plan_move_close_revisit_and_carry_same_work(browser, evidence
         page = browser.new_page(viewport={"width": 1600, "height": 1000}, locale="en-US")
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
-        page.goto(service.url)
+        page.goto(service.url + "/#plan")
         page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Projects").click()
         page.get_by_role("button", name="+ Add project", exact=True).click()
         page.get_by_label("New project").fill("M1 review seminar")

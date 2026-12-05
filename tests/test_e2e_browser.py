@@ -78,7 +78,7 @@ def test_project_task_subtask_journey_survives_restart(browser, evidence: Path, 
         console_errors: list[str] = []
         page.on("console", lambda msg: console_errors.append(msg.text) if msg.type == "error" else None)
 
-        page.goto(service.url)
+        page.goto(service.url + "/#plan")
         page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Projects").click()
         expect(page).to_have_title("BearPlans")
         # Migration 0002 always leaves a default project, so there is somewhere to start.
@@ -154,7 +154,7 @@ def test_project_task_subtask_journey_survives_restart(browser, evidence: Path, 
         service = Service(data_dir, port).start()
         page = browser.new_page(viewport={"width": 1280, "height": 900})
         page.on("console", lambda msg: console_errors.append(msg.text) if msg.type == "error" else None)
-        page.goto(service.url)
+        page.goto(service.url + "/#plan")
         page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Projects").click()
         page.get_by_role("button", name="Math 55 — Honors", exact=True).click()
 
@@ -243,7 +243,7 @@ def test_long_text_layout_and_keyboard_creation(browser, evidence: Path, tmp_pat
     service = Service(tmp_path / "BearPlans", free_port()).start()
     try:
         page = browser.new_page(viewport={"width": 1280, "height": 900})
-        page.goto(service.url)
+        page.goto(service.url + "/#plan")
         page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Projects").click()
         page.get_by_role("button", name="+ Add project", exact=True).click()
         page.get_by_label("New project").fill("P" * 100)

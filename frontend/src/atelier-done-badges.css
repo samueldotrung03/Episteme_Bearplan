@@ -125,6 +125,7 @@
   background: var(--color-ink-muted, #6e645b);
   -webkit-mask: url("./assets/atelier/chevron-right.svg") center / contain no-repeat;
   mask: url("./assets/atelier/chevron-right.svg") center / contain no-repeat;
+  mask-mode: alpha;
   transition: transform 120ms ease;
 }
 
@@ -393,6 +394,7 @@
   background: var(--color-warning, #c98a1b);
   -webkit-mask: url("./assets/atelier/alert.svg") center / contain no-repeat;
   mask: url("./assets/atelier/alert.svg") center / contain no-repeat;
+  mask-mode: alpha;
 }
 
 .bcourses-changed:hover {

@@ -36,7 +36,7 @@ def test_weekly_assignment_movement_completion_and_recovery(browser, evidence, t
         page = browser.new_page(viewport={"width": 1600, "height": 1000}, locale="en-US")
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
-        page.goto(service.url)
+        page.goto(service.url + "/#plan")
         page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Week", exact=True).click()
         expect(page.get_by_role("region", name="Weekly plan")).to_be_visible()
         expect(page.get_by_text("America/Los_Angeles", exact=False)).to_be_visible()
@@ -222,7 +222,7 @@ def test_within_day_keyboard_order_preserves_start_time(browser, tmp_path):
         _, afternoon = http_json("POST", service.url + "/api/placements", {"task_id": second["id"], "planned_date": monday.isoformat()})
         assert http_json("PUT", service.url + f"/api/placements/{morning['id']}/time", {"start_time": "09:15"})[0] == 200
         assert http_json("PUT", service.url + f"/api/placements/{afternoon['id']}/time", {"start_time": "14:30"})[0] == 200
-        page.goto(service.url)
+        page.goto(service.url + "/#plan")
         page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Week", exact=True).click()
         for width in (640, 800, 1440):
             page.set_viewport_size({"width": width, "height": 900})

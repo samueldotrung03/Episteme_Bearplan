@@ -282,14 +282,16 @@ test("unreadable data, older service and an empty week have usable recovery and 
   expect(failure).toHaveTextContent("Stats can’t be read right now");
   expect(failure).toHaveTextContent("Restart BearPlans, then use Retry");
   fireEvent.click(within(failure).getByRole("button", { name: "Retry" }));
-  expect(await screen.findByText("No focus yet this week")).toBeVisible();
+  expect(await screen.findByRole("heading", { name: "Focus per day" })).toBeVisible();
+  expect(screen.getAllByText("No data recorded").length).toBeGreaterThan(0);
   expect(screen.getByText("Start a timer on Today and each day’s minutes appear here.")).toBeVisible();
+  expect(screen.queryByRole("list", { name: "Focus per day" })).not.toBeInTheDocument();
   expect(tile("Focused").getByText("0 min")).toBeVisible();
   expect(screen.getByText("of 0 planned")).toBeVisible();
   expect(screen.getByText("No closed week in this range.")).toBeVisible();
   expect(screen.queryByRole("button", { name: /^By / })).not.toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "History" })).toBeVisible();
-  expect(await screen.findByText("No sessions are in this view.")).toBeVisible();
+  expect(await screen.findByText("Saved sessions in this range will appear here.")).toBeVisible();
   expect(statsCalls(fetcher)).toHaveLength(3);
 });
 
@@ -384,6 +386,6 @@ test("History lists saved sessions in the shared range and projects", async () =
   const dialog = await screen.findByRole("dialog", { name: "Choose dates" });
   await user.click(within(dialog).getByRole("button", { name: "20" }));
   await user.click(within(dialog).getByRole("button", { name: "20" }));
-  expect(await screen.findByText("No sessions are in this view.")).toBeVisible();
+  expect(await screen.findByText("Saved sessions in this range will appear here.")).toBeVisible();
   expect(screen.queryByText("Problem set")).not.toBeInTheDocument();
 });

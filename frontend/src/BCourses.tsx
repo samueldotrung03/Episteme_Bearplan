@@ -4,6 +4,7 @@ import {
   ApiError, addBCoursesAssignment, dismissBCoursesAssignment, followBCourses, getBCourses, refreshBCourses,
   resolveBCoursesDueDate, type BCoursesAssignment, type BCoursesState,
 } from "./api";
+import { EmptyState } from "./EmptyState";
 import { CheckRow, Row, Rows, SettingsGroup, syncedAt } from "./SettingsRows";
 import "./atelier-settings.css";
 
@@ -179,9 +180,9 @@ export function BCourses({ visible, settingsVisible, coursePanel, onChanged, onO
                 }} />;
             })}
           </ul>
-        </fieldset> : <Rows>
-          <Row title={state?.configured ? "No course list yet" : state ? "Save a bCourses token to load courses." : busy === "load" ? "Loading course status…" : "Course status is unavailable."}
-            detail={state?.configured ? "Choose Sync now to load your bCourses course list." : undefined} />
+        </fieldset> : state?.configured ? <EmptyState hint="Choose Sync now to load your bCourses course list." />
+          : <Rows>
+          <Row title={state ? "Save a bCourses token to load courses." : busy === "load" ? "Loading course status…" : "Course status is unavailable."} />
         </Rows>}
       </SettingsGroup>
       <SettingsGroup>
@@ -226,9 +227,9 @@ export function BCourses({ visible, settingsVisible, coursePanel, onChanged, onO
 
       {followed.length ? <>
         <h3>Upcoming ({upcoming.length})</h3>
-        {upcoming.length ? list("Upcoming assignments", upcoming) : <p className="muted">No new upcoming assignments.</p>}
+        {upcoming.length ? list("Upcoming assignments", upcoming) : <EmptyState hint="New upcoming assignments appear here after a sync." />}
         <h3>No due date ({undated.length})</h3>
-        {undated.length ? list("Assignments with no due date", undated) : <p className="muted">None.</p>}
+        {undated.length ? list("Assignments with no due date", undated) : <EmptyState hint="Assignments without a due date appear here after a sync." />}
         {past.length ? <details><summary>Past due, not added ({past.length})</summary>{list("Past due assignments", past)}</details> : null}
         {added.length ? <details><summary>Added as tasks ({added.length})</summary>
           <ul className="bcourses-list" aria-label="Added assignments">{added.map((item) => <Item key={item.assignment_id} item={item} />)}</ul></details> : null}
@@ -236,7 +237,7 @@ export function BCourses({ visible, settingsVisible, coursePanel, onChanged, onO
           <ul className="bcourses-list" aria-label="Dismissed assignments">{dismissed.map((item) => <Item key={item.assignment_id} item={item}>
             <button type="button" className="link" disabled={busy !== null} onClick={() => void dismiss(item, false)}>Restore</button>
           </Item>)}</ul></details> : null}
-      </> : state?.configured ? <p className="muted">Choose courses in Settings to see their assignments here.</p> : null}
+      </> : state?.configured ? <EmptyState hint="Choose courses in Settings to see their assignments." /> : null}
     </section>
   </>;
 }

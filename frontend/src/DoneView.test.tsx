@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { DoneView, type DoneTask, type DoneWeek } from "./DoneView";
+import { NO_DATA_RECORDED } from "./EmptyState";
 
 function task(over: Partial<DoneTask> = {}): DoneTask {
   return {
@@ -55,7 +56,8 @@ beforeEach(() => reopen.mockReset().mockResolvedValue(undefined));
 test("an empty done list explains that nothing is completed yet", () => {
   view({ doneWeeks: [], doneCompleted: 0, doneUnplanned: [] });
   expect(screen.getByRole("heading", { name: "Done" })).toBeVisible();
-  expect(screen.getByText("No completed tasks yet.")).toBeVisible();
+  expect(screen.getByText(NO_DATA_RECORDED)).toBeVisible();
+  expect(screen.getByText("Complete a task to see it here.")).toBeVisible();
   expect(screen.queryByText(/^\d+ completed$/)).not.toBeInTheDocument();
   expect(screen.queryByText("No planned week")).not.toBeInTheDocument();
 });
@@ -65,12 +67,12 @@ test("loading and a failed read do not pretend the list is empty", async () => {
   const onRetry = vi.fn();
   const { rerender } = view({ doneWeeks: [], doneCompleted: 0, loading: true });
   expect(screen.getByRole("status")).toHaveTextContent("Loading completed tasks…");
-  expect(screen.queryByText("No completed tasks yet.")).not.toBeInTheDocument();
+  expect(screen.queryByText(NO_DATA_RECORDED)).not.toBeInTheDocument();
 
   rerender(<DoneView doneWeeks={[]} doneCompleted={0} doneUnplanned={[]} today="2026-11-04" onReopenTask={reopen} error="Completed tasks could not be loaded." />);
   expect(screen.getByRole("alert")).toHaveTextContent("Completed tasks could not be loaded.");
   expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
-  expect(screen.queryByText("No completed tasks yet.")).not.toBeInTheDocument();
+  expect(screen.queryByText(NO_DATA_RECORDED)).not.toBeInTheDocument();
 
   rerender(<DoneView doneWeeks={[]} doneCompleted={0} doneUnplanned={[]} today="2026-11-04" onReopenTask={reopen} error="Completed tasks could not be loaded." onRetry={onRetry} />);
   await user.click(screen.getByRole("button", { name: "Try again" }));
@@ -242,5 +244,5 @@ test("reopening removes the leaf after the save is confirmed", async () => {
   }
   render(<Host />);
   await user.click(screen.getByRole("checkbox", { name: "Read notes, Philosophy" }));
-  expect(await screen.findByText("No completed tasks yet.")).toBeVisible();
+  expect(await screen.findByText(NO_DATA_RECORDED)).toBeVisible();
 });

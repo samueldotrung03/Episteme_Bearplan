@@ -147,3 +147,21 @@ test("retries the first status read and displays prior refresh failure beside ca
   expect(screen.getByRole("list", { name: "Upcoming assignments" })).toBeVisible();
   expect(fetch.mock.calls.map(([url]) => url)).toEqual(["/api/bcourses", "/api/bcourses"]);
 });
+
+test("followed courses with no assignments use the shared empty state", async () => {
+  vi.spyOn(globalThis, "fetch").mockResolvedValue(json(state({ assignments: [] })));
+  render(<BCourses visible />);
+  expect(await screen.findByText("New upcoming assignments appear here after a sync.")).toBeVisible();
+  expect(screen.getByText("Assignments without a due date appear here after a sync.")).toBeVisible();
+  expect(screen.getAllByText("No data recorded")).toHaveLength(2);
+});
+
+test("configured bCourses with no followed courses asks the user to choose courses", async () => {
+  vi.spyOn(globalThis, "fetch").mockResolvedValue(json(state({
+    courses: state().courses.map((course) => ({ ...course, followed: false })),
+    assignments: [],
+  })));
+  render(<BCourses visible />);
+  expect(await screen.findByText("No data recorded")).toBeVisible();
+  expect(screen.getByText("Choose courses in Settings to see their assignments.")).toBeVisible();
+});

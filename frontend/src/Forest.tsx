@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { ApiError, getForest, type ForestTree } from "./api";
 import { formatActive, formatStamp } from "./Countdown";
+import { EmptyState } from "./EmptyState";
 import { artOrigin, painterOrder, placeForest, sceneLayout } from "./forestScene";
 import { speciesName, TreeArtwork } from "./Tree";
 
@@ -296,7 +297,7 @@ export function ForestCollection({ visible, lastSessionId, include }: {
     <p className="muted">Pine is your free species. Trees begin with new countdowns started after this feature was installed; earlier sessions stay unchanged.</p>
     {loading ? <p className="muted" role="status">Loading forest…</p> : null}
     {error ? <p className="error" role="alert">{error} Use Refresh forest to try again.</p> : null}
-    {trees?.length === 0 && !loading && !error ? <p className="forest-empty">Your forest is ready to grow. Finish a new countdown to save your first tree. Early finishes save an unfinished tree and your confirmed work.</p> : null}
+    {trees?.length === 0 && !loading && !error ? <EmptyState hint="Finish a focus session to grow your first tree." /> : null}
     {shown && shown.length === 0 && trees && trees.length > 0 && !loading && !error ? <ForestScene trees={[]} selectedId={null} onSelect={() => undefined} /> : null}
     {shown && shown.length > 0 ? <>
       <p className="muted forest-scene-note">One rectangular plot. Older trees stand farther back. A newly saved tree takes the next open square, and its stage is its height. Select a tree for its session.</p>
