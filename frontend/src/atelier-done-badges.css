@@ -139,7 +139,7 @@
 }
 
 .done-disclosure:focus-visible {
-  outline: 3px solid var(--color-ink, #2a2420);
+  outline: 3px solid var(--focus, #2a2420);
   outline-offset: 2px;
 }
 
@@ -250,7 +250,7 @@
 }
 
 .done-check input[type="checkbox"]:focus-visible {
-  outline: 3px solid var(--color-ink, #2a2420);
+  outline: 3px solid var(--focus, #2a2420);
   outline-offset: 2px;
 }
 
@@ -323,7 +323,7 @@
 .bcourses-banner-review:focus-visible,
 .bcourses-popover-action:focus-visible,
 .bcourses-changed:focus-visible {
-  outline: 3px solid var(--color-ink, #2a2420);
+  outline: 3px solid var(--focus, #2a2420);
   outline-offset: 2px;
 }
 

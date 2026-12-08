@@ -90,6 +90,9 @@ light and dark, wide (1440) and narrow (640).
 | A8 Stats + Forest | Nov 15 | Stats tiles, Focus per day (hover a bar), open each section; on Track, click a forest tree or press Enter/Space on it, read the details, close with Escape and see focus back on the tree; 10 minutes | [A8](reviews/2026-11-15-atelier-a8-stats.md) |
 | A9 Settings | Nov 15 | Settings: title, Back to work, bCourses and Google cards and their buttons; 5 minutes | [A9](reviews/2026-11-15-atelier-a9-settings.md) |
 | A10 Assistant | Nov 15 | Ask a question: your question shows as a bubble, then the answer, then the composer; open Saved records used; widen and narrow the window; 10 minutes | [A10](reviews/2026-11-15-atelier-a10-assistant.md) |
+| Feed earlier this week | Dec 7 | On disposable data, with unfinished leaves planned earlier this week: those rows are wood (light brown), distinct from the gilt buttons. Click one and land on Plan › Week for that day, with that day selected. Light and dark; about 5 minutes | [Feed](reviews/2026-12-05-feed-earlier-and-week-link.md); [combine](reviews/2026-12-07-combine-dec5-gilt.md) |
+| Week overview | Dec 7 | From 800px, Week shows all seven days and hides the Selected-day chips. At 640px the chips stay and one day shows. The selected day stays ink, not gilt. About 5 minutes | [Week](reviews/2026-12-05-week-whole-overview.md); [combine](reviews/2026-12-07-combine-dec5-gilt.md) |
+| Dark palette and gilt accent | Dec 7 | Appearance Dark: night canvas, gilt Run/Start/progress/links/radios/focus (`#f5c451`), dark ink on those buttons. Feed wood rows stay brown and distinct from gilt and from muted text. Selected nav and chips stay cream, not gilt. Light accent stays green `#2f6b4f`, and the Light radio is that green rather than the browser's blue. About 10 minutes | [Palette](reviews/2026-12-05-dark-palette-from-logo.md); [combine](reviews/2026-12-07-combine-dec5-gilt.md) |
 
 ## Found in the same lists but not gates
 

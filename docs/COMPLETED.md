@@ -1,5 +1,54 @@
 # BearPlans — completed work log
 
+## 2026-12-07 — Feed earlier-week, seven-day Week, nocturne palette, gilt dark accent
+
+Combined three already-verified frontend slices onto `f51ea69`, then changed the
+dark accent from `#5fae86` to gilt. Staged on `ao/dev/task-combine-three/root`.
+Not committed. No API, schema, or saved-data change. Restyle acceptance checks
+appended to G-12. Six user-owned blocking gates unchanged (G-14, G-16, G-18,
+G-04, G-05, G-06).
+
+Independent verification of the three slices before the gilt change: **PASS WITH
+NOTES**, `/Users/hiberkeley/.ao/dev/data/artifacts/episteme_bearplan-25/verification-2026-12-05.md`.
+The note was that the dark accent was still green. This entry answers that.
+
+Reviews:
+[Feed earlier-this-week and Week jump](reviews/2026-12-05-feed-earlier-and-week-link.md),
+[Week seven-day overview](reviews/2026-12-05-week-whole-overview.md),
+[dark palette from the nocturne logo](reviews/2026-12-05-dark-palette-from-logo.md),
+[this combination and the gilt accent](reviews/2026-12-07-combine-dec5-gilt.md).
+
+**What landed**
+
+- Feed highlights unfinished leaves planned earlier this week in wood, and a click opens Plan › Week on that day.
+- Week shows all seven days from 800px. At 640px the Selected-day chips and one column remain. Selected day stays ink.
+- Dark tokens follow the nocturne logo (canvas `#0d0b0a`, ink `#fff5d4`, wood `#3f2e16` / `#966a1a` / `#cc9b3b`).
+- Dark accent is `#f5c451` (hover `#f6ca61`, pressed `#ecbd4e`), on-accent `#0d0b0a`, in both dark blocks. Light accent stays `#2f6b4f`. Radios, range, and progress use `accent-color: var(--accent)`.
+
+**Checks (macOS, this worktree, disposable data):**
+
+- `python3 tools/check.py` after the Appearance route fix in the browser test:
+  typecheck PASS (0.4s); frontend tests **379 passed, 1 skipped** (10.5s);
+  build PASS (0.7s); backend **1 failed, 1219 passed, 1 skipped** (344.7s).
+  The only failure was the known flake
+  `tests/test_compact_week_tasks_browser.py::test_compact_week_reopen_failure_retry[640-light]`
+  (checkbox stayed checked; focus was inactive). Rerun alone: **1 passed** in 2.10s.
+- An earlier full run failed only
+  `tests/test_dark_palette_browser.py::test_appearance_dark_and_system_dark_use_nocturne_tokens`
+  because it opened `#settings` (Connections), where the radios are not rendered.
+  The test now opens `#settings/appearance`. The checked-state and colour
+  assertions are unchanged. Isolated rerun: **1 passed** in 1.52s.
+- Frontend skip remains `ConnectionPanels.test.tsx`. Backend skip remains
+  `tests/test_timer_clock.py` (Windows-only).
+
+**Smoke (disposable `/tmp/bearplans-gilt.4V8S`, port 8831, missing secrets file,
+service clock pinned to Saturday 12 December 2026 20:00 UTC):** Feed wood rows
+versus gilt Run ("Not connected"); Monday lab opens Week `Dec 7 – 13`; seven
+days; progress fill gilt at 1 of 4; Track Start then Pause; empty Forest has no
+moon; Settings Dark radio is gilt and Light radio is green. Evidence under
+`docs/reviews/evidence/2026-12-07-combine-dec5-gilt/`. Never used port 8771 or
+the real data folder.
+
 ## 2026-12-04 — Four interface changes combined (chat rename, dark logos, empty states, Feed)
 
 Combined four already-verified frontend slices. Base `12aee2d`. Applied in order:

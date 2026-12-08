@@ -97,7 +97,7 @@ def _read(page):
           const wide = matchMedia("(min-width: 90rem)").matches;
           const wider = matchMedia("(min-width: 120rem)").matches;
           const widest = matchMedia("(min-width: 160rem)").matches;
-          const weekSingle = matchMedia("(max-width: 81.25rem)").matches;
+          const weekSingle = matchMedia("(max-width: 47.5rem)").matches;
           const settingsStack = matchMedia("(max-width: 45rem)").matches;
           const settingsTight = matchMedia("(max-width: 60rem)").matches;
           let pagePad = 1.5 * rem;

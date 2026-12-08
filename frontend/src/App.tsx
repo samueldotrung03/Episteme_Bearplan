@@ -23,6 +23,7 @@ import { Statistics } from "./Statistics";
 import { Today } from "./Today";
 import { Assistant } from "./Assistant";
 import { Feed } from "./Feed";
+import { feedTargetDay } from "./feedModel";
 import { useGoogleChanges } from "./Google";
 import { readSettingsPane, SettingsScreen } from "./Settings";
 import { TaskCaptureForm } from "./TaskCaptureForm";
@@ -108,6 +109,7 @@ export default function App() {
   const [screen, setScreen] = useState(readScreen);
   const [board, setBoard] = useState<"today" | "week">("today");
   const [projectsOpen, setProjectsOpen] = useState(false);
+  const [feedFocus, setFeedFocus] = useState<{ taskId: string; date: string; nonce: number } | null>(null);
   const [projectListMode, setProjectListMode] = useState<"active" | "done">("active");
   // One header stays mounted for Today and Week. The drawer covers it while
   // open and has the only visible copy of these controls. Keep the page from
@@ -265,23 +267,17 @@ export default function App() {
     timer.refresh();
   }
 
-  function openTaskFromFeed(task: Task) {
-    setSelectedId(task.project_id);
+  function openTaskFromFeed(task: Task, date?: string) {
     const plan = planning.plan;
-    const dates = (plan?.placements ?? []).filter((placement) => placement.task_id === task.id).map((placement) => placement.planned_date);
-    const onToday = Boolean(plan && dates.includes(plan.today));
-    const inWeek = Boolean(plan && dates.some((date) => date >= plan.week_start && date <= plan.week_end));
-    if (onToday) showBoard("today");
-    else if (inWeek) showBoard("week");
-    else showBoard("today");
-    setProjectsOpen(!onToday && !inWeek);
+    const target = plan ? feedTargetDay(plan, task, date) : date ?? "";
+    showBoard("week");
+    if (target) planning.setSelectedDay(target);
+    if (plan && target && (target < plan.week_start || target > plan.week_end)) {
+      void planning.navigate(target);
+    }
+    setFeedFocus((current) => ({ taskId: task.id, date: target, nonce: (current?.nonce ?? 0) + 1 }));
     setScreen("plan");
     if (window.location.hash !== "#plan") window.location.hash = "plan";
-    requestAnimationFrame(() => {
-      const row = document.querySelector<HTMLElement>(`[data-task-id="${task.id}"], #done-${task.id}`);
-      row?.scrollIntoView?.({ block: "nearest" });
-      row?.focus?.({ preventScroll: true });
-    });
   }
 
   const loadProjects = useCallback(() => {
@@ -589,7 +585,7 @@ export default function App() {
       </div>
 
       <div className="workspace plan-workspace" hidden={board !== "week"} inert={projectsOpen ? true : undefined} aria-hidden={projectsOpen ? true : undefined}>
-        <WeeklyPlanner state={planning} projects={projects ?? []} onRun={run} locked={mutations > 0 || planning.loading || Boolean(loadError) || Boolean(planning.error)} onTrack={openTrack} />
+        <WeeklyPlanner state={planning} projects={projects ?? []} onRun={run} locked={mutations > 0 || planning.loading || Boolean(loadError) || Boolean(planning.error)} onTrack={openTrack} focusFromFeed={feedFocus} />
       </div>
 
       <div className="projects-drawer-root" hidden={!projectsOpen}>

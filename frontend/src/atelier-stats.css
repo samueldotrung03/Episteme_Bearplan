@@ -19,20 +19,20 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .atelier-stats {
-    --stats-glass-strong: rgba(39, 35, 31, 0.86);
-    --stats-glass-edge: rgba(241, 236, 230, 0.12);
-    --stats-shadow-float: 0 8px 32px rgba(0, 0, 0, 0.36);
-    --stats-state-selected: rgba(255, 255, 255, 0.12);
-    --stats-wood-700: #d9b98f;
+    --stats-glass-strong: rgba(36, 28, 20, 0.86);
+    --stats-glass-edge: rgba(255, 245, 212, 0.14);
+    --stats-shadow-float: 0 8px 32px rgb(13 11 10 / 45%);
+    --stats-state-selected: rgba(255, 245, 212, 0.12);
+    --stats-wood-700: #f0ce82;
   }
 }
 
 :root[data-theme="dark"] .atelier-stats {
-  --stats-glass-strong: rgba(39, 35, 31, 0.86);
-  --stats-glass-edge: rgba(241, 236, 230, 0.12);
-  --stats-shadow-float: 0 8px 32px rgba(0, 0, 0, 0.36);
-  --stats-state-selected: rgba(255, 255, 255, 0.12);
-  --stats-wood-700: #d9b98f;
+  --stats-glass-strong: rgba(36, 28, 20, 0.86);
+  --stats-glass-edge: rgba(255, 245, 212, 0.14);
+  --stats-shadow-float: 0 8px 32px rgb(13 11 10 / 45%);
+  --stats-state-selected: rgba(255, 245, 212, 0.12);
+  --stats-wood-700: #f0ce82;
 }
 
 .atelier-stats:not([hidden]) {
@@ -316,8 +316,8 @@
 }
 
 .atelier-stats-bars li.is-today .atelier-stats-bar {
-  background: linear-gradient(to bottom, var(--color-accent) 0%, var(--color-accent) 15%,
-    color-mix(in srgb, var(--color-accent) calc(var(--chart-bar-fade-base) * 100%), transparent) 100%);
+  background: linear-gradient(to bottom, var(--color-accent-progress, var(--color-accent)) 0%, var(--color-accent-progress, var(--color-accent)) 15%,
+    color-mix(in srgb, var(--color-accent-progress, var(--color-accent)) calc(var(--chart-bar-fade-base) * 100%), transparent) 100%);
 }
 
 .atelier-stats-day {
@@ -367,7 +367,7 @@
 }
 
 .atelier-stats-bars li:focus-visible {
-  box-shadow: inset 0 0 0 2px var(--color-ink);
+  box-shadow: inset 0 0 0 2px var(--focus);
 }
 
 .atelier-stats-chart-empty {
@@ -992,7 +992,11 @@
 }
 
 .atelier-stats button.atelier-stats-button-primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--color-accent) 88%, var(--color-ink));
+  background: var(--color-accent-hover, color-mix(in srgb, var(--color-accent) 88%, var(--color-ink)));
+}
+
+.atelier-stats button.atelier-stats-button-primary:active:not(:disabled) {
+  background: var(--color-accent-pressed, color-mix(in srgb, var(--color-accent) 88%, var(--color-ink)));
 }
 
 .atelier-stats button.atelier-stats-button-secondary {
@@ -1039,16 +1043,16 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .atelier-stats-toast {
-    border-color: rgba(241, 236, 230, 0.12);
-    background: rgba(39, 35, 31, 0.86);
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.36);
+    border-color: rgba(255, 245, 212, 0.14);
+    background: rgba(36, 28, 20, 0.86);
+    box-shadow: 0 8px 32px rgb(13 11 10 / 45%);
   }
 }
 
 :root[data-theme="dark"] .atelier-stats-toast {
-  border-color: rgba(241, 236, 230, 0.12);
-  background: rgba(39, 35, 31, 0.86);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.36);
+  border-color: rgba(255, 245, 212, 0.14);
+  background: rgba(36, 28, 20, 0.86);
+  box-shadow: 0 8px 32px rgb(13 11 10 / 45%);
 }
 
 @keyframes atelier-stats-toast {

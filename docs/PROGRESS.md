@@ -1,8 +1,39 @@
 # BearPlans — current progress
 
-Updated December 4, 2026. Read [AGENTS.md](../AGENTS.md) before resuming.
+Updated December 7, 2026. Read [AGENTS.md](../AGENTS.md) before resuming.
 Finished work and evidence are in [COMPLETED.md](COMPLETED.md); this file is the
 single current handoff.
+
+## Current: Dec 5 slices plus gilt dark accent (Dec 7, staged, not committed)
+
+On December 7, 2026 this branch (`ao/dev/task-combine-three/root`, base `f51ea69`)
+combined three already-verified frontend slices and then changed the dark accent
+from green `#5fae86` to gilt. Nothing is committed. Six user-owned gates still
+block the trial or the alpha (G-14, G-16, G-18, G-04, G-05, G-06). These slices
+are restyle-only (no API, schema, or saved-data change), so their acceptance
+checks were appended to G-12 in the "can wait" table, as the Week and dark-palette
+builders asked. They do not add a blocking gate.
+
+Applied in order, then the gilt follow-up:
+
+- Feed: earlier-this-week unfinished tasks use the wood highlight; clicking a row opens Plan › Week on that day. [Review](reviews/2026-12-05-feed-earlier-and-week-link.md).
+- Week: from 800px the board shows all seven days; at 640px the Selected-day chips and one column stay. [Review](reviews/2026-12-05-week-whole-overview.md).
+- Dark palette from the nocturne logo, then gilt accent `#f5c451` (logo `#eec978` lifted so it stays clear of muted `#d4b878` and wood-400 `#cc9b3b`). Light accent stays `#2f6b4f`. Selected states stay ink. [Palette review](reviews/2026-12-05-dark-palette-from-logo.md). [Combine review](reviews/2026-12-07-combine-dec5-gilt.md).
+
+Independent verification of the three slices before gilt: PASS WITH NOTES
+(`/Users/hiberkeley/.ao/dev/data/artifacts/episteme_bearplan-25/verification-2026-12-05.md`).
+The note that the dark accent was still green is what the gilt decision answers.
+
+Click-through on disposable data, port 8831, with the service clock pinned to
+Saturday 12 December 2026 so "Earlier this week" is not empty (the real day is
+Monday). Dark: wood rows stay brown, Run/Start/progress/links/radios/focus are
+gilt, selected nav and chips stay cream. Light: accent stays green; Appearance
+radios are that green. Empty Forest shows "No data recorded" and no moon.
+
+**Open follow-ups (not fixed here):**
+
+- At 640px the week title truncates to "Nov 30 – De…" because the heading shares the row with "Back to this week".
+- Empty Forest has no isometric plot or moon until a finished countdown grows a tree.
 
 ## Done: four interface changes (Dec 4)
 
@@ -431,6 +462,13 @@ the [dialog review](reviews/2026-11-11-task-entry-dialog.md).
 The register of open gates, with owners and actions, is [GATES.md](GATES.md); the
 limit on waiting work is in [AGENTS.md](../AGENTS.md#open-gates-and-the-limit-on-waiting-work).
 The bullets below are kept as context while the task-entry slice edits this file.
+
+- **Dec 7, left open on the combined branch.** At 640px the week title truncates
+  to "Nov 30 – De…" (the heading shares the row with "Back to this week"; noted
+  by the Dec 5 verifier, not changed here). Empty Forest has no moon until a
+  tree exists: with no finished countdown it shows "No data recorded" and no
+  isometric plot. Acceptance of the wood Feed rows, the seven-day Week board,
+  and the gilt dark accent is on G-12.
 
 - The broader UX transformation and original UX-06–36 design/runtime acceptance
   remain open. Earlier unfinished, planned-week Done and within-day ordering

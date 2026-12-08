@@ -181,9 +181,9 @@ function ForestScene({ trees, selectedId, onSelect }: { trees: ForestTree[]; sel
             <feGaussianBlur stdDeviation="2.4" />
           </filter>
           <linearGradient id={moonShade} x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0" stopColor="#f7f1e4" />
-            <stop offset="0.42" stopColor="#efe6d2" />
-            <stop offset="1" stopColor="#e0d0b0" />
+            <stop offset="0" stopColor="#fff5d4" />
+            <stop offset="0.42" stopColor="#f7e3aa" />
+            <stop offset="1" stopColor="#eec978" />
           </linearGradient>
         </defs>
         <g className="forest-sun">

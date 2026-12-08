@@ -174,7 +174,7 @@ section.bcourses:not([hidden]) { max-width: none; }
   letter-spacing: -0.01em;
 }
 
-/* Focused headings keep the shared 2px ink :focus-visible ring (as on Track), so keyboard
+/* Focused headings keep the shared 2px :focus-visible ring (ink in light, gilt in dark), so keyboard
    users see where a pane switch moved them; pointer clicks do not show it. */
 
 /* Settings group: header, Rows card, footer, 8px apart. */
@@ -400,7 +400,7 @@ section.bcourses:not([hidden]) { max-width: none; }
 }
 
 .settings-check-input:focus-visible + .settings-check {
-  outline: 2px solid var(--color-ink);
+  outline: 2px solid var(--focus);
   outline-offset: 4px;
 }
 
@@ -609,7 +609,11 @@ section.bcourses:not([hidden]) { max-width: none; }
 }
 
 :is(.settings-shell, .bcourses, .connection-dialog.atelier-dialog) button:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--color-accent) 88%, var(--color-ink));
+  background: var(--color-accent-hover, color-mix(in srgb, var(--color-accent) 88%, var(--color-ink)));
+}
+
+:is(.settings-shell, .bcourses, .connection-dialog.atelier-dialog) button:active:not(:disabled):not(.secondary):not(.link):not(.settings-danger):not(.settings-row) {
+  background: var(--color-accent-pressed, color-mix(in srgb, var(--color-accent) 88%, var(--color-ink)));
 }
 
 :is(.settings-shell, .bcourses, .connection-dialog.atelier-dialog) :is(button.secondary, a.settings-action-link):hover:not(:disabled) {
@@ -631,7 +635,7 @@ section.bcourses:not([hidden]) { max-width: none; }
 }
 
 :is(.settings-shell, .bcourses, .connection-dialog.atelier-dialog) :focus-visible {
-  outline: 2px solid var(--color-ink);
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 
@@ -705,7 +709,7 @@ section.bcourses:not([hidden]) { max-width: none; }
 }
 
 :is(.settings-shell, .connection-dialog.atelier-dialog) .connection-field input:focus-visible {
-  outline: 2px solid var(--color-ink);
+  outline: 2px solid var(--focus);
   outline-offset: 0;
   border-color: var(--color-ink);
 }
@@ -883,21 +887,21 @@ section.bcourses:not([hidden]) { max-width: none; }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .connection-dialog.atelier-dialog {
     border-color: var(--color-line);
-    box-shadow: 0 8px 32px rgb(0 0 0 / 45%);
+    box-shadow: 0 8px 32px rgb(13 11 10 / 45%);
   }
 
   :root:not([data-theme="light"]) .connection-dialog.atelier-dialog::backdrop {
-    background: rgb(0 0 0 / 55%);
+    background: rgb(13 11 10 / 55%);
   }
 }
 
 :root[data-theme="dark"] .connection-dialog.atelier-dialog {
   border-color: var(--color-line);
-  box-shadow: 0 8px 32px rgb(0 0 0 / 45%);
+  box-shadow: 0 8px 32px rgb(13 11 10 / 45%);
 }
 
 :root[data-theme="dark"] .connection-dialog.atelier-dialog::backdrop {
-  background: rgb(0 0 0 / 55%);
+  background: rgb(13 11 10 / 55%);
 }
 
 /* ---------- Reflow ---------- */

@@ -31,17 +31,21 @@ dialog.atelier-calendar {
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .atelier-calendar {
-    --stats-state-selected: rgba(255, 255, 255, 0.12);
+    --stats-state-selected: rgba(255, 245, 212, 0.12);
   }
 }
 
 :root[data-theme="dark"] .atelier-calendar {
-  --stats-state-selected: rgba(255, 255, 255, 0.12);
+  --stats-state-selected: rgba(255, 245, 212, 0.12);
 }
 
 .atelier-calendar::backdrop {
   background: rgba(42, 36, 32, 0.28);
 }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .atelier-calendar::backdrop { background: rgb(13 11 10 / 55%); }
+}
+:root[data-theme="dark"] .atelier-calendar::backdrop { background: rgb(13 11 10 / 55%); }
 
 .atelier-calendar-head {
   display: flex;

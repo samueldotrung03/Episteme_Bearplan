@@ -70,7 +70,7 @@
 .today-task .placement-drag-handle:focus-visible,
 .planned-card .placement-drag-handle:focus-visible,
 .atelier-week-actions :focus-visible {
-  outline: 2px solid var(--color-ink);
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 
