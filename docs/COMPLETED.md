@@ -1,12 +1,40 @@
 # BearPlans — completed work log
 
+## 2026-12-07 — Job-application helper (profile, saved answers, Chrome extension, local drafts)
+
+Local helper for filling job applications from this computer. Committed as this
+commit, on top of the Feed, Week, and gilt commit `09488bd`. Schema 27. No
+hosting and no cloud model. Six user-owned blocking gates are unchanged. The
+user's own Chrome acceptance is listed as pending in PROGRESS and was not added
+to GATES.md.
+
+**Changed areas**
+
+- Backend: schema 27; `/api/profile`; `/api/answers`; `/api/extension/*` for pairing, fill plans, and drafts. Drafts call local Ollama outside the database write. History turns are limited to 8,000 characters. A draft length cut stops on a word boundary.
+- Settings › Profile: details, saved answers, and extension pairing. A 409 keeps this tab's edits and the other tab's edits. A field both tabs changed waits for a choice.
+- Chrome extension: scan, fill, and a side-panel draft chat. The chat says to review the draft before filling.
+- `tools/check.py` runs the extension unit tests and the extension browser tests. The extension browser evidence from that command goes to a temporary folder.
+
+Reviews:
+[backend](reviews/2026-12-07-job-helper-backend.md),
+[Profile UI](reviews/2026-12-07-job-helper-ui.md),
+[extension](reviews/2026-12-07-job-helper-extension.md),
+[integration and the later fixes](reviews/2026-12-07-job-helper-integration.md).
+
+**Verification**
+
+- Independent verification: **PASS WITH NOTES**, `/Users/hiberkeley/.ao/dev/data/artifacts/episteme_bearplan-32/verification-2026-12-07-job-helper.md`.
+- Re-verification of the four fixes: **PASS WITH NOTES**, `/Users/hiberkeley/.ao/dev/data/artifacts/episteme_bearplan-32/reverification-2026-12-07-job-helper.md`. That pass did not edit the product. Its `python3 tools/check.py` passed all 6 steps in 442.6s: frontend typecheck; frontend tests **407 passed, 1 skipped**; frontend build; backend **1261 passed, 1 skipped**; extension unit **16 passed**; extension end-to-end **9 passed**. The known week-reopen flake did not fail.
+- The integration review records an earlier clean run with the same six totals (436.1s) after two failed full runs: the profile browser tests still expected the old 409 copy, then the known flake alone. The browser tests were updated for the merge, not weakened.
+
+**Still open, recorded in PROGRESS:** qwen3:8b still adds claims that are not in the profile (four of the five re-verification drafts). A length limit that lands on a space can keep a dangling connector. A languages checkbox is not mapped. Long saved answers are shown in full. `GET` from a `chrome-extension://` origin returns 200 on safe routes.
+
 ## 2026-12-07 — Feed earlier-week, seven-day Week, nocturne palette, gilt dark accent
 
 Combined three already-verified frontend slices onto `f51ea69`, then changed the
-dark accent from `#5fae86` to gilt. Staged on `ao/dev/task-combine-three/root`.
-Not committed. No API, schema, or saved-data change. Restyle acceptance checks
-appended to G-12. Six user-owned blocking gates unchanged (G-14, G-16, G-18,
-G-04, G-05, G-06).
+dark accent from `#5fae86` to gilt. Committed as `09488bd`. No API, schema, or
+saved-data change. Restyle acceptance checks appended to G-12. Six user-owned
+blocking gates unchanged (G-14, G-16, G-18, G-04, G-05, G-06).
 
 Independent verification of the three slices before the gilt change: **PASS WITH
 NOTES**, `/Users/hiberkeley/.ao/dev/data/artifacts/episteme_bearplan-25/verification-2026-12-05.md`.
@@ -48,6 +76,11 @@ days; progress fill gilt at 1 of 4; Track Start then Pause; empty Forest has no
 moon; Settings Dark radio is gilt and Light radio is green. Evidence under
 `docs/reviews/evidence/2026-12-07-combine-dec5-gilt/`. Never used port 8771 or
 the real data folder.
+
+**Still open:** at 640px the week title truncates to "Nov 30 – De…" because the
+heading shares the row with "Back to this week". The short heading `Dec 7 – 13`
+fits; the ellipsis remains for a longer range. The same note is in PROGRESS and
+in the combine review. Empty Forest still has no moon until a tree exists.
 
 ## 2026-12-04 — Four interface changes combined (chat rename, dark logos, empty states, Feed)
 

@@ -30,6 +30,7 @@ import { TaskCaptureForm } from "./TaskCaptureForm";
 import { DoneView } from "./DoneView";
 import { openBCoursesReview, TaskSourceBadges } from "./BCoursesBadges";
 import { readPendingCapture } from "./taskCaptureRecovery";
+import { guardProfileLeave, isProfileDirty } from "./profileLeave";
 import { useResolvedAppearance } from "./appearance";
 import { PRIMARY_BRAND_LOGOS } from "./assets/logos";
 import "./atelier-projects-drawer.css";
@@ -51,6 +52,10 @@ function formatEstimate(minutes: number): string {
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
   return rest ? `${hours} h ${rest} min` : `${hours} h`;
+}
+
+function plainClick(event: { button: number; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean }): boolean {
+  return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
 }
 
 function isTextEntry(target: EventTarget | null): boolean {
@@ -213,6 +218,17 @@ export default function App() {
 
   useEffect(() => {
     const navigate = () => {
+      const hash = window.location.hash;
+      if (isProfileDirty() && hash !== "#settings/profile") {
+        const wanted = hash || "#feed";
+        const state = window.history.state;
+        window.history.replaceState(state, "", "#settings/profile");
+        guardProfileLeave(() => {
+          window.history.replaceState(state, "", wanted);
+          setScreen(readScreen());
+        });
+        return;
+      }
       setScreen(readScreen());
     };
     window.addEventListener("hashchange", navigate);
@@ -232,19 +248,23 @@ export default function App() {
   }, [screen]);
 
   function openSettings(event: React.MouseEvent<HTMLAnchorElement>) {
-    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (!plainClick(event)) return;
     event.preventDefault();
     if (screen === "settings") return;
-    window.history.pushState({ settingsReturn: { screen, scrollY: window.scrollY } }, "", "#settings");
-    setScreen("settings");
+    guardProfileLeave(() => {
+      window.history.pushState({ settingsReturn: { screen, scrollY: window.scrollY } }, "", "#settings");
+      setScreen("settings");
+    });
   }
 
   function openAssignmentReview(event: React.MouseEvent<HTMLAnchorElement>) {
-    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (!plainClick(event)) return;
     event.preventDefault();
-    settingsReturn.current = null;
-    window.history.pushState(null, "", "#bcourses");
-    setScreen("bcourses");
+    guardProfileLeave(() => {
+      settingsReturn.current = null;
+      window.history.pushState(null, "", "#bcourses");
+      setScreen("bcourses");
+    });
   }
 
   function backToWork() {
@@ -258,13 +278,24 @@ export default function App() {
   }
 
   function openTrack(taskId?: string) {
-    if (taskId) {
-      setTrackingTaskId(taskId);
-      setTrackingRequest((current) => current + 1);
-    }
-    setScreen("track");
-    window.location.hash = "track";
-    timer.refresh();
+    guardProfileLeave(() => {
+      if (taskId) {
+        setTrackingTaskId(taskId);
+        setTrackingRequest((current) => current + 1);
+      }
+      setScreen("track");
+      if (window.location.hash !== "#track") window.location.hash = "track";
+      timer.refresh();
+    });
+  }
+
+  function followNav(event: React.MouseEvent<HTMLAnchorElement>, hash: string) {
+    if (!plainClick(event)) return;
+    event.preventDefault();
+    guardProfileLeave(() => {
+      if (window.location.hash !== hash) window.location.hash = hash;
+      setScreen(readScreen());
+    });
   }
 
   function openTaskFromFeed(task: Task, date?: string) {
@@ -540,11 +571,11 @@ export default function App() {
       <header className="page-head">
         <div className="app-brand"><BrandMark /><h1>BearPlans</h1></div>
         <nav className="main-navigation" aria-label="Main navigation">
-          <a href="#feed" aria-current={screen === "feed" ? "page" : undefined} onClick={() => setScreen("feed")}>Feed</a>
-          <a href="#plan" aria-current={screen === "plan" ? "page" : undefined} onClick={() => setScreen("plan")}>Plan</a>
-          <a href="#track" aria-current={screen === "track" ? "page" : undefined} onClick={() => openTrack()}>Track</a>
-          <a href="#stats" aria-current={screen === "stats" ? "page" : undefined} onClick={() => setScreen("stats")}>Stats</a>
-          <a href="#assistant" aria-current={screen === "assistant" ? "page" : undefined} onClick={() => setScreen("assistant")}>Assistant</a>
+          <a href="#feed" aria-current={screen === "feed" ? "page" : undefined} onClick={(event) => followNav(event, "#feed")}>Feed</a>
+          <a href="#plan" aria-current={screen === "plan" ? "page" : undefined} onClick={(event) => followNav(event, "#plan")}>Plan</a>
+          <a href="#track" aria-current={screen === "track" ? "page" : undefined} onClick={(event) => { if (!plainClick(event)) return; event.preventDefault(); openTrack(); }}>Track</a>
+          <a href="#stats" aria-current={screen === "stats" ? "page" : undefined} onClick={(event) => followNav(event, "#stats")}>Stats</a>
+          <a href="#assistant" aria-current={screen === "assistant" ? "page" : undefined} onClick={(event) => followNav(event, "#assistant")}>Assistant</a>
           <a ref={settingsEntry} className="settings-entry" href="#settings" aria-current={screen === "settings" || screen === "bcourses" ? "page" : undefined} onClick={openSettings} aria-label="Settings" title="Settings"><span className="icon icon-settings" aria-hidden="true" /></a>
         </nav>
       </header>

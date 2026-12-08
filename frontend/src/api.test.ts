@@ -1,5 +1,6 @@
 import { vi } from "vitest";
-import { getConnections, getStreaks, orderPlacement, startTimer, syncGoogleTasks, type ConnectionsState } from "./api";
+import { deleteAnswer, getConnections, getExtensionPairing, getProfile, getStreaks, listAnswers, orderPlacement, pairExtension, saveProfile, startTimer, syncGoogleTasks, unpairExtension, type ConnectionsState } from "./api";
+import { emptyProfile, profileSaveBody } from "./profileForm";
 
 const operationId = "00000000-0000-4000-8000-000000000001";
 const taskId = "00000000-0000-4000-8000-000000000002";
@@ -81,4 +82,64 @@ test("an order conflict keeps the placement_order_conflict code", async () => {
   await expect(orderPlacement("p1", "2026-11-11", 1, [{ id: "p1", revision: 1 }], [{ id: "p1", revision: 1 }])).rejects.toMatchObject({
     status: 409, code: "placement_order_conflict", field: "order",
   });
+});
+
+test("profile reads and saves use the local profile route and leave the timestamp to the service", async () => {
+  const saved = { ...emptyProfile(4), full_name: "Ada Lovelace", updated_at: "2026-12-07T18:00:00Z" };
+  const fetcher = vi.spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(json(saved))
+    .mockResolvedValueOnce(json(saved));
+  const controller = new AbortController();
+  await expect(getProfile(controller.signal)).resolves.toEqual(saved);
+  await saveProfile(profileSaveBody(saved));
+  expect(fetcher).toHaveBeenNthCalledWith(1, "/api/profile", { signal: controller.signal, headers: { Accept: "application/json" } });
+  expect(fetcher).toHaveBeenNthCalledWith(2, "/api/profile", expect.objectContaining({ method: "PUT" }));
+  expect(JSON.parse(String(fetcher.mock.calls[1][1]?.body))).not.toHaveProperty("updated_at");
+  expect(JSON.parse(String(fetcher.mock.calls[1][1]?.body)).revision).toBe(4);
+});
+
+test("a stale profile save keeps the revision_conflict code", async () => {
+  vi.spyOn(globalThis, "fetch").mockResolvedValue(json({
+    error: { code: "revision_conflict", message: "This profile was saved again.", field: "revision" },
+  }, 409));
+  await expect(saveProfile(profileSaveBody(emptyProfile(1)))).rejects.toMatchObject({
+    status: 409, code: "revision_conflict", field: "revision",
+  });
+});
+
+test("a stale profile save keeps the revision and profile from the conflict", async () => {
+  const profile = { ...emptyProfile(4), full_name: "Ada Lovelace" };
+  vi.spyOn(globalThis, "fetch").mockResolvedValue(json({
+    error: {
+      code: "revision_conflict", message: "This profile was saved again.", field: "revision",
+      revision: 4, profile,
+    },
+  }, 409));
+  await expect(saveProfile(profileSaveBody(emptyProfile(1)))).rejects.toMatchObject({
+    status: 409, code: "revision_conflict", field: "revision", revision: 4, profile,
+  });
+});
+
+test("saved answers and extension pairing use the contract routes", async () => {
+  const answer = { id: "a/1", question: "Why?", answer: "Because.", created_at: "2026-12-07T18:00:00Z", updated_at: "2026-12-07T18:00:00Z" };
+  const pairing = { paired: true, token_hint: "wxyz", paired_at: "2026-12-07T18:00:00Z" };
+  const fetcher = vi.spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(json({ answers: [answer] }))
+    .mockResolvedValueOnce(json(pairing))
+    .mockResolvedValueOnce(json({ token: "shown-once", token_hint: "once", paired_at: pairing.paired_at }))
+    .mockResolvedValueOnce(new Response(null, { status: 204 }))
+    .mockResolvedValueOnce(new Response(null, { status: 204 }));
+  await expect(listAnswers()).resolves.toEqual([answer]);
+  await expect(getExtensionPairing()).resolves.toEqual(pairing);
+  await expect(pairExtension()).resolves.toMatchObject({ token: "shown-once" });
+  await deleteAnswer("a/1");
+  await unpairExtension();
+  expect(fetcher.mock.calls.map(([path, init]) => [path, (init as RequestInit | undefined)?.method ?? "GET"])).toEqual([
+    ["/api/answers", "GET"],
+    ["/api/extension/pairing", "GET"],
+    ["/api/extension/pairing", "POST"],
+    ["/api/answers/a%2F1", "DELETE"],
+    ["/api/extension/pairing", "DELETE"],
+  ]);
+  expect(fetcher.mock.calls[2][1]).not.toHaveProperty("body");
 });

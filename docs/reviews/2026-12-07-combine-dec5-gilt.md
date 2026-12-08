@@ -102,7 +102,7 @@ Dark:
 - Keyboard Tab draws a gilt ring on Plan while the selected Feed chip stays cream (`03-feed-run-focus-dark.png`). A programmatic focus on the Dark radio did not paint `:focus-visible` (`13b`).
 - Monday lab opens Week, heading `Dec 7 – 13`, Monday column selected (dark border, not gilt). Seven columns. Today (Sat 12) is a cream pill.
 - Completing Sunday review fills the week progress bar gilt at 1 of 4 (25%) and checks that box in gilt.
-- Projects: Studio selected chip is cream; Add task is gilt.
+- Projects: Studio selected chip is cream. Add task is the dark ink button (`button-ink`), cream in dark mode and a light pill in light mode, not gilt. The task-form submit is the gilt primary button in dark mode.
 - Track: Start is gilt; after start, "FOCUSING" is gilt. Pause leaves the session paused.
 - Stats: Resume is gilt. Forest says "No data recorded" / "Finish a focus session to grow your first tree." No moon.
 - Assistant opens. Settings Dark radio is gilt.

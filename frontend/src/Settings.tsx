@@ -8,6 +8,8 @@ import { BCoursesConnection } from "./ConnectionPanels";
 import { ConnectionSetup, type SetupProvider } from "./ConnectionSetup";
 import { Google } from "./Google";
 import { applyAppearance, readAppearance, type Appearance } from "./appearance";
+import { JobProfile } from "./JobProfile";
+import { guardProfileLeave, isProfileDirty } from "./profileLeave";
 import { Row, Rows, SettingsGroup, Tile, RowText, syncedAt, type SettingsIcon } from "./SettingsRows";
 import "./atelier-settings.css";
 
@@ -15,12 +17,13 @@ import "./atelier-settings.css";
    flexible pane. Pane changes replace the history entry, so Back to work
    and the browser Back button still return to the screen Settings was opened from. */
 
-export type SettingsPane = "connections" | "google" | "bcourses" | "assistant" | "data" | "appearance";
+export type SettingsPane = "connections" | "google" | "bcourses" | "profile" | "assistant" | "data" | "appearance";
 
 const PANE_HASH: Record<SettingsPane, string> = {
   connections: "#settings",
   google: "#google",
   bcourses: "#settings/bcourses",
+  profile: "#settings/profile",
   assistant: "#settings/assistant",
   data: "#settings/data",
   appearance: "#settings/appearance",
@@ -223,8 +226,17 @@ export function SettingsScreen({ visible, reviewVisible, headingRef, onBack, onO
     else setSetup(null);
   }, [visible]);
 
+  const paneRef = useRef(pane);
+  paneRef.current = pane;
+
   useEffect(() => {
-    const follow = () => { const next = readSettingsPane(); if (next) setPane(next); };
+    const follow = () => {
+      const next = readSettingsPane();
+      if (!next) return;
+      // App reverts the hash and asks before a dirty profile is discarded.
+      if (paneRef.current === "profile" && next !== "profile" && isProfileDirty()) return;
+      setPane(next);
+    };
     window.addEventListener("hashchange", follow);
     return () => window.removeEventListener("hashchange", follow);
   }, []);
@@ -240,10 +252,14 @@ export function SettingsScreen({ visible, reviewVisible, headingRef, onBack, onO
   const selectPane = useCallback((next: SettingsPane, event?: React.MouseEvent<HTMLAnchorElement>, moveFocus = false) => {
     if (event && (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)) return;
     event?.preventDefault();
-    window.history.replaceState(window.history.state, "", PANE_HASH[next]);
-    focusPane.current = moveFocus;
-    setPane(next);
-  }, []);
+    const go = () => {
+      window.history.replaceState(window.history.state, "", PANE_HASH[next]);
+      focusPane.current = moveFocus;
+      setPane(next);
+    };
+    if (pane === "profile" && next !== "profile") guardProfileLeave(go);
+    else go();
+  }, [pane]);
 
   // Saved connection setup: write-only status, never a credential value.
   useEffect(() => {
@@ -311,13 +327,14 @@ export function SettingsScreen({ visible, reviewVisible, headingRef, onBack, onO
     <section className="settings-shell" aria-labelledby="settings-heading" hidden={!visible}>
       <div className="settings-shell-head">
         <h2 id="settings-heading" ref={headingRef} tabIndex={-1}>Settings</h2>
-        <button type="button" className="link" onClick={onBack}>Back to work</button>
+        <button type="button" className="link" onClick={() => guardProfileLeave(onBack)}>Back to work</button>
       </div>
       <div className="settings-body">
         <nav className="settings-nav" aria-label="Settings sections">
           <NavItem pane="connections" current={pane} icon="link" label="Connections" onSelect={selectPane} />
           <NavItem pane="google" current={pane} label="Google Calendar" status={googleLine} onSelect={selectPane} />
           <NavItem pane="bcourses" current={pane} label="bCourses" status={bcoursesLine} onSelect={selectPane} />
+          <NavItem pane="profile" current={pane} icon="profile" label="Profile" onSelect={selectPane} />
           <NavItem pane="assistant" current={pane} icon="sparkle" label="Assistant" onSelect={selectPane} />
           <NavItem pane="data" current={pane} icon="folder" label="Data" onSelect={selectPane} />
           <NavItem pane="appearance" current={pane} icon="appearance" label="Appearance" onSelect={selectPane} />
@@ -362,6 +379,7 @@ export function SettingsScreen({ visible, reviewVisible, headingRef, onBack, onO
               coursePanelRef={setCoursePanel} />
           </div> : null}
 
+          {pane === "profile" ? <JobProfile visible={visible} headingRef={paneHeading} /> : null}
           {pane === "assistant" ? <AssistantPane visible={visible} headingRef={paneHeading} /> : null}
           {pane === "data" ? <DataPane credentials={credentials} credentialError={credentialError}
             onRetry={() => setRetry((value) => value + 1)} headingRef={paneHeading} /> : null}

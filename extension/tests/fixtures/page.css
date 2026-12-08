@@ -1,0 +1,10 @@
+body { margin: 24px; background: #f7f4ef; color: #2a2420; font-family: system-ui, sans-serif; }
+h1 { font-weight: 500; }
+label, .application-label, legend { display: block; margin-top: 12px; }
+input, textarea, select { display: block; width: min(420px, 100%); margin-top: 4px; padding: 8px; }
+fieldset { border: 1px solid rgba(42, 36, 32, 0.15); border-radius: 12px; margin-top: 16px; }
+button { margin-top: 16px; }
+@media (prefers-color-scheme: dark) {
+  body { background: #171513; color: #f1ece6; }
+  input, textarea, select { background: #27231f; color: #f1ece6; border: 1px solid rgba(241, 236, 230, 0.2); }
+}

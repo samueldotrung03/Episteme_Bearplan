@@ -1,0 +1,14 @@
+first_ms: 1323
+revise_ms: 1319
+
+--- first draft ---
+I want to work at Acme because I admire your focus on building tools for careful people and your commitment to clear, precise software. As a computer science student at UC Berkeley, I value collaboration and attention to detail, which align with your team’s approach. I’m excited to contribute to the editor and help ship small, meaningful changes.
+
+--- revised draft ---
+I want to work at Acme because I admire your focus on building tools for careful people and your commitment to clear, precise software, and I’m excited to contribute to the editor and help ship small, meaningful changes, just as I did with the line-following rover in my robotics lab.
+max_length_status: 200
+max_length_ms: 383
+max_length_model: qwen3:8b
+
+--- max_length 80 ---
+I want to contribute to Acme's tools for careful people and collaborate with the

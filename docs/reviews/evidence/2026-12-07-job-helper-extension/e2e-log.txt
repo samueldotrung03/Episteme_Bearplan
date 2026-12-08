@@ -1,0 +1,3 @@
+mock listening on 127.0.0.1:8823
+browser ready (headed new) ikgjifalofjembiohgbggoenonhdnomj
+extension e2e: 9 passed

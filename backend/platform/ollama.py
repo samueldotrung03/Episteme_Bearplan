@@ -74,6 +74,21 @@ class OllamaProvider:
         # coordinator/browser. A token-limited partial response is not an answer.
         return {"content": message.get("content", ""), "tool_calls": message.get("tool_calls", [])}
 
+    async def complete(self, model: str, messages: list[dict], *, max_tokens: int = 800, timeout: float = 90) -> str:
+        """One plain completion on the same loopback client. No tools and no separated reasoning."""
+        payload = {
+            "model": model, "messages": messages, "stream": False, "keep_alive": KEEP_ALIVE, "think": False,
+            "options": {"temperature": 0, "num_ctx": 8192, "num_predict": min(2048, max(64, max_tokens))},
+        }
+        result = await self._json("POST", "/api/chat", payload, timeout=timeout)
+        message = result.get("message")
+        if not isinstance(message, dict):
+            raise AssistantError("ollama_response", "Ollama returned an incomplete answer.")
+        content = message.get("content")
+        if not isinstance(content, str) or not content.strip():
+            raise AssistantError("ollama_response", "Ollama returned an empty answer.")
+        return content.strip()
+
     async def classify(self, model: str, messages: list[dict], schema: dict) -> dict:
         """Router call: JSON constrained to schema, no tools, no separated reasoning."""
         payload = {"model": model, "messages": messages, "format": schema, "stream": False, "keep_alive": KEEP_ALIVE,

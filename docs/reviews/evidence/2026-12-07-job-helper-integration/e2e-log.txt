@@ -1,0 +1,47 @@
+STEP health
+fixtures on 127.0.0.1:8852
+browser ready (headed --headless=new) ihbemibjclafgjagokbacglghobaphid
+STEP profile
+PASS profile saved and reloaded
+shot profile-light.png
+shot profile-dark.png
+409 bodies [{"status":409,"code":"revision_conflict","hasRevision":true,"revision":2,"hasProfile":true,"profileRevision":2}] retry phone=510-555-0142
+PASS profile save, reload, and 409 keeps edits
+PASS saved answers add, edit, delete
+pairing rotated three times; active token ends UyoM
+PASS pair, replace, unpair, pair again
+STEP extension
+extension connection: Connected to BearPlans. A profile is saved. Local AI is ready (qwen3:8b).
+PASS extension paired to 8851
+greenhouse labels: First Name | Last Name | Email | Phone | Work authorization | Will you now or in the future require sponsorship? | Why do you want to work at Acme? | Resume/CV | Gender
+shot sidepanel-greenhouse-light.png
+shot sidepanel-greenhouse-dark.png
+fill report: Filled 6 of 6. Resume/CV still need a file from you.
+PASS greenhouse scan and fill
+draft latency first=1323ms revise=1319ms firstChars=348 revisedChars=284
+FACT CHECK panel draft: no banned invented facts
+FACT CHECK panel revise: no banned invented facts
+PASS draft, revise, save, rescan
+max_length draft status=200 ms=383 chars=80 model=qwen3:8b
+FACT CHECK max_length draft: no banned invented facts
+FACT CHECK max_length draft: missing a known profile fact
+PASS max_length draft
+embed meta: Acme careers · Greenhouse · 3 fields. Job text from this page stays on this Mac.
+fill report: Filled 3 of 3.
+PASS embedded greenhouse iframe
+lever labels: Full name | Email | Phone | LinkedIn URL | Where are you based? | Are you willing to relocate? | Why do you want to join?
+fill report: Filled 6 of 6.
+PASS lever scan and fill
+generic labels: Email | City | Are you willing to relocate? | Which languages do you use? | What is your GitHub URL?
+fill report: Filled 4 of 4.
+PASS generic react form
+STEP security
+probe statuses {"evil-origin-valid-token":"HTTP/1.1 403 Forbidden","no-token":"HTTP/1.1 401 Unauthorized","pairing-get-extension-origin":"HTTP/1.1 403 Forbidden","pairing-post-extension-origin":"HTTP/1.1 403 Forbidden","options-draft":"HTTP/1.1 403 Forbidden","options-profile":"HTTP/1.1 405 Method Not Allowed","extension-origin-valid-token":"HTTP/1.1 200 OK","missing-origin-valid-token":"HTTP/1.1 200 OK","get-profile-headers":"HTTP/1.1 200 OK"}
+PASS security probes
+token scan clean; secrets files 2; scanned 6
+PASS token absent from log and data folder except secrets
+unpaired panel: This extension is not paired. In BearPlans, open the job helper and copy a new token into the extension options.
+PASS unpair shows in the extension
+ISSUES max_length draft did not use a saved profile fact
+extension integration: 14 passed
+DONE

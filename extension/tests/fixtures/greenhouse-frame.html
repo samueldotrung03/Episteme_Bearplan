@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en" data-site="greenhouse">
+<head>
+  <meta charset="utf-8">
+  <title>Acme application</title>
+  <link rel="stylesheet" href="page.css">
+</head>
+<body>
+  <div class="job__description">
+    <p>Embedded Greenhouse application for the software engineer role. Acme builds tools for careful people who like small, reviewed changes and local software.</p>
+  </div>
+  <form id="application_form" class="greenhouse-application" method="post" action="/apply">
+    <div class="field">
+      <label for="first_name">First Name<abbr class="required" title="required">*</abbr></label>
+      <input id="first_name" name="job_application[first_name]" type="text" autocomplete="given-name" required>
+    </div>
+    <div class="field">
+      <label for="email">Email<abbr class="required" title="required">*</abbr></label>
+      <input id="email" name="job_application[email]" type="email" autocomplete="email" required>
+    </div>
+    <div class="field">
+      <label for="phone">Phone</label>
+      <input id="phone" name="job_application[phone]" type="tel" autocomplete="tel">
+    </div>
+    <button type="submit" id="submit-application">Submit application</button>
+  </form>
+  <script>
+    document.getElementById("application_form").addEventListener("submit", (event) => {
+      event.preventDefault();
+      document.documentElement.dataset.submitted = "yes";
+    });
+    document.getElementById("submit-application").addEventListener("click", () => {
+      const clicks = Number(document.documentElement.dataset.submitClicks || "0") + 1;
+      document.documentElement.dataset.submitClicks = String(clicks);
+    });
+  </script>
+</body>
+</html>

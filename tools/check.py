@@ -4,12 +4,17 @@
     python tools/check.py --fast   # skip tests marked e2e (no Chrome needed, much faster)
 
 Steps run in order and stop at the first failure: frontend typecheck, frontend
-tests, frontend build, backend tests. Each step prints one summary line; on a
-failure the last lines of its output are shown and the full log path is printed.
+tests, frontend build, backend tests, then the Chrome extension unit tests.
+The full run also builds the extension and runs its Playwright check.
+`--fast` skips real-browser tests, including the extension's Playwright check.
+Each step prints one summary line; on a failure the last lines of its output
+are shown and the full log path is printed.
 The exit code is 0 only if every step passed.
 
 The checks never touch real data: BEARPLANS_DATA_DIR points to a new temporary
 folder and BEARPLANS_SECRETS_FILE to a file inside it that does not exist.
+Extension screenshots go to that same temporary folder
+(BEARPLANS_EXTENSION_EVIDENCE), not into docs/reviews/evidence.
 (An empty BEARPLANS_SECRETS_FILE would not be enough: secrets.py treats an empty
 value as unset and falls back to the data folder.)
 """
@@ -28,6 +33,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 FRONTEND = ROOT / "frontend"
+EXTENSION = ROOT / "extension"
 TAIL_LINES = 40
 
 
@@ -46,6 +52,13 @@ def npm_executable() -> str:
 def vitest_totals(output: str) -> str:
     match = re.search(r"^\s*Tests\s+(.+?)\s*$", output, re.MULTILINE)
     return match.group(1) if match else ""
+
+
+def extension_e2e_totals(output: str) -> str:
+    for line in reversed(output.splitlines()):
+        if line.startswith("extension e2e:"):
+            return line.removeprefix("extension e2e:").strip()
+    return ""
 
 
 def pytest_totals(output: str) -> str:
@@ -94,6 +107,7 @@ def main(argv: list[str] | None = None) -> int:
         **os.environ,
         "BEARPLANS_DATA_DIR": str(data_dir),
         "BEARPLANS_SECRETS_FILE": str(scratch / "no-secrets" / "bearplans.secrets.env"),
+        "BEARPLANS_EXTENSION_EVIDENCE": str(scratch / "extension-e2e"),
         "CI": os.environ.get("CI", "1"),  # keeps vitest from entering watch mode
     }
 
@@ -107,7 +121,10 @@ def main(argv: list[str] | None = None) -> int:
         ("frontend tests", [npm, "--prefix", str(FRONTEND), "test"], vitest_totals),
         ("frontend build", [npm, "--prefix", str(FRONTEND), "run", "build"], None),
         ("backend tests" + (" (fast)" if args.fast else ""), pytest_cmd, pytest_totals),
+        ("extension unit", [npm, "--prefix", str(EXTENSION), "run", "test:unit"], vitest_totals),
     ]
+    if not args.fast:
+        steps.append(("extension e2e", [npm, "--prefix", str(EXTENSION), "run", "test:e2e"], extension_e2e_totals))
 
     print(f"BearPlans checks ({'fast' if args.fast else 'full'}); disposable data: {data_dir}")
     start = time.monotonic()

@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en" data-site="lever">
+<head>
+  <meta charset="utf-8">
+  <title>Product Engineer - Lever</title>
+  <link rel="stylesheet" href="page.css">
+</head>
+<body>
+  <div class="posting-page">
+    <div class="posting-header"><h1>Product Engineer</h1></div>
+    <div class="section-wrapper">
+      <div class="posting-description">
+        <p>We are hiring a product engineer to work on the hiring product itself. You will talk to candidates, write careful interface copy, and keep the application form honest.</p>
+      </div>
+    </div>
+    <form class="lever-application" method="post" action="/apply">
+      <ul class="application-questions">
+        <li class="application-question">
+          <div class="application-label">Full name<span class="required">*</span></div>
+          <input type="text" name="name" autocomplete="name" required>
+        </li>
+        <li class="application-question">
+          <div class="application-label">Email</div>
+          <input type="email" name="email" autocomplete="email" required>
+        </li>
+        <li class="application-question">
+          <div class="application-label">Phone</div>
+          <input type="tel" name="phone" autocomplete="tel">
+        </li>
+        <li class="application-question">
+          <div class="application-label">LinkedIn URL</div>
+          <input type="url" name="urls[LinkedIn]" placeholder="https://www.linkedin.com/in/">
+        </li>
+        <li class="application-question">
+          <div class="application-label">Where are you based?</div>
+          <input type="text" name="location" autocomplete="address-level2">
+        </li>
+        <li class="application-question">
+          <div class="application-label">Are you willing to relocate?</div>
+          <label><input type="radio" name="relocate" value="yes"> Yes</label>
+          <label><input type="radio" name="relocate" value="no"> No</label>
+        </li>
+        <li class="application-question custom-question">
+          <div class="application-label">Why do you want to join?</div>
+          <textarea name="comments" maxlength="1000"></textarea>
+        </li>
+      </ul>
+      <button type="submit" class="template-btn-submit" id="submit-application">Submit application</button>
+    </form>
+  </div>
+  <script>
+    document.querySelector("form").addEventListener("submit", (event) => {
+      event.preventDefault();
+      document.documentElement.dataset.submitted = "yes";
+    });
+    document.getElementById("submit-application").addEventListener("click", () => {
+      const clicks = Number(document.documentElement.dataset.submitClicks || "0") + 1;
+      document.documentElement.dataset.submitClicks = String(clicks);
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en" data-site="greenhouse">
+<head>
+  <meta charset="utf-8">
+  <title>Software Engineer at Acme</title>
+  <link rel="stylesheet" href="page.css">
+</head>
+<body>
+  <div id="header"><p>Acme · Careers</p></div>
+  <div id="content">
+    <h1 class="app-title">Software Engineer</h1>
+    <div class="job__description">
+      <p>Acme builds tools for careful people. You will work on the editor, write clearly, and ship small changes. The team sits in Berkeley and cares about local software.</p>
+    </div>
+    <form id="application_form" class="greenhouse-application" method="post" action="/apply">
+      <input type="hidden" name="utf8" value="✓">
+      <div style="display:none">
+        <label for="trap">Trap field</label>
+        <input id="trap" name="trap" value="nope">
+      </div>
+      <div class="field">
+        <label for="first_name">First Name<abbr class="required" title="required">*</abbr></label>
+        <input id="first_name" name="job_application[first_name]" type="text" autocomplete="given-name" required>
+      </div>
+      <div class="field">
+        <label for="last_name">Last Name<abbr class="required" title="required">*</abbr></label>
+        <input id="last_name" name="job_application[last_name]" type="text" autocomplete="family-name" required>
+      </div>
+      <div class="field">
+        <label for="email">Email<abbr class="required" title="required">*</abbr></label>
+        <input id="email" name="job_application[email]" type="email" autocomplete="email" required placeholder="you@school.edu">
+      </div>
+      <div class="field">
+        <label for="phone">Phone</label>
+        <input id="phone" name="job_application[phone]" type="tel" autocomplete="tel">
+      </div>
+      <div class="field">
+        <label for="work_auth">Work authorization</label>
+        <input id="work_auth" name="job_application[work_authorization]" type="text" maxlength="80">
+      </div>
+      <div class="field">
+        <label for="sponsorship">Will you now or in the future require sponsorship?</label>
+        <select id="sponsorship" name="job_application[sponsorship]" required>
+          <option value="">Select...</option>
+          <option value="yes">Yes</option>
+          <option value="no">No</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Why do you want to work at Acme?</label>
+        <textarea name="job_application[answers_attributes][0][text_value]" maxlength="500" required></textarea>
+      </div>
+      <div class="field">
+        <label for="resume">Resume/CV</label>
+        <input id="resume" name="job_application[resume]" type="file" accept=".pdf">
+      </div>
+      <div class="field">
+        <label for="gender">Gender</label>
+        <select id="gender" name="job_application[gender]">
+          <option value="">Select...</option>
+          <option>Female</option>
+          <option>Male</option>
+          <option>Decline to self-identify</option>
+        </select>
+      </div>
+      <button type="submit" id="submit-application">Submit application</button>
+    </form>
+  </div>
+  <script>
+    document.getElementById("application_form").addEventListener("submit", (event) => {
+      event.preventDefault();
+      document.documentElement.dataset.submitted = "yes";
+    });
+    document.getElementById("submit-application").addEventListener("click", () => {
+      const clicks = Number(document.documentElement.dataset.submitClicks || "0") + 1;
+      document.documentElement.dataset.submitClicks = String(clicks);
+    });
+  </script>
+</body>
+</html>

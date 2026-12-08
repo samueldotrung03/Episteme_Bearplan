@@ -1,0 +1,526 @@
+## GET /api/health
+status: 200
+cors headers: none
+headers: {"content-length": "35", "content-type": "application/json"}
+{
+  "status": "ok",
+  "schema_version": 27
+}
+
+## GET /api/profile (empty)
+status: 200
+cors headers: none
+headers: {"content-length": "437", "content-type": "application/json"}
+{
+  "revision": 0,
+  "full_name": "",
+  "preferred_name": "",
+  "first_name": "",
+  "last_name": "",
+  "pronouns": "",
+  "email": "",
+  "phone": "",
+  "address_line": "",
+  "city": "",
+  "region": "",
+  "postal_code": "",
+  "country": "",
+  "linkedin_url": "",
+  "github_url": "",
+  "portfolio_url": "",
+  "other_urls": [],
+  "work_authorization": "",
+  "requires_sponsorship": null,
+  "willing_to_relocate": null,
+  "earliest_start_date": "",
+  "education": [],
+  "experience": [],
+  "skills": [],
+  "resume_text": "",
+  "updated_at": null
+}
+
+## PUT /api/profile
+status: 200
+cors headers: none
+headers: {"content-length": "983", "content-type": "application/json"}
+{
+  "revision": 1,
+  "full_name": "Ada Lovelace",
+  "preferred_name": "Ada",
+  "first_name": "",
+  "last_name": "",
+  "pronouns": "she/her",
+  "email": "ada@example.com",
+  "phone": "510-555-0100",
+  "address_line": "1 Analytical Engine Way",
+  "city": "Berkeley",
+  "region": "CA",
+  "postal_code": "94704",
+  "country": "United States",
+  "linkedin_url": "https://www.linkedin.com/in/ada",
+  "github_url": "https://github.com/ada",
+  "portfolio_url": "",
+  "other_urls": [
+    "https://ada.example"
+  ],
+  "work_authorization": "US citizen",
+  "requires_sponsorship": false,
+  "willing_to_relocate": false,
+  "earliest_start_date": "2026-06-01",
+  "education": [
+    {
+      "school": "University of California, Berkeley",
+      "degree": "B.S.",
+      "major": "Computer Science",
+      "gpa": "3.85",
+      "start_date": "2023-08-01",
+      "end_date": ""
+    }
+  ],
+  "experience": [
+    {
+      "company": "Bear Plans",
+      "title": "Engineer",
+      "location": "Berkeley",
+      "start_date": "2024-01-01",
+      "end_date": "",
+      "summary": "Local planning."
+    }
+  ],
+  "skills": [
+    "Python",
+    "C++"
+  ],
+  "resume_text": "Ada Lovelace builds local software.",
+  "updated_at": "2026-12-08T02:03:38.989251Z"
+}
+
+## PUT /api/profile stale revision
+status: 409
+cors headers: none
+headers: {"content-length": "146", "content-type": "application/json"}
+{
+  "error": {
+    "code": "revision_conflict",
+    "field": "revision",
+    "message": "This profile changed after you opened it. Reload the profile and save again."
+  }
+}
+
+## POST /api/answers
+status: 201
+cors headers: none
+headers: {"content-length": "202", "content-type": "application/json"}
+{
+  "id": "804f3a95-9f17-475f-8893-6fedb3050b47",
+  "question": "Why this company?",
+  "answer": "I want to build local tools.",
+  "created_at": "2026-12-08T02:03:39.004779Z",
+  "updated_at": "2026-12-08T02:03:39.004779Z"
+}
+
+## GET /api/answers
+status: 200
+cors headers: none
+headers: {"content-length": "216", "content-type": "application/json"}
+{
+  "answers": [
+    {
+      "id": "804f3a95-9f17-475f-8893-6fedb3050b47",
+      "question": "Why this company?",
+      "answer": "I want to build local tools.",
+      "created_at": "2026-12-08T02:03:39.004779Z",
+      "updated_at": "2026-12-08T02:03:39.004779Z"
+    }
+  ]
+}
+
+## PATCH /api/answers/{id}
+status: 200
+cors headers: none
+headers: {"content-length": "217", "content-type": "application/json"}
+{
+  "id": "804f3a95-9f17-475f-8893-6fedb3050b47",
+  "question": "Why this company?",
+  "answer": "I want to build local tools for one person.",
+  "created_at": "2026-12-08T02:03:39.004779Z",
+  "updated_at": "2026-12-08T02:03:39.024731Z"
+}
+
+## GET /api/extension/pairing (before)
+status: 200
+cors headers: none
+headers: {"content-length": "51", "content-type": "application/json"}
+{
+  "paired": false,
+  "token_hint": null,
+  "paired_at": null
+}
+
+## POST /api/extension/pairing (token redacted)
+full token removed from this transcript
+status: 200
+cors headers: none
+headers: {"content-length": "117", "content-type": "application/json"}
+{
+  "token": "[REDACTED]",
+  "token_hint": "x_uU",
+  "paired_at": "2026-12-08T02:03:39.032504Z"
+}
+
+## GET /api/extension/pairing (hint only)
+status: 200
+cors headers: none
+headers: {"content-length": "77", "content-type": "application/json"}
+{
+  "paired": true,
+  "token_hint": "x_uU",
+  "paired_at": "2026-12-08T02:03:39.032504Z"
+}
+
+## GET /api/extension/status web origin with token
+status: 403
+cors headers: none
+headers: {"content-length": "83", "content-type": "application/json"}
+{
+  "error": {
+    "code": "cross_origin",
+    "message": "Cross-origin changes are not allowed."
+  }
+}
+
+## GET /api/extension/profile extension origin, no token
+status: 401
+cors headers: none
+headers: {"content-length": "121", "content-type": "application/json"}
+{
+  "error": {
+    "code": "extension_unpaired",
+    "message": "This extension is not paired. Pair it from BearPlans, then try again."
+  }
+}
+
+## GET /api/extension/profile wrong token
+status: 401
+cors headers: none
+headers: {"content-length": "121", "content-type": "application/json"}
+{
+  "error": {
+    "code": "extension_unpaired",
+    "message": "This extension is not paired. Pair it from BearPlans, then try again."
+  }
+}
+
+## GET /api/extension/status bad host
+status: 400
+cors headers: none
+headers: {"content-length": "82", "content-type": "application/json"}
+{
+  "error": {
+    "code": "invalid_host",
+    "message": "Requests must address this computer."
+  }
+}
+
+## POST /api/extension/pairing from extension origin
+status: 403
+cors headers: none
+headers: {"content-length": "83", "content-type": "application/json"}
+{
+  "error": {
+    "code": "cross_origin",
+    "message": "Cross-origin changes are not allowed."
+  }
+}
+
+## OPTIONS /api/extension/draft from a web page
+status: 403
+cors headers: none
+headers: {"content-length": "83", "content-type": "application/json"}
+{
+  "error": {
+    "code": "cross_origin",
+    "message": "Cross-origin changes are not allowed."
+  }
+}
+
+## POST /api/tasks from extension origin with token
+status: 403
+cors headers: none
+headers: {"content-length": "83", "content-type": "application/json"}
+{
+  "error": {
+    "code": "cross_origin",
+    "message": "Cross-origin changes are not allowed."
+  }
+}
+
+## GET /api/extension/status paired
+status: 200
+cors headers: none
+headers: {"content-length": "90", "content-type": "application/json"}
+{
+  "ok": true,
+  "app": "BearPlans",
+  "ai_available": true,
+  "model": "qwen3:8b",
+  "profile_filled": true
+}
+
+## GET /api/extension/profile paired
+status: 200
+cors headers: none
+headers: {"content-length": "983", "content-type": "application/json"}
+{
+  "revision": 1,
+  "full_name": "Ada Lovelace",
+  "preferred_name": "Ada",
+  "first_name": "",
+  "last_name": "",
+  "pronouns": "she/her",
+  "email": "ada@example.com",
+  "phone": "510-555-0100",
+  "address_line": "1 Analytical Engine Way",
+  "city": "Berkeley",
+  "region": "CA",
+  "postal_code": "94704",
+  "country": "United States",
+  "linkedin_url": "https://www.linkedin.com/in/ada",
+  "github_url": "https://github.com/ada",
+  "portfolio_url": "",
+  "other_urls": [
+    "https://ada.example"
+  ],
+  "work_authorization": "US citizen",
+  "requires_sponsorship": false,
+  "willing_to_relocate": false,
+  "earliest_start_date": "2026-06-01",
+  "education": [
+    {
+      "school": "University of California, Berkeley",
+      "degree": "B.S.",
+      "major": "Computer Science",
+      "gpa": "3.85",
+      "start_date": "2023-08-01",
+      "end_date": ""
+    }
+  ],
+  "experience": [
+    {
+      "company": "Bear Plans",
+      "title": "Engineer",
+      "location": "Berkeley",
+      "start_date": "2024-01-01",
+      "end_date": "",
+      "summary": "Local planning."
+    }
+  ],
+  "skills": [
+    "Python",
+    "C++"
+  ],
+  "resume_text": "Ada Lovelace builds local software.",
+  "updated_at": "2026-12-08T02:03:38.989251Z"
+}
+
+## POST /api/extension/fill-plan greenhouse-style
+status: 200
+cors headers: none
+headers: {"content-length": "2366", "content-type": "application/json"}
+{
+  "fields": [
+    {
+      "field_id": "first",
+      "value": "Ada",
+      "source": "profile",
+      "matched_key": "first_name",
+      "needs_ai": false,
+      "note": null
+    },
+    {
+      "field_id": "last",
+      "value": "Lovelace",
+      "source": "profile",
+      "matched_key": "last_name",
+      "needs_ai": false,
+      "note": null
+    },
+    {
+      "field_id": "email",
+      "value": "ada@example.com",
+      "source": "profile",
+      "matched_key": "email",
+      "needs_ai": false,
+      "note": null
+    },
+    {
+      "field_id": "phone",
+      "value": "510-555-0100",
+      "source": "profile",
+      "matched_key": "phone",
+      "needs_ai": false,
+      "note": null
+    },
+    {
+      "field_id": "linkedin",
+      "value": "https://www.linkedin.com/in/ada",
+      "source": "profile",
+      "matched_key": "linkedin_url",
+      "needs_ai": false,
+      "note": null
+    },
+    {
+      "field_id": "website",
+      "value": "https://ada.example",
+      "source": "profile",
+      "matched_key": "other_urls",
+      "needs_ai": false,
+      "note": null
+    },
+    {
+      "field_id": "auth",
+      "value": "Yes",
+      "source": "profile",
+      "matched_key": "work_authorization",
+      "needs_ai": false,
+      "note": null
+    },
+    {
+      "field_id": "sponsor",
+      "value": "No",
+      "source": "profile",
+      "matched_key": "requires_sponsorship",
+      "needs_ai": false,
+      "note": null
+    },
+    {
+      "field_id": "school",
+      "value": "University of California, Berkeley",
+      "source": "profile",
+      "matched_key": "education.school",
+      "needs_ai": false,
+      "note": null
+    },
+    {
+      "field_id": "degree",
+      "value": "Bachelor of Science",
+      "source": "profile",
+      "matched_key": "education.degree",
+      "needs_ai": false,
+      "note": null
+    },
+    {
+      "field_id": "major",
+      "value": "Computer Science",
+      "source": "profile",
+      "matched_key": "education.major",
+      "needs_ai": false,
+      "note": null
+    },
+    {
+      "field_id": "gpa",
+      "value": "3.85",
+      "source": "profile",
+      "matched_key": "education.gpa",
+      "needs_ai": false,
+      "note": null
+    },
+    {
+      "field_id": "grad",
+      "value": null,
+      "source": "none",
+      "matched_key": "education.end_date",
+      "needs_ai": false,
+      "note": "Not in your profile"
+    },
+    {
+      "field_id": "company",
+      "value": "Bear Plans",
+      "source": "profile",
+      "matched_key": "experience.company",
+      "needs_ai": false,
+      "note": null
+    },
+    {
+      "field_id": "gender",
+      "value": null,
+      "source": "none",
+      "matched_key": null,
+      "needs_ai": false,
+      "note": "Answer yourself"
+    },
+    {
+      "field_id": "veteran",
+      "value": null,
+      "source": "none",
+      "matched_key": null,
+      "needs_ai": false,
+      "note": "Answer yourself"
+    },
+    {
+      "field_id": "resume",
+      "value": null,
+      "source": "none",
+      "matched_key": null,
+      "needs_ai": false,
+      "note": "Attach manually"
+    },
+    {
+      "field_id": "why",
+      "value": "I want to build local tools for one person.",
+      "source": "saved_answer",
+      "matched_key": "804f3a95-9f17-475f-8893-6fedb3050b47",
+      "needs_ai": false,
+      "note": null
+    },
+    {
+      "field_id": "cover",
+      "value": null,
+      "source": "none",
+      "matched_key": null,
+      "needs_ai": true,
+      "note": null
+    }
+  ]
+}
+
+## POST /api/extension/draft (local Ollama)
+status: 200
+cors headers: none
+headers: {"content-length": "169", "content-type": "application/json"}
+{
+  "text": "I’m excited to build local software that helps people plan offline. Python and careful data handling align with my skills and experience.",
+  "model": "qwen3:8b"
+}
+
+## POST /api/extension/answers
+status: 201
+cors headers: none
+headers: {"content-length": "260", "content-type": "application/json"}
+{
+  "id": "fbf1de9f-a1da-403e-a629-d260da068bf5",
+  "question": "Why are you interested in this role?",
+  "answer": "I want to build a local planner and keep the data on this computer.",
+  "created_at": "2026-12-08T02:03:43.843175Z",
+  "updated_at": "2026-12-08T02:03:43.843175Z"
+}
+
+## DELETE /api/answers/{id}
+status: 204
+cors headers: none
+
+## DELETE /api/extension/pairing
+status: 204
+cors headers: none
+
+## GET /api/extension/profile after unpair
+status: 401
+cors headers: none
+headers: {"content-length": "121", "content-type": "application/json"}
+{
+  "error": {
+    "code": "extension_unpaired",
+    "message": "This extension is not paired. Pair it from BearPlans, then try again."
+  }
+}
