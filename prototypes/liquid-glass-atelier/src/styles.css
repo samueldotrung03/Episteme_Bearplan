@@ -624,3 +624,36 @@ body {
 .manual-edit { display: grid; gap: 12px; }
 .manual-actions { display: flex; gap: 8px; }
 .manual-summary { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 15px; }
+
+/* ---- Top projects ---- */
+.top-project { padding: 10px 0; display: grid; gap: 6px; }
+.top-project-line { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.share-bar { height: 4px; border-radius: 999px; background: rgb(27 26 23 / 0.07); overflow: hidden; }
+.share-bar span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(to right, rgb(27 26 23 / 0.85), rgb(27 26 23 / 0.45)); }
+
+/* ---- Sessions: the whole section folds too ---- */
+.sessions-all > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  cursor: pointer;
+  border-radius: 8px;
+}
+.sessions-all > summary::-webkit-details-marker { display: none; }
+.sessions-all > summary::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-right: 1.5px solid var(--ink);
+  border-bottom: 1.5px solid var(--ink);
+  transform: rotate(-45deg);
+  transition: transform var(--dur-control) var(--ease-out);
+  flex-shrink: 0;
+}
+.sessions-all[open] > summary::before { transform: rotate(45deg); }
+.sessions-all > summary h2 { margin: 0; flex: 1; }
+.sessions-all > summary:focus-visible { outline: 2px solid var(--lapis); outline-offset: 2px; }
+.sessions-all[open] > .session-days { margin-top: 6px; }
+@media (prefers-reduced-motion: reduce) { .sessions-all > summary::before { transition: none; } }

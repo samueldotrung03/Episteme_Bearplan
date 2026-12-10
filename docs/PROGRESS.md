@@ -135,6 +135,13 @@ Checked in the browser pane at 1440 and 390px, with no sideways scroll:
 
 Checked in the browser pane at 1440 and 390px: Cancel, Apply, Change dates then Cancel, and project ticks (one, all, none). No sideways scroll. No new console errors. Build passes; kit unchanged.
 
+**Stats, fourth pass (Dec 10).** The user asked for three additions:
+- **Sessions folds as a whole.** The section starts as one 40px line, “Sessions · 360 on 238 days”. Opening it shows the days, still folded each.
+- **Top projects.** A new panel between the chart and Sessions lists each project in the range and filter, most time first. Each row shows time spent, a thin ink bar for its share of all focus, and “23% of focus · 2 of 3 tasks done · 67% complete” (or “No tasks planned”).
+- **Completion rate.** The summary card adds “Completion rate”, which is tasks done ÷ planned (for example 47% this year). It is hidden when nothing was planned.
+
+Checked at 1440 and 390px: this week and this year, Spanish 2 alone (100% of focus), and the Sessions summary takes keyboard focus. No sideways scroll and no new console errors. Build passes; kit unchanged.
+
 Not built: the live app's Forest view, closed-week table and corrections; also reordering and Assistant.
 
 The user approved the steps text (“looks good”).

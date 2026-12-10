@@ -257,6 +257,12 @@ export function Stats({
                 <dt>Tasks done</dt>
                 <dd>{planned.length ? `${done} of ${planned.length} planned` : "None planned"}</dd>
               </div>
+              {planned.length ? (
+                <div>
+                  <dt>Completion rate</dt>
+                  <dd>{percent(done, planned.length)}</dd>
+                </div>
+              ) : null}
               {showStreak ? (
                 <div>
                   <dt>Streak</dt>
@@ -269,6 +275,8 @@ export function Stats({
           </GlassCard>
 
           <FocusChart days={days} secondsOn={secondsOn} />
+
+          <TopProjects sessions={inRange} planned={planned} total={total} />
 
           <SessionList sessions={inRange} key={`${from}-${to}-${filter.projects?.join() ?? "all"}`} />
         </>
@@ -422,19 +430,60 @@ function FocusChart({ days, secondsOn }: { days: string[]; secondsOn: (date: str
   );
 }
 
-/** Saved sessions by day, newest first. Each day starts folded; long ranges show 14 days at a time. */
+const percent = (part: number, whole: number) => `${Math.round((part / whole) * 100)}%`;
+
+/** Each project in the range: time spent, its share of all focus, and how much planned work got done. Most time first. */
+function TopProjects({ sessions, planned, total }: { sessions: FocusSession[]; planned: Task[]; total: number }) {
+  const names = [...new Set([...sessions.map((session) => session.course), ...planned.map((task) => task.course)])];
+  const rows = names
+    .map((name) => {
+      const seconds = sessions.filter((session) => session.course === name).reduce((sum, session) => sum + session.seconds, 0);
+      const tasks = planned.filter((task) => task.course === name);
+      return { name, seconds, done: tasks.filter((task) => task.done).length, planned: tasks.length };
+    })
+    .sort((a, b) => b.seconds - a.seconds || a.name.localeCompare(b.name));
+  return (
+    <section className="panel" aria-labelledby="stats-projects">
+      <div className="panel-head">
+        <h2 id="stats-projects">Top projects</h2>
+        <span className="count">{rows.length}</span>
+      </div>
+      <ol className="list top-projects">
+        {rows.map((row) => (
+          <li key={row.name} className="top-project">
+            <div className="top-project-line">
+              <span className="row-title">{row.name}</span>
+              <span className="session-time">{duration(row.seconds)}</span>
+            </div>
+            <div className="share-bar" aria-hidden="true">
+              <span style={{ width: total ? `${(row.seconds / total) * 100}%` : "0%" }} />
+            </div>
+            <div className="row-meta">
+              {total ? `${percent(row.seconds, total)} of focus` : "No focus yet"}
+              {" · "}
+              {row.planned ? `${row.done} of ${row.planned} tasks done · ${percent(row.done, row.planned)} complete` : "No tasks planned"}
+            </div>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+/** Saved sessions by day, newest first. The section and each day start folded; long ranges show 14 days at a time. */
 function SessionList({ sessions }: { sessions: FocusSession[] }) {
   const [shown, setShown] = useState(DAYS_PER_PAGE);
   const dates = [...new Set(sessions.map((session) => session.date))].sort().reverse();
   const visible = dates.slice(0, shown);
   return (
     <section className="panel" aria-labelledby="stats-sessions">
-      <div className="panel-head">
-        <h2 id="stats-sessions">Sessions</h2>
-        <span className="count">
-          {sessions.length} on {dates.length} {dates.length === 1 ? "day" : "days"}
-        </span>
-      </div>
+      <details className="sessions-all">
+        <summary>
+          <h2 id="stats-sessions">Sessions</h2>
+          <span className="count">
+            {sessions.length} on {dates.length} {dates.length === 1 ? "day" : "days"}
+          </span>
+        </summary>
       <div className="session-days">
         {visible.map((date) => {
           const list = sessions.filter((session) => session.date === date);
@@ -472,6 +521,7 @@ function SessionList({ sessions }: { sessions: FocusSession[] }) {
           </span>
         </div>
       ) : null}
+      </details>
     </section>
   );
 }
