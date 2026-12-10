@@ -4,6 +4,39 @@ Updated December 9, 2026. Read [AGENTS.md](../AGENTS.md) before resuming.
 Finished work and evidence are in [COMPLETED.md](COMPLETED.md); this file is the
 single current handoff.
 
+## Second prototype: Liquid Glass atelier look (Dec 10, Claude, uncommitted, rebuilt)
+
+A separate, design-only React project at `prototypes/liquid-glass-atelier/` for the open palette decision under “Resume here” below. It is compared with the Dec 8 Codex/Terra prototype in BearPlans' Atelier look (`~/.codex/visualizations/2026/12/09/01a2582e-…/`). Nothing in `frontend/` changed.
+
+The first version was built from an older copy of the `design-liquid-glass-atelier` skill. The user updated the skill on claude.ai (cloud 00:27 PST, Dec 10). Once the new copy reached this computer (SKILL.md 9429 bytes, 01:26:50, “Design or restyle an app (feature-first) or a landing page”), the old folder was deleted and the prototype was rebuilt from scratch with `design-liquid-glass-setup` and the updated skill in app mode. [Setup record](../prototypes/liquid-glass-atelier/LIQUID_GLASS.md).
+
+- **Setup:** the kit was copied from the local clone at `476bd84` (`diff -r` shows only the added MIT `LICENSE`). Packages are pinned exactly, with the same versions as before. Preview: `atelier-prototype` (port 5180).
+- **Shared:** a pale sky with slow clouds and a sepia sketch layer on the right. GlassTabs Feed / Plan sit in the top bar, and at the bottom on phones. The label “Concept · nothing is saved” is shown. A footer strip switches each screen between Sample week, First use, Loading and Error.
+- **Feed:** plain lists for “Earlier this week, not done” and “Needs review” (Due today, Due Friday, Was due Wednesday; unplanned items say “Not planned yet”). A planned item opens Plan › Today with focus on that task. The focal GlassCard holds Sync (a lapis GlassActionButton). Sync adds one sample item and lists results per source. In the Error state, Sync fails and says so.
+- **Plan › Today:** the streak card (the focal GlassCard) shows the streak, minutes against a 60 min goal, and the last seven days. Below it: events, then tasks with a kit Checkbox and Start/Stop. A timer runs, and Stop adds the time to the streak minutes and shows a toast. Then “Earlier this week, not done” with Move to today. Complete and Move show a toast with Undo.
+
+Checks: `npm run build` passed (`tsc --noEmit && vite build`). In the browser pane at 1440×900 and 390×844 there was no sideways scroll on either screen. These worked: Sync (success and failure), Retry, Feed item → Today, Start → Stop, complete, Move to today, Undo, and all four states. Keyboard: the lapis focus ring showed on tabs, buttons and checkboxes. Focus stayed on the button when Start became Stop, on the checkbox after complete, and on the tabs when arrowing between them. It followed the task after Move to today, and returned to the row after an Undo from a toast (F6 → Tab → Enter). There were no console or server errors. Reduced motion: the pane runs with reduced motion on. Clouds and the screen fade were still, and the meter had no transition, as the CSS intends. The cloud drift and screen fade with reduced motion off were **not** observed. Not checked: the no-WebGL fallback and other browsers. Left out on purpose: reordering, Week and Track. The visible text is waiting for the user's review.
+
+**Dec 10, second pass (Claude).** The user said the rebuild “actually looks good”. They asked to fix their annotations and keep going with the next step. The notes on the brand caption (“an atelier concept”) and the Feed subtitle (“What to look at this week.”) said “no need”, so both lines were removed. The Sync label sat off-centre because the kit pads the label 20px on the left but only ~15px before the droplet. The kit file stays untouched; `className="!pl-4"` on the Feed's GlassActionButton evens it out.
+
+Next step built: Week and Track, the old prototype's remaining core screens (Dec 8 brief).
+
+- **Navigation:** Feed / Plan / Track. Plan has a Today / Week GlassTabs switch in its screen head.
+- **Week** (`src/screens/Week.tsx`): the heading shows the full date range (“December 7 – 13, 2026”), with a cross-month format in `weekRange`. A GlassButtonGroup has previous week, This week and next week. Seven plain day columns show “Due” deadlines (sepia) apart from the planned tasks (Checkbox). Today is marked, and a day where everything is done says “all done”. At 900px or less, a GlassTabs day picker shows one day at a time. A Feed item planned on another day opens that weekday in Week with focus on the task.
+- **Track** (`src/screens/Track.tsx`): Start in Today opens Track. It counts down from the task's estimate (new `estimateMin` sample field) and shows the time as text plus a lapis ring. It has Pause / Resume and Finish early, and ends by itself at zero (“Time is up”). The finished state shows the focused time with Mark complete and Back to Today. The time counts toward the streak minutes. Today's row for the running task shows the time left and “Open timer”. With no session, Track says how to start one.
+- **Sample data:** five more tasks across the week, including one long title.
+
+Checks: `npm run build` passed (the only warning is the >500 kB bundle). `diff -r` against the kit clone still shows only `LICENSE`. In the browser pane at 1440×900 and 390×844 there was no sideways scroll. These flows worked:
+- Feed → Week on the right day, with focus on the task.
+- Start → Pause (the time holds) → Resume (it ticks) → Finish early → Mark complete → Back to Today, with focus on the task.
+- First use, Loading and Error on Week and Track.
+
+Focus followed each Track step; a one-frame delay was needed after Mark complete. There were no console errors. The pane's reduced motion was **off** this time, so the countdown ring and clouds were seen moving. The reduced-motion rules for the ring were added but not watched. Not checked: the no-WebGL fallback and other browsers. Still left out: reordering, Stats and Assistant.
+
+The user approved the Week and Track text on Dec 10 (“Text is fine”).
+
+Next: the user compares the two prototypes side by side, then decides on the palette.
+
 ## Live whole-app UI refinement (Dec 9)
 
 Six user-owned gates block the trial or alpha. The user authorized this single coordinated live UI pass on December 9: “Override the gate limite for the whole-app UI refinemetn”. Scope: the shared app bar, appearance and reading surfaces across Feed, Plan, Track, Stats, Assistant and Settings. The shared navigation and appearance changes are implemented. [Live UI review and verification](reviews/2026-12-09-live-ui-refinement.md). Combined visual acceptance is listed under G-12.
