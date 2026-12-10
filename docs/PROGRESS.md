@@ -33,9 +33,34 @@ Checks: `npm run build` passed (the only warning is the >500 kB bundle). `diff -
 
 Focus followed each Track step; a one-frame delay was needed after Mark complete. There were no console errors. The pane's reduced motion was **off** this time, so the countdown ring and clouds were seen moving. The reduced-motion rules for the ring were added but not watched. Not checked: the no-WebGL fallback and other browsers. Still left out: reordering, Stats and Assistant.
 
-The user approved the Week and Track text on Dec 10 (“Text is fine”).
+The user approved the Week and Track text on Dec 10 (“Text is fine”). It was committed and pushed as `6aae8ba` on `atelier-prototype` ([pull request 1](https://github.com/samueldotrung03/Episteme_Bearplan/pull/1)).
 
-Next: the user compares the two prototypes side by side, then decides on the palette.
+**Dec 10, third pass (Claude, committed on `atelier-prototype`).** The user said “continue”, so I built the next part of the old prototype: Projects, the task editor and Done.
+
+- **Projects** (`src/screens/Projects.tsx`): a fourth main tab. It has Active / Done GlassTabs and a lapis “Add task” button.
+  - Active lists open tasks by project. Each row has a Checkbox to complete it and an Edit button. Rows show the planned day, the deadline and the estimate.
+  - Done shows finished tasks by project, then by planned week, newest week first (“This week · December 7 – 13, 2026”). Each has a Reopen button, with an Undo toast.
+- **Task editor** (`src/screens/TaskEditor.tsx`): one kit GlassDialog for adding and editing. It saves the title, project, estimate, planned day and deadline together.
+  - Checks:
+    - A title is required.
+    - A project must be chosen.
+    - The estimate must be 5–240 min, in steps of 5.
+    - The planned day can't be after the deadline: “Plan it earlier, or move the deadline.”
+  - Closing with changes keeps them as a draft, with a toast. Opening the task again brings the draft back, with “Start over”.
+  - Save is lapis, set through `className="!bg-lapis"` on the kit's solid Close.
+- **Sample data:** three tasks finished last week, for Done.
+- **First use:** a task added in First use now shows there.
+- **Add task:** off while Loading or Error.
+
+Checks: `tsc` is clean and `npm run build` passed. `diff -r` with the kit clone still shows only `LICENSE`. In the browser pane at 1440 and 390 px there was no sideways scroll; the four bottom tabs fit, and the editor fits a phone.
+- These worked: every check, Save then Add with focus on the new row, the edit draft after Cancel and after Escape, Start over, Reopen, and the First use, Loading and Error states.
+- Focus goes back to Edit after Cancel.
+- After a fresh load there were no console errors. The “Invalid hook call” errors listed are from the load where Vite first bundled the dialog packages.
+- Not checked: keyboard-only use of the selects, no-WebGL and other browsers.
+
+The user approved the Projects and editor text on Dec 10 (“Text is fine”).
+
+Next: the user compares the two prototypes, then decides on the palette. Still left out: reordering, Stats and Assistant.
 
 ## Live whole-app UI refinement (Dec 9)
 

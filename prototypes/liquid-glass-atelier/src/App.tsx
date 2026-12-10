@@ -3,20 +3,23 @@ import { GlassTabs } from "@/components/liquid-glass";
 import { GlassToaster, toast } from "@/components/liquid-glass/glass-toast";
 import { Scene } from "@/components/scene/Scene";
 import { Sky } from "@/components/scene/Sky";
-import { SAMPLE_TASKS, TODAY, WEEK_START, estimateOf, type Task } from "./data";
+import { SAMPLE_TASKS, TODAY, WEEK_START, estimateOf, projectsOf, type Task } from "./data";
 import { Feed } from "./screens/Feed";
+import { Projects, type ProjectsView } from "./screens/Projects";
+import { TaskEditor, draftFor, draftKey, type Draft } from "./screens/TaskEditor";
 import { Today } from "./screens/Today";
 import { Track } from "./screens/Track";
 import { Week } from "./screens/Week";
 
 export type ScreenState = "sample" | "empty" | "loading" | "error";
-type View = "feed" | "plan" | "track";
+type View = "feed" | "plan" | "track" | "projects";
 type PlanView = "today" | "week";
 
 const NAV = [
   { value: "feed", label: "Feed" },
   { value: "plan", label: "Plan" },
   { value: "track", label: "Track" },
+  { value: "projects", label: "Projects" },
 ];
 
 const PLAN_VIEWS = [
@@ -57,9 +60,14 @@ export function App() {
   const [savedFocus, setSavedFocus] = useState(0); // seconds from finished sessions
   const [now, setNow] = useState(() => Date.now());
   const [focusTarget, setFocusTarget] = useState<string | null>(null);
+  const [projectsView, setProjectsView] = useState<ProjectsView>("active");
+  // The task editor: what it opened on, and unsaved changes kept per task ("new" for a new one).
+  const [editing, setEditing] = useState<{ open: boolean; initial: Draft }>({ open: false, initial: draftFor(null) });
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const mainRef = useRef<HTMLElement>(null);
 
-  const shownTasks = state === "empty" ? [] : tasks;
+  // First use shows only tasks added in this visit (their ids start with "n").
+  const shownTasks = state === "empty" ? tasks.filter((task) => task.id.startsWith("n")) : tasks;
   const running = !!session && !session.finished && session.since !== null;
   const elapsed = elapsedOf(session, now);
   const active = session && !session.finished ? session : null;
@@ -98,8 +106,8 @@ export function App() {
   }
 
   // After an Undo from a toast, give focus back to the task's row instead of the page.
-  function refocus(id: string, selector: string) {
-    window.setTimeout(() => document.querySelector<HTMLElement>(`[data-task="${id}"] ${selector}`)?.focus(), 50);
+  function refocus(id: string, selector: string, delay = 50) {
+    window.setTimeout(() => document.querySelector<HTMLElement>(`[data-task="${id}"] ${selector}`)?.focus(), delay);
   }
 
   function changeState(next: ScreenState) {
@@ -148,6 +156,38 @@ export function App() {
       });
   }
 
+  function openEditor(task: Task | null) {
+    setEditing({ open: true, initial: draftFor(task) });
+  }
+
+  function saveTask(draft: Draft) {
+    const change = {
+      title: draft.title,
+      course: draft.course ?? "",
+      estimateMin: Number(draft.estimate),
+      plannedDate: draft.planned || undefined,
+      deadline: draft.deadline || undefined,
+    };
+    const id = draft.id ?? `n${Date.now()}`;
+    if (draft.id) updateTask(id, change);
+    else setTasks((all) => [...all, { id, done: false, ...change }]);
+    setDrafts(({ [draftKey(draft.id)]: _gone, ...rest }) => rest);
+    setEditing((current) => ({ ...current, open: false }));
+    if (!draft.id) setProjectsView("active");
+    toast(draft.id ? "Task saved" : "Task added", { description: draft.title });
+    // Once the pane has gone, focus the task's row.
+    refocus(id, "button", 300);
+  }
+
+  function closeEditor(draft: Draft | null) {
+    const key = draftKey(editing.initial.id);
+    setEditing((current) => ({ ...current, open: false }));
+    if (draft) {
+      setDrafts((all) => ({ ...all, [key]: draft }));
+      toast("Changes kept as a draft", { description: "Open the task again to finish them." });
+    }
+  }
+
   const nav = () => <GlassTabs aria-label="Sections" value={view} onValueChange={(value) => go(value as View)} options={NAV} />;
   const planSwitcher = (
     <GlassTabs aria-label="Plan view" value={planView} onValueChange={(value) => setPlanView(value as PlanView)} options={PLAN_VIEWS} />
@@ -174,6 +214,30 @@ export function App() {
               onRetry={() => changeState("sample")}
               onSynced={(task) => setTasks((all) => (all.some((t) => t.id === task.id) ? all : [...all, task]))}
               onOpen={openFromFeed}
+            />
+          ) : view === "projects" ? (
+            <Projects
+              state={state}
+              tasks={shownTasks}
+              view={projectsView}
+              onView={setProjectsView}
+              onAdd={() => openEditor(null)}
+              onEdit={openEditor}
+              onComplete={complete}
+              onReopen={(id) => {
+                updateTask(id, { done: false });
+                toast("Task reopened", {
+                  description: tasks.find((task) => task.id === id)?.title,
+                  action: {
+                    label: "Undo",
+                    onAction: () => {
+                      updateTask(id, { done: true });
+                      refocus(id, "button");
+                    },
+                  },
+                });
+              }}
+              onRetry={() => changeState("sample")}
             />
           ) : view === "track" ? (
             <Track
@@ -259,6 +323,15 @@ export function App() {
           </fieldset>
         </footer>
       </div>
+      <TaskEditor
+        open={editing.open}
+        initial={editing.initial}
+        recoveredDraft={drafts[draftKey(editing.initial.id)] ?? null}
+        projects={projectsOf(tasks)}
+        onSave={saveTask}
+        onClose={closeEditor}
+        onDiscardDraft={() => setDrafts(({ [draftKey(editing.initial.id)]: _gone, ...rest }) => rest)}
+      />
       <GlassToaster aria-label="Notifications" />
     </>
   );

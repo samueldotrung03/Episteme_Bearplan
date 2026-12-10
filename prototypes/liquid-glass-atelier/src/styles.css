@@ -457,3 +457,28 @@ body {
   .feed-item,
   .dial-fill { transition: none; }
 }
+
+/* ---- Projects ---- */
+.count { font-size: 13px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.week-group + .week-group { margin-top: 12px; }
+.week-group h3 { margin: 4px 0 2px; font-size: 13px; font-weight: 600; color: var(--ink-soft); }
+
+/* ---- Task editor (inside the kit's dialog pane) ---- */
+.editor-form { display: flex; flex-direction: column; gap: 14px; }
+.editor-form [data-slot], .editor-form > div { min-width: 0; }
+.field-label { display: block; font-size: 14px; font-weight: 500; margin-bottom: 6px; }
+.editor-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+@media (max-width: 420px) { .editor-pair { grid-template-columns: 1fr; } }
+.form-error { margin: 6px 0 0; font-size: 13px; color: #a3321f; }
+.recovered { margin: 0; font-size: 14px; color: var(--ink-soft); }
+.link {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: var(--lapis);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.link:focus-visible { outline: 2px solid var(--lapis); outline-offset: 2px; border-radius: 4px; }

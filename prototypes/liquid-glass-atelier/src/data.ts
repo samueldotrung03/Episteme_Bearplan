@@ -35,6 +35,10 @@ export const SAMPLE_TASKS: Task[] = [
   { id: "w2", title: "Lab safety quiz", course: "Biology Lab", plannedDate: "2026-12-08", done: true, estimateMin: 15 },
   { id: "w3", title: "Peer review two drafts", course: "Writing Seminar", plannedDate: "2026-12-09", done: true, estimateMin: 40 },
   { id: "w4", title: "Study for the Spanish quiz", course: "Spanish 2", plannedDate: "2026-12-11", done: false, estimateMin: 45 },
+  // Finished last week, for Done grouped by planned week.
+  { id: "p1", title: "Problem set 5", course: "Linear Algebra", plannedDate: "2026-12-03", deadline: "2026-12-04", done: true, estimateMin: 50 },
+  { id: "p2", title: "Essay topic proposal", course: "Writing Seminar", plannedDate: "2026-12-02", done: true, estimateMin: 30 },
+  { id: "p3", title: "Lab 4 pre-lab questions", course: "Biology Lab", plannedDate: "2026-12-04", done: true, estimateMin: 20 },
   {
     id: "w5",
     title: "Start the final project plan, with a list of sources, a timeline and questions for office hours",
@@ -95,6 +99,19 @@ export function weekRange(start: string) {
 }
 
 export const estimateOf = (task: Task) => task.estimateMin ?? DEFAULT_ESTIMATE_MIN;
+
+/** The Monday of the week a date falls in. */
+export function weekStartOf(date: string) {
+  const day = utc(date).getUTCDay(); // 0 = Sunday
+  return addDays(date, day === 0 ? -6 : 1 - day);
+}
+
+/** Projects in a steady order: the order they first appear in the sample plan. */
+export const PROJECTS = ["Linear Algebra", "Writing Seminar", "Intro Psychology", "Biology Lab", "Spanish 2"];
+export const projectsOf = (tasks: Task[]) => {
+  const extra = tasks.map((task) => task.course).filter((name) => !PROJECTS.includes(name));
+  return [...PROJECTS, ...new Set(extra)];
+};
 
 export const dayName = (date: string) => weekday.format(utc(date));
 export const dayLetter = (date: string) => weekdayShort.format(utc(date));
