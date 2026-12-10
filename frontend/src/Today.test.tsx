@@ -183,7 +183,7 @@ test("later today sends the full day order and keeps the shown start time", asyn
     [placed("placement-child", "child", 1, "14:00"), placed("placement-done", "done", 2), placed("placement-second", "second", 3)],
   );
   expect(screen.getByText("14:00")).toBeVisible();
-  expect(screen.getByRole("button", { name: "Move “Read source” earlier today" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Move “Read source” earlier today" })).toHaveAttribute("aria-disabled", "true");
   await userEvent.setup().click(screen.getByRole("button", { name: "Move “Read source” later today" }));
   const order = [
     { id: "placement-child", revision: 1 },

@@ -13,7 +13,7 @@ def assert_assistant_layout(page) -> None:
     """Rail + chat pane (Figma 20:961): full-bleed under the app bar, a 280px rail above
     1024px (floating and hidden by default at 1024 and below), and a centered chat
     column capped at 72rem whose composer spans the column. Re-checked after a
-    narrow-to-wide resize (G-14). Selected work stays on the column's left edge."""
+    narrow-to-wide resize (G-14). The conversation header stays aligned with its column."""
     box = page.evaluate(
         """() => {
           const read = (el) => { if (!el) return null; const r = el.getBoundingClientRect();
@@ -22,7 +22,7 @@ def assert_assistant_layout(page) -> None:
           return {
             section: read(q(".atelier-assistant")), rail: read(q(".assistant-rail")), pane: read(q(".assistant-pane")),
             column: read(q(".assistant-column")), composer: read(q(".atelier-assistant-composer")), head: read(q(".page-head")),
-            context: read(q(".assistant-context")),
+            chatHead: read(q(".assistant-pane-head")),
             toggle: read(q(".assistant-rail-toggle")),
             paneStyle: (() => { const s = getComputedStyle(q(".assistant-pane")); return {l: parseFloat(s.paddingLeft), r: parseFloat(s.paddingRight)}; })(),
             rem: parseFloat(getComputedStyle(document.documentElement).fontSize),
@@ -40,7 +40,8 @@ def assert_assistant_layout(page) -> None:
         assert not box["rail"]["shown"] and box["toggle"]["shown"], box
     inner = box["pane"]["width"] - box["paneStyle"]["l"] - box["paneStyle"]["r"]
     assert abs(box["column"]["width"] - min(72 * box["rem"], inner)) <= 1, box
-    assert box["context"] and abs(box["context"]["left"] - box["column"]["left"]) <= 2, box
+    if box["chatHead"]["shown"]:
+        assert abs(box["chatHead"]["left"] - box["column"]["left"]) <= 2, box
     left_gap = box["column"]["left"] - box["pane"]["left"]
     right_gap = box["pane"]["right"] - box["column"]["right"]
     assert abs(left_gap - right_gap) <= 2, box

@@ -5,6 +5,10 @@ import { StartTrackingButton } from "./Countdown";
 import { ORDER_CONFLICT_MESSAGE, formatPlanned, onNeighborReorderKey, orderedDay, placementOrder, positionBeside, positionForTarget } from "./Today";
 import { openBCoursesReview, TaskSourceBadges } from "./BCoursesBadges";
 import "./atelier-plan-order.css";
+import { GlassButtonGroup, GlassButtonGroupItem, GlassLens } from "@/components/liquid-glass";
+import { GlassDateReel } from "@/components/liquid-glass/glass-date-reel";
+import { GlassSelect } from "@/components/liquid-glass/glass-select";
+import { GLASS_SURFACE } from "./glassTheme";
 
 const fullDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeZone: "UTC" });
 const dayName = new Intl.DateTimeFormat(undefined, { weekday: "long", timeZone: "UTC" });
@@ -13,6 +17,7 @@ const shortDate = new Intl.DateTimeFormat(undefined, { month: "short", day: "num
 const shortDateYear = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 const plainDate = (date: string) => new Date(`${date}T00:00:00Z`);
 const dayOfMonth = (date: string) => String(plainDate(date).getUTCDate());
+const monthShort = new Intl.DateTimeFormat(undefined, { month: "short", timeZone: "UTC" });
 
 /** Atelier week title: "Nov 2 – 8", "Oct 26 – Nov 1", or with years across a year boundary. */
 export function weekRange(start: string, end: string): string {
@@ -192,8 +197,10 @@ function TimeForm({ task, placement, onRun }: { task: Task; placement: Placement
   return (
     <form className="planning-form time-form" onSubmit={(event) => { event.preventDefault(); if (time && time !== saved) void save(time); }}>
       <div className="field">
-        <label htmlFor={id}>Start time on {showDate(placement.planned_date)} (optional)</label>
-        <input id={id} type="time" value={time} disabled={busy} onChange={(event) => setTime(event.target.value)} />
+        <label id={id}>Start time on {showDate(placement.planned_date)} (optional)</label>
+        {/* A time alone, near and roughly known: the kit's time reel in five-minute steps. */}
+        <GlassDateReel mode="time" minuteStep={5} aria-labelledby={id} value={time || null} disabled={busy}
+          intro={typeof IntersectionObserver === "function"} onValueChange={(value) => setTime(value ?? "")} />
       </div>
       <div className="form-actions">
         <button type="submit" disabled={busy || !time || time === saved}>{busy ? "Saving…" : "Save time"}</button>
@@ -286,10 +293,10 @@ function PlannedCard({ task, placement, context, onRun, locked, onTrack, drag, o
         {task.deadline ? <span>Due {showDate(task.deadline)}</span> : null}
       </p> : null}
       <div className="planned-actions">
-        {order ? <span className="order-controls">
-          <button type="button" className="order-step" aria-label={`Move “${task.title}” earlier on ${showDate(placement.planned_date)}`} disabled={busy || locked || !order.earlier} onClick={order.onEarlier}>Earlier</button>
-          <button type="button" className="order-step" aria-label={`Move “${task.title}” later on ${showDate(placement.planned_date)}`} disabled={busy || locked || !order.later} onClick={order.onLater}>Later</button>
-        </span> : null}
+        {order ? <GlassButtonGroup size="sm" aria-label={`Reorder “${task.title}”`} className={GLASS_SURFACE}>
+          <GlassButtonGroupItem className="order-step" aria-label={`Move “${task.title}” earlier on ${showDate(placement.planned_date)}`} disabled={busy || locked || !order.earlier} onClick={order.onEarlier}>Earlier</GlassButtonGroupItem>
+          <GlassButtonGroupItem className="order-step" aria-label={`Move “${task.title}” later on ${showDate(placement.planned_date)}`} disabled={busy || locked || !order.later} onClick={order.onLater}>Later</GlassButtonGroupItem>
+        </GlassButtonGroup> : null}
         {onTrack ? <StartTrackingButton task={task} onTrack={() => onTrack(task.id)} disabled={busy || locked} /> : null}
         <details className="planned-move">
           <summary>Move or remove</summary>
@@ -450,10 +457,12 @@ export function WeeklyPlanner({ state, projects, onRun, locked, onTrack }: { sta
           <progress className="week-progress" aria-label={closed ? "Completion at week closure" : "Weekly completion"} value={total ? Math.round(completed / total * 100) : 0} max={100} />
         </div>
         {closed ? <p className="planning-hint muted">Saved {closed.closed_at ? new Date(closed.closed_at).toLocaleString() : "at closure"} · {closed.timezone}. Historical details and completion stay fixed. Current task status is shown separately. The project list edits current tasks.</p> : null}
-        {plan.closed_weeks?.length ? <div className="closed-history field"><label htmlFor="closed-week-history">Closed-week history</label><select id="closed-week-history" value={closed ? plan.week_start : ""} disabled={loading || locked} onChange={(event) => { if (event.target.value) void navigate(event.target.value); }}>
-          <option value="">Choose a closed week</option>
-          {plan.closed_weeks.map((week) => <option key={week.week_start} value={week.week_start}>{showDate(week.week_start)} – {showDate(week.week_end)} · {week.completed}/{week.total} complete</option>)}
-        </select></div> : null}
+        {plan.closed_weeks?.length ? <div className="closed-history">
+          <GlassSelect label="Closed-week history" className="closed-history-select" placeholder="Choose a closed week"
+            value={closed ? plan.week_start : null} disabled={loading || locked}
+            onValueChange={(value) => { if (value) void navigate(value); }}
+            options={plan.closed_weeks.map((week) => ({ value: week.week_start, label: `${showDate(week.week_start)} – ${showDate(week.week_end)} · ${week.completed}/${week.total} complete` }))} />
+        </div> : null}
       </> : null}
       {dragged ? <p className="drag-indicator" role="status"><strong>{reordering ? "Reorder" : "Move"}</strong> “{dragged.title}”{reordering ? ` · ${showDate(dragged.placement.planned_date)} · new position` : overDay ? ` · ${showDate(overDay)}` : " · drop on a highlighted day"}{!reordering && overDay === dragged.placement.planned_date ? " · same day: no change" : !reordering && overDay && duplicateDay(overDay) ? " · already planned here; choose another day" : ""}</p> : null}
       {dragBusy ? <p className="planning-hint muted" role="status">{savingOrder ? "Saving order…" : "Saving planned date…"}</p> : null}
@@ -461,11 +470,14 @@ export function WeeklyPlanner({ state, projects, onRun, locked, onTrack }: { sta
       {error ? <p role="alert" className="error">{error} <button type="button" className="link" onClick={() => void refresh()}>Retry weekly plan</button></p> : null}
       {plan ? (
         <>
-          <div className="day-selector" role="group" aria-label="Selected day">
+          {/* Day cards in the role of tabs so the kit's GlassLens travels between them. */}
+          <div className="day-selector relative isolate" role="tablist" aria-label="Selected day" data-glass-host="">
+            <GlassLens value={selectedDay} />
             {days.map((date) => {
               const count = visiblePlacements.filter((placement) => placement.planned_date === date && (closed ? historicalTasks.has(placement.task_id) : tasksById.has(placement.task_id))).length;
-              return <button key={date} type="button" className={`${selectedDay === date ? "day-choice day-choice-on" : "day-choice"}${destinationClass(date)}`} onDragOver={(event) => dragOver(event, date)} onDrop={(event) => void drop(event, date)} aria-pressed={selectedDay === date} aria-label={`${dayName.format(plainDate(date))}, ${showDate(date)}${date === plan.today ? ", Today" : ""}, ${count} planned ${count === 1 ? "task" : "tasks"}`} onClick={() => setSelectedDay(date)}>
-                <span>{dayName.format(plainDate(date)).slice(0, 3)}</span><span>{shortDate.format(plainDate(date))}</span><span className="day-count">· {count}</span>{date === plan.today ? <span className="today-mark">Today</span> : null}
+              return <button key={date} type="button" role="tab" className={`${selectedDay === date ? "day-choice day-choice-on" : "day-choice"} relative${destinationClass(date)}`} onDragOver={(event) => dragOver(event, date)} onDrop={(event) => void drop(event, date)} aria-selected={selectedDay === date} aria-label={`${dayName.format(plainDate(date))}, ${showDate(date)}${date === plan.today ? ", Today" : ""}, ${count} planned ${count === 1 ? "task" : "tasks"}`} onClick={() => setSelectedDay(date)}>
+                {selectedDay === date ? <span aria-hidden="true" data-glass-highlight="" className="day-choice-pill absolute inset-0 [[data-glass-moving]_&]:opacity-0" /> : null}
+                <span className="relative z-20"><span className="day-choice-weekday">{dayName.format(plainDate(date)).slice(0, 3)}</span><span className="day-choice-date">{dayOfMonth(date)}</span><span className="day-choice-month">{monthShort.format(plainDate(date))}</span><span className={`day-count${count ? "" : " day-count-zero"}`}>{count}</span>{date === plan.today ? <span className="today-mark">Today</span> : null}</span>
               </button>;
             })}
           </div>

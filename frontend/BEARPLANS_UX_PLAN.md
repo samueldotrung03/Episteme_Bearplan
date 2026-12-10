@@ -14,6 +14,97 @@ tickets following the 77/100 review, without replacing UX-01–36. It incorporat
 the latest confirmed End Week/carryover and Stats Missed decisions. Planning
 delivery does not begin those repairs; execution status stays in shared progress.
 
+## December 8 redesign brief
+
+Use the existing BearPlans laptop app as the design reference. The Dec 7
+baseline opens on Feed, where the user can see today's count and unfinished
+work from earlier in the week. Plan opens on Today, which shows task rows,
+streak progress and the Earlier unfinished disclosure. Week spreads work across
+seven columns at 800 px and uses a selected-day view at 640 px. Track opens
+with the chosen task's estimate after Start is pressed from a task. Preserve
+the app's warm light theme, gilt dark accent, lotus artwork and local Geist.
+This baseline supersedes the older opening-route, board breakpoint, font and
+dark accent assumptions below.
+
+The first design ticket is a standalone interactive prototype. A user starts
+on Feed, identifies today's work or an unfinished task from earlier this
+week, and can reach Today or the correct weekday in Week. Keep task titles
+and next actions ahead of counts, and give the streak a stable place near
+the daily plan. In Week, keep the full date range readable alongside week
+navigation, with deadlines clearly labeled separately from scheduled days.
+Starting a task from Today leads to a ready countdown with its estimate.
+The prototype shows running, paused, resumed and early-finished states.
+Completing and reopening a leaf keeps the task recognizable across views.
+App completion and timer behavior remain governed by the existing domain rules.
+
+Use clearly identified sample data. Review at 640, 800 and 1440 px in light
+and dark themes, including a long task title, a cross-month week, an empty
+state and a completed task. Check keyboard focus after navigation and state
+changes. Keep motion brief and provide the same workflow with Reduce Motion.
+The prototype does not exercise real saves, timer recovery or provider calls.
+
+If the design moves into application work, the first proposed slice is Feed.
+Make today's next task visible and keep direct access to Today and the existing
+Week task destination. Reuse the current refresh and sync behavior, including
+loading, disconnected and retry states. Leave the Week and Track changes as
+separate slices so each can be checked against its normal entry points.
+
+Proposed follow-on order after the core path review:
+
+1. **Projects, task editor and Done** — add or edit a leaf with its deadline
+   and plan in one Save, check validation and draft recovery, and verify
+   completion and reopening in planned-week context.
+2. **Week wrap-up** — review closure, read frozen history, preview and apply
+   carryover, and show conflicts before records change.
+3. **Stats and Forest** — understand saved focus time and streak progress,
+   inspect a tree, and find historical session details and corrections.
+4. **Assistant** — find the answer and its sources, then review proposed
+   changes with Apply and Undo where available.
+5. **Settings and Profile** — find appearance, connections and profile
+   controls with clear disconnected and unsaved states.
+
+### Projects, task entry and Done walkthrough
+
+Enter Projects from Plan, choose a project, and see unfinished items before
+completed ones. Place Rename and Add project near project selection. Within
+a project, keep Add task visible and show progress beside the parent title.
+Show completed subtasks behind a disclosure with the parent name and a count.
+
+Open Add task or Edit from the project list. Title, estimate, notes, deadline
+and the optional planned date share one Save. Label deadline and planned date
+separately. On validation or a simulated save failure, keep entered values
+and put feedback where the user can fix or retry it. A dismissed dirty editor
+offers Keep draft and Discard. Return keyboard focus to a usable trigger or
+the saved task and bring it into view.
+
+Complete a leaf, then locate it in Done under the month containing the
+week's Monday. Show the full week range, and show the same completed leaf
+once per planned week if it has more than one planned date. Place unplanned
+completed work under No planned week. Uncheck a completed leaf to reopen it,
+restore its original project context and update all of its live appearances.
+Show the compact completed row with its readable title and checkbox. Keep
+the sample workflow usable at 640, 800 and 1440 px with keyboard and reduced
+motion, and preserve the earlier Feed-to-Track walkthrough.
+
+### Liquid Glass UI prototype
+
+Use the actual upstream [Liquid Glass UI](https://github.com/bilalgursen/liquid-glass)
+in a separate copy of the clickable prototype. Apply the moving lens to an
+in-place view selector such as Projects Active and Done. Use the tinted
+material for a primary action such as Add task where it helps distinguish
+that action. Preserve the opaque task lists, details, due dates, existing
+Atelier colors and current workflow.
+
+Refine Projects against the official Tabs and clear Button demos. Keep the
+view selector mounted during an update so its lens can settle, and place the
+clear Add task control over visible backdrop detail. Keep labels readable
+while the lens moves. Verify click, press, drag and release, keyboard focus,
+both themes, and compact and wide layouts. The user approved keeping the glass
+lens animated in this preview when macOS requests reduced motion. Limit the
+override to the preview's glass controls and verify the no-WebGL fallback.
+Record source versions and how to open the preview. Prototype dependencies
+stay outside the live app.
+
 ## 1. Outcome and working boundaries
 
 Create an editable Figma component system, screen set and connected prototype for

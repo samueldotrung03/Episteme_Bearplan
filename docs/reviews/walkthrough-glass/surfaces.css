@@ -1,0 +1,26 @@
+:root{color-scheme:light dark;
+  --bg:light-dark(#f3efe9, #201e1b);
+  --color-canvas:light-dark(#f3efe9, #201e1b);
+  --color-surface-raised:light-dark(#fffdf8, #393631);
+  --color-ink:light-dark(#2a2420, #f2eae0);
+  --color-ink-inverse:light-dark(#fffdf8, #211e1a);
+  --color-accent:light-dark(#2f6b4f, #96c5a5);
+  --color-on-accent:light-dark(#fff, #14251b);
+  --rim:light-dark(rgba(255,255,255,.78), rgba(255,255,255,.14));
+}
+:root[data-theme="light"]{color-scheme:light}
+:root[data-theme="dark"]{color-scheme:dark}
+html:root body{min-height:100vh;background-color:var(--bg);background-image:radial-gradient(ellipse at 5% 18%,light-dark(#809b772c,#57967547),transparent 60%),radial-gradient(ellipse at 94% 62%,light-dark(#ba98582b,#ba905538),transparent 62%);background-attachment:fixed}
+nav a{text-decoration:none}
+main :is(.card,section,details){background-color:light-dark(rgb(255 253 248 / .80),rgb(55 54 49 / .48));backdrop-filter:blur(24px) saturate(155%);border-color:var(--rim);box-shadow:0 8px 24px -18px #31281970}
+[data-glass-host]:focus-visible{outline:3px solid var(--color-accent);outline-offset:3px}
+nav[aria-label="Design walkthroughs"]{display:block;width:fit-content;max-width:calc(100% - 16px);margin:12px auto;padding:0;border:0;background:none;backdrop-filter:none;box-shadow:none}
+.walkthrough-track{position:relative;overflow:clip;isolation:isolate;display:flex;align-items:center;gap:0;padding:4px;border:1px solid var(--rim);border-radius:999px;background:color-mix(in srgb,var(--color-surface-raised) 28%,transparent);backdrop-filter:blur(18px) saturate(150%);box-shadow:inset 0 1px 0 var(--rim),0 3px 12px #171b1412;touch-action:pan-y;user-select:none}
+.walkthrough-track a{position:relative;display:flex;align-items:center;justify-content:center;min-height:38px;padding:0 clamp(8px,2vw,20px);border-radius:999px;color:var(--color-ink);font:600 14px/1.2 Geist,-apple-system,BlinkMacSystemFont,sans-serif;white-space:nowrap;-webkit-user-drag:none}
+.walkthrough-label{position:relative;z-index:20}
+/* One clear glass body, including its first paint and renderer fallback. */
+.walkthrough-glass{position:absolute;top:4px;bottom:4px;border-radius:999px;pointer-events:none;opacity:.66;background:linear-gradient(150deg,#ffffff28,#ffffff09 65%);box-shadow:inset 0 0 0 1px #ffffff65,0 1px 2px #1c312522;backdrop-filter:blur(1px);transition:left 180ms ease-out,width 180ms ease-out}
+.walkthrough-track[data-dragging] .walkthrough-glass{opacity:.45;transition:none}
+.walkthrough-track a:focus-visible{outline:2px solid var(--color-accent);outline-offset:1px}
+@media(prefers-reduced-motion:reduce){.walkthrough-glass{transition:none}}
+@media(pointer:coarse){.walkthrough-track a{min-height:44px}}

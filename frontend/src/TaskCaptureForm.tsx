@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { ESTIMATE_MAX_MINUTES, ESTIMATE_MIN_MINUTES, TITLE_MAX_LENGTH, type TaskCapture } from "./api";
+import { GlassTextField } from "./GlassTextField";
 import { checkCapture, readPendingCapture, resolveRejectedCapture, startCapture, retryCapture } from "./taskCaptureRecovery";
 
 const message = (error: unknown) => error instanceof Error ? error.message : "Could not save. Try again.";
@@ -109,7 +110,7 @@ export function TaskCaptureForm({ projectId, projects, onCancel, onSaved, onKeep
   return <form ref={form} className="task-form capture-form" data-busy={busy} onSubmit={submit}>
     <h3 id={onKeepDraft ? `capture-heading-${projectId}` : undefined}>New task</h3>
     {projects && projects.length > 0 ? <div className="field"><label htmlFor={`capture-project-${uid}`}>Project</label><select id={`capture-project-${uid}`} value={chosenProjectId} disabled={locked} onChange={e => { if (!locked) setChosenProjectId(e.target.value); }}>{projects.some((project) => project.id === chosenProjectId) ? null : <option value={chosenProjectId}>Project unavailable</option>}{projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}</select></div> : null}
-    <div className="field"><label htmlFor={`capture-title-${uid}`}>Title</label><input ref={titleInput} autoFocus id={`capture-title-${uid}`} value={title} disabled={locked} onChange={e => setTitle(e.target.value)} required aria-invalid={titleTooLong || undefined} aria-describedby={titleTooLong ? `capture-title-error-${uid}` : undefined} /></div>
+    <div className="field"><label htmlFor={`capture-title-${uid}`}>Title</label><GlassTextField className="w-full" clearLabel="Clear title" ref={titleInput} autoFocus id={`capture-title-${uid}`} value={title} disabled={locked} onValueChange={setTitle} required aria-invalid={titleTooLong || undefined} aria-describedby={titleTooLong ? `capture-title-error-${uid}` : undefined} /></div>
     <div className="field-row">
       <div className="field"><label htmlFor={`capture-deadline-${uid}`}>Deadline</label><input id={`capture-deadline-${uid}`} type="date" value={deadline} disabled={locked} onChange={e => setDeadline(e.target.value)} /></div>
       <div className="field"><label htmlFor={`capture-estimate-${uid}`}>Estimate (minutes)</label><input id={`capture-estimate-${uid}`} type="number" min={ESTIMATE_MIN_MINUTES} max={ESTIMATE_MAX_MINUTES} value={estimate} disabled={locked} onChange={e => setEstimate(e.target.value)} /></div>

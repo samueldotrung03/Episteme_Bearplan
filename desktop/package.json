@@ -1,0 +1,15 @@
+{
+  "name": "bearplans-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "BearPlans in its own Mac window: starts the local service with launch.py and shows it.",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "package": "node package.mjs"
+  },
+  "devDependencies": {
+    "@electron/packager": "20.3.1",
+    "electron": "45.6.2"
+  }
+}

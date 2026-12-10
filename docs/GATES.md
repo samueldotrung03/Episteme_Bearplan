@@ -90,6 +90,7 @@ light and dark, wide (1440) and narrow (640).
 | A8 Stats + Forest | Nov 15 | Stats tiles, Focus per day (hover a bar), open each section; on Track, click a forest tree or press Enter/Space on it, read the details, close with Escape and see focus back on the tree; 10 minutes | [A8](reviews/2026-11-15-atelier-a8-stats.md) |
 | A9 Settings | Nov 15 | Settings: title, Back to work, bCourses and Google cards and their buttons; 5 minutes | [A9](reviews/2026-11-15-atelier-a9-settings.md) |
 | A10 Assistant | Nov 15 | Ask a question: your question shows as a bubble, then the answer, then the composer; open Saved records used; widen and narrow the window; 10 minutes | [A10](reviews/2026-11-15-atelier-a10-assistant.md) |
+| Whole-app glass | Dec 9 | In the live app choose Dark in Settings. Drag the top lens across destinations, reverse direction and release. Open Week wrap-up, Forest and Assistant, then repeat in Light at a narrow width. Check reflection strength and text contrast together. About 5 minutes. | [Live UI review](reviews/2026-12-09-live-ui-refinement.md) |
 
 ## Found in the same lists but not gates
 

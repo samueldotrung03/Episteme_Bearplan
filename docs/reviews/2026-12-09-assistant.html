@@ -1,0 +1,33 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><script src="walkthrough-glass/appearance.js"></script><meta name="viewport" content="width=device-width,initial-scale=1"><title>Assistant · BearPlans walkthrough</title>
+<style>@layer theme,base,components,utilities;</style><link rel="stylesheet" href="walkthrough-glass/kit.css"><link rel="stylesheet" href="walkthrough-glass/surfaces.css">
+<style>
+:root{color-scheme:light dark}*{box-sizing:border-box}body{margin:0;font:16px/1.55 Geist,-apple-system,BlinkMacSystemFont,sans-serif;color:var(--color-ink)}
+header,main{width:min(100%,900px);margin:auto;padding:20px 26px}header{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid color-mix(in srgb,currentColor 14%,transparent)}header strong{font-size:21px;letter-spacing:-.04em}small,.sub{color:color-mix(in srgb,var(--color-ink) 78%,var(--bg))}main{padding-top:30px}h1{font-size:clamp(34px,5vw,48px);letter-spacing:-.05em;line-height:1.1;margin:4px 0 20px}h2{font-size:21px;letter-spacing:-.025em;margin:2px 0 8px}p{margin:6px 0 12px}.context{color:var(--color-accent);font-weight:650}.card{padding:22px;margin-bottom:16px;border:1px solid;border-radius:18px}textarea{width:100%;min-height:80px;font:inherit;color:inherit;background:transparent;border:0;resize:vertical;padding:4px}.toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid color-mix(in srgb,currentColor 15%,transparent);padding-top:12px}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.reply{border-left:3px solid var(--color-accent);padding-left:16px;margin-bottom:16px}details{padding:10px 14px;border:1px solid;border-radius:12px;margin:12px 0}summary{cursor:pointer}h2:focus{outline:none}@media(max-width:540px){header,main{padding:16px}.card{padding:16px}}
+</style><header><strong>BearPlans</strong><small>Prototype · Sample chat</small></header><main><div class="context">Wednesday, December 9</div><h1>Assistant</h1><div id="app"></div></main>
+<script src="walkthrough-glass/controls.js"></script><script>
+const app=document.querySelector('#app');
+let phase='question';
+const question="What’s planned today?";
+function button(action,label,secondary=false){return '<button type="button" data-action="'+action+'" class="'+(secondary?'quiet':'')+'">'+label+'</button>'}
+function render(){
+ const sourcesOpen=app.querySelector('details')?.open;
+ let html='';
+ if(phase==='question'){
+ html='<section class="card"><h2>Ask about today’s plan</h2><textarea aria-label="Sample question">'+question+'</textarea><div class="toolbar"><small>Sample reply · no model connection</small>'+button('ask','Ask')+'</div><p id="hint" role="status"></p></section>';
+ }else{
+ html='<section class="card"><p class="sub">'+question+'</p><div class="reply"><h2 tabindex="-1">Today’s plan</h2><p>You planned one field report draft for today. It’s due Friday, December 11.</p></div><details><summary>Sources used · 1</summary><p><b>Draft the field report</b><br>Environmental science · Planned Dec 9 · Due Dec 11</p></details>';
+ if(phase==='answer'||phase==='undone')html+=(phase==='undone'?'<p role="status">Task reopened.</p>':'')+button('request','Mark this task complete',true);
+ html+='</section>';
+ if(phase==='proposal')html+='<section class="card"><div class="context">Proposed change</div><h2 tabindex="-1">Complete “Draft the field report”?</h2><p>Environmental science · Incomplete → Complete</p><div class="actions">'+button('apply','Apply')+button('dismiss','Dismiss',true)+'</div></section>';
+ if(phase==='done')html+='<section class="card"><div class="context">Applied to sample plan</div><h2 tabindex="-1">Draft the field report · Complete</h2><div class="actions">'+button('undo','Undo',true)+'</div></section>';
+ }
+ WalkthroughGlass.clearActions();app.innerHTML=html;if(sourcesOpen&&app.querySelector('details'))app.querySelector('details').open=true;WalkthroughGlass.mountActions(app);
+}
+app.onclick=e=>{
+ const action=e.target.closest('button')?.dataset.action;if(!action)return;
+ if(action==='ask'&&app.querySelector('textarea').value.trim()!==question){app.querySelector('#hint').textContent='This walkthrough supports the sample question “What’s planned today?”';app.querySelector('textarea').focus();return}
+ phase=({ask:'answer',request:'proposal',apply:'done',dismiss:'answer',undo:'undone'})[action];render();
+ if(action==='dismiss'||action==='undo')app.querySelector('[data-action=request]').focus();else Array.from(app.querySelectorAll('h2')).at(-1).focus()
+};
+render()
+</script></html>

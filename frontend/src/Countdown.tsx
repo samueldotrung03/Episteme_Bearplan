@@ -4,6 +4,8 @@ import { SessionTree } from "./Tree";
 import { TreeShop, useShop } from "./Shop";
 import { DailyStreak } from "./DailyStreak";
 import "./atelier-track.css";
+import { GlassSelect } from "@/components/liquid-glass/glass-select";
+import { TintedButton } from "./TintedButton";
 
 const message = (error: unknown) => error instanceof ApiError ? error.message : "Something went wrong. Please try again.";
 const PENDING_KEY = "bearplans.timer.pending";
@@ -179,15 +181,15 @@ function TimerControls({ timer, compact = false }: { timer: Countdown; compact?:
       <p className="muted">Last confirmed: {formatStamp(active.recovery?.checkpoint_at ?? active.checkpoint_at)}</p>
     </div>
     <div className="form-actions">
-      <button type="button" className="button-primary" disabled={timer.busy} onClick={() => void timer.recover("resume")}>Continue with confirmed time</button>
-      <button type="button" className="button-secondary" disabled={timer.busy} onClick={() => void timer.recover("finish")}>Save confirmed time and finish</button>
+      <TintedButton tone="accent" disabled={timer.busy} onClick={() => void timer.recover("resume")}>Continue with confirmed time</TintedButton>
+      <TintedButton tone="surface" disabled={timer.busy} onClick={() => void timer.recover("finish")}>Save confirmed time and finish</TintedButton>
     </div>
   </>;
   return <div className="form-actions">
-    <button type="button" className="button-primary" disabled={timer.busy || active.state === "running" && timer.remaining <= 0} onClick={() => void timer.control(active.state === "running" ? "pause" : "resume")}>
+    <TintedButton tone="accent" disabled={timer.busy || active.state === "running" && timer.remaining <= 0} onClick={() => void timer.control(active.state === "running" ? "pause" : "resume")}>
       {active.state === "running" ? "Pause" : "Resume"}
-    </button>
-    <button type="button" className="button-secondary" disabled={timer.busy} onClick={() => void timer.control("finish")}>Finish early</button>
+    </TintedButton>
+    <TintedButton tone="surface" disabled={timer.busy} onClick={() => void timer.control("finish")}>Finish early</TintedButton>
   </div>;
 }
 
@@ -199,7 +201,7 @@ export function CompactTimer({ timer, onOpen }: { timer: Countdown; onOpen: () =
       <span>{timer.active.state === "needs_review" ? "Needs review" : `${formatRemaining(timer.remaining)} · ${timer.active.state === "paused" ? "Paused" : "Running"}`}</span>
     </div>
     <TimerControls timer={timer} compact />
-    <button type="button" className="button-secondary" onClick={onOpen}>Open Track</button>
+    <TintedButton tone="surface" onClick={onOpen}>Open Track</TintedButton>
   </aside>;
 }
 
@@ -214,7 +216,9 @@ function estimateLabel(minutes: number): string {
 
 function isField(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
-  return target.isContentEditable || ["INPUT", "SELECT", "TEXTAREA"].includes(target.tagName);
+  // The task picker's trigger and open list own their keys (typeahead, Enter, Esc).
+  return target.isContentEditable || ["INPUT", "SELECT", "TEXTAREA"].includes(target.tagName)
+    || target.closest('[role="combobox"], [role="listbox"]') !== null;
 }
 
 /** Session progress: a 4px track whose fill scales. Recovery adds the excluded share as a hatch. */
@@ -519,36 +523,33 @@ export function TrackScreen({ timer, plan, projects, requestedTaskId, requestTok
   function actions() {
     if (active) {
       if (view === "recovery") return <>
-        <button type="button" className="button-primary" disabled={timer.busy} onClick={() => void timer.recover("finish")}><span className="icon icon-check" aria-hidden="true" />Save {formatActive(active.active_seconds)}</button>
-        <button type="button" className="button-secondary" disabled={timer.busy} onClick={() => void timer.recover("resume")}><span className="icon icon-play" aria-hidden="true" />Resume · {formatActive(Math.ceil(Math.max(0, active.remaining_seconds) / 60) * 60)} left</button>
+        <TintedButton tone="accent" disabled={timer.busy} onClick={() => void timer.recover("finish")} icon={<span className="icon icon-check" aria-hidden="true" />} iconPosition="start">Save {formatActive(active.active_seconds)}</TintedButton>
+        <TintedButton tone="surface" disabled={timer.busy} onClick={() => void timer.recover("resume")} icon={<span className="icon icon-play" aria-hidden="true" />} iconPosition="start">Resume · {formatActive(Math.ceil(Math.max(0, active.remaining_seconds) / 60) * 60)} left</TintedButton>
       </>;
       if (view === "failed") return <>
-        <button type="button" className="button-primary" disabled={timer.busy} onClick={() => void finishSession()}>{timer.busy ? "Saving…" : "Try again"}</button>
-        {onBackToToday ? <button type="button" className="button-secondary" onClick={onBackToToday}>Back to Today</button> : null}
+        <TintedButton tone="accent" disabled={timer.busy} onClick={() => void finishSession()}>{timer.busy ? "Saving…" : "Try again"}</TintedButton>
+        {onBackToToday ? <TintedButton tone="surface" onClick={onBackToToday}>Back to Today</TintedButton> : null}
       </>;
       const running = active.state === "running";
       return <>
-        <button type="button" className={running ? "button-secondary" : "button-ink"} disabled={timer.busy || waiting} onClick={() => void timer.control(running ? "pause" : "resume")}>
-          <span className={`icon ${running ? "icon-pause" : "icon-play"}`} aria-hidden="true" />{running ? "Pause" : "Resume"}
-        </button>
+        <TintedButton tone={running ? "surface" : "ink"} disabled={timer.busy || waiting} onClick={() => void timer.control(running ? "pause" : "resume")}
+          icon={<span className={`icon ${running ? "icon-pause" : "icon-play"}`} aria-hidden="true" />} iconPosition="start">{running ? "Pause" : "Resume"}</TintedButton>
         <button type="button" className="button-tertiary" disabled={timer.busy} onClick={() => void finishSession()}>Finish early</button>
       </>;
     }
     if (finished) return <>
       {finishedTask ? finishedDone
         ? <button type="button" className="track-done" disabled><span className="icon icon-check" aria-hidden="true" />Marked done</button>
-        : <button type="button" className="button-primary" disabled={completing} onClick={markDone}><span className="icon icon-check" aria-hidden="true" />{completing ? "Marking done…" : "Mark task done"}</button> : null}
-      {nextTask ? <button type="button" className={finishedDone || !finishedTask ? "button-primary" : "button-secondary"} onClick={goNext}>
-        <span className="icon icon-chevron" aria-hidden="true" />{finishedDone ? `Next: ${nextTask.title}` : "Next task"}
-      </button> : null}
+        : <TintedButton tone="accent" disabled={completing} onClick={markDone} icon={<span className="icon icon-check" aria-hidden="true" />} iconPosition="start">{completing ? "Marking done…" : "Mark task done"}</TintedButton> : null}
+      {nextTask ? <TintedButton tone={finishedDone || !finishedTask ? "accent" : "surface"} onClick={goNext}
+        icon={<span className="icon icon-chevron" aria-hidden="true" />} iconPosition="start">{finishedDone ? `Next: ${nextTask.title}` : "Next task"}</TintedButton> : null}
       {/* Another session on the same unfinished task. */}
       {finishedTask && !finishedDone && eligibleTasks.some((task) => task.id === finishedTask.id)
         ? <button type="button" className="button-tertiary" onClick={() => pickTask(finishedTask.id, true)}>Focus again</button> : null}
     </>;
     return <>
-      <button ref={startButton} type="submit" className="button-primary" disabled={!selectedTask || !validDuration || timer.busy || timer.state === null}>
-        <span className="icon icon-play" aria-hidden="true" />{timer.busy ? "Starting…" : "Start focus"}
-      </button>
+      <TintedButton tone="accent" ref={startButton} type="submit" disabled={!selectedTask || !validDuration || timer.busy || timer.state === null} icon={<span className="icon icon-play" aria-hidden="true" />} iconPosition="start">{timer.busy ? "Starting…" : "Start focus"}
+      </TintedButton>
       <div className="track-duration">
         <label htmlFor="tracking-duration"><span className="icon icon-chevron-down" aria-hidden="true" /><span className="visually-hidden">Duration (minutes)</span></label>
         <input id="tracking-duration" type="number" inputMode="numeric" min="1" max="180" step="1" required value={minutes} disabled={timer.busy}
@@ -594,23 +595,20 @@ export function TrackScreen({ timer, plan, projects, requestedTaskId, requestTok
               <span className="track-next-labels"><span className="track-next-title">{task.title}</span>{contextOf(task) ? <span className="track-next-context">{contextOf(task)}</span> : null}</span>
               {task.estimate_minutes ? <span className="track-next-estimate">{estimateLabel(task.estimate_minutes)}</span> : null}
             </button>
-            <button type="button" className="button-primary track-next-start" aria-label={`Start focus on ${task.title}`} disabled={timer.busy || timer.state === null} onClick={() => startFromRow(task)}>
-              <span className="icon icon-play" aria-hidden="true" />Start
-            </button>
+            <TintedButton tone="accent" className="track-next-start" aria-label={`Start focus on ${task.title}`} disabled={timer.busy || timer.state === null} onClick={() => startFromRow(task)}
+              icon={<span className="icon icon-play" aria-hidden="true" />} iconPosition="start">Start</TintedButton>
           </li>)}
         </ul>
       </> : null}
       <div className="track-picker-field">
-        <label htmlFor="tracking-task">Task to track</label>
-        <select id="tracking-task" value={taskId} disabled={timer.busy || !plan || eligibleTasks.length === 0} onChange={(event) => pickTask(event.target.value)}>
-          <option value="">Choose a task or subtask</option>
-          {eligibleTasks.map((task) => {
+        <GlassSelect label="Task to track" className="track-task-select" placeholder="Choose a task or subtask"
+          value={selectedTask ? taskId : null} disabled={timer.busy || !plan || eligibleTasks.length === 0} onValueChange={(value) => pickTask(value ?? "")}
+          options={[{ value: "", label: "Choose a task or subtask" }, ...eligibleTasks.map((task) => {
             const project = projects.find((item) => item.id === task.project_id);
             const parent = plan?.tasks.find((item) => item.id === task.parent_id);
-            return <option key={task.id} value={task.id}>{[project?.name, parent?.title, task.title].filter(Boolean).join(" / ")}</option>;
-          })}
-        </select>
-        {onRefreshTasks ? <button type="button" className="link refresh-task-choices" disabled={timer.busy} onClick={onRefreshTasks}>Refresh task choices</button> : null}
+            return { value: task.id, label: [project?.name, parent?.title, task.title].filter(Boolean).join(" / ") };
+          })]} />
+        {onRefreshTasks ? <TintedButton tone="surface" size="lg" className="refresh-task-choices" disabled={timer.busy} onClick={onRefreshTasks}>Refresh task choices</TintedButton> : null}
       </div>
       {planError ? <p role="alert" className="error">{planError} Refresh task choices to try again.</p> : null}
       {!plan ? <p className="muted">Load the plan to select a task.</p> : eligibleTasks.length === 0 ? <p className="muted">No incomplete tasks to track. Add a task or reopen a completed task in Plan. For a task with subtasks, track an incomplete subtask.</p> : taskId && !selectedTask && !finished ? <p className="error">This task is no longer available for a new session. Choose an incomplete task or reopen it in Plan.</p> : null}

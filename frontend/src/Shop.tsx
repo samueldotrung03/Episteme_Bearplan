@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, getShop, purchaseSpecies, type ShopSpecies, type ShopState, type TreeSpecies } from "./api";
 import { EmptyState } from "./EmptyState";
 import { speciesName, TreeArtwork } from "./Tree";
+import { TintedButton } from "./TintedButton";
 
 const PENDING_KEY = "bearplans.shop.pending";
 interface PendingPurchase { species: TreeSpecies; expectedPrice: number; operationId: string }
@@ -133,9 +134,9 @@ export function TreeShop({ shop }: { shop: Shop }) {
     {shop.notice ? <p role="status">{shop.notice}</p> : null}
     {shop.pending ? <div className="purchase-retry">
       <p>Check the saved result of your {speciesName(shop.pending.species)} purchase before buying another species.</p>
-      <button type="button" className="button-secondary" disabled={shop.busy || shop.loading} onClick={() => void shop.buy(shop.pending!)}>
+      <TintedButton tone="surface" disabled={shop.busy || shop.loading} onClick={() => void shop.buy(shop.pending!)}>
         {shop.busy ? "Checking purchase…" : `Retry ${speciesName(shop.pending.species)} purchase for ${shop.pending.expectedPrice} coins`}
-      </button>
+      </TintedButton>
     </div> : null}
     {shop.state && shop.state.species.length === 0 ? <EmptyState hint="Species will appear here once the shop is ready." /> : null}
     {shop.state && shop.state.species.length > 0 ? <ul className="shop-grid">
@@ -144,8 +145,8 @@ export function TreeShop({ shop }: { shop: Shop }) {
         <h4>{item.name}</h4>
         <p>{item.price === 0 ? "Free" : `${item.price} coins`}{item.owned ? " · Owned" : ""}</p>
         {item.owned ? <p className="muted">Ready to grow</p> : <>
-          <button type="button" className="button-primary" disabled={shop.busy || shop.loading || Boolean(shop.loadError) || Boolean(shop.pending) || shop.state!.balance < item.price || shop.state!.balance < 0}
-            onClick={() => void shop.buy(item)}>Buy {item.name} for {item.price} coins</button>
+          <TintedButton tone="accent" disabled={shop.busy || shop.loading || Boolean(shop.loadError) || Boolean(shop.pending) || shop.state!.balance < item.price || shop.state!.balance < 0}
+            onClick={() => void shop.buy(item)}>Buy {item.name} for {item.price} coins</TintedButton>
           {shop.state!.balance < item.price ? <p className="muted">{item.price - shop.state!.balance} more coins needed</p> : null}
         </>}
       </li>)}

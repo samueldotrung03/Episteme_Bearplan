@@ -88,8 +88,13 @@ export function applyAppearance(choice: Appearance): void {
   emitAppearance();
 }
 
-/** Paint the saved choice as soon as the module loads. The index.html script runs even earlier. */
+function onStoredAppearance(event: StorageEvent) {
+  if (event.storageArea === localStorage && (event.key === APPEARANCE_KEY || event.key === null)) installAppearance();
+}
+
+/** Apply the persisted preference on launch and when another window changes it. */
 export function installAppearance(): void {
+  window.addEventListener("storage", onStoredAppearance);
   const choice = readAppearance();
   const root = document.documentElement;
   if (choice === "light" || choice === "dark") root.setAttribute("data-theme", choice);

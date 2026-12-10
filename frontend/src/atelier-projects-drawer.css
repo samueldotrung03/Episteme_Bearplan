@@ -96,18 +96,14 @@
 .projects-drawer-header .plan-navigation,
 .projects-drawer-header > .button-secondary,
 .projects-drawer .tasks-header,
-.projects-drawer .segmented,
-.projects-drawer .button-ink {
+.projects-drawer .projects-task-filter,
+.projects-drawer .projects-add-task {
   max-width: 100%;
   min-width: 0;
 }
 
 .projects-drawer-header .plan-navigation {
   flex: 1 1 100%;
-}
-
-.projects-drawer .segmented {
-  flex-wrap: wrap;
 }
 
 .projects-drawer .tasks-section h2,
@@ -195,19 +191,53 @@
   flex-wrap: wrap;
 }
 
-.projects-drawer .text-form .field-row input {
+.projects-drawer .text-form .field-row .text-form-glass {
   flex: 1 1 8rem;
+}
+
+/* Task title, project name and bCourses token are the kit's GlassInput. The project name
+   field shares its row with the buttons, as the old input did. */
+.text-form .field-row .text-form-glass {
+  flex: 1 1 12rem;
+  width: auto;
   min-width: 0;
 }
 
-/* Painted with CSS so the words are not text nodes. A task titled Done is
-   already found with getByText and getByLabelText. */
-.projects-task-filter button {
-  min-width: 4.5rem;
+/* The old field rules (.task-form input, .text-form input, .capture-form input,
+   .connection-field input in styles.css and atelier-settings.css) are unlayered, so they
+   would beat the kit's utilities on the input inside the glass. Take them off it here: the
+   glass draws the field, its focus and its border; the input is bare text. Doubled
+   [data-glass-host] keeps this above the settings rule's specificity. */
+:is(.task-form, .text-form, .connection-field) [data-glass-host][data-glass-host] > input[data-slot="input"] {
+  box-sizing: border-box;
+  flex: 1 1 0%;
+  width: auto;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  box-shadow: none;
+  background: transparent;
+  color: inherit;
+  font-size: inherit;
+  font-weight: 500;
 }
 
-.projects-filter-active::before { content: "Active"; }
-.projects-filter-done::before { content: "Done"; }
+:is(.task-form, .text-form, .connection-field) [data-glass-host][data-glass-host] > input[data-slot="input"]:focus-visible {
+  border: 0;
+  outline: none;
+}
+
+:is(.task-form, .text-form, .connection-field) [data-glass-host][data-glass-host] > input[data-slot="input"]::placeholder {
+  color: currentColor;
+  opacity: 0.5;
+  font-weight: 400;
+}
 
 .projects-drawer-hint {
   flex: none;

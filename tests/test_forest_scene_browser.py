@@ -239,10 +239,10 @@ def test_six_trees_share_one_plot_and_a_new_session_appends(browser, evidence, t
         plot1.click()
         expect(dialog).to_be_visible()
         # Leaving the Forest view and coming back closes the open tree popup.
-        views = page.get_by_role("group", name="Stats view")
-        views.get_by_role("button", name="Dashboard", exact=True).click()
+        views = page.get_by_role("radiogroup", name="Stats view")
+        views.get_by_role("radio", name="Dashboard", exact=True).click()
         expect(forest).to_have_count(0)
-        views.get_by_role("button", name="Forest", exact=True).click()
+        views.get_by_role("radio", name="Forest", exact=True).click()
         expect(forest).to_be_visible()
         expect(forest.get_by_role("dialog")).to_have_count(0)
         forest.get_by_role("button", name="Plot 2, Pine sapling", exact=True).click()

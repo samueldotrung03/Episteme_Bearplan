@@ -3,6 +3,9 @@ import { ApiError, assignTask, orderPlacement, setTaskCompletion, type EarlierUn
 import { openBCoursesReview, TaskSourceBadges } from "./BCoursesBadges";
 import { DailyStreak } from "./DailyStreak";
 import "./atelier-plan-order.css";
+import { TintedButton } from "./TintedButton";
+import { GlassButtonGroup, GlassButtonGroupItem } from "@/components/liquid-glass";
+import { GLASS_SURFACE } from "./glassTheme";
 
 const weekdayLabel = new Intl.DateTimeFormat(undefined, { weekday: "long", timeZone: "UTC" });
 const monthDayLabel = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
@@ -146,13 +149,12 @@ function TodayRow({ task, context, startTime, focused, locked, order, marker, on
     {!task.completed ? <div className="today-task-trailing">
       {startTime ? <span className="today-task-start">{startTime}</span> : null}
       {task.estimate_minutes ? <span className="today-task-estimate">{task.estimate_minutes} min</span> : null}
-      {order ? <span className="order-controls">
-        <button type="button" className="order-step" aria-label={`Move “${task.title}” earlier today`} disabled={busy || locked || order.busy || !order.canEarlier} onClick={order.onEarlier}>Earlier</button>
-        <button type="button" className="order-step" aria-label={`Move “${task.title}” later today`} disabled={busy || locked || order.busy || !order.canLater} onClick={order.onLater}>Later</button>
-      </span> : null}
-      <button type="button" className={`today-start${focused ? " primary" : ""}`} aria-label={`Start ${task.title}`} disabled={busy || locked} onClick={() => onTrack(task.id)}>
-        <span className="icon icon-play" aria-hidden="true" />Start
-      </button>
+      {order ? <GlassButtonGroup size="sm" aria-label={`Reorder “${task.title}”`} className={GLASS_SURFACE}>
+        <GlassButtonGroupItem className="order-step" aria-label={`Move “${task.title}” earlier today`} disabled={busy || locked || order.busy || !order.canEarlier} onClick={order.onEarlier}>Earlier</GlassButtonGroupItem>
+        <GlassButtonGroupItem className="order-step" aria-label={`Move “${task.title}” later today`} disabled={busy || locked || order.busy || !order.canLater} onClick={order.onLater}>Later</GlassButtonGroupItem>
+      </GlassButtonGroup> : null}
+      <TintedButton tone={focused ? "accent" : "surface"} className="today-start-glass" aria-label={`Start ${task.title}`} disabled={busy || locked} onClick={() => onTrack(task.id)}
+        icon={<span className="icon icon-play" aria-hidden="true" />} iconPosition="start">Start</TintedButton>
     </div> : null}
   </li>;
 }

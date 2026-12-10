@@ -27,7 +27,7 @@ def test_crowded_project_scroll_and_edit(browser, evidence, tmp_path, width, the
         page.keyboard.press("Enter")
         title = row.get_by_label("Title", exact=True)
         title.fill("Retained unsaved edit")
-        page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Week").click()
+        page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Week").click()
         page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Projects").click()
         expect(title).to_have_value("Retained unsaved edit")
         expect(title).to_be_visible()

@@ -1,5 +1,229 @@
 # BearPlans — completed work log
 
+## 2026-12-09 — Live navigation and appearance implementation
+
+Implemented the pointer-following lens and shared light and dark surfaces in the live React app. Exercised the six destinations at 390, 640 and 1440 CSS pixels with disposable records. Visual acceptance is grouped under G-12. [Verification](reviews/2026-12-09-live-ui-refinement.md).
+
+## 2026-12-09 — Dark glass across direct walkthrough links
+
+Verified dark translucent panels on three separately opened pages, reload persistence and cross-tab appearance updates. [Review](reviews/2026-12-09-settings.md#dark-glass-on-direct-page-links).
+
+## 2026-12-09 — Appearance continuity across walkthroughs
+
+Verified explicit Light, Dark and System behavior across all four pages, including Forest label colors and browser history. [Review](reviews/2026-12-09-settings.md#appearance-across-walkthroughs).
+
+## 2026-12-09 — Glass bar touch targets
+
+Verified 44 px targets, tap, drag, cancellation and scroll in Chrome touch emulation. [Review](reviews/2026-12-09-navigation.md#touch-navigation).
+
+## 2026-12-09 — Navigation edge-grab repair
+
+Fixed the lens jump when grabbed near an edge. Verified both edges, direction reversal and outside release. [Review](reviews/2026-12-09-navigation.md#off-center-grabs).
+
+## 2026-12-09 — Navigation glass reflections
+
+Removed reflected label artifacts and softened the dragging material. Compared both themes and reran pointer tracking checks. [Review](reviews/2026-12-09-navigation.md#reflections-and-transparency).
+
+## 2026-12-09 — Simpler hand outlines and drifting lotus petals
+
+Refined the white-and-gold logo with clean hand contours and three loose
+petals. Verified the transparent PNG and updated Figma proof.
+[Design review](reviews/2026-12-09-hand-painted-lotus.md#hand-outlines-and-drifting-petals).
+
+## 2026-12-09 — Glass visible at rest and during drag
+
+Verified initial alignment and intermediate pointer tracking, including reduced motion and the WebGL fallback. [Review](reviews/2026-12-09-navigation.md#pointer-tracking-and-initial-glass).
+
+## 2026-12-09 — White and gold palette for the painted lotus
+
+Recolored the painted mark in ivory white, light gold and deeper gold.
+Verified the transparent PNG and Figma render.
+[Design review](reviews/2026-12-09-hand-painted-lotus.md#white-and-gold-palette).
+
+## 2026-12-09 — Continuous glass navigation
+
+Verified the persistent lens, drag selection, keyboard navigation, history and retained drafts in the four-page prototype. [Review](reviews/2026-12-09-navigation.md).
+
+## 2026-12-09 — Settings and Profile walkthrough
+
+Built and checked the Liquid Glass appearance selector, disconnected provider disclosures and proposed profile draft. [Walkthrough review](reviews/2026-12-09-settings.md).
+
+## 2026-12-09 — Forest session time labels
+
+Fixed white-on-white hour labels and measured their contrast in both themes with each tree selected. [Verification](reviews/2026-12-09-stats-forest.md#hour-label-contrast-repair).
+
+## 2026-12-09 — Assistant walkthrough and restored Liquid Glass controls
+
+Verified the sourced answer and reviewed completion sample, WebGL drawing and fallback, and both prior walkthroughs. [Design review](reviews/2026-12-09-assistant-glass.md).
+
+## 2026-12-09 — Forest tree to saved session
+
+Verified the direct session path, correction preview, reviewed reversal and keyboard return to the selected tree in a standalone prototype. [Review and walkthrough](reviews/2026-12-09-stats-forest.md).
+
+## 2026-12-09 — Week wrap-up conflict walkthrough
+
+Built and verified a standalone design for retaining carryover choices after a task changes. [Prototype and browser checks](reviews/2026-12-09-week-wrap-up.md).
+
+## 2026-12-09 — Leonardo-inspired repaint of the lotus logo
+
+Repainted the lotus and hands in rose, amber and umber with softened shadows.
+Verified the transparent PNG and the updated Figma proof.
+[Design review](reviews/2026-12-09-hand-painted-lotus.md#leonardo-inspired-repaint).
+
+## 2026-12-09 — Hand-painted lotus logo concept
+
+Created a new painted mark from the user's reference photo and placed it on
+its own Figma proof. Verified the 1254 × 1254 PNG alpha channel and the Figma
+render. [Design review](reviews/2026-12-09-hand-painted-lotus.md).
+
+## 2026-12-08 — Photo-inspired lotus lighting and grip in Figma
+
+Refined both logo colorways with a luminous flower center and a cupped grip.
+Verified all five digit paths and 15.1% vertical overlap with the bloom.
+[Design review](reviews/2026-12-08-lotus-in-hand.md#photo-inspired-refinement).
+
+## 2026-12-08 — Five visible digits below the Figma lotus
+
+Centered the grip beneath the engraved bloom and added a distinct thumb.
+Verified all five vector shapes and 21.3% vertical overlap in both themes.
+[Design review](reviews/2026-12-08-lotus-in-hand.md#five-digit-bottom-grip).
+
+## 2026-12-08 — Front-facing side grip for the Figma lotus mark
+
+Revised both theme proofs to show only fingers curling around the right
+side of the lotus. The fingers reach into 45.6% of the bloom height in Figma.
+[Design review](reviews/2026-12-08-lotus-in-hand.md#front-facing-side-grip).
+
+## 2026-12-08 — Finger close-up for the Figma lotus mark
+
+Revised both theme proofs to show fingers and a sliver of palm. Figma
+measured a 34.7% vertical overlap with the lotus in both. [Design review](reviews/2026-12-08-lotus-in-hand.md#finger-close-up).
+
+## 2026-12-08 — Original-art revision of the Figma logo
+
+Revised the proof using the original BearPlans lotus artwork and an
+anatomical hand study. Inspected the updated light and dark designs and icon
+sizes in Figma. [Design review](reviews/2026-12-08-lotus-in-hand.md#original-art-revision).
+
+## 2026-12-08 — Lotus in hand logo concept in Figma
+
+Created editable light and dark logo proofs on Foundations and inspected the
+rendered mark at 164, 32, 24 and 16 px. [Design review](reviews/2026-12-08-lotus-in-hand.md).
+
+## 2026-12-08 — Electron desktop shell (Claude, uncommitted)
+- Files: `desktop/{package.json,package-lock.json,main.cjs,package.mjs,README.md}`, `.gitignore` (desktop outputs).
+- Checks: `npm start` and the packaged app each started on a throwaway data folder and stopped cleanly on quit (logs show "BearPlans stopped.").
+- Skipped: a signed build, and a run on real data.
+
+## 2026-12-08 — Product design skills: liquid-glass + BearPlans design DNA (Claude, uncommitted)
+- Files: `.claude/skills/liquid-glass/**` (verbatim, MIT), `.claude/skills/bearplans-product-design/{SKILL.md,references/design-dna.md}`, `CLAUDE.md`.
+- Commands: vitest 363 passed and 1 skipped; build OK; server restarted on 8766.
+
+## 2026-12-08 — Closed-week GlassSelect; draggable nav pill (Claude, uncommitted)
+- Files: `WeeklyPlanner.tsx`, `WeekActions.test.tsx`, `App.tsx`, `glass.css`.
+- Commands: tsc clean; vitest 363 passed and 1 skipped; build OK.
+
+## 2026-12-08 — Assistant: trimmed copy, model picker pill (Claude, uncommitted)
+- Files: `Assistant.tsx`, `Assistant.test.tsx`, `atelier-assistant.css`.
+- Commands: tsc clean; vitest 363 passed and 1 skipped; build OK.
+
+## 2026-12-08 — Glass tab pills, full-week layout, day tiles, Track alignment (Claude, uncommitted)
+- Files: `glass.css`, `Statistics.tsx`, `atelier-stats.css`, `WeeklyPlanner.tsx`, `atelier-track.css`.
+- Commands: tsc clean; vitest 363 passed and 1 skipped; build OK.
+- Live check: on real data, port 8766.
+
+## 2026-12-08 — Liquid Glass motion setting and component swaps (Claude, uncommitted)
+- Files:
+  - Added `motionPreference.ts`.
+  - Changed `main.tsx`, Settings (Appearance), Statistics, Corrections, Countdown, App (forms and the reorder key), TaskCaptureForm, Assistant, ConnectionSetup, Today, WeeklyPlanner, `glass.css`, `test-setup.ts`, the related CSS and the related tests.
+- Commands: `npx tsc --noEmit` clean; `npx vitest run` 363 passed and 1 skipped; `npm run build` OK.
+- Skipped: a visual check of motion with "Always animate glass" on. See PROGRESS for the list.
+
+## 2026-12-08 — Ambient backdrop and frosted glass cards (Claude, uncommitted)
+
+- Changed: `frontend/src/glass.css` only (body backdrop, frosted `.page-head`, shared card material, Stats hero and Forest washes).
+- Checks: `npx tsc --noEmit` pass; `npx vitest run` 362 passed, 1 skipped; `npm run build` pass. DOM check on real data: Stats tiles, chart and History use `backdrop-filter: blur(24px) saturate(1.7)`; Forest frame frosted.
+- Real data: backed up first with the SQLite backup API (`backups/bearplans-pre-glass-preview-20261209T021252Z.sqlite3`, integrity ok); app served on port 8766 from the real data folder.
+- Not verified: Forest sky wash after the specificity fix; visual screenshots (pane not repainting).
+
+## 2026-12-08 — Liquid Glass Settings pass (Claude, uncommitted)
+
+- Changed: `frontend/src/Settings.tsx`, `Google.tsx`, `BCourses.tsx`, `ConnectionPanels.tsx`, `ConnectionSetup.tsx` (TintedButton; action links via `asChild`), `atelier-settings.css` (button rules skip `[data-slot]`).
+- Checks: `npx tsc --noEmit` pass; `npx vitest run` 362 passed, 1 skipped; `npm run build` pass. In-page audit of Settings Google, bCourses, Assistant and Data panes: no unlayered rule restyles glass, no clipped labels.
+- Not done: danger buttons, Earlier/Later, Google connected-state buttons not seen live (no Google sign-in in throwaway data).
+
+## 2026-12-08 — Liquid Glass third pass from 17 annotations (Claude, uncommitted)
+
+- Changed: `frontend/src/App.tsx` (nav tablist + GlassLens, Add project, form submits), `WeeklyPlanner.tsx` (day tablist + GlassLens), `Countdown.tsx`, `Today.tsx`, `WeekActions.tsx`, `Assistant.tsx`, `Statistics.tsx`, `Shop.tsx`, `DayCalendar.tsx`, new `TintedButton.tsx`, `glass.css` (frosted fields, more `@source`), `styles.css`, `atelier-track.css`, `atelier-plan-order.css`; tests `App`, `Countdown`, `Feed`, `WeekActions`, `WeeklyDrag`.
+- Checks: `npx tsc --noEmit` pass; `npx vitest run` 362 passed, 1 skipped; `npm run build` pass (chunk-size warning). In-page audit of unlayered rules on Plan, Track, Stats, Assistant, Feed: only layout rules remain. Narrow (1000 px) Week day lens and dark mode checked.
+- Not done: Settings/connection buttons, Earlier/Later, arrow-key roving in the new tab lists, Firefox/Safari, no-WebGL fallback.
+
+## 2026-12-08 — Fix clipped Feed Run label (Claude, uncommitted)
+
+`styles.css`: the global `box-sizing` rule moved into `@layer base`, so the kit's
+`box-content` label keeps its width. Checks: in-page audit of unlayered rules hitting
+kit elements (Plan, Stats, Projects drawer, Feed), all intended; Run label widths
+measured through idle → success → idle; tsc passed; vitest 362 passed, 1 skipped; build passed.
+
+## 2026-12-08 — Liquid Glass second pass (Claude, uncommitted)
+
+Feed Run became GlassActionButton (`Feed.tsx`). Week navigation became a GlassButtonGroup,
+and Projects, Close projects and Settings became tinted GlassButton (`App.tsx`). The app-bar
+links moved into a tab-style track (`styles.css`). `--glass-pill` was added for dark mode
+(`glass.css`), with `GLASS_SURFACE`/`GLASS_ACCENT` in `glassTheme.ts`. `test-setup.ts` stubs
+ResizeObserver. In `Feed.test.tsx` the button is pending through `aria-disabled` and the region is named "Run results".
+Checks: tsc passed; vitest 362 passed, 1 skipped; build passed. Viewed on throwaway data:
+Feed, Plan Today/Week, Projects drawer, System-dark, 640 px. Skipped: other
+browsers, no-WebGL, motion while the pane was hidden.
+
+## 2026-12-08 — Liquid Glass controls in the live app (Claude, uncommitted)
+
+Added the unedited liquid-glass kit (`54339a38`, MIT) to `frontend/` with exact
+pins: Tailwind 4.3.3, `@tailwindcss/vite` 4.3.3 and UI SDK 0.1.0-beta.13.
+GlassTabs replaced the Plan, Projects and Stats view selectors. Tinted GlassButton
+replaced both Add task buttons.
+Changed: `package.json`, `package-lock.json`, `vite.config.ts` (Tailwind plugin, `@`
+alias), `tsconfig.json`, `src/main.tsx`, new `src/glass.css`, `src/glassTheme.ts`
+and `src/components/liquid-glass/`, plus `App.tsx`, `Statistics.tsx`, `styles.css`
+(resets in `@layer base`), `atelier-stats.css` and `atelier-projects-drawer.css`.
+Tests in `App`, `Countdown` and `Statistics` now query `radio` and `aria-checked`.
+Checks: `npx tsc --noEmit` passed; `npx vitest run` passed (362 passed, 1 skipped);
+`npm run build` passed with a chunk-size warning. In the built app on throwaway data
+(`BEARPLANS_DATA_DIR` temp, port 8766), Claude viewed Plan Today/Week, the Projects
+drawer Active/Done, Stats light and dark, and arrow-key selection. Skipped: System-dark,
+compact widths, other browsers, no-WebGL. Not committed.
+
+## 2026-12-08 — Liquid Glass Projects visual refinement
+
+Refined the design preview with a clear Add task button and native pull,
+stable React tabs, and immediate view updates. Chrome verified the lens
+with normal and reduced motion. The design-only exception does not change
+macOS preferences. [Review and evidence](reviews/2026-12-08-liquid-glass-visual-refinement.md).
+
+## 2026-12-08 — React and Liquid Glass UI prototype
+
+Replaced the current design preview with a version using upstream GlassTabs
+and GlassButton in React. Verified Chrome WebGL lens rendering, keyboard
+interaction and fallback behavior, then opened the prototype on Projects
+in desktop Firefox. [Review and evidence](reviews/2026-12-08-liquid-glass-redesign.md).
+
+## 2026-12-08 — Projects, task entry and Done redesign prototype
+
+Extended a separate copy of the core prototype with project controls, a shared
+task editor and project-scoped Done. Chrome/Playwright checks passed in light
+and dark at 640, 800 and 1440 px, including validation, draft recovery,
+planned-week grouping and reopening. The earlier core route also passed.
+[Review and evidence](reviews/2026-12-08-projects-task-entry-done-redesign.md).
+
+## 2026-12-08 — Core workflow redesign prototype
+
+Built and reviewed a standalone sample-data prototype of Feed, Plan › Today,
+Week and Track from the Dec 7 app baseline. Chrome/Playwright checks covered
+640, 800 and 1440 px, cross-month navigation within a sample week, completion
+and reopening, timer states, keyboard focus and reduced motion. Long task
+titles wrap tightly in Week at 800 px. Design-only delivery.
+[Review and evidence](reviews/2026-12-08-core-workflow-redesign.md).
+
 ## 2026-12-04 — Four interface changes combined (chat rename, dark logos, empty states, Feed)
 
 Combined four already-verified frontend slices. Base `12aee2d`. Applied in order:

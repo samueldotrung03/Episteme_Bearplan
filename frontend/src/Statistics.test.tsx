@@ -99,7 +99,7 @@ test("header, figures and chart show the open week from saved time, the streak a
   render(<Statistics visible />);
   const stats = await screen.findByRole("region", { name: "Statistics" });
   expect(within(stats).queryByRole("heading", { level: 2 })).not.toBeInTheDocument();
-  expect(within(stats).getByRole("button", { name: "Dashboard" })).toHaveAttribute("aria-pressed", "true");
+  expect(within(stats).getByRole("radio", { name: "Dashboard" })).toHaveAttribute("aria-checked", "true");
   expect(await screen.findByText("3-day streak")).toBeVisible();
   expect(screen.getByText("60 of 60 min focused today")).toBeVisible();
   expect(scopeLine()).toHaveTextContent(/^All$/);
@@ -330,16 +330,16 @@ test("Dashboard and Forest keep one filter, and Forest hides trees outside it", 
   const user = userEvent.setup();
   render(<Statistics visible />);
   await screen.findByText("of 3 planned");
-  await user.click(screen.getByRole("button", { name: "Forest" }));
-  expect(screen.getByRole("button", { name: "Forest" })).toHaveAttribute("aria-pressed", "true");
+  await user.click(screen.getByRole("radio", { name: "Forest" }));
+  expect(screen.getByRole("radio", { name: "Forest" })).toHaveAttribute("aria-checked", "true");
   expect(await screen.findByRole("button", { name: "Forest art, Pine mature" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Inbox art, Pine mature" })).toBeVisible();
   expect(screen.queryByRole("button", { name: "September art, Pine mature" })).not.toBeInTheDocument();
   await pickProject(user, "Inbox");
   expect(screen.getByRole("button", { name: "Inbox art, Pine mature" })).toBeVisible();
   expect(screen.queryByRole("button", { name: "Forest art, Pine mature" })).not.toBeInTheDocument();
-  await user.click(screen.getByRole("button", { name: "Dashboard" }));
-  expect(screen.getByRole("combobox", { name: "Day range" })).toHaveValue("week");
+  await user.click(screen.getByRole("radio", { name: "Dashboard" }));
+  expect(within(screen.getByRole("radiogroup", { name: "Day range" })).getByRole("radio", { name: "This week" })).toHaveAttribute("aria-checked", "true");
   expect(scopeLine()).toHaveTextContent(/^Inbox$/);
 });
 
@@ -348,8 +348,8 @@ test("a manual range names the span, moves by arrow keys, and Escape returns foc
   const user = userEvent.setup();
   render(<Statistics visible />);
   await screen.findByText("of 3 planned");
-  const range = screen.getByRole("combobox", { name: "Day range" });
-  await user.selectOptions(range, "manual");
+  const range = within(screen.getByRole("radiogroup", { name: "Day range" })).getByRole("radio", { name: "Manual" });
+  await user.click(range);
   const dialog = await screen.findByRole("dialog", { name: "Choose dates" });
   await user.click(within(dialog).getByRole("button", { name: "19" }));
   expect(screen.getByRole("button", { name: "Oct 19 – 23" })).toBeVisible();
@@ -382,7 +382,7 @@ test("History lists saved sessions in the shared range and projects", async () =
   await pickProject(user, "Inbox");
   expect(screen.getByText("Essay draft")).toBeVisible();
   expect(screen.queryByText("Problem set")).not.toBeInTheDocument();
-  await user.selectOptions(screen.getByRole("combobox", { name: "Day range" }), "manual");
+  await user.click(within(screen.getByRole("radiogroup", { name: "Day range" })).getByRole("radio", { name: "Manual" }));
   const dialog = await screen.findByRole("dialog", { name: "Choose dates" });
   await user.click(within(dialog).getByRole("button", { name: "20" }));
   await user.click(within(dialog).getByRole("button", { name: "20" }));

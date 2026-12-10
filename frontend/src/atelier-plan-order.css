@@ -20,7 +20,6 @@
 }
 
 .today-task-trailing,
-.order-controls,
 .atelier-review-actions {
   flex-wrap: wrap;
   max-width: 100%;
@@ -36,29 +35,8 @@
   color: var(--color-ink-muted);
 }
 
-.order-controls {
-  display: inline-flex;
-  gap: var(--space-1);
-}
-
-.order-step {
-  height: var(--size-control-sm);
-  min-height: var(--size-control-sm);
-  max-width: 100%;
-  padding: 0 var(--space-3);
-  border: 1px solid var(--color-line-strong);
-  border-radius: var(--radius-pill);
-  background: var(--color-surface-raised);
-  color: var(--color-ink);
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 1.2;
-  white-space: normal;
-}
-
-.order-step:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--color-ink) 6%, var(--color-surface-raised));
-}
+/* Earlier / Later are one GlassButtonGroup (Today rows, week cards): the kit draws them,
+   so no .order-step rule restyles its items. */
 
 .today-task.reorder-over,
 .planned-card.reorder-over {
@@ -66,7 +44,6 @@
   background: var(--color-wood-100);
 }
 
-.order-step:focus-visible,
 .today-task .placement-drag-handle:focus-visible,
 .planned-card .placement-drag-handle:focus-visible,
 .atelier-week-actions :focus-visible {
@@ -234,7 +211,7 @@
   white-space: normal;
 }
 
-.atelier-week-actions .atelier-week-trigger:hover:not(:disabled),
+.atelier-week-actions .atelier-week-trigger:not([data-slot]):hover:not(:disabled),
 .atelier-week-actions .atelier-review-quiet:hover:not(:disabled) {
   background: color-mix(in srgb, var(--color-ink) 6%, var(--color-surface-raised));
 }

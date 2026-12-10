@@ -1,3 +1,4 @@
+import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
@@ -5,7 +6,9 @@ import { defineConfig } from "vitest/config";
 // Development: `npm run dev` serves on 127.0.0.1:5173 and proxies /api to a running service.
 // changeOrigin stays false so the service's same-origin check sees matching Host and Origin.
 export default defineConfig({
-  plugins: [react()],
+  // Tailwind v4 serves only the Liquid Glass kit (src/glass.css); app screens keep their own CSS.
+  plugins: [react(), tailwindcss()],
+  resolve: { alias: { "@": decodeURIComponent(new URL("./src", import.meta.url).pathname) } },
   server: {
     host: "127.0.0.1",
     port: 5173,

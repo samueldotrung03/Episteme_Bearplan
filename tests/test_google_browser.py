@@ -104,7 +104,7 @@ def test_calendars_events_start_time_and_ticks_from_google(browser, evidence, se
         expect(tab.get_by_role("status")).to_contain_text("Saved your calendars")
 
         page.get_by_role("link", name="Plan", exact=True).click()
-        page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Week", exact=True).click()
+        page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Week", exact=True).click()
         events = page.locator(".day-events")
         expect(events).to_have_count(1)
         expect(events.get_by_text("Office hours")).not_to_be_visible()  # closed until opened
@@ -121,7 +121,12 @@ def test_calendars_events_start_time_and_ticks_from_google(browser, evidence, se
         assert task.estimate_minutes == 45 and "Where: Soda 283" in task.notes
 
         card.get_by_text("Move or remove").click()
-        card.get_by_label("Start time on", exact=False).fill("23:15")
+        reel = card.get_by_role("group", name=re.compile("Start time on"))
+        reel.get_by_role("spinbutton", name="hour").press_sequentially("11")
+        minute = reel.get_by_role("spinbutton", name="minute")
+        for _ in range(4):
+            minute.press("ArrowUp")
+        reel.get_by_role("spinbutton", name="AM/PM").press("p")
         card.get_by_role("button", name="Save time").click()
         expect(page.locator(".planned-card", has_text="Office hours")).to_contain_text("11:15 PM")
 
@@ -137,7 +142,7 @@ def test_calendars_events_start_time_and_ticks_from_google(browser, evidence, se
 
         # Tick it in Google; the open page picks it up when the window regains focus.
         page.get_by_role("link", name="Plan", exact=True).click()
-        page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Week", exact=True).click()
+        page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Week", exact=True).click()
         page.evaluate("window.dispatchEvent(new Event('focus'))")  # learn the current version
         page.wait_for_timeout(300)
         google_task = next(item for items in tasks.items.values() for item in items.values() if item.get("title") == "Office hours")
@@ -177,7 +182,7 @@ def test_calendars_events_start_time_and_ticks_from_google(browser, evidence, se
         page.get_by_role("button", name="Continue task draft").click()
         expect(draft).to_have_value("Draft kept during Google sync")
         page.get_by_role("button", name="Keep draft while this page is open").click()
-        page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Week", exact=True).click()
+        page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Week", exact=True).click()
         expect(page.locator(".planned-card", has_text="Office hours").get_by_role("checkbox")).not_to_be_checked()
 
         calendar.fail_event_read = False
@@ -196,7 +201,7 @@ def test_calendars_events_start_time_and_ticks_from_google(browser, evidence, se
         tab.get_by_role("button", name="Save calendars").click()
         expect(tab.get_by_role("status")).to_contain_text("Plan now shows events from your selection")
         page.get_by_role("link", name="Plan", exact=True).click()
-        page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Week", exact=True).click()
+        page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Week", exact=True).click()
         expect(events).to_have_count(0)
         expect(card).to_have_count(1)
         assert [t.id for t in list_tasks(db) if t.title == "Office hours"] == [task.id]

@@ -111,7 +111,9 @@ test("closed history navigates to the selected snapshot and an open board counts
   render(<WeeklyPlanner state={state} projects={[]} onRun={run} locked={false} />);
   expect(screen.getByText("Weekly completion: 1 of 1 work items complete (100%).")).toBeInTheDocument();
   expect(screen.getByRole("progressbar", { name: "Weekly completion" })).toHaveValue(100);
-  await userEvent.setup().selectOptions(screen.getByLabelText("Closed-week history"), "2026-10-05");
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("combobox", { name: "Closed-week history" }));
+  await user.click(await screen.findByRole("option", { name: /Oct 5, 2026 – Oct 11, 2026/, hidden: true }));
   expect(state.navigate).toHaveBeenCalledWith("2026-10-05");
 });
 
@@ -124,14 +126,14 @@ test("an empty weekly board reports zero progress", () => {
 test("day choices count visible placements including completed work and frozen history", () => {
   const open = planning({ tasks: [task(), task("done", { completed: true })], placements: [placement(), placement("p2", "done"), placement("p3", "leaf", "2026-10-16")] });
   const { rerender } = render(<WeeklyPlanner state={boardState(open)} projects={[]} onRun={run} locked={false} />);
-  const selector = () => within(screen.getByRole("group", { name: "Selected day" }));
-  expect(selector().getByRole("button", { name: /Thursday, Oct 15, 2026, Today, 2 planned tasks/ })).toHaveAttribute("aria-pressed", "true");
-  expect(selector().getByRole("button", { name: /Friday, Oct 16, 2026, 1 planned task/ })).toBeInTheDocument();
-  expect(selector().getByRole("button", { name: /Monday, Oct 12, 2026, 0 planned tasks/ })).toBeInTheDocument();
+  const selector = () => within(screen.getByRole("tablist", { name: "Selected day" }));
+  expect(selector().getByRole("tab", { name: /Thursday, Oct 15, 2026, Today, 2 planned tasks/ })).toHaveAttribute("aria-selected", "true");
+  expect(selector().getByRole("tab", { name: /Friday, Oct 16, 2026, 1 planned task/ })).toBeInTheDocument();
+  expect(selector().getByRole("tab", { name: /Monday, Oct 12, 2026, 0 planned tasks/ })).toBeInTheDocument();
   const frozen = snapshot({ placements: [placement(), placement("p4", "leaf", "2026-10-16")] });
   rerender(<WeeklyPlanner state={boardState(planning({ closed_week: frozen, placements: [], tasks: [] }))} projects={[]} onRun={run} locked={false} />);
-  expect(selector().getByRole("button", { name: /Thursday, Oct 15, 2026, Today, 1 planned task/ })).toBeInTheDocument();
-  expect(selector().getByRole("button", { name: /Friday, Oct 16, 2026, 1 planned task/ })).toBeInTheDocument();
+  expect(selector().getByRole("tab", { name: /Thursday, Oct 15, 2026, Today, 1 planned task/ })).toBeInTheDocument();
+  expect(selector().getByRole("tab", { name: /Friday, Oct 16, 2026, 1 planned task/ })).toBeInTheDocument();
 });
 
 test("closed-week task planning does not offer an assignment into history", () => {

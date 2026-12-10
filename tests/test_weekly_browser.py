@@ -37,7 +37,7 @@ def test_weekly_assignment_movement_completion_and_recovery(browser, evidence, t
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto(service.url + "/#plan")
-        page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Week", exact=True).click()
+        page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Week", exact=True).click()
         expect(page.get_by_role("region", name="Weekly plan")).to_be_visible()
         expect(page.get_by_text("America/Los_Angeles", exact=False)).to_be_visible()
         page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Projects", exact=True).click()
@@ -62,7 +62,7 @@ def test_weekly_assignment_movement_completion_and_recovery(browser, evidence, t
         _, state = http_json("GET", service.url + "/api/planning")
         assert len(state["tasks"]) == len(initial["tasks"]) == 4
         assert next(task for task in state["tasks"] if task["id"] == child["id"]) == child
-        page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Week", exact=True).click()
+        page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Week", exact=True).click()
         expect(page.locator(".week-board").get_by_text("Due Nov 20, 2099")).to_be_visible()
         expect(page.locator(".week-board").get_by_text("Inbox / Homework")).to_have_count(2)
         assert no_horizontal_overflow(page)
@@ -86,7 +86,7 @@ def test_weekly_assignment_movement_completion_and_recovery(browser, evidence, t
         page.reload()
 
         # Each day is separate child work; the parent waits for both children.
-        page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Week", exact=True).click()
+        page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Week", exact=True).click()
         boxes = page.locator(".week-board").get_by_role("checkbox")
         boxes.first.click()
         expect(boxes.first).to_be_checked()
@@ -95,14 +95,14 @@ def test_weekly_assignment_movement_completion_and_recovery(browser, evidence, t
         expect(page.get_by_label("Homework", exact=True)).not_to_be_checked()
         expect(page.get_by_label("Draft proof", exact=True)).to_be_checked()
         expect(page.get_by_text("1 of 2 subtasks done", exact=True)).to_be_visible()
-        page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Week", exact=True).click()
+        page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Week", exact=True).click()
         boxes.last.click()
         page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Projects", exact=True).click()
         expect(page.get_by_label("Homework", exact=True)).to_be_checked()
         expect(page.get_by_text("2 of 2 subtasks done", exact=True)).to_be_visible()
 
         # Move only one child's placement across weeks; the other stays unchanged.
-        page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Week", exact=True).click()
+        page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Week", exact=True).click()
         monday_card = page.locator(".week-board .planned-card").filter(has=page.get_by_role("checkbox", name=f"Draft proof, planned {display(monday)}", exact=True))
         monday_card.get_by_role("checkbox").click()
         expect(monday_card.get_by_role("checkbox")).not_to_be_checked()
@@ -147,11 +147,11 @@ def test_weekly_assignment_movement_completion_and_recovery(browser, evidence, t
         service = Service(data_dir, port).start()
         _, after_restart = http_json("GET", service.url + "/api/planning")
         assert after_restart == after_remove
-        page.set_viewport_size({"width": 1024, "height": 900})
+        page.set_viewport_size({"width": 640, "height": 900})
         page.reload()
-        page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Week", exact=True).click()
-        day_selector = page.get_by_role("group", name="Selected day")
-        day_selector.get_by_role("button", name=re.compile("Tue")).click()
+        page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Week", exact=True).click()
+        day_selector = page.get_by_role("tablist", name="Selected day")
+        day_selector.get_by_role("tab", name=re.compile("Tue")).click()
         expect(page.locator(".week-board .planned-card:visible")).to_have_count(1)
         expect(page.locator(".week-board .day-column:visible")).to_have_count(1)
         assert no_horizontal_overflow(page)
@@ -159,7 +159,7 @@ def test_weekly_assignment_movement_completion_and_recovery(browser, evidence, t
         page.get_by_role("button", name="Previous week", exact=True).click()
         page.get_by_role("button", name="Back to this week", exact=True).click()
         expect(page.locator(f'.day-column[aria-label$="{display(monday)}"]')).to_have_count(1)
-        expect(page.get_by_role("group", name="Selected day").get_by_role("button", pressed=True)).to_contain_text("Today")
+        expect(page.get_by_role("tablist", name="Selected day").get_by_role("tab", selected=True)).to_contain_text("Today")
 
         # A stopped service must retain the intended date; retry succeeds after restart.
         page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Projects", exact=True).click()
@@ -191,15 +191,15 @@ def test_weekly_assignment_movement_completion_and_recovery(browser, evidence, t
         expect(page.get_by_label("Unscheduled reading", exact=True)).to_be_visible()
         page.set_viewport_size({"width": 375, "height": 850})
         page.reload()
-        page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Week", exact=True).click()
-        page.get_by_role("group", name="Selected day").get_by_role("button", name=re.compile("Tue")).click()
+        page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Week", exact=True).click()
+        page.get_by_role("tablist", name="Selected day").get_by_role("tab", name=re.compile("Tue")).click()
         assert no_horizontal_overflow(page)
         expect(page.locator(".week-board .planned-card:visible")).to_have_count(1)
         page.screenshot(path=evidence / "single-day-05-narrow.png", full_page=True)
         page.set_viewport_size({"width": 1600, "height": 1000})
         page.emulate_media(color_scheme="dark")
         page.reload()
-        page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Week", exact=True).click()
+        page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Week", exact=True).click()
         expect(page.locator(".week-board .planned-card:visible")).to_have_count(2)
         assert no_horizontal_overflow(page)
         page.screenshot(path=evidence / "single-day-06-dark-wide.png", full_page=True)
@@ -223,7 +223,7 @@ def test_within_day_keyboard_order_preserves_start_time(browser, tmp_path):
         assert http_json("PUT", service.url + f"/api/placements/{morning['id']}/time", {"start_time": "09:15"})[0] == 200
         assert http_json("PUT", service.url + f"/api/placements/{afternoon['id']}/time", {"start_time": "14:30"})[0] == 200
         page.goto(service.url + "/#plan")
-        page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Week", exact=True).click()
+        page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Week", exact=True).click()
         for width in (640, 800, 1440):
             page.set_viewport_size({"width": width, "height": 900})
             assert no_horizontal_overflow(page)

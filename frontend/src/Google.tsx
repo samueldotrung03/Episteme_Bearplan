@@ -5,6 +5,7 @@ import { ConnectionDialog } from "./ConnectionSetup";
 import { EmptyState } from "./EmptyState";
 import { CheckRow, Row, Rows, SettingsGroup, syncedAt } from "./SettingsRows";
 import "./atelier-settings.css";
+import { TintedButton } from "./TintedButton";
 
 const message = (caught: unknown, fallback: string) => caught instanceof ApiError ? caught.message : fallback;
 
@@ -226,7 +227,7 @@ export function Google({ visible, onChanged, onSetup, onState, onCalendars, head
     {error && !recovery ? <p role="alert" className="error settings-callout">{error}</p> : null}
     {readError ? <div className="settings-feedback">
       <p role="alert" className="error settings-callout">Connection status could not be refreshed. {readError}</p>
-      <button type="button" className="secondary" disabled={busy !== null} onClick={() => void load()}>Retry status</button>
+      <TintedButton tone="surface" disabled={busy !== null} onClick={() => void load()}>Retry status</TintedButton>
     </div> : null}
     {status ? <p role="status" className="settings-note">{status}</p> : null}
     {!state && !readError ? <p role="status" className="settings-group-footer">Checking Google…</p> : null}
@@ -236,8 +237,8 @@ export function Google({ visible, onChanged, onSetup, onState, onCalendars, head
       <Rows>
         <Row icon="calendar" title={state?.setup === "unusable" ? "Sign-in file needs replacing" : "Not set up"}
           detail={state?.setup === "unusable" ? "BearPlans could not use the saved Google Desktop sign-in file." : "Add a Google Desktop sign-in file to connect"}>
-          <button type="button" className="secondary" disabled={busy !== null || changing} onClick={onSetup}>
-            {state?.setup === "unusable" ? "Replace sign-in file" : "Add sign-in file"}</button>
+          <TintedButton tone="surface" disabled={busy !== null || changing} onClick={onSetup}>
+            {state?.setup === "unusable" ? "Replace sign-in file" : "Add sign-in file"}</TintedButton>
         </Row>
       </Rows>
     </SettingsGroup> : null}
@@ -253,10 +254,10 @@ export function Google({ visible, onChanged, onSetup, onState, onCalendars, head
       {pending ? <div className="settings-actions">
         <p className="settings-group-footer">Finish signing in in the browser window that opened.{signInLink && signInLink.attempt_id === pendingAttemptId
           ? <> <a href={signInLink.url} target="_blank" rel="noopener noreferrer">Open Google sign-in</a> if the browser tab did not open.</> : null}</p>
-        {pendingAttemptId ? <button type="button" className="secondary" disabled={busy !== null}
-          onClick={() => void cancelSignIn(pendingAttemptId)}>Cancel sign-in</button> : null}
+        {pendingAttemptId ? <TintedButton tone="surface" disabled={busy !== null}
+          onClick={() => void cancelSignIn(pendingAttemptId)}>Cancel sign-in</TintedButton> : null}
       </div> : <div className="settings-actions">
-        <button type="button" disabled={!canConnect} onClick={() => setReviewingScope(true)}>{state.missing_permissions.length ? "Reconnect Google" : "Sign in with Google"}</button>
+        <TintedButton tone="accent" disabled={!canConnect} onClick={() => setReviewingScope(true)}>{state.missing_permissions.length ? "Reconnect Google" : "Sign in with Google"}</TintedButton>
         <button type="button" className="link" disabled={busy !== null || changing} onClick={onSetup}>Replace sign-in file</button>
       </div>}
     </> : null}
@@ -267,7 +268,7 @@ export function Google({ visible, onChanged, onSetup, onState, onCalendars, head
         <Rows>
           <Row icon="calendar" title="Google account" detail="Sign-in saved · only this laptop holds the access">
             {state.missing_permissions.length || reviewRequired || state.sign_in_error
-              ? <button type="button" className="secondary" disabled={!canConnect} onClick={() => setReviewingScope(true)}>Reconnect Google</button> : null}
+              ? <TintedButton tone="surface" disabled={!canConnect} onClick={() => setReviewingScope(true)}>Reconnect Google</TintedButton> : null}
           </Row>
         </Rows>
       </SettingsGroup>
@@ -279,30 +280,30 @@ export function Google({ visible, onChanged, onSetup, onState, onCalendars, head
         <p role="alert" className="error settings-callout">{tasks?.account_status === "unowned_links"
           ? "The existing Google links need an account review before they can be used."
           : "This account cannot use the saved Google links. Reconnect with the previous account or review starting fresh."}</p>
-        {accountReviewKey ? <button type="button" className="secondary"
+        {accountReviewKey ? <TintedButton tone="surface"
           disabled={controlsBusy || !statusReadThisVisit || Boolean(readError)} onClick={() => {
             setError(null);
             setRecovery({ kind: "account", key: accountReviewKey });
-          }}>Review using this account…</button> : null}
+          }}>Review using this account…</TintedButton> : null}
       </div> : null}
       {tasks?.pending_create_unverified ? <div className="settings-safeguard">
         <p role="alert" className="error settings-callout">A saved Google connection needs review. Verify this account to see the details.</p>
-        <button type="button" className="secondary" disabled={controlsBusy || !statusReadThisVisit || Boolean(readError)}
-          onClick={() => void run("verify", verifyGoogleCreate)}>Verify Google account</button>
+        <TintedButton tone="surface" disabled={controlsBusy || !statusReadThisVisit || Boolean(readError)}
+          onClick={() => void run("verify", verifyGoogleCreate)}>Verify Google account</TintedButton>
       </div> : null}
       {uncertainCreate ? <div className="settings-safeguard">
         <p role="alert" className="error settings-callout">A Google {uncertainCreate.kind.replace("_", " ")} may have been created, but BearPlans could not confirm it. Review this before syncing again.</p>
-        <button type="button" className="secondary" disabled={controlsBusy || !statusReadThisVisit || Boolean(readError)}
-          onClick={() => { setError(null); setRecovery({ kind: "create", key: uncertainCreate.review_key }); }}>Review uncertain Google create…</button>
+        <TintedButton tone="surface" disabled={controlsBusy || !statusReadThisVisit || Boolean(readError)}
+          onClick={() => { setError(null); setRecovery({ kind: "create", key: uncertainCreate.review_key }); }}>Review uncertain Google create…</TintedButton>
       </div> : null}
 
       {!reviewRequired ? <SettingsGroup label="Show events from"
         footer="Events from these calendars appear on Today and Week, where any event can be added as a task. BearPlans never changes them. Changing the selection keeps tasks you already added."
         actions={<>
-          {choiceChanged ? <button type="button" disabled={controlsBusy || !calendars.length} onClick={() => void run("follow", async () => {
+          {choiceChanged ? <TintedButton tone="accent" disabled={controlsBusy || !calendars.length} onClick={() => void run("follow", async () => {
             acceptCalendars(await followGoogleCalendars(calendars[0].account_key, [...chosen]));
             onChanged?.();
-          }, "Saved your calendars. Plan now shows events from your selection.")}>{busy === "follow" ? "Saving…" : "Save calendars"}</button> : null}
+          }, "Saved your calendars. Plan now shows events from your selection.")}>{busy === "follow" ? "Saving…" : "Save calendars"}</TintedButton> : null}
           <button type="button" className="link" disabled={controlsBusy} onClick={() => void run("calendars", async () => {
             acceptCalendars(await refreshGoogleCalendars());
           }, "Updated your calendar list and events.")}>Refresh calendars</button>
@@ -341,8 +342,8 @@ export function Google({ visible, onChanged, onSetup, onState, onCalendars, head
             detail={pausing || busy === "pause" ? "Pausing… Waiting for current Google work to finish."
               : busy === "resume" ? "Resuming automatic sync…"
               : paused ? "Automatic sync is paused." : reviewRequired ? "Automatic sync is blocked until account review." : "Syncs every two minutes and shortly after a change"}>
-            <button type="button" className="secondary" disabled={syncBlocked} onClick={() => void sync()}>
-              {busy === "sync" ? "Syncing…" : paused ? "Sync once" : "Sync now"}</button>
+            <TintedButton tone="surface" disabled={syncBlocked} onClick={() => void sync()}>
+              {busy === "sync" ? "Syncing…" : paused ? "Sync once" : "Sync now"}</TintedButton>
           </Row>
         </Rows>
         {tasks?.last_error && tasks.last_error !== error ? <p role="alert" className="error settings-callout">Last full sync failed: {tasks.last_error}</p> : null}
@@ -376,8 +377,8 @@ export function Google({ visible, onChanged, onSetup, onState, onCalendars, head
       </div>}
       {error ? <p role="alert" className="error settings-callout">{error}</p> : null}
       <div className="form-actions">
-        <button type="button" className="secondary" autoFocus disabled={busy !== null}
-          onClick={() => setRecovery(null)}>Cancel</button>
+        <TintedButton tone="surface" autoFocus disabled={busy !== null}
+          onClick={() => setRecovery(null)}>Cancel</TintedButton>
         <button type="button" className={recovery.kind === "disconnect" ? "settings-danger" : undefined} disabled={busy !== null || changing || Boolean(readError)
           || (recovery.kind === "account" && (!connected || pending || tasks?.account_review_key !== recovery.key))
           || (recovery.kind === "create" && (!connected || pending || uncertainCreate?.review_key !== recovery.key))}
@@ -396,11 +397,11 @@ export function Google({ visible, onChanged, onSetup, onState, onCalendars, head
       </ul>
       <p className="settings-dialog-lead">Calendar selection controls which events BearPlans reads. All local tasks are included in task sync.</p>
       <div className="form-actions">
-        <button type="button" className="secondary" autoFocus onClick={() => setReviewingScope(false)}>Cancel</button>
-        <button type="button" disabled={!canConnect} onClick={() => {
+        <TintedButton tone="surface" autoFocus onClick={() => setReviewingScope(false)}>Cancel</TintedButton>
+        <TintedButton tone="accent" disabled={!canConnect} onClick={() => {
           setReviewingScope(false);
           void connect();
-        }}>Continue with Google</button>
+        }}>Continue with Google</TintedButton>
       </div>
     </ConnectionDialog> : null}
   </section>;

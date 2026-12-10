@@ -39,6 +39,20 @@ const interrupted = (): TimerState => running({
 });
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
+type User = ReturnType<typeof userEvent.setup>;
+const taskPicker = () => screen.getByRole("combobox", { name: "Task to track" });
+/** Opens the task list and returns its options (the closed popover hides them from the accessibility tree). */
+async function taskOptions(user: User) {
+  await user.click(await screen.findByRole("combobox", { name: "Task to track" }));
+  return within(await screen.findByRole("listbox", { hidden: true })).queryAllByRole("option", { hidden: true });
+}
+async function chooseTask(user: User, name: RegExp) {
+  const option = (await taskOptions(user)).find((item) => name.test(item.textContent ?? ""));
+  if (!option) throw new Error(`No task choice matches ${name}`);
+  await user.click(option);
+}
+const optionNames = (options: HTMLElement[]) => options.map((option) => option.textContent ?? "");
+
 interface Call { url: string; method: string; body: Record<string, unknown> }
 function service(initial = empty(), initialPlan = plan) {
   const holder = { state: initial, plan: initialPlan, shop: { balance: 0, coins_per_minute: 1, species: [{ id: "pine", name: "Pine", price: 0, owned: true }], recent_entries: [] } as ShopState };
@@ -116,9 +130,9 @@ test("direct Track navigation selects unscheduled leaves and enforces whole minu
   const user = userEvent.setup();
   render(<App />);
   expect(await screen.findByRole("heading", { name: "Track" })).toBeVisible();
-  const choices = screen.getByLabelText("Task to track");
-  expect(within(choices).queryByRole("option", { name: /Container/ })).not.toBeInTheDocument();
-  await user.selectOptions(choices, LEAF);
+  expect(optionNames(await taskOptions(user)).some((name) => /Container/.test(name))).toBe(false);
+  await user.keyboard("{Escape}");
+  await chooseTask(user, /Unscheduled reading/);
   const duration = screen.getByLabelText("Duration (minutes)");
   for (const value of ["0", "181", "1.5", ""]) {
     fireEvent.change(duration, { target: { value } });
@@ -140,7 +154,7 @@ test("leaf Start tracking opens Track with that task and keeps the duration acro
   const start = await screen.findByRole("button", { name: "Start tracking" });
   expect(screen.getAllByRole("button", { name: "Start tracking" })).toHaveLength(1);
   await user.click(start);
-  expect(screen.getByLabelText("Task to track")).toHaveValue(LEAF);
+  expect(taskPicker()).toHaveTextContent("Seminar / Unscheduled reading");
   fireEvent.change(screen.getByLabelText("Duration (minutes)"), { target: { value: "12" } });
   await user.click(screen.getByRole("link", { name: "Plan" }));
   await user.click(screen.getByRole("link", { name: "Track" }));
@@ -154,14 +168,17 @@ test("new-session choices include scheduled and unscheduled incomplete leaves ac
   const completedChild = { ...completed, id: "00000000-0000-4000-8000-000000000009", title: "Finished subtask", parent_id: PARENT };
   service(empty(), { ...plan, tasks: [...plan.tasks, scheduled, otherProject, completed, completedChild], placements: [{ id: "placement", task_id: scheduled.id, planned_date: plan.today, created_at: NOW, updated_at: NOW, revision: 1 }] });
   window.history.replaceState(null, "", "/#track");
+  const user = userEvent.setup();
   render(<App />);
-  const choices = await screen.findByLabelText("Task to track");
-  await waitFor(() => expect(within(choices).getAllByRole("option")).toHaveLength(4));
-  expect(within(choices).getByRole("option", { name: /Unscheduled reading/ })).toBeInTheDocument();
-  expect(within(choices).getByRole("option", { name: /Container \/ Scheduled subtask/ })).toBeInTheDocument();
-  expect(within(choices).getByRole("option", { name: /Other project work/ })).toBeInTheDocument();
-  expect(within(choices).queryByRole("option", { name: /Finished/ })).not.toBeInTheDocument();
-  expect(within(choices).queryByRole("option", { name: "Seminar / Container" })).not.toBeInTheDocument();
+  await waitFor(() => expect(taskPicker()).toBeEnabled());
+  const names = optionNames(await taskOptions(user));
+  expect(names).toContain("Choose a task or subtask");
+  expect(names).toHaveLength(4);
+  expect(names.some((name) => /Unscheduled reading/.test(name))).toBe(true);
+  expect(names.some((name) => /Container \/ Scheduled subtask/.test(name))).toBe(true);
+  expect(names.some((name) => /Other project work/.test(name))).toBe(true);
+  expect(names.some((name) => /Finished/.test(name))).toBe(false);
+  expect(names).not.toContain("Seminar / Container");
 });
 
 test("completed project leaves hide new-session entry", async () => {
@@ -181,12 +198,12 @@ test("a weekly card opens Track by keyboard with the same task and existing dura
   await user.click(screen.getByRole("link", { name: "Track" }));
   fireEvent.change(screen.getByLabelText("Duration (minutes)"), { target: { value: "9" } });
   await user.click(screen.getByRole("link", { name: "Plan" }));
-  fireEvent.click(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("button", { name: "Week" }));
+  fireEvent.click(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("radio", { name: "Week" }));
   const friday = await screen.findByRole("region", { name: /Friday,/ });
   const start = within(friday).getByRole("button", { name: "Start tracking" });
   start.focus();
   await user.keyboard("{Enter}");
-  expect(screen.getByLabelText("Task to track")).toHaveValue(LEAF);
+  expect(taskPicker()).toHaveTextContent("Seminar / Unscheduled reading");
   expect(screen.getByLabelText("Duration (minutes)")).toHaveValue(9);
   expect(screen.getByRole("heading", { name: "Track" })).toHaveFocus();
   expect(calls.some((call) => call.url === "/api/timer/start")).toBe(false);
@@ -200,7 +217,7 @@ test.each([{ label: "no tasks", tasks: [] }, { label: "all complete", tasks: [{ 
   window.history.replaceState(null, "", "/#track");
   render(<App />);
   expect(await screen.findByText(/No incomplete tasks to track/)).toHaveTextContent("Add a task or reopen a completed task in Plan");
-  expect(screen.getByLabelText("Task to track")).toBeDisabled();
+  expect(taskPicker()).toBeDisabled();
   expect(screen.getByRole("button", { name: "Start focus" })).toBeDisabled();
   expect(screen.getByLabelText("Duration (minutes)")).toBeEnabled();
 });
@@ -218,14 +235,15 @@ test("a stale completed-task rejection refreshes choices and preserves duration"
   window.history.replaceState(null, "", "/#track");
   const user = userEvent.setup();
   render(<App />);
-  await waitFor(() => expect(screen.getByLabelText("Task to track")).toBeEnabled());
-  await user.selectOptions(screen.getByLabelText("Task to track"), LEAF);
+  await waitFor(() => expect(taskPicker()).toBeEnabled());
+  await chooseTask(user, /Unscheduled reading/);
   fireEvent.change(screen.getByLabelText("Duration (minutes)"), { target: { value: "17" } });
   await user.click(screen.getByRole("button", { name: "Start focus" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("This task is complete. Reopen it or choose an incomplete task.");
   expect(await screen.findByText(/No incomplete tasks to track/)).toBeVisible();
   expect(screen.getByLabelText("Duration (minutes)")).toHaveValue(17);
-  expect(within(screen.getByLabelText("Task to track")).queryByRole("option", { name: /Unscheduled reading/ })).not.toBeInTheDocument();
+  expect(taskPicker()).toBeDisabled();
+  expect(taskPicker()).not.toHaveTextContent(/Unscheduled reading/);
   expect(screen.getByRole("button", { name: "Start focus" })).toBeDisabled();
   expect(calls.filter((call) => call.url.startsWith("/api/planning"))).toHaveLength(2);
   expect(calls.some((call) => call.url.includes("/completion"))).toBe(false);
@@ -286,10 +304,10 @@ test("starting from the same task again reselects it after a different Track cho
   render(<App />);
   fireEvent.click(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("button", { name: "Projects" }));
   await user.click(await screen.findByRole("button", { name: "Start tracking" }));
-  await user.selectOptions(screen.getByLabelText("Task to track"), second.id);
+  await chooseTask(user, /Review notes/);
   await user.click(screen.getByRole("link", { name: "Plan" }));
   await user.click(screen.getByRole("button", { name: "Start tracking" }));
-  expect(screen.getByLabelText("Task to track")).toHaveValue(LEAF);
+  expect(taskPicker()).toHaveTextContent("Seminar / Unscheduled reading");
 });
 
 test("direct Track exposes a task-choice load failure and retries without changing duration", async () => {
@@ -304,10 +322,10 @@ test("direct Track exposes a task-choice load failure and retries without changi
   const user = userEvent.setup();
   render(<App />);
   expect(await screen.findByRole("alert")).toHaveTextContent("Refresh task choices to try again");
-  expect(screen.getByLabelText("Task to track")).toBeDisabled();
+  expect(taskPicker()).toBeDisabled();
   fireEvent.change(screen.getByLabelText("Duration (minutes)"), { target: { value: "18" } });
   await user.click(screen.getByRole("button", { name: "Refresh task choices" }));
-  await waitFor(() => expect(screen.getByLabelText("Task to track")).toBeEnabled());
+  await waitFor(() => expect(taskPicker()).toBeEnabled());
   expect(screen.getByLabelText("Duration (minutes)")).toHaveValue(18);
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
@@ -599,12 +617,12 @@ test("choosing a task sets the duration to its estimate, clamped from 1 to 180",
   render(<Picker />);
   const duration = await screen.findByLabelText("Duration (minutes)");
   expect(duration).toHaveValue(25);
-  await user.selectOptions(screen.getByLabelText("Task to track"), estimated.id);
+  await chooseTask(user, /Unscheduled reading/);
   expect(duration).toHaveValue(30);
-  await user.selectOptions(screen.getByLabelText("Task to track"), huge.id);
+  await chooseTask(user, /Very long reading/);
   expect(duration).toHaveValue(180);
   fireEvent.change(duration, { target: { value: "12" } });
-  await user.selectOptions(screen.getByLabelText("Task to track"), bare.id);
+  await chooseTask(user, /No estimate reading/);
   expect(duration).toHaveValue(12);
 });
 
@@ -674,7 +692,7 @@ test("only owned species are selectable, Start retains the chosen species on fai
   fireEvent.change(screen.getByLabelText("Duration (minutes)"), { target: { value: "7" } });
   await user.click(screen.getByRole("button", { name: "Start focus" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Your inputs are kept");
-  expect(screen.getByLabelText("Task to track")).toHaveValue(LEAF);
+  expect(taskPicker()).toHaveTextContent("Seminar / Unscheduled reading");
   expect(screen.getByLabelText("Duration (minutes)")).toHaveValue(7);
   expect(species).toHaveValue("birch");
   await user.click(screen.getByRole("button", { name: "Start focus" }));
@@ -729,7 +747,7 @@ test("Start from Plan sets the countdown to the task's estimate", async () => {
   const user = userEvent.setup();
   render(<App />);
   await user.click(await screen.findByRole("button", { name: `Start ${estimated.title}` }));
-  expect(screen.getByLabelText("Task to track")).toHaveValue(LEAF);
+  expect(taskPicker()).toHaveTextContent("Seminar / Unscheduled reading");
   expect(screen.getByLabelText("Duration (minutes)")).toHaveValue(40);
 });
 
@@ -740,11 +758,11 @@ test("Ctrl+W, Ctrl+T and Ctrl+P open plan views from another screen", async () =
   await user.click(screen.getByRole("link", { name: "Track" }));
   await user.keyboard("{Control>}w{/Control}");
   expect(screen.getByRole("link", { name: "Plan" })).toHaveAttribute("aria-current", "page");
-  expect(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("button", { name: "Week" })).toHaveAttribute("aria-pressed", "true");
+  expect(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("radio", { name: "Week" })).toHaveAttribute("aria-checked", "true");
   await user.keyboard("{Control>}p{/Control}");
   expect(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("button", { name: "Projects" })).toHaveAttribute("aria-pressed", "true");
   await user.keyboard("{Control>}t{/Control}");
-  expect(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("button", { name: "Today" })).toHaveAttribute("aria-pressed", "true");
+  expect(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("radio", { name: "Today" })).toHaveAttribute("aria-checked", "true");
 });
 
 // ---- Atelier S6 Track rebuild: saved card, Up next, keyboard and finish failure ----
@@ -809,12 +827,29 @@ test("no task: Up next on Today lists today's tasks, arrows move between them, a
   expect(calls.find((call) => call.url === "/api/timer/start")?.body).toMatchObject({ task_id: NEXT, duration_minutes: 20 });
 });
 
+test("keys inside the task picker stay with the picker, not the Track shortcuts", async () => {
+  const { holder, calls } = service(empty(), todayPlan);
+  const onBack = vi.fn();
+  const user = userEvent.setup();
+  render(<LiveHarness holder={holder} onBack={onBack} />);
+  await waitFor(() => expect(taskPicker()).toBeEnabled());
+  await taskOptions(user);
+  await user.keyboard("t{Escape}");
+  taskPicker().focus();
+  await user.keyboard("t{Escape}{Enter}");
+  expect(onBack).not.toHaveBeenCalled();
+  expect(calls.some((call) => call.url === "/api/timer/start")).toBe(false);
+  await chooseTask(user, /Outline the discussion/);
+  expect(taskPicker()).toHaveTextContent("Seminar / Outline the discussion");
+  expect(screen.getByLabelText("Duration (minutes)")).toHaveValue(20);
+});
+
 test("Track keys: Enter starts, Space pauses and resumes, Esc goes back to Today", async () => {
   const { holder, calls } = service(empty(), todayPlan);
   const onBack = vi.fn();
   const user = userEvent.setup();
   render(<LiveHarness holder={holder} onBack={onBack} />);
-  await user.selectOptions(await screen.findByLabelText("Task to track"), LEAF);
+  await chooseTask(user, /Read the primary source/);
   screen.getByRole("heading", { name: "Track" }).focus();
   expect(screen.getByRole("form", { name: "New focus session" })).toHaveTextContent("Ready");
   await user.keyboard("{Enter}");

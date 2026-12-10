@@ -1,8 +1,240 @@
 # BearPlans — current progress
 
-Updated December 4, 2026. Read [AGENTS.md](../AGENTS.md) before resuming.
+Updated December 9, 2026. Read [AGENTS.md](../AGENTS.md) before resuming.
 Finished work and evidence are in [COMPLETED.md](COMPLETED.md); this file is the
 single current handoff.
+
+## Live whole-app UI refinement (Dec 9)
+
+Six user-owned gates block the trial or alpha. The user authorized this single coordinated live UI pass on December 9: “Override the gate limite for the whole-app UI refinemetn”. Scope: the shared app bar, appearance and reading surfaces across Feed, Plan, Track, Stats, Assistant and Settings. The shared navigation and appearance changes are implemented. [Live UI review and verification](reviews/2026-12-09-live-ui-refinement.md). Combined visual acceptance is listed under G-12.
+
+### Resume here
+
+The December 9 UI build passed all four repository checks on macOS arm64. Frontend tests reported 363 passed and one skipped. Python and browser tests reported 1,214 passed and one skipped. The next UI acceptance step is the combined visual review under G-12. [Verification](reviews/2026-12-09-live-ui-refinement.md).
+
+## Walkthrough navigation (Dec 9)
+
+[The shared glass bar](reviews/2026-12-09-navigation.md) is ready to try in all four previews. The revised lens has a softer resting rim and becomes more transparent during dragging; navigation labels stay crisp. Edge grabs retain their pointer offset through reversals. Release over a destination to open it. Touch targets are 44 px tall and vertical swipes scroll the page. Visual acceptance remains with the user.
+
+## Settings and Profile design review (Dec 9)
+
+[The walkthrough and checks](reviews/2026-12-09-settings.md) cover a saved walkthrough appearance shared by direct links, open tabs and reloads, disconnected providers and a proposed local display name with draft recovery. Next decision: whether to adopt a local display name. The walkthrough is the last follow-on screen group listed in the December 8 brief.
+
+## Assistant and Liquid Glass design review (Dec 9)
+
+[The three walkthroughs](reviews/2026-12-09-assistant-glass.md) now share the app’s glass controls. The Assistant sample covers sourced answer, proposal, Apply and Undo.
+
+## Stats and Forest design review (Dec 9)
+
+The [clickable tree-to-session walkthrough and checks](reviews/2026-12-09-stats-forest.md) are ready for review. Both tree time labels now pass the light and dark contrast check. Select the afternoon Pine to inspect and correct the exact session. Live integration is separately scoped.
+
+## Week wrap-up design review (Dec 9)
+
+The [clickable walkthrough and checks](reviews/2026-12-09-week-wrap-up.md) cover closure, frozen history and carryover recovery. The next design decision is whether the refreshed choices give enough context to review the surviving task. Production carryover still rebuilds the selection on refresh.
+
+## Figma logo concept (Dec 9)
+
+The new [Hand-painted lotus proof](https://www.figma.com/design/jobFe4sXDot7BKsej0arNB?node-id=331-8929)
+is ready to review on Foundations. Two hands drawn with simple gold contours
+cradle the ivory-white lotus while three loose petals drift above it.
+The transparent PNG is in [`frontend/design/brand`](../frontend/design/brand/bearplans-painted-lotus-drifting-petals.png).
+The next decision is whether to adopt the painted direction for the app.
+[Design review and node ledger](reviews/2026-12-09-hand-painted-lotus.md) ·
+[Previous vector studies](reviews/2026-12-08-lotus-in-hand.md).
+
+## Live app: Liquid Glass controls (Dec 8, Claude, uncommitted)
+
+**Electron desktop app (Dec 8).**
+- The user asked for BearPlans as an Electron app. No Electron setup existed in the repo, its sibling copy, branch history or Applications, so Claude built one in `desktop/`. It has its own npm package (electron 45.6.2 and @electron/packager 20.3.1, exact pins), `main.cjs`, `package.mjs` and a README.
+- The shell runs `launch.py --no-browser`, loads the address the service prints, joins an already-running instance for the same data folder, and keeps the window on localhost (other links open in the browser). Cmd+Q sends SIGTERM through `launch.py`, waits up to 20 s and never force-kills. The log is at `~/Library/Logs/BearPlans/launcher.log`.
+- `npm run package` builds an unsigned `desktop/out/BearPlans-darwin-arm64/BearPlans.app` with the lotus icon. It runs this checkout (path in `desktop.json`, which is gitignored).
+- Checks, all on a throwaway data folder:
+  - `npm start` came up on port 8777 in 2 s.
+  - The packaged app opened with `open -n --env …` on 8778 in 6 s; the window showed Feed.
+  - In both, quitting stopped the service in 2 s with "BearPlans stopped." in the log.
+- npm skipped Electron's binary download on install. Running `node node_modules/electron/install.js` fixed it, and the README documents this.
+- Not checked: opening the app on the real data folder, dark mode in the window, and the Google/bCourses sign-in links from inside the window.
+
+**Product design skills (Dec 8).**
+- The user asked for the kit's skill to be added as BearPlans' product design skills, with their design DNA integrated.
+- `.claude/skills/liquid-glass/` holds the kit's own skill (SKILL.md and references), copied verbatim from bilalgursen/liquid-glass at `54339a38` with its MIT LICENSE. The upstream repo has no newer commits, so the app's kit is current.
+- `.claude/skills/bearplans-product-design/` is new. It holds the design DNA: Atelier tokens, material recipes, which glass goes where, the deliberate departures from the kit (frosted panels, a lens nav, the motion opt-in), the per-screen control map, the user's design decisions and the verification steps.
+- CLAUDE.md points to both skills. The Codex Figma skill `.agents/skills/bearplans-design` is untouched.
+- The app was rebuilt and restarted on real data. 363 tests pass and the build passes.
+
+**Ninth pass (Dec 8).**
+- Plan's closed-week history is now a GlassSelect.
+- Nav links now drag like the Day range tabs. Native link drag was cancelling the lens press-and-drag; the fix is `draggable={false}` plus `-webkit-user-drag: none` in `glass.css`.
+- Checks: 363 tests and the build pass. On real data, the DOM shows the glass select and nav links that are not draggable as links.
+- Not checked: a real drag gesture. The drag only animates when "Always animate glass" is on or Reduce Motion is off.
+
+**Eighth pass (Dec 8, Assistant annotations).**
+- The user asked to remove four Assistant lines:
+  - the "Context: …" line
+  - the composer's privacy line
+  - "· runs/thinking on this laptop"
+  - the footnote under the composer
+- The local model is now a frosted pill select with a chevron. It stays native for keyboard and typeahead, and it is disabled while answering.
+- Tests were updated to match.
+- Checks: 363 tests and the build pass. On real data, the DOM no longer has the four lines and the picker shows qwen3:8b.
+
+**Seventh pass (Dec 8, eight annotations).**
+- The resting tab pill (nav, Stats, Day range, Appearance) is now translucent frosted glass: `--glass-pill` is a white wash at 62%, plus a gradient, blur, rim and lift. Tab tracks get a faint groove.
+- The Stats Projects filter is a small glass button with a chevron, and the filter row wraps instead of cutting off Day range.
+- Week view follows the planner's own width (container query at 52rem): all seven days side by side, with the day picker hidden. Below that width the day picker shows frosted tiles (weekday, large date, month, count badge, Today dot).
+- Track: Refresh is aligned with the select trigger. An old `align-self: flex-start` rule in styles.css had pinned it to the top.
+- Checks: 363 tests, the build, and a live DOM check on real data (Refresh and trigger bottoms equal, 7 columns at 887px, pill backdrop blur). The tablet day tiles were looked at.
+- Not checked: dark mode, and the seven-column cards with long task titles.
+
+**Sixth pass (Dec 8, from the kit docs and three annotations).**
+- Why the tabs and the nav didn't slide: this Mac has Reduce Motion on. The kit freezes every spring and lens when that is on, and it has no setting to turn this off. A new `src/motionPreference.ts`, imported first in `main.tsx`, answers the kit's reduced-motion query with "no preference" only when Settings → Appearance → "Always animate glass" is on (localStorage `bearplans.glassMotion`). It defaults to following the system; changing it reloads the page. The theme choice there is now GlassTabs.
+- Main nav (`role=tablist` with GlassLens) and the Today/Week tabs: the motion was already wired; it plays once the switch is on.
+- Component swaps, made by four subagents, each working in its own files:
+  - Stats Day range → GlassTabs (sm).
+  - History correction buttons → TintedButton.
+  - Track "Task to track" → GlassSelect, with its keys kept away from the Track shortcuts. Refresh is now `lg`.
+  - Task title, project name, capture title, bCourses token and Assistant "Search chats" → GlassInput.
+  - Earlier/Later → one GlassButtonGroup per row; the disabled item is `aria-disabled`, and the Alt+arrow handler checks for it.
+  - Week card start time → GlassDateReel (time, 5-minute steps).
+- Kept native, with reasons:
+  - The planned-day dates accept any date, including other weeks.
+  - The tree species select stays native, so the Track screen has only one stretching select.
+  - The Assistant model select is inline text in a sentence.
+  - The Settings course and calendar checkboxes are saved with a button, so they stay checkboxes, and the kit Checkbox can't take the row label.
+- Shared fixes:
+  - `glass.css` now scans all of `src`, and its base layer resets input padding and radius inside glass.
+  - The Web Animations stubs moved to `test-setup.ts`.
+- Checks:
+  - Typecheck, 363 tests (1 skipped) and the build pass.
+  - A DOM check on real data (server on 8766, backup `bearplans-pre-glass-preview-20261209T021252Z.sqlite3`) found the select, the Day range tabs, 9 glass fields and the nav tabs, with no alerts.
+- Not checked by eye: the motion with the switch on, the narrow layout of the long correction button, the Date Reel in the week card, and the reorder group on real rows.
+
+The user asked Claude to refine the app with the
+[liquid-glass skill](https://github.com/bilalgursen/liquid-glass) and chose
+“Add to the live app” over keeping it design-only. Claude copied the kit unedited
+from commit `54339a38` (MIT) into `frontend/src/components/liquid-glass/`.
+It added Tailwind 4.3.3 (no preflight) and UI SDK `0.1.0-beta.13`, pinned exactly.
+The Plan Today/Week, Projects Active/Done and Stats Dashboard/Forest selectors
+now use GlassTabs. Both Add task buttons use tinted GlassButton in Atelier ink.
+Global element resets moved into `@layer base`. Kit buttons (`[data-slot]`) are
+excluded from the global button rule. `src/glass.css` gives kit elements only the
+preflight they need. The selectors are radio groups (`aria-checked`), and the tests
+were updated to match.
+Typecheck, 362 tests and the build pass. Claude checked Plan, the Projects drawer,
+Stats, dark mode and arrow keys in the built app on throwaway data.
+
+Second pass (user: “keep refined it”): the Feed Run button is the screen's one
+GlassActionButton (pending “Running”, success “Done”). Week navigation is a
+GlassButtonGroup toolbar. Projects, Close projects and the Settings link are tinted
+glass in the surface colour. The app-bar links stay links but sit in a track styled
+like the glass tabs. A `--glass-pill` colour lifts selected pills in dark mode. Feed's
+results region is named “Run results”, and the tests stub `ResizeObserver`. Checked:
+System-dark and 640 px viewed; 362 tests and the build pass.
+
+Fix (user report, screenshot): the Feed Run label was clipped to “Ru”. The app's
+unlayered `* { box-sizing: border-box }` overrode the kit's `box-content` label span,
+and its padding ate the width. That rule now lives in `@layer base`. A browser audit
+found no other unlayered app rule restyling kit elements on Plan, Stats, the Projects
+drawer or Feed. Run measures 26 → 35 → 26 px for Run → Done → Run.
+
+Third pass (user annotated 17 spots: app bar, week days, Track, Stats filters,
+Assistant): the app-bar destinations and the narrow-window day cards are now tab lists
+(`role="tab"`, `aria-selected`; nav keeps `href` and `aria-current`) so the kit's
+GlassLens travels between them; the selected pill is the `[data-glass-highlight]` span.
+New `src/TintedButton.tsx` maps the old accent/surface/ink button tones to tinted
+GlassButton. Converted: every `button-primary/secondary/ink` in Track (Start, Start
+focus, pause/resume, recover, next, Refresh task choices), Today's row Start, End Week
+and Carry unfinished work, Assistant send/stop, New chat and suggestions, Stats
+Retry/dates, Shop buy, the task forms' submits, Add project and the calendar's Done.
+Native selects, the minutes/tree pills, Stats filters and Assistant answer chips get
+the kit's frosted look in `src/glass.css`. Old Track/week rules that restyled glass
+buttons now skip `[data-slot]`. Tests use the new roles; 362 pass, typecheck and build
+pass; audited Plan, Track, Stats, Assistant, Feed, narrow Week and dark mode.
+Fourth pass (user: “do Settings”): 27 buttons in `Settings.tsx`, `Google.tsx`,
+`BCourses.tsx`, `ConnectionPanels.tsx` and `ConnectionSetup.tsx` are tinted glass
+(`secondary` → surface, unstyled main actions → accent), plus Back to work (now surface,
+was flat accent) and the three `settings-action-link` links (GlassButton `asChild`). The
+red danger buttons, settings list rows and text links keep their own style.
+`atelier-settings.css` button rules now skip `[data-slot]`; they had set `box-sizing`
+and padding on every Settings button. Audited Google, bCourses, Assistant and Data panes.
+Still old-style: Earlier/Later step buttons, danger buttons and inline text links.
+
+Fifth pass (user: background, Forest and Dashboard; then view on local data): `glass.css`
+gives the page a faint fixed ambient backdrop (sage, ochre, clay radial light; dimmer in
+dark), a frosted app bar, and a shared frosted-glass card material (CSS, not one WebGL
+GlassCard per card) on the Stats tiles, chart, History, Forest frame and popup, Today
+list, week task cards, Track timer and Up next, Assistant composer and Settings lists.
+The Stats hero tile has a sage wash; the Forest frame a sky wash. Drag/drop card states
+are excluded. The user asked to see it on their real data: Claude backed up
+`bearplans.sqlite3` with SQLite's backup API to
+`~/Library/Application Support/BearPlans/backups/bearplans-pre-glass-preview-20261209T021252Z.sqlite3`
+(integrity ok) and runs `launch.py --port 8766` on the real data folder (schema 26, no
+migration). Note: Stats cancels its request while the page reports hidden, so in the
+browser pane it can sit on “Loading statistics…”; it loads in a visible window.
+Not checked visually: the Forest sky wash after its specificity fix (the pane was not
+repainting), and the dark-mode backdrop on real data. The new tab lists have
+no arrow-key roving (each tab is in the tab order).
+
+Not done or not verified: no commit; Firefox/Safari; no-WebGL fallback in the live
+app; glass motion (the browser pane often runs as a hidden page, which freezes
+WebGL frames). The JS bundle grew to ~930 kB (chunk-size warning). Reduced motion
+freezes the lens per the kit (no preview-style override in the live app).
+
+## Current preview: Liquid Glass visual refinement (Dec 8)
+
+The user approved refining the preview against the official demos and said
+“don't care about reduce motion of my mac, keep it fixed anyway”. GPT-6.1
+Terra (medium) refined Projects in a separate prototype copy, with a clear
+Add task button, stable React tabs and a preview-only motion exception.
+Chrome checks passed for pointer drag, keyboard selection, fallback and
+sample task creation. The desktop Firefox opening could not be confirmed
+for this version. [Design brief](../frontend/BEARPLANS_UX_PLAN.md#liquid-glass-ui-prototype) ·
+[Current preview and review](reviews/2026-12-08-liquid-glass-visual-refinement.md).
+
+## Prior preview: React and Liquid Glass UI (Dec 8)
+
+The user chose “Replace the earlier prototype with a React + Liquid Glass UI
+prototype.” GPT-6.1 Terra (medium) built the current design preview with
+the upstream kit's Plan and Active/Done tabs and Add task button. Chrome
+rendered the WebGL lens and passed keyboard, reduced-motion and no-WebGL
+checks. The preview opened directly in desktop Firefox on Projects. Prior
+prototypes remain review evidence. The work stays design-only.
+[Design brief](../frontend/BEARPLANS_UX_PLAN.md#liquid-glass-ui-prototype) ·
+[Prior prototype and review](reviews/2026-12-08-liquid-glass-redesign.md).
+
+## In review: Projects, task entry and Done prototype (Dec 8)
+
+The user said “keep going” after the core prototype delivery.
+GPT-6.1 Terra (medium) extended a separate copy with Projects, one task editor
+and project-scoped Done grouped by planned week. The design-only walkthrough
+passed in Chrome at 640, 800 and 1440 px in both themes, including validation,
+draft recovery, completion, reopening and the earlier Feed-to-Track route.
+[Design brief](../frontend/BEARPLANS_UX_PLAN.md#projects-task-entry-and-done-walkthrough) ·
+[Prototype and review](reviews/2026-12-08-projects-task-entry-done-redesign.md).
+
+Project-scoped Done follows the UX brief. The Dec 7 runtime passes
+planning-wide Done data to the Projects view. The Week wrap-up walkthrough is recorded above.
+
+## In review: core workflow redesign prototype (Dec 8)
+
+The user assigned Codex planning and progress tracking and GPT-6.1 Terra (medium)
+building. The standalone prototype covers Feed, Plan › Today, Week and Track on
+synthetic data. The builder's Chrome checks passed at 640, 800 and 1440 px.
+The seven-day Week fits at 800 px, with dense wrapping on long task titles.
+[Design brief](../frontend/BEARPLANS_UX_PLAN.md#december-8-redesign-brief) ·
+[Prototype and review](reviews/2026-12-08-core-workflow-redesign.md).
+When asked about starting the first app slice, the user chose “Keep this
+design-only for now” on December 8.
+
+Baseline: local main is `f51ea69`. The prototype uses the Dec 7 UI in the
+available `origin/main` ref (`ce78bde`, including `09488bd`), reviewed through
+source and recorded screenshots. That ref is two commits ahead of this checkout.
+
+Six user-owned checks still block the trial or alpha (G-14, G-16, G-18, G-04,
+G-05, G-06). The gate limit of three applies to new app builds. G-18 still
+describes frontend wiring as a prerequisite. The Dec 7 baseline includes
+ordering controls and the Dec 5 Week review records browser runs for them.
+User acceptance remains open. The core design prototype is ready for feedback.
 
 ## Done: four interface changes (Dec 4)
 

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError, checkBCoursesToken, removeBCoursesToken, type ConnectionsState } from "./api";
 import { ConnectionDialog, CredentialForm, type SetupProvider } from "./ConnectionSetup";
 import { Row, Rows, SettingsGroup, syncedAt } from "./SettingsRows";
+import { TintedButton } from "./TintedButton";
 
 const errorText = (error: unknown, fallback: string) => error instanceof ApiError ? error.message : fallback;
 
@@ -87,7 +88,7 @@ export function BCoursesConnection({ visible, credentials, credentialError, onCr
   return <>
     {credentialError ? <div className="settings-feedback">
       <p role="alert" className="error settings-callout">Could not refresh setup status. {credentialError}</p>
-      <button type="button" className="secondary" onClick={onRetry}>Retry connection status</button>
+      <TintedButton tone="surface" onClick={onRetry}>Retry connection status</TintedButton>
     </div> : null}
     {!token && !credentialError ? <p role="status" className="settings-group-footer">Checking setup…</p> : null}
     {removed && !token?.set ? <p role="status" className="settings-note">bCourses disconnected. Its token was removed from BearPlans.</p> : null}
@@ -96,7 +97,7 @@ export function BCoursesConnection({ visible, credentials, credentialError, onCr
       <SettingsGroup label="Connect with an access token">
         <Rows>
           <Row title="1. Open your bCourses settings" detail="bcourses.berkeley.edu › Account › Settings">
-            <a className="settings-action-link" href="https://bcourses.berkeley.edu/profile/settings" target="_blank" rel="noopener noreferrer">Open bCourses</a>
+            <TintedButton tone="surface" asChild><a className="settings-action-link" href="https://bcourses.berkeley.edu/profile/settings" target="_blank" rel="noopener noreferrer">Open bCourses</a></TintedButton>
           </Row>
           <Row title="2. Under Approved integrations, choose New access token" />
           <Row title="3. Name it BearPlans, generate it, and copy the token" />
@@ -113,8 +114,8 @@ export function BCoursesConnection({ visible, credentials, credentialError, onCr
       </>}>
         <Rows>
           <Row icon="book" title={accountTitle} detail={accountDetail}>
-            <button ref={replaceToken} type="button" className="secondary" disabled={Boolean(tokenAction)}
-              onClick={() => { setTokenError(""); setRemoved(false); onSetup("bCourses"); }}>Replace token</button>
+            <TintedButton tone="surface" ref={replaceToken} disabled={Boolean(tokenAction)}
+              onClick={() => { setTokenError(""); setRemoved(false); onSetup("bCourses"); }}>Replace token</TintedButton>
           </Row>
         </Rows>
         {token.check_ok === false && token.check_message ? <p role="alert" className="error settings-callout">{token.check_message}</p> : null}
@@ -140,7 +141,7 @@ export function BCoursesConnection({ visible, credentials, credentialError, onCr
       </div>
       {removeError ? <p role="alert" className="error settings-callout">{removeError}</p> : null}
       <div className="form-actions">
-        <button type="button" className="secondary" autoFocus disabled={tokenAction === "remove"} onClick={dismissRemoval}>Cancel</button>
+        <TintedButton tone="surface" autoFocus disabled={tokenAction === "remove"} onClick={dismissRemoval}>Cancel</TintedButton>
         <button type="button" className="settings-danger" disabled={tokenAction === "remove"} onClick={() => void runToken("remove")}>
           {tokenAction === "remove" ? "Disconnecting…" : "Disconnect"}</button>
       </div>

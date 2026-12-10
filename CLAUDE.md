@@ -47,6 +47,15 @@ Do not rely on Claude's chat/session memory as the only record of a product deci
 - For broad searches across many files, delegate to an Explore agent and keep
   only its conclusion.
 
+## Product design skills
+
+For any visual or interaction change to the live app, load
+`.claude/skills/bearplans-product-design` (BearPlans design DNA: Atelier tokens,
+glass materials, control map, verification) together with
+`.claude/skills/liquid-glass` (the Liquid Glass kit's own skill, copied verbatim
+from bilalgursen/liquid-glass at `54339a38`, MIT). Figma-only tickets keep using
+`.agents/skills/bearplans-design`.
+
 Commit only when asked or otherwise explicitly authorized in the current task;
 preserve unrelated uncommitted changes. Keep this file substantive and available
 for Claude's return. Add future Claude-specific tool/workflow instructions here,

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { createPortal } from "react-dom";
 import { ApiError, applyCorrection, getSavedSessions, previewCorrection, type CorrectionDraft, type CorrectionPreview, type PendingCorrection, type SavedSession } from "./api";
 import { EmptyState } from "./EmptyState";
+import { TintedButton } from "./TintedButton";
 import { savedDuration } from "./savedTime";
 import { compactDuration } from "./statsModel";
 
@@ -181,13 +182,13 @@ export function Corrections({ visible, onApplied, onReveal, toastVisible = visib
   return <section hidden={!visible} className="session-corrections atelier-sessions" aria-label="Saved session corrections">
     <div className="atelier-sessions-head">
       <div><h3>{title}</h3><p>{editing ? "Enter reviews · Esc cancels" : "Correct a time here and Stats updates."}</p></div>
-      <button type="button" className="atelier-sessions-refresh" aria-label="Refresh saved sessions" disabled={busy || loading} onClick={() => void refresh()}>Refresh</button>
+      <TintedButton tone="surface" size="sm" type="button" className="atelier-sessions-refresh" aria-label="Refresh saved sessions" disabled={busy || loading} onClick={() => void refresh()}>Refresh</TintedButton>
     </div>
     {loading ? <p role="status" className="atelier-sessions-note">Loading saved sessions…</p> : null}
     {error ? <p role="alert" className="error atelier-sessions-note">{error} Your inputs are kept. Refresh saved sessions to review current records.</p> : null}
     {pending ? <div className="correction-review atelier-sessions-pending" role="region" aria-label="Pending correction">
       <p>A correction request is awaiting a confirmed response. Retry this exact request to check its saved result, including after reload.</p>
-      <button type="button" className="atelier-stats-button atelier-stats-button-primary" disabled={busy} onClick={() => void save(pending)}>Retry correction</button>
+      <TintedButton tone="accent" type="button" className="atelier-stats-button atelier-stats-button-primary" disabled={busy} onClick={() => void save(pending)}>Retry correction</TintedButton>
     </div> : null}
     {shown && shown.length === 0 && !loading ? <EmptyState hint={emptyHint} /> : null}
     {shown && shown.length > 0 ? <ul className="atelier-sessions-list" aria-label="Saved sessions">{shown.map((session) => {
@@ -208,7 +209,7 @@ export function Corrections({ visible, onApplied, onReveal, toastVisible = visib
             <time dateTime={entry.created_at}>{formatStamp(entry.created_at)}</time>
             <p>{savedDuration(entry.before.reduce((total, row) => total + row.active_microseconds, 0))} → {savedDuration(entry.after.reduce((total, row) => total + row.active_microseconds, 0))}</p>
           </li>)}</ul>
-          <button type="button" className="atelier-stats-button atelier-stats-button-secondary atelier-stats-button-sm" disabled={locked} onClick={() => edit(session, true)}>Prepare reversal of latest correction</button>
+          <TintedButton tone="surface" size="sm" type="button" className="atelier-stats-button atelier-stats-button-secondary atelier-stats-button-sm" disabled={locked} onClick={() => edit(session, true)}>Prepare reversal of latest correction</TintedButton>
         </details> : null}
         {open && selected ? <form ref={editor} className="atelier-session-editor" onSubmit={(event) => void preview(event)} aria-label="Edit saved session"
           onKeyDown={(event) => { if (event.key === "Escape" && !busy) { event.preventDefault(); cancel(); } }}>
@@ -223,8 +224,8 @@ export function Corrections({ visible, onApplied, onReveal, toastVisible = visib
             <label className="atelier-stats-field">Reason for correction<textarea required maxLength={500} value={reason} onChange={(event) => setReason(event.target.value)} /></label>
           </fieldset>
           <div className="atelier-stats-actions">
-            {!review ? <button type="submit" className="atelier-stats-button atelier-stats-button-primary" disabled={busy}>Review correction</button> : null}
-            <button type="button" className="atelier-stats-button atelier-stats-button-secondary" disabled={busy} onClick={cancel}>Cancel correction</button>
+            {!review ? <TintedButton tone="accent" type="submit" className="atelier-stats-button atelier-stats-button-primary" disabled={busy}>Review correction</TintedButton> : null}
+            <TintedButton tone="surface" type="button" className="atelier-stats-button atelier-stats-button-secondary" disabled={busy} onClick={cancel}>Cancel correction</TintedButton>
           </div>
         </form> : null}
         {open && review ? <section className="correction-review atelier-stats-review" aria-label="Correction preview" data-correction-review=""
@@ -242,8 +243,8 @@ export function Corrections({ visible, onApplied, onReveal, toastVisible = visib
           </li>)}</ul>
           <p className="muted">Dates use {review.preview.timezone}. Reports and streaks use these corrected intervals. Task completion and closed-week history stay as saved. Reverse through another reviewed correction; the audit and initial award remain.</p>
           <div className="atelier-stats-actions">
-            <button type="button" className="atelier-stats-button atelier-stats-button-primary" disabled={busy} onClick={applyReviewed}>Apply correction</button>
-            <button type="button" className="atelier-stats-button atelier-stats-button-secondary" disabled={busy} onClick={() => setReview(null)}>Back to editing</button>
+            <TintedButton tone="accent" type="button" className="atelier-stats-button atelier-stats-button-primary" disabled={busy} onClick={applyReviewed}>Apply correction</TintedButton>
+            <TintedButton tone="surface" type="button" className="atelier-stats-button atelier-stats-button-secondary" disabled={busy} onClick={() => setReview(null)}>Back to editing</TintedButton>
           </div>
         </section> : null}
       </li>;

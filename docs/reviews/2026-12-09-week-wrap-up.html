@@ -1,0 +1,61 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><script src="walkthrough-glass/appearance.js"></script><meta name="viewport" content="width=device-width,initial-scale=1"><title>Week wrap-up · BearPlans prototype</title>
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#f3efe9, #201e1b);
+  --paper:light-dark(#fffcf7, #2c2925);
+  --ink:light-dark(#2a2420, #f4efe7);
+  --muted:light-dark(#685f57, #c3b8a9);
+  --line:light-dark(#d9d1c5, #524b42);
+  --pine:light-dark(#275d43, #a4d1b1);
+  --wash:light-dark(#e3ecdf, #314638);
+  --amber:light-dark(#805121, #f1c78f);
+  --notice:light-dark(#f7ead5, #423526);
+}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Geist,-apple-system,BlinkMacSystemFont,sans-serif}header,main{max-width:920px;margin:auto;padding:20px 28px}header{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line)}header strong{letter-spacing:-.045em;font-size:21px}small,.muted{color:var(--muted)}main{padding-top:42px}h1{font-size:clamp(32px,5vw,50px);line-height:1.07;letter-spacing:-.045em;margin:8px 0 20px}h2{font-size:21px;margin:0}p{margin:6px 0 16px}section,details{background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:22px;margin:18px 0}.row{border-top:1px solid var(--line);padding:15px 0;display:flex;align-items:center;justify-content:space-between;gap:14px}.row:last-child{padding-bottom:2px}.row small{display:block}.context{color:var(--pine);font-weight:600}.actions{display:flex;align-items:center;flex-wrap:wrap;gap:12px}button,input{font:inherit}button:not([data-glass-host]){background:var(--pine);color:var(--paper);border:0;padding:10px 20px;border-radius:24px;font-weight:600;cursor:pointer}.quiet{color:var(--ink);background:var(--paper);border:1px solid var(--line)}button:disabled{opacity:.5;cursor:default}input[type=date]{padding:7px;border-radius:8px;background:var(--paper);color:var(--ink);border:1px solid var(--line)}input[type=checkbox]{width:19px;height:19px;accent-color:var(--pine);flex:none}label{display:flex;align-items:center;gap:10px}summary{cursor:pointer;font-weight:600}.notice{padding:14px;background:var(--notice);color:var(--amber);border-radius:10px}.total{display:inline-block;background:var(--wash);color:var(--pine);padding:3px 10px;border-radius:8px;font-weight:600;margin-bottom:14px}:focus-visible{outline:3px solid var(--pine);outline-offset:3px}h1:focus{outline:none}@media(max-width:600px){header,main{padding:16px}main{padding-top:28px}section,details{padding:16px}.row{align-items:flex-start;flex-direction:column;gap:6px}.row input[type=date]{margin-left:33px}}
+</style><style>@layer theme,base,components,utilities;</style><link rel="stylesheet" href="walkthrough-glass/kit.css"><link rel="stylesheet" href="walkthrough-glass/surfaces.css"><header><strong>BearPlans</strong><small>Interactive prototype · Sample week</small></header><main id="app"></main>
+<script src="walkthrough-glass/controls.js"></script><script>
+const tasks=[
+ {title:'Annotate the primary sources',project:'History seminar',day:'Monday',date:'2026-12-14'},
+ {title:'Draft the field report',project:'Environmental science',day:'Wednesday',date:'2026-12-16'},
+ {title:'Revise the studio sketches',project:'Design studio',day:'Friday',date:'2026-12-18'},
+ {title:'Submit the reading response',project:'History seminar',day:'Tuesday',done:true}
+];
+const app=document.querySelector('#app');
+let stage,dates,selected,changed,conflict,refreshed;
+function reset(){stage='close';dates=tasks.map(t=>t.date);selected=[true,true,true,false];changed=false;conflict=false;refreshed=false}
+function button(action,label,quiet=false){return '<button data-action="'+action+'" class="'+(quiet?'quiet':'')+'">'+label+'</button>'}
+function frozenWeekRows(){return tasks.map(t=>'<div class="row"><div><strong>'+t.title+'</strong><small>'+t.project+' · '+t.day+'</small></div><span>'+(t.done?'Complete':'Unfinished')+'</span></div>').join('')}
+function planned(){return tasks.flatMap((t,i)=>selected[i]?['<div class="row"><div><strong>'+t.title+'</strong><small>'+t.project+'</small></div><span>'+new Intl.DateTimeFormat('en-US',{weekday:'short',month:'short',day:'numeric',timeZone:'UTC'}).format(new Date(dates[i]+'T12:00:00Z'))+'</span></div>']:[]).join('')}
+function valid(){return selected.some(Boolean)&&selected.every((v,i)=>!v||dates[i]>='2026-12-14'&&dates[i]<='2026-12-20')}
+function render(focus=true){
+ const editing=stage==='choose', closed=stage!=='close';
+ const title={close:'Close this week?',choose:'Choose next week’s work',review:'Review next week’s plan',saved:'Next week is planned'}[stage];
+ let html='<div class="context">Plan / Week wrap-up</div><h1 tabindex="-1">'+title+'</h1>';
+ if(!closed){html+='<section><h2>December 7–13, 2026</h2><p class="muted">Week at closure</p><span class="total">1 of 4 tasks complete · 25%</span>'+frozenWeekRows()+'</section><p>Closing freezes this week. The three unfinished tasks count as missed in Stats. You can choose which to plan next week. Closure is permanent.</p>'+button('close','Close sample week')}
+ else{
+ html+='<details><summary>Closed week · Dec 7–13 · 1 of 4 complete</summary>'+frozenWeekRows()+'</details><section><h2>December 14–20, 2026</h2>';
+ if(editing){html+='<p class="muted">Choose tasks and planned dates. Their deadlines stay the same.</p>';
+ if(refreshed)html+='<p class="notice" role="status">Choices refreshed. Studio sketches was completed. Your other choices are kept.</p>';
+ tasks.slice(0,3).forEach((t,i)=>{const unavailable=refreshed&&i===2;html+='<div class="row"><label><input type="checkbox" data-i="'+i+'" '+(selected[i]?'checked ':'')+(unavailable?'disabled':'')+'><span><strong>'+t.title+'</strong><small>'+t.project+(unavailable?' · Completed since closure':'')+'</small></span></label>'+(selected[i]?'<input aria-label="Planned date for '+t.title+'" type="date" data-date="'+i+'" min="2026-12-14" max="2026-12-20" value="'+dates[i]+'">':'')+'</div>'})}
+ else html+='<p class="muted">'+(stage==='saved'?'Sample carryover applied.':'These tasks will be added to next week.')+'</p>'+planned();
+ html+='</section><div class="actions">';
+ if(editing)html+=button('review','Review carryover');
+ if(stage==='review'&&!conflict)html+=button('apply','Apply carryover')+button('edit','Edit choices',true);
+ if(stage==='saved')html+=button('reset','Restart sample week',true);
+ html+='</div>';
+ if(stage==='review'&&conflict)html+='<p class="notice" role="alert">Studio sketches was completed after you reviewed this plan. No placements were added.</p>'+button('refresh','Refresh choices');
+ if(stage==='review'&&!changed&&selected[2])html+='<details><summary>Try a conflict</summary><p>Simulate someone completing Studio sketches after this preview.</p>'+button('simulate','Simulate task completion',true)+'</details>'
+ }
+ WalkthroughGlass.clearActions();app.innerHTML=html;WalkthroughGlass.mountActions(app);if(editing)app.querySelector('[data-action=review]').disabled=!valid();if(focus)app.querySelector('h1').focus()
+}
+app.onchange=e=>{const el=e.target;if(el.dataset.i!==undefined){const i=+el.dataset.i;selected[i]=el.checked;render(false);app.querySelector('[data-i="'+i+'"]').focus()}else if(el.dataset.date!==undefined){dates[+el.dataset.date]=el.value;app.querySelector('[data-action=review]').disabled=!valid()}};
+app.onclick=e=>{const a=e.target.closest('button')?.dataset.action;if(!a)return;
+ if(a==='close'||a==='edit')stage='choose';
+ if(a==='review'&&valid())stage='review';
+ if(a==='simulate'){changed=true;render(false);app.querySelector('[data-action=apply]').focus();return}
+ if(a==='apply'){if(changed&&selected[2])conflict=true;else stage='saved'}
+ if(a==='refresh'){selected[2]=false;refreshed=true;conflict=false;stage='choose'}
+ if(a==='reset')reset();render()
+};
+reset();render(false)
+</script></html>

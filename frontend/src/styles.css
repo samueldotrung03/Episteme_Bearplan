@@ -257,8 +257,11 @@
   color-scheme: light;
 }
 
-* {
-  box-sizing: border-box;
+/* Base layer: the Liquid Glass kit sizes some spans with `box-content`. */
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
 }
 
 body {
@@ -437,71 +440,75 @@ body {
   align-items: flex-end;
 }
 
-label {
-  font-size: 0.85rem;
-  color: var(--muted);
-}
+/* Element resets sit in the base layer so the Liquid Glass kit's Tailwind
+   utilities (utilities layer) win on glass controls; app classes stay unlayered. */
+@layer base {
+  label {
+    font-size: 0.85rem;
+    color: var(--muted);
+  }
 
-input,
-textarea,
-select {
-  font: inherit;
-  width: 100%;
-  min-width: 0;
-  padding: 0.5rem 0.65rem;
-  border: 1px solid var(--border);
-  border-radius: 0.5rem;
-  background: var(--surface);
-  color: var(--text);
-}
+  input,
+  textarea,
+  select {
+    font: inherit;
+    width: 100%;
+    min-width: 0;
+    padding: 0.5rem 0.65rem;
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+    background: var(--surface);
+    color: var(--text);
+  }
 
-textarea {
-  resize: vertical;
-}
+  textarea {
+    resize: vertical;
+  }
 
-input[type="checkbox"] {
-  width: 1.15rem;
-  height: 1.15rem;
-  flex: none;
-  margin: 0.2rem 0 0;
-  accent-color: var(--accent);
-}
+  input[type="checkbox"] {
+    width: 1.15rem;
+    height: 1.15rem;
+    flex: none;
+    margin: 0.2rem 0 0;
+    accent-color: var(--accent);
+  }
 
-button {
-  font: inherit;
-  padding: 0.55rem 1rem;
-  border: 1px solid var(--accent);
-  border-radius: 0.5rem;
-  background: var(--accent);
-  color: var(--accent-text);
-  cursor: pointer;
-  white-space: nowrap;
-}
+  button:not([data-slot]) { /* [data-slot]: Liquid Glass kit buttons style themselves */
+    font: inherit;
+    padding: 0.55rem 1rem;
+    border: 1px solid var(--accent);
+    border-radius: 0.5rem;
+    background: var(--accent);
+    color: var(--accent-text);
+    cursor: pointer;
+    white-space: nowrap;
+  }
 
-button.link {
-  background: transparent;
-  border-color: transparent;
-  color: var(--accent);
-  padding: 0.3rem 0.4rem;
-  text-decoration: underline;
-}
+  button.link {
+    background: transparent;
+    border-color: transparent;
+    color: var(--accent);
+    padding: 0.3rem 0.4rem;
+    text-decoration: underline;
+  }
 
-button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
+  button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
 
-input:focus-visible,
-textarea:focus-visible,
-select:focus-visible,
-button:focus-visible {
-  outline: 3px solid var(--focus);
-  outline-offset: 2px;
-}
+  input:focus-visible,
+  textarea:focus-visible,
+  select:focus-visible,
+  button:focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+  }
 
-a:focus-visible {
-  outline: 3px solid var(--focus);
-  outline-offset: 2px;
+  a:focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+  }
 }
 
 .form-actions {
@@ -1172,7 +1179,7 @@ details > summary:focus-visible {
   margin-bottom: 0.75rem;
 }
 
-.main-navigation a {
+.main-navigation-track a {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1186,9 +1193,6 @@ details > summary:focus-visible {
   text-decoration: none;
 }
 
-.main-navigation a:hover { background: var(--bg); }
-.main-navigation a[aria-current="page"] { background: var(--bg); }
-.main-navigation .settings-entry { width: 36px; padding: 8px; }
 .main-navigation .settings-entry img { display: block; }
 
 @media (prefers-color-scheme: dark) {
@@ -1200,7 +1204,7 @@ details > summary:focus-visible {
 @media (max-width: 47.5rem) {
   .page-head { margin: -1.25rem -0.75rem 1.25rem; padding: 0.75rem; }
   .main-navigation { gap: 0; }
-  .main-navigation a { padding-inline: 0.6rem; }
+  .main-navigation-track a { padding-inline: 0.6rem; }
 }
 
 .settings {
@@ -1694,6 +1698,9 @@ path.tree-bark { fill: none; stroke: var(--tree-stroke); }
 .today-start.primary { border-color: var(--color-accent); background: var(--color-accent); color: var(--color-on-accent); }
 /* Start is quiet until the row is hovered or holds focus; it stays in the tab order. */
 .today-task:not(.today-task-focused):not(:hover):not(:focus-within) .today-start { width: 0; padding: 0; margin-left: calc(-1 * var(--space-3)); border-width: 0; opacity: 0; overflow: hidden; }
+/* Glass Start (tinted GlassButton): the same quiet-until-hover rule, without touching its padding. */
+.today-start-glass { flex: none; transition: opacity 150ms; }
+.today-task:not(.today-task-focused):not(:hover):not(:focus-within) .today-start-glass { width: 0; margin-left: calc(-1 * var(--space-3)); opacity: 0; overflow: hidden; }
 .today-task-complete { min-height: 40px; }
 .today-task-complete .today-task-title { color: var(--color-ink-muted); text-decoration: line-through; font-size: 14px; }
 .today-completed { display: flex; flex-direction: column; gap: var(--space-2); }
@@ -1757,7 +1764,7 @@ path.tree-bark { fill: none; stroke: var(--tree-stroke); }
   min-width: 0;
 }
 .plan-page-header .plan-navigation { display: contents; }
-.plan-page-header .segmented { grid-area: switch; justify-self: start; }
+.plan-page-header .plan-view-tabs { grid-area: switch; justify-self: start; }
 .plan-page-header .plan-context-heading {
   grid-area: heading;
   flex: none;
@@ -1828,13 +1835,14 @@ path.tree-bark { fill: none; stroke: var(--tree-stroke); }
 .app-brand { gap: var(--space-2); }
 .page-head h1 { font-size: 14px; font-weight: 500; line-height: 1.3; }
 .main-navigation { gap: var(--space-1); }
-.main-navigation a { min-width: 80px; height: var(--size-control); min-height: var(--size-control); padding: 0 var(--space-4); border-radius: var(--radius-pill); color: var(--color-ink); font-size: 14px; font-weight: 500; }
-.main-navigation a:hover { background: color-mix(in srgb, var(--color-ink) 6%, transparent); }
-.main-navigation a[aria-current="page"] { background: var(--color-ink); color: var(--color-ink-inverse); }
-.main-navigation .settings-entry { min-width: 0; width: var(--size-control); padding: 0; margin-left: var(--space-2); }
+/* Page destinations share a single glass indicator and preserve native link behavior. */
+.main-navigation-track { display: inline-flex; align-items: center; padding: var(--space-1); border-radius: var(--radius-pill); }
+.main-navigation-track a { min-width: 72px; height: var(--size-control-sm); min-height: var(--size-control-sm); padding: 0 14px; border-radius: var(--radius-pill); color: var(--color-ink-muted); font-size: 13px; font-weight: 600; transition: color 200ms; }
+.main-navigation-track a:hover, .main-navigation-track a[aria-current="page"] { background: transparent; color: var(--color-ink); }
+.main-navigation .settings-entry { margin-left: var(--space-2); }
 @media (max-width: 47.5rem) {
   .page-head { padding: var(--space-2) var(--space-4); }
-  .main-navigation a { min-width: 0; padding: 0 var(--space-3); }
+  .main-navigation-track a { min-width: 0; padding: 0 var(--space-3); }
   .today-task { flex-wrap: wrap; }
   .today-task-trailing { margin-left: calc(var(--size-control-sm) + var(--space-3)); }
 }
@@ -1908,7 +1916,10 @@ path.tree-bark { fill: none; stroke: var(--tree-stroke); }
 @media (max-width: 81.25rem) {
   .day-selector { gap: var(--space-1); margin: 0 0 var(--space-3); }
   .day-choice { border: 1px solid var(--color-line); border-radius: var(--radius-sm); background: var(--color-surface-raised); color: var(--color-ink); }
-  .day-choice-on { border-color: var(--color-ink); background: var(--color-ink); color: var(--color-ink-inverse); }
+  /* The selected day's ink pill is the GlassLens highlight; it swells into glass on a change. */
+  .day-choice-on { border-color: transparent; color: var(--color-ink-inverse); }
+  .day-choice-pill { border-radius: var(--radius-sm); background: var(--color-ink); }
+  [data-glass-traveling] .day-choice-on, .day-selector[data-glass-traveling] .day-choice-on { color: var(--color-ink); }
 }
 
 /* Today: Earlier unfinished (B1), Figma S1 "partial · earlier unfinished" 32:1888. */

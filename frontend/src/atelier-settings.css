@@ -557,7 +557,7 @@ section.bcourses:not([hidden]) { max-width: none; }
 
 /* ---------- Buttons (Figma Button 4:130): primary accent, secondary raised, tertiary text ---------- */
 
-:is(.settings-shell, .bcourses, .connection-dialog.atelier-dialog) :is(button, a.settings-action-link) {
+:is(.settings-shell, .bcourses, .connection-dialog.atelier-dialog) :is(button:not([data-slot]), a.settings-action-link:not([data-slot])) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -580,7 +580,7 @@ section.bcourses:not([hidden]) { max-width: none; }
   white-space: normal;
 }
 
-:is(.settings-shell, .bcourses, .connection-dialog.atelier-dialog) :is(button.secondary, a.settings-action-link) {
+:is(.settings-shell, .bcourses, .connection-dialog.atelier-dialog) :is(button.secondary, a.settings-action-link:not([data-slot])) {
   border: 1px solid var(--color-line-strong);
   background: var(--color-surface-raised);
   color: var(--color-ink);
@@ -602,17 +602,17 @@ section.bcourses:not([hidden]) { max-width: none; }
 }
 
 /* Disabled primary: sunken fill with muted label (Figma Button 4:130 Disabled). */
-:is(.settings-shell, .connection-dialog.atelier-dialog) button:not(.secondary):not(.link):not(.settings-danger):not(.settings-row):disabled {
+:is(.settings-shell, .connection-dialog.atelier-dialog) button:not([data-slot]):not(.secondary):not(.link):not(.settings-danger):not(.settings-row):disabled {
   background: var(--color-surface-sunken);
   color: var(--color-ink-muted);
   opacity: 1;
 }
 
-:is(.settings-shell, .bcourses, .connection-dialog.atelier-dialog) button:hover:not(:disabled) {
+:is(.settings-shell, .bcourses, .connection-dialog.atelier-dialog) button:not([data-slot]):hover:not(:disabled) {
   background: color-mix(in srgb, var(--color-accent) 88%, var(--color-ink));
 }
 
-:is(.settings-shell, .bcourses, .connection-dialog.atelier-dialog) :is(button.secondary, a.settings-action-link):hover:not(:disabled) {
+:is(.settings-shell, .bcourses, .connection-dialog.atelier-dialog) :is(button.secondary, a.settings-action-link:not([data-slot])):hover:not(:disabled) {
   background: color-mix(in srgb, var(--color-ink) 6%, var(--color-surface-raised));
 }
 

@@ -5,6 +5,7 @@ import {
   type HistoricalTask, type Planning, type Task,
 } from "./api";
 import "./atelier-plan-order.css";
+import { TintedButton } from "./TintedButton";
 
 type Run = (work: () => Promise<unknown>, done: string) => Promise<void>;
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeZone: "UTC" });
@@ -58,7 +59,7 @@ function EndWeek({ week, onRun, locked, onClosed }: { week: string; onRun: Run; 
   }
   const tasks = new Map(preview?.snapshot.tasks.map((task) => [task.id, task]));
   return <div className="week-actions atelier-week-actions">
-    <button ref={endWeekTrigger} type="button" className="secondary atelier-week-trigger" disabled={busy || locked} onClick={() => void review()}>{busy ? "Working…" : preview ? "Refresh end-week preview" : "End Week"}</button>
+    <TintedButton tone="surface" ref={endWeekTrigger} className="atelier-week-trigger" disabled={busy || locked} onClick={() => void review()}>{busy ? "Working…" : preview ? "Refresh end-week preview" : "End Week"}</TintedButton>
     {preview ? <section className="week-review atelier-review-card" aria-label="End week preview">
       <h3>Review before closing</h3>
       <p>{showDate(preview.snapshot.week_start)} – {showDate(preview.snapshot.week_end)}</p>
@@ -145,7 +146,7 @@ function Carryover({ week, onRun, locked, openOnMount = false }: { week: string;
     finally { setBusy(false); }
   }
   return <div className="week-actions atelier-week-actions">
-    <button type="button" className="secondary atelier-week-trigger" disabled={busy || locked} onClick={() => void load()}>{busy ? "Working…" : options ? "Refresh carryover choices" : "Carry unfinished work"}</button>
+    <TintedButton tone="surface" className="atelier-week-trigger" disabled={busy || locked} onClick={() => void load()}>{busy ? "Working…" : options ? "Refresh carryover choices" : "Carry unfinished work"}</TintedButton>
     {options ? <section className="week-review atelier-review-card" aria-label="Carryover choices">
       <h3>Choose unfinished work to carry over</h3>
       <p>Destination: {showDate(options.destination_start)} – {showDate(options.destination_end)}.</p>

@@ -63,11 +63,11 @@ def open_forest(page) -> None:
     expect = playwright_sync.expect
     page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Stats", exact=True).click()
     stats = page.get_by_role("region", name="Statistics", exact=True)
-    switch = stats.get_by_role("group", name="Stats view").get_by_role("button", name="Forest", exact=True)
+    switch = stats.get_by_role("radiogroup", name="Stats view").get_by_role("radio", name="Forest", exact=True)
     expect(switch).to_be_visible()
-    if switch.get_attribute("aria-pressed") != "true":
+    if switch.get_attribute("aria-checked") != "true":
         switch.click()
-    stats.get_by_label("Day range").select_option("all")
+    stats.get_by_role("radiogroup", name="Day range").get_by_role("radio", name="All time", exact=True).click()
     expect(page.get_by_role("region", name="Forest collection")).to_be_visible()
 
 
@@ -110,12 +110,12 @@ def test_project_task_subtask_journey_survives_restart(browser, evidence: Path, 
         page.get_by_role("button", name="Add project", exact=True).click()
         expect(page.get_by_role("heading", name="Math 55")).to_be_visible()
         page.get_by_role("button", name="Rename “Math 55”").click()
-        page.get_by_label("Rename “Math 55”").fill("Math 55 — Honors")
+        page.get_by_role("textbox", name="Rename “Math 55”", exact=True).fill("Math 55 — Honors")
         page.get_by_role("button", name="Save name").click()
         expect(page.get_by_role("heading", name="Math 55 — Honors")).to_be_visible()
 
         page.get_by_role("button", name="+ Add task", exact=True).click()
-        page.get_by_label("Title").first.fill("Write PS7")
+        page.get_by_label("Title", exact=True).first.fill("Write PS7")
         page.get_by_label("Deadline").first.fill("2099-10-20")
         page.get_by_label("Estimate (minutes)").first.fill("90")
         page.get_by_label("Notes").first.fill("Ch.4 and Ch.5 exercises.")
@@ -126,7 +126,7 @@ def test_project_task_subtask_journey_survives_restart(browser, evidence: Path, 
 
         for subtask in ("read ch.4", "draft the proof"):
             page.get_by_role("button", name="Add subtask").first.click()
-            page.get_by_label("Title").last.fill(subtask)
+            page.get_by_label("Title", exact=True).last.fill(subtask)
             page.get_by_role("button", name="Add subtask").last.click()
             expect(page.get_by_text(subtask, exact=True)).to_be_visible()
 
@@ -149,7 +149,7 @@ def test_project_task_subtask_journey_survives_restart(browser, evidence: Path, 
         child_row.get_by_label("read ch.4", exact=True).click()
         expect(child_row.get_by_label("read ch.4", exact=True)).not_to_be_checked()
         child_row.get_by_role("button", name="Edit", exact=True).click()
-        child_row.get_by_label("Title").fill("read ch.4 carefully")
+        child_row.get_by_label("Title", exact=True).fill("read ch.4 carefully")
         child_row.get_by_label("Notes").fill("Check definitions.")
         child_row.get_by_label("Deadline").fill("2099-10-19")
         child_row.get_by_label("Estimate (minutes)").fill("25")
@@ -218,7 +218,7 @@ def test_project_task_subtask_journey_survives_restart(browser, evidence: Path, 
         expect(page.get_by_text("1 of 2 work items complete")).to_be_visible()
         page.get_by_label("draft the proof", exact=True).click()
         page.get_by_role("button", name="Add subtask", exact=True).click()
-        page.get_by_label("Title").last.fill("Additional parent work")
+        page.get_by_label("Title", exact=True).last.fill("Additional parent work")
         page.get_by_role("button", name="Add subtask", exact=True).last.click()
         expect(page.get_by_text("2 of 3 subtasks done")).to_be_visible()
         expect(page.get_by_label("Write PS7", exact=True)).not_to_be_checked()
@@ -248,10 +248,10 @@ def test_project_task_subtask_journey_survives_restart(browser, evidence: Path, 
 
         service.kill()
         page.get_by_role("button", name="+ Add task", exact=True).click()
-        page.get_by_label("Title").first.fill("Saved while offline?")
+        page.get_by_label("Title", exact=True).first.fill("Saved while offline?")
         page.get_by_role("button", name="Add task").click()
         expect(page.get_by_role("alert").first).to_contain_text("Cannot reach the BearPlans service")
-        expect(page.get_by_label("Title").first).to_have_value("Saved while offline?")
+        expect(page.get_by_label("Title", exact=True).first).to_have_value("Saved while offline?")
         page.screenshot(path=evidence / "06-service-down.png")
     finally:
         service.kill()
@@ -269,11 +269,11 @@ def test_long_text_layout_and_keyboard_creation(browser, evidence: Path, tmp_pat
         page.get_by_label("New project").press("Enter")
         expect(page.get_by_role("heading", name="P" * 100)).to_be_visible()
         page.get_by_role("button", name="+ Add task", exact=True).click()
-        page.get_by_label("Title").fill("T" * 200)
+        page.get_by_label("Title", exact=True).fill("T" * 200)
         page.get_by_label("Notes").fill("N" * 2000)
-        page.get_by_label("Title").press("Enter")
+        page.get_by_label("Title", exact=True).press("Enter")
         expect(page.get_by_label("T" * 200, exact=True)).to_be_visible()
-        expect(page.get_by_label("Title")).to_have_count(0)
+        expect(page.get_by_label("Title", exact=True)).to_have_count(0)
         expect(page.get_by_role("button", name="+ Add task", exact=True)).to_be_focused()
         for width in (1280, 375):
             page.set_viewport_size({"width": width, "height": 900})

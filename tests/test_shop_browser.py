@@ -49,7 +49,8 @@ def test_shop_lost_response_reload_stale_balance_species_and_restart(browser, ev
         expect(shop.get_by_role("button", name="Buy Cherry for 120 coins", exact=True)).to_be_disabled()
         # The saved session card comes first; choosing a task shows the species picker.
         expect(page.get_by_role("region", name="Saved session outcome", exact=True)).to_be_visible()
-        page.get_by_label("Task to track", exact=True).select_option(task.id)
+        page.get_by_role("combobox", name="Task to track", exact=True).click()
+        page.get_by_role("option").filter(has_text=task.title).click()
         expect(page.get_by_label("Tree species", exact=True)).to_have_value("pine")
         tasks_before = http_json("GET", service.url + "/api/tasks")[1]
         initial_shop = http_json("GET", service.url + "/api/shop")[1]
@@ -142,7 +143,8 @@ def test_shop_lost_response_reload_stale_balance_species_and_restart(browser, ev
         # and locked into a real new countdown. Early finish saves it and 0 coins.
         page.bring_to_front()
         page.set_viewport_size({"width": 1440, "height": 1000})
-        page.get_by_label("Task to track", exact=True).select_option(task.id)
+        page.get_by_role("combobox", name="Task to track", exact=True).click()
+        page.get_by_role("option").filter(has_text=task.title).click()
         page.get_by_label("Duration (minutes)", exact=True).fill("1")
         species = page.get_by_label("Tree species", exact=True)
         expect(species.get_by_role("option", name="Birch", exact=True)).to_have_count(1)

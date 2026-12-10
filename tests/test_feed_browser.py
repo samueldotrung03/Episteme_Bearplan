@@ -85,3 +85,35 @@ def test_feed_is_the_landing_screen_with_review_order_and_manual_run(browser, ev
     finally:
         context.close()
         service.stop()
+
+
+def test_navigation_lens_tracks_grab_and_commits_on_release(browser, tmp_path):
+    expect = playwright_sync.expect
+    service = Service(tmp_path / "navigation", free_port()).start()
+    page = browser.new_page(viewport={"width": 640, "height": 900}, reduced_motion="reduce")
+    try:
+        page.goto(service.url)
+        nav = page.get_by_role("navigation", name="Main navigation")
+        feed = nav.get_by_role("link", name="Feed")
+        stats = nav.get_by_role("link", name="Stats")
+        lens = nav.locator(".app-navigation-glass")
+        expect(feed).to_have_attribute("aria-current", "page")
+        start = lens.bounding_box()
+        target = stats.bounding_box()
+        assert start and target
+        x, y = start["x"] + 9, start["y"] + start["height"] / 2
+        page.mouse.move(x, y)
+        page.mouse.down()
+        for offset in (22, 12):
+            page.mouse.move(x + offset, y)
+            assert abs(lens.bounding_box()["x"] - start["x"] - offset) < 1.5
+        expect(feed).to_have_attribute("aria-current", "page")
+        page.mouse.move(target["x"] + target["width"] / 2, y)
+        page.mouse.up()
+        expect(stats).to_have_attribute("aria-current", "page")
+        stats.press("Home")
+        expect(feed).to_be_focused()
+        expect(feed).to_have_attribute("aria-current", "page")
+    finally:
+        page.close()
+        service.stop()

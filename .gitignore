@@ -25,3 +25,9 @@ sleep-probe-*.jsonl
 # Private API keys and tokens (never commit)
 .secrets/
 *.secrets.env
+
+# Desktop shell (Electron)
+desktop/node_modules/
+desktop/out/
+desktop/desktop.json
+desktop/icon.icns

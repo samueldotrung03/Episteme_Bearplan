@@ -32,6 +32,18 @@ import { readPendingCapture } from "./taskCaptureRecovery";
 import { useResolvedAppearance } from "./appearance";
 import { PRIMARY_BRAND_LOGOS } from "./assets/logos";
 import "./atelier-projects-drawer.css";
+import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassTabs } from "@/components/liquid-glass";
+import { GLASS_HIGHLIGHT, GLASS_INK, GLASS_SURFACE } from "./glassTheme";
+import { NavigationTrack } from "./NavigationTrack";
+import { TintedButton } from "./TintedButton";
+import { GlassTextField } from "./GlassTextField";
+
+const NAV_DESTINATIONS = [
+  { id: "feed", label: "Feed" }, { id: "plan", label: "Plan" }, { id: "track", label: "Track" },
+  { id: "stats", label: "Stats" }, { id: "assistant", label: "Assistant" },
+] as const;
+const PLAN_VIEW_OPTIONS = [{ value: "today", label: "Today" }, { value: "week", label: "Week" }] as const;
+const PROJECT_LIST_OPTIONS = [{ value: "active", label: "Active" }, { value: "done", label: "Done" }] as const;
 
 const dueOn = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeZone: "UTC" });
 const planDateLabel = new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });
@@ -106,6 +118,7 @@ export default function App() {
   const planning = usePlanning();
   const timer = useCountdown();
   const [screen, setScreen] = useState(readScreen);
+  const navCurrent = NAV_DESTINATIONS.some((item) => item.id === screen) ? screen : null;
   const [board, setBoard] = useState<"today" | "week">("today");
   const [projectsOpen, setProjectsOpen] = useState(false);
   const [projectListMode, setProjectListMode] = useState<"active" | "done">("active");
@@ -167,7 +180,7 @@ export default function App() {
     focusAfterProjects.current = null;
     const active = document.activeElement;
     if (active instanceof HTMLElement && active !== document.body && !active.closest("[hidden], [inert], [aria-hidden='true']")) return;
-    focusPlanControl(visiblePlanControl(".plan-navigation button[aria-pressed='true']"));
+    focusPlanControl(visiblePlanControl(".plan-navigation [role='radio'][aria-checked='true']"));
   }, [projectsOpen, board]);
   const settingsEntry = useRef<HTMLAnchorElement>(null);
   const settingsHeading = useRef<HTMLHeadingElement>(null);
@@ -198,6 +211,13 @@ export default function App() {
   const [addingProject, setAddingProject] = useState(false);
   const [savingProject, setSavingProject] = useState(false);
   const addProjectTrigger = useRef<HTMLButtonElement>(null);
+  const focusSavedProject = useRef(false);
+  useLayoutEffect(() => {
+    if (focusSavedProject.current && !addingProject && !savingProject) {
+      focusSavedProject.current = false;
+      addProjectTrigger.current?.focus({ preventScroll: true });
+    }
+  }, [addingProject, savingProject]);
   const renameProjectTrigger = useRef<HTMLButtonElement>(null);
   const [mutations, setMutations] = useState(0);
   const taskRequest = useRef<AbortController | null>(null);
@@ -458,27 +478,30 @@ export default function App() {
         return earlier ? /earlier (today|on )/.test(label) : /later (today|on )/.test(label);
       });
       event.preventDefault();
-      if (button && !button.disabled) button.click();
+      if (button && !button.disabled && button.getAttribute("aria-disabled") !== "true") button.click();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, []);
 
   function viewSwitch() {
-    return <div className="segmented">
-      <button type="button" aria-pressed={board === "today" && !projectsOpen} onClick={() => showBoard("today")}>Today</button>
-      <button type="button" aria-pressed={board === "week" && !projectsOpen} onClick={() => showBoard("week")}>Week</button>
-    </div>;
+    return <GlassTabs
+      aria-label="Plan view"
+      className="plan-view-tabs"
+      highlightClassName={GLASS_HIGHLIGHT}
+      value={projectsOpen ? null : board}
+      onValueChange={(next) => showBoard(next)}
+      options={PLAN_VIEW_OPTIONS}
+    />;
   }
   function projectsButton() {
-    return <button type="button" className="button-secondary" aria-pressed={projectsOpen} onClick={openProjects}>
-      <span className="icon icon-folder" aria-hidden="true" />Projects
-    </button>;
+    return <GlassButton material="tinted" className={GLASS_SURFACE} aria-pressed={projectsOpen} onClick={openProjects}
+      icon={<span className="icon icon-folder" aria-hidden="true" />} iconPosition="start">Projects</GlassButton>;
   }
   function addTaskButton() {
-    return <button type="button" className="button-secondary plan-add-task" aria-haspopup="dialog" onClick={(event) => addTaskFromPlan(event.currentTarget)}>
-      <span className="icon icon-plus" aria-hidden="true" />Add task
-    </button>;
+    return <GlassButton material="tinted" className={`plan-add-task ${GLASS_INK}`} aria-haspopup="dialog"
+      icon={<span className="icon icon-plus" aria-hidden="true" />} iconPosition="start"
+      onClick={(event) => addTaskFromPlan(event.currentTarget)}>Add task</GlassButton>;
   }
   // Drawer copy. The page header is inert while the drawer is open, so this
   // stays the only visible Plan views navigation.
@@ -507,9 +530,11 @@ export default function App() {
     const plan = planning.plan;
     const onWeek = board === "week" && !projectsOpen;
     return <nav className="week-navigation" aria-label="Week navigation" aria-hidden={onWeek ? undefined : true} inert={onWeek ? undefined : true}>
-      <button type="button" className="icon-button" aria-label="Previous week" title="Previous week" disabled={!plan || planning.loading} onClick={() => { if (plan) void planning.navigate(addDays(plan.week_start, -7)); }}><span className="icon icon-chevron-left" aria-hidden="true" /></button>
-      <button type="button" className="button-secondary" disabled={planning.loading} onClick={() => void planning.navigate(undefined)}>Back to this week</button>
-      <button type="button" className="icon-button" aria-label="Next week" title="Next week" disabled={!plan || planning.loading} onClick={() => { if (plan) void planning.navigate(addDays(plan.week_start, 7)); }}><span className="icon icon-chevron-right" aria-hidden="true" /></button>
+      <GlassButtonGroup aria-label="Change week" className={GLASS_SURFACE}>
+        <GlassButtonGroupItem aria-label="Previous week" title="Previous week" disabled={!plan || planning.loading} onClick={() => { if (plan) void planning.navigate(addDays(plan.week_start, -7)); }}><span className="icon icon-chevron-left" aria-hidden="true" /></GlassButtonGroupItem>
+        <GlassButtonGroupItem disabled={planning.loading} onClick={() => void planning.navigate(undefined)}>Back to this week</GlassButtonGroupItem>
+        <GlassButtonGroupItem aria-label="Next week" title="Next week" disabled={!plan || planning.loading} onClick={() => { if (plan) void planning.navigate(addDays(plan.week_start, 7)); }}><span className="icon icon-chevron-right" aria-hidden="true" /></GlassButtonGroupItem>
+      </GlassButtonGroup>
     </nav>;
   }
 
@@ -544,12 +569,19 @@ export default function App() {
       <header className="page-head">
         <div className="app-brand"><BrandMark /><h1>BearPlans</h1></div>
         <nav className="main-navigation" aria-label="Main navigation">
-          <a href="#feed" aria-current={screen === "feed" ? "page" : undefined} onClick={() => setScreen("feed")}>Feed</a>
-          <a href="#plan" aria-current={screen === "plan" ? "page" : undefined} onClick={() => setScreen("plan")}>Plan</a>
-          <a href="#track" aria-current={screen === "track" ? "page" : undefined} onClick={() => openTrack()}>Track</a>
-          <a href="#stats" aria-current={screen === "stats" ? "page" : undefined} onClick={() => setScreen("stats")}>Stats</a>
-          <a href="#assistant" aria-current={screen === "assistant" ? "page" : undefined} onClick={() => setScreen("assistant")}>Assistant</a>
-          <a ref={settingsEntry} className="settings-entry" href="#settings" aria-current={screen === "settings" || screen === "bcourses" ? "page" : undefined} onClick={openSettings} aria-label="Settings" title="Settings"><span className="icon icon-settings" aria-hidden="true" /></a>
+          <NavigationTrack current={navCurrent}>
+            {NAV_DESTINATIONS.map(({ id, label }) => {
+              const current = navCurrent === id;
+              return <a key={id} href={`#${id}`} draggable={false} aria-current={current ? "page" : undefined}
+                className="main-navigation-tab relative"
+                onClick={() => { if (id === "track") openTrack(); else setScreen(id); }}>
+                <span className="relative z-20">{label}</span>
+              </a>;
+            })}
+          </NavigationTrack>
+          <GlassButton asChild material="tinted" className={`settings-entry ${GLASS_SURFACE} w-10 !px-0`}>
+          <a ref={settingsEntry} href="#settings" aria-current={screen === "settings" || screen === "bcourses" ? "page" : undefined} onClick={openSettings} aria-label="Settings" title="Settings"><span className="icon icon-settings" aria-hidden="true" /></a>
+          </GlassButton>
         </nav>
       </header>
 
@@ -597,7 +629,7 @@ export default function App() {
         <div className="projects-drawer">
           <header className="projects-drawer-header">
             <h2 id="projects-heading" className="plan-title">Projects</h2>
-            <button ref={closeProjectsButton} type="button" className="button-secondary" onClick={closeProjects}>Close projects</button>
+            <GlassButton ref={closeProjectsButton} material="tinted" className={GLASS_SURFACE} onClick={closeProjects}>Close projects</GlassButton>
             {planControls()}
           </header>
           <div className="projects-drawer-column">
@@ -647,9 +679,8 @@ export default function App() {
                       </button>
                     )
                   ) : null}
-                  <button ref={addProjectTrigger} type="button" className="button-secondary" aria-expanded={addingProject} disabled={savingProject} onClick={() => setAddingProject((open) => !open)}>
-                    <span className="icon icon-plus" aria-hidden="true" /><span className="visually-hidden">+</span>{" "}Add project
-                  </button>
+                  <TintedButton tone="surface" ref={addProjectTrigger} aria-expanded={addingProject} disabled={savingProject} onClick={() => setAddingProject((open) => !open)}
+                    icon={<span className="icon icon-plus" aria-hidden="true" />} iconPosition="start"><span className="visually-hidden">+</span>{" "}Add project</TintedButton>
                   {addingProject ? <TextForm
                     label="New project"
                     placeholder="Add a project"
@@ -662,9 +693,9 @@ export default function App() {
                         const project = await createProject(name);
                         setProjects((current) => [...(current ?? []), project]);
                         setSelectedId(project.id);
+                        focusSavedProject.current = true;
                         setAddingProject(false);
                         setStatus(`Added project “${project.name}”.`);
-                        requestAnimationFrame(() => addProjectTrigger.current?.focus());
                       } finally {
                         setSavingProject(false);
                       }
@@ -682,11 +713,17 @@ export default function App() {
               <h2 ref={tasksHeading} tabIndex={-1} id="tasks-heading">{selected.name}</h2>
               {progress ? <p className="muted">{progress.completed} of {progress.total} work items complete</p> : null}
               </div>
-              <div className="segmented projects-task-filter" role="group" aria-label="Tasks to show">
-                <button type="button" className="projects-filter-active" title="Active" aria-pressed={projectListMode === "active"} onClick={() => setProjectListMode("active")} />
-                <button type="button" className="projects-filter-done" title="Done" aria-pressed={projectListMode === "done"} onClick={() => setProjectListMode("done")} />
-              </div>
-              <button ref={addTaskTrigger} type="button" className="button-ink" aria-haspopup="dialog" disabled={tasks === null || Boolean(loadError)} onClick={() => openTaskDraftFor(selected.id, addTaskTrigger.current)}><span className="icon icon-plus" aria-hidden="true" />{taskDraftProjects.includes(selected.id) ? "Continue task draft" : <><span className="visually-hidden">+</span>{" "}Add task</>}</button>
+              <GlassTabs
+                aria-label="Tasks to show"
+                className="projects-task-filter"
+                highlightClassName={GLASS_HIGHLIGHT}
+                value={projectListMode}
+                onValueChange={setProjectListMode}
+                options={PROJECT_LIST_OPTIONS}
+              />
+              <GlassButton ref={addTaskTrigger} material="tinted" className={`projects-add-task ${GLASS_INK}`} aria-haspopup="dialog" disabled={tasks === null || Boolean(loadError)}
+                icon={<span className="icon icon-plus" aria-hidden="true" />} iconPosition="start"
+                onClick={() => openTaskDraftFor(selected.id, addTaskTrigger.current)}>{taskDraftProjects.includes(selected.id) ? "Continue task draft" : <><span className="visually-hidden">+</span>{" "}Add task</>}</GlassButton>
               </div>
               {projectListMode === "done" ? <ProjectsDone view={<DoneView
                 doneWeeks={planning.plan?.done_weeks ?? []}
@@ -876,10 +913,13 @@ function TaskRow({
         ref={checkboxRef}
         id={`done-${task.id}`}
         checked={task.completed}
-        disabled={derived || busy || locked}
+        disabled={derived || (locked && !busy)}
+        aria-disabled={busy || undefined}
+        onClick={(event) => { if (busy) event.preventDefault(); }}
         title={hint}
         aria-describedby={derived ? `derived-${task.id}` : undefined}
         onChange={async (event) => {
+          if (busy || locked) return;
           const restoreFocus = document.activeElement === event.currentTarget;
           setBusy(true);
           setError(null);
@@ -995,12 +1035,14 @@ function TaskForm({
     <form className="task-form" onSubmit={handleSubmit}>
       <div className="field">
         <label htmlFor={`title-${uid}`}>Title</label>
-        <input
+        <GlassTextField
+          className="w-full"
+          clearLabel="Clear title"
           id={`title-${uid}`}
           autoFocus={autoFocusTitle}
           ref={titleRef}
           value={title}
-          onChange={(event) => setTitle(event.target.value)}
+          onValueChange={setTitle}
           aria-invalid={tooLong || error ? true : undefined}
           required
         />
@@ -1046,7 +1088,7 @@ function TaskForm({
           </button>
         ) : null}
         {onCancel ? <button type="button" className="link button-secondary" disabled={busy} onClick={onCancel}>Cancel</button> : null}
-        <button type="submit" className="button-primary" disabled={!trimmed || tooLong || busy}>{busy ? "Saving…" : submitLabel}</button>
+        <TintedButton tone="accent" type="submit" disabled={!trimmed || tooLong || busy}>{busy ? "Saving…" : submitLabel}</TintedButton>
       </div>
       {confirmRemoval && onRemove ? (
         <div className="confirm-removal">
@@ -1110,8 +1152,8 @@ function TextForm({
     >
       <label htmlFor={id}>{label}</label>
       <div className="field-row">
-        <input autoFocus id={id} value={value} placeholder={placeholder} maxLength={maxLength * 2} onChange={(event) => setValue(event.target.value)} />
-        <button type="submit" className="button-ink" disabled={!trimmed || tooLong || busy}>{submitLabel}</button>
+        <GlassTextField className="text-form-glass" clearLabel="Clear project name" autoFocus id={id} value={value} placeholder={placeholder} maxLength={maxLength * 2} onValueChange={setValue} />
+        <TintedButton tone="ink" type="submit" disabled={!trimmed || tooLong || busy}>{submitLabel}</TintedButton>
         {onCancel ? <button type="button" className="link button-secondary" disabled={busy} onClick={onCancel}>Cancel</button> : null}
       </div>
       {tooLong ? <p className="error">Keep this to {maxLength} characters or fewer.</p> : null}

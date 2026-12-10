@@ -24,6 +24,23 @@ if (typeof window.matchMedia !== "function") {
   });
 }
 
+// jsdom has no Web Animations API. The Liquid Glass kit shakes an invalid GlassInput
+// (Element.animate, document.timeline) and waits out a select's close (getAnimations).
+if (typeof Element.prototype.animate !== "function") {
+  Element.prototype.animate = function () { return { cancel() {}, finish() {}, playState: "finished", currentTime: 0, startTime: null, finished: Promise.resolve() } as unknown as Animation; };
+}
+if (!("getAnimations" in Element.prototype)) Object.defineProperty(Element.prototype, "getAnimations", { configurable: true, value: () => [] });
+if (!("timeline" in document)) Object.defineProperty(document, "timeline", { configurable: true, value: { currentTime: null } });
+
+// jsdom has no ResizeObserver; the Liquid Glass kit measures its controls with one.
+if (typeof globalThis.ResizeObserver !== "function") {
+  globalThis.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver;
+}
+
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();

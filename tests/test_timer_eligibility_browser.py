@@ -28,10 +28,15 @@ def test_weekly_entry_completed_choices_stale_start_and_active_completion(browse
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto(service.url + "/#track")
-        selector = page.get_by_label("Task to track", exact=True)
+        selector = page.get_by_role("combobox", name="Task to track", exact=True)
         expect(selector).to_be_enabled()
-        expect(selector.locator("option")).to_have_count(3)
-        assert set(selector.locator("option").evaluate_all("items => items.map(item => item.value)")) == {"", planned["id"], unplanned["id"]}
+        selector.click()
+        options = page.get_by_role("listbox").get_by_role("option")
+        expect(options).to_have_count(3)
+        expect(options.filter(has_text=planned["title"])).to_have_count(1)
+        expect(options.filter(has_text=unplanned["title"])).to_have_count(1)
+        expect(page.get_by_role("option", name="Choose a task or subtask", exact=True)).to_be_visible()
+        page.keyboard.press("Escape")
         page.screenshot(path=evidence / "eligibility-01-choices-wide.png", full_page=True)
 
         page.get_by_role("link", name="Plan", exact=True).click()
@@ -39,7 +44,7 @@ def test_weekly_entry_completed_choices_stale_start_and_active_completion(browse
         completed_row = page.locator(".tasks > .task").filter(has=page.get_by_label(done["title"], exact=True))
         expect(completed_row.get_by_role("button", name="Start tracking", exact=True)).to_have_count(0)
         expect(completed_row).not_to_contain_text("Reopen this task")
-        page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Week", exact=True).click()
+        page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Week", exact=True).click()
         card = page.locator(".week-board .planned-card").filter(has_text=planned["title"])
         completed_card = page.locator(".week-board .planned-card").filter(has_text=done["title"])
         expect(completed_card.get_by_role("button", name="Start tracking", exact=True)).to_have_count(0)
@@ -49,18 +54,19 @@ def test_weekly_entry_completed_choices_stale_start_and_active_completion(browse
         expect(start).to_be_focused()
         page.screenshot(path=evidence / "eligibility-02-board-wide.png", full_page=True)
         page.keyboard.press("Enter")
-        expect(selector).to_have_value(planned["id"])
+        expect(selector).to_contain_text(planned["title"])
         page.get_by_label("Duration (minutes)").fill("1")
         page.get_by_role("button", name="Start focus", exact=True).focus()
         page.keyboard.press("Enter")
         current = page.get_by_role("region", name="Current session")
         expect(current).to_contain_text(planned["title"])
         _, started = http_json("GET", service.url + "/api/timer")
+        assert started["active_session"]["task_id"] == planned["id"]
         session_id = started["active_session"]["id"]
 
         # Local completion saves the tracked child's session with confirmed time.
         page.get_by_role("link", name="Plan", exact=True).click()
-        page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Week", exact=True).click()
+        page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Week", exact=True).click()
         card.get_by_role("checkbox").click()
         expect(card.get_by_role("checkbox")).to_be_checked()
         expect(page.get_by_label(parent["title"], exact=True)).to_be_checked()
@@ -68,7 +74,10 @@ def test_weekly_entry_completed_choices_stale_start_and_active_completion(browse
         page.get_by_role("link", name="Track", exact=True).click()
         expect(page.get_by_role("region", name="Saved session outcome")).to_contain_text(planned["title"])
         expect(current).to_have_count(0)
-        expect(selector.locator(f'option[value="{planned["id"]}"]')).to_have_count(0)
+        selector.click()
+        expect(options.filter(has_text=planned["title"])).to_have_count(0)
+        expect(options.filter(has_text=unplanned["title"])).to_be_visible()
+        page.keyboard.press("Escape")
         page.set_viewport_size({"width": 375, "height": 850})
         assert no_horizontal_overflow(page)
         _, saved = http_json("GET", service.url + "/api/timer")
@@ -79,14 +88,15 @@ def test_weekly_entry_completed_choices_stale_start_and_active_completion(browse
 
         # The tab has an eligible choice loaded, then another tab completes it.
         # Backend rejects the stale choice, UI refreshes it, and duration is kept.
-        selector.select_option(unplanned["id"])
+        selector.click()
+        page.get_by_role("option").filter(has_text=unplanned["title"]).click()
         page.get_by_label("Duration (minutes)").fill("17")
         other = context.new_page()
         response = other.request.put(service.url + f"/api/tasks/{unplanned['id']}/completion", data={"complete": True})
         assert response.ok
         page.get_by_role("button", name="Start focus", exact=True).click()
         expect(page.get_by_role("alert").filter(has_text="This task is complete")).to_be_visible()
-        expect(selector.locator("option")).to_have_count(1)
+        expect(selector).to_be_disabled()
         expect(page.get_by_label("Duration (minutes)")).to_have_value("17")
         expect(page.get_by_role("button", name="Start focus", exact=True)).to_be_disabled()
         expect(page.get_by_text("No incomplete tasks to track", exact=False)).to_be_visible()
@@ -102,9 +112,9 @@ def test_weekly_entry_completed_choices_stale_start_and_active_completion(browse
         # untasked fallback. The completed board remains readable on a narrow view.
         page.reload()
         expect(page.get_by_text("No incomplete tasks to track", exact=False)).to_be_visible()
-        expect(selector.locator("option")).to_have_count(1)
+        expect(selector).to_be_disabled()
         page.get_by_role("link", name="Plan", exact=True).click()
-        page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Week", exact=True).click()
+        page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Week", exact=True).click()
         expect(card.get_by_role("button", name="Start tracking", exact=True)).to_have_count(0)
         assert no_horizontal_overflow(page)
         page.screenshot(path=evidence / "eligibility-05-board-narrow.png", full_page=True)

@@ -7,9 +7,14 @@ import { BCourses } from "./BCourses";
 import { BCoursesConnection } from "./ConnectionPanels";
 import { ConnectionSetup, type SetupProvider } from "./ConnectionSetup";
 import { Google } from "./Google";
-import { applyAppearance, readAppearance, type Appearance } from "./appearance";
+import { applyAppearance, readAppearance, resolvedAppearance, type Appearance } from "./appearance";
+import { GlassTabs } from "@/components/liquid-glass";
+import { Switch } from "@/components/liquid-glass/controls/Switch";
+import { GLASS_HIGHLIGHT } from "./glassTheme";
+import { readGlassMotion, saveGlassMotion, systemReducesMotion, type GlassMotion } from "./motionPreference";
 import { Row, Rows, SettingsGroup, Tile, RowText, syncedAt, type SettingsIcon } from "./SettingsRows";
 import "./atelier-settings.css";
+import { TintedButton } from "./TintedButton";
 
 /* S10 Settings (Figma 121:21066 and its panes). One page: a 224px pane list and a
    flexible pane. Pane changes replace the history entry, so Back to work
@@ -89,20 +94,36 @@ const APPEARANCE_CHOICES: { value: Appearance; label: string }[] = [
 
 function AppearancePane({ headingRef }: { headingRef: React.Ref<HTMLHeadingElement> }) {
   const [choice, setChoice] = useState<Appearance>(() => readAppearance());
+  useEffect(() => {
+    const sync = () => setChoice(readAppearance());
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, []);
+  const [motion, setMotion] = useState<GlassMotion>(() => readGlassMotion());
   const choose = (next: Appearance) => {
     setChoice(next);
     applyAppearance(next);
   };
+  const chooseMotion = (always: boolean) => {
+    const next: GlassMotion = always ? "always" : "system";
+    setMotion(next);
+    saveGlassMotion(next);
+    // The kit reads the motion setting once at start-up.
+    window.location.reload();
+  };
   return <div className="settings-pane-body">
     <PaneTitle headingRef={headingRef}>Appearance</PaneTitle>
     <SettingsGroup footer="System follows this device. Light and Dark stay fixed until you change them.">
-      <fieldset className="appearance-choices">
-        <legend className="visually-hidden">Appearance</legend>
-        {APPEARANCE_CHOICES.map((item) => <label key={item.value} className="appearance-choice">
-          <input type="radio" name="appearance" value={item.value} checked={choice === item.value} onChange={() => choose(item.value)} />
-          {item.label}
-        </label>)}
-      </fieldset>
+      <GlassTabs aria-label="Appearance" className="appearance-tabs" highlightClassName={GLASS_HIGHLIGHT}
+        value={choice} onValueChange={(next) => choose(next as Appearance)} options={APPEARANCE_CHOICES} />
+    </SettingsGroup>
+    <SettingsGroup footer={systemReducesMotion
+      ? "Reduce Motion is on for this Mac, so the glass holds still unless you turn this on. The page reloads to apply it."
+      : "The glass slides and swells as you use it. Turning on Reduce Motion in your Mac's settings stills it unless this is on."}>
+      <div className="appearance-motion">
+        <Switch label="Always animate glass" description="Selections slide between tabs and buttons swell when pressed."
+          checked={motion === "always"} onChange={chooseMotion} theme={resolvedAppearance()} color="#2f6b4f" />
+      </div>
     </SettingsGroup>
   </div>;
 }
@@ -130,7 +151,7 @@ function AssistantPane({ visible, headingRef }: { visible: boolean; headingRef: 
 
   const models = status?.models ?? [];
   const preferred = PREFERRED_MODELS.find((name) => models.some((model) => model.name === name));
-  const check = <button type="button" className="secondary" disabled={loading} onClick={() => setAttempt((value) => value + 1)}>{loading ? "Checking…" : "Check again"}</button>;
+  const check = <TintedButton tone="surface" disabled={loading} onClick={() => setAttempt((value) => value + 1)}>{loading ? "Checking…" : "Check again"}</TintedButton>;
   return <div className="settings-pane-body">
     <PaneTitle headingRef={headingRef}>Assistant</PaneTitle>
     <SettingsGroup label="Model"
@@ -142,7 +163,7 @@ function AssistantPane({ visible, headingRef }: { visible: boolean; headingRef: 
             detail="Install a tools-capable model in Ollama, for example: ollama pull qwen3:8b">{check}</Row>
           : status ? <Row icon="sparkle" title={preferred ?? "No model chosen"}
             detail={preferred ? `Running on this laptop · ${plural(models.length, "model", "models")} installed` : `Choose one of ${plural(models.length, "installed model", "installed models")} in Assistant`}>
-            <a className="settings-action-link" href="#assistant">Choose in Assistant</a>
+            <TintedButton tone="surface" asChild><a className="settings-action-link" href="#assistant">Choose in Assistant</a></TintedButton>
           </Row> : <Row icon="sparkle" title="Checking Ollama…" />}
       </Rows>
     </SettingsGroup>
@@ -172,7 +193,7 @@ function DataPane({ credentials, credentialError, onRetry, headingRef }: {
     <PaneTitle headingRef={headingRef}>Data</PaneTitle>
     {credentialError ? <div className="settings-feedback">
       <p role="alert" className="error settings-callout">Could not read the storage location. {credentialError}</p>
-      <button type="button" className="secondary" onClick={onRetry}>Retry</button>
+      <TintedButton tone="surface" onClick={onRetry}>Retry</TintedButton>
     </div> : null}
     <SettingsGroup label="Storage"
       footer={location ? "BearPlans keeps your tasks, plans, focus history and connection credentials in this folder on this laptop."
@@ -180,7 +201,7 @@ function DataPane({ credentials, credentialError, onRetry, headingRef }: {
       <Rows>
         <Row icon="folder" title={location || !credentials ? "Location" : "Credentials folder"}
           detail={credentials ? <span className="settings-path">{shown}</span> : credentialError ? "Unavailable" : "Checking…"}>
-          {credentials ? <button type="button" className="secondary" onClick={() => void copy()}>Copy path</button> : null}
+          {credentials ? <TintedButton tone="surface" onClick={() => void copy()}>Copy path</TintedButton> : null}
         </Row>
       </Rows>
       {copied ? <p role="status" className="settings-group-footer">{copied}</p> : null}
@@ -311,7 +332,7 @@ export function SettingsScreen({ visible, reviewVisible, headingRef, onBack, onO
     <section className="settings-shell" aria-labelledby="settings-heading" hidden={!visible}>
       <div className="settings-shell-head">
         <h2 id="settings-heading" ref={headingRef} tabIndex={-1}>Settings</h2>
-        <button type="button" className="link" onClick={onBack}>Back to work</button>
+        <TintedButton tone="surface" onClick={onBack}>Back to work</TintedButton>
       </div>
       <div className="settings-body">
         <nav className="settings-nav" aria-label="Settings sections">

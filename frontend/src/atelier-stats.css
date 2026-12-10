@@ -467,20 +467,6 @@
   white-space: nowrap;
 }
 
-.atelier-stats-filter select {
-  width: auto;
-  flex: none;
-  max-width: none;
-  min-height: var(--size-control-sm);
-  padding: 0 var(--space-3);
-  border: 1px solid var(--color-line-strong);
-  border-radius: var(--radius-pill);
-  background: var(--color-surface-raised);
-  color: var(--color-ink);
-  font: inherit;
-  font-weight: 400;
-}
-
 .atelier-stats-chart-scroll.is-wide {
   overflow-x: auto;
 }
@@ -489,31 +475,9 @@
   min-width: calc(var(--bar-count) * 2.75rem + 56px);
 }
 
+/* Liquid Glass tabs (GlassTabs); the kit draws the track, lens and labels. */
 .atelier-stats-switch {
   align-self: center;
-  display: inline-flex;
-  gap: var(--space-1);
-  padding: var(--space-1);
-  border-radius: var(--radius-pill);
-  background: var(--color-surface-sunken);
-}
-
-.atelier-stats-switch button {
-  min-width: 7rem;
-  min-height: var(--size-control);
-  padding: 0 var(--space-4);
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: transparent;
-  color: var(--color-ink);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.atelier-stats-switch button[aria-pressed="true"] {
-  background: var(--stats-state-selected);
 }
 
 .atelier-stats-lower {
@@ -530,13 +494,13 @@
   justify-content: flex-start;
 }
 
+/* Wraps rather than scrolls, so the Day range tabs are never cut off at the edge. */
 .atelier-stats-filters {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-4);
+  gap: var(--space-3) var(--space-5);
   min-width: 0;
-  overflow-x: auto;
 }
 
 .atelier-stats-filters:has(.atelier-stats-projects-menu) {
@@ -553,7 +517,7 @@
   min-width: 0;
 }
 
-.atelier-stats-projects-button,
+.atelier-stats-projects-button:not([data-slot]),
 .atelier-stats-projects-search {
   max-width: 16rem;
   min-width: 9rem;
@@ -567,7 +531,10 @@
   font-weight: 400;
 }
 
-.atelier-stats-projects-button {
+/* The Projects filter is a small glass button; its label ellipsizes past 16rem. */
+.atelier-stats-projects-button[data-slot] { min-width: 7rem; max-width: 16rem; justify-content: space-between; }
+.atelier-stats-projects-chevron { width: 14px; height: 14px; transform: rotate(90deg); opacity: 0.6; }
+.atelier-stats-projects-button:not([data-slot]) {
   width: auto;
   cursor: pointer;
   overflow: hidden;
@@ -707,6 +674,11 @@
 
 .atelier-sessions-refresh {
   flex: none;
+}
+
+/* Glass buttons ([data-slot]) keep the kit's own padding and fill. */
+.atelier-sessions-refresh:not([data-slot]) {
+  flex: none;
   height: var(--size-control-sm);
   padding: 0 var(--space-3);
   border: 0;
@@ -717,7 +689,7 @@
   font-weight: 500;
 }
 
-.atelier-sessions-refresh:hover:not(:disabled) {
+.atelier-sessions-refresh:not([data-slot]):hover:not(:disabled) {
   background: color-mix(in srgb, var(--color-ink) 6%, transparent);
   color: var(--color-ink);
 }
@@ -970,7 +942,7 @@
   gap: var(--space-2);
 }
 
-.atelier-stats button.atelier-stats-button {
+.atelier-stats button.atelier-stats-button:not([data-slot]) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -985,29 +957,32 @@
   text-align: center;
 }
 
-.atelier-stats button.atelier-stats-button-primary {
+.atelier-stats button.atelier-stats-button-primary:not([data-slot]) {
   border: 0;
   background: var(--color-accent);
   color: var(--color-on-accent);
 }
 
-.atelier-stats button.atelier-stats-button-primary:hover:not(:disabled) {
+.atelier-stats button.atelier-stats-button-primary:not([data-slot]):hover:not(:disabled) {
   background: color-mix(in srgb, var(--color-accent) 88%, var(--color-ink));
 }
 
-.atelier-stats button.atelier-stats-button-secondary {
+.atelier-stats button.atelier-stats-button-secondary:not([data-slot]) {
   border: 1px solid var(--color-line-strong);
   background: var(--color-surface-raised);
   color: var(--color-ink);
 }
 
-.atelier-stats button.atelier-stats-button-secondary:hover:not(:disabled) {
+.atelier-stats button.atelier-stats-button-secondary:not([data-slot]):hover:not(:disabled) {
   background: color-mix(in srgb, var(--color-ink) 6%, var(--color-surface-raised));
 }
 
 .atelier-stats button.atelier-stats-button-sm {
-  min-height: var(--size-control-sm);
   margin-top: var(--space-1);
+}
+
+.atelier-stats button.atelier-stats-button-sm:not([data-slot]) {
+  min-height: var(--size-control-sm);
   padding: var(--space-1) var(--space-3);
   font-size: 13px;
 }
@@ -1169,4 +1144,11 @@
     flex-wrap: wrap;
     gap: var(--space-2);
   }
+}
+
+/* Keep the five day ranges together when a split window cannot fit their label beside them. */
+@media (max-width: 32rem) {
+  .atelier-stats .atelier-stats-filter { flex-direction: column; align-items: flex-start; gap: 4px; }
+  .atelier-stats-filter [data-slot="segmented-control"] { gap: 0; }
+  .atelier-stats-filter [role="radio"] { padding-inline: clamp(3px, 1.3vw, 7px); }
 }

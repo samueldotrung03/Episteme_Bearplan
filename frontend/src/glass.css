@@ -1,0 +1,313 @@
+/* Liquid Glass kit (src/components/liquid-glass, MIT, copied verbatim from
+   bilalgursen/liquid-glass at 54339a38). Tailwind v4 without its preflight so the
+   Atelier screens keep their own reset; utilities are generated only for the kit
+   and the files that place glass controls. */
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+/* Every app file may use kit classes; Tailwind scans all of src (kit included). */
+@source "./";
+
+/* Dark follows the app's appearance choice: data-theme="dark", or System while
+   macOS is dark (no data-theme attribute). */
+@custom-variant dark {
+  &:where([data-theme="dark"], [data-theme="dark"] *) { @slot; }
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not([data-theme]), :root:not([data-theme]) *) { @slot; }
+  }
+}
+
+/* The selected pill of the glass tabs and of the app bar's destinations. In dark
+   the raised surface sits too close to the track, so the pill lifts further. */
+:root { --glass-pill: rgba(255, 255, 255, 0.62); }
+:root[data-theme="dark"] { --glass-pill: rgba(255, 255, 255, 0.13); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) { --glass-pill: rgba(255, 255, 255, 0.13); }
+}
+
+/* The slice of Tailwind's preflight the kit relies on, scoped to kit elements
+   ([data-slot] buttons from UI SDK, [data-glass-host] surfaces). Base layer, so the
+   kit's own utilities still win. */
+@layer base {
+  [data-glass-host],
+  [data-glass-host] *,
+  button[data-slot] {
+    border: 0 solid;
+  }
+  button[data-slot] {
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    border-radius: 0;
+  }
+  [data-glass-host] canvas {
+    display: block;
+  }
+  /* The app's base input padding and radius would squeeze the field inside a GlassInput. */
+  [data-glass-host] input {
+    padding: 0;
+    border-radius: 0;
+  }
+}
+
+/* Native fields beside glass controls take the kit's frosted material (its own no-WebGL
+   look: a thin rim, a white wash, blur and a soft lift), so a row reads as one family.
+   They stay native for keyboard, forms and typeahead. */
+
+.atelier-stats .atelier-stats-projects-button:not([data-slot]),
+.atelier-stats .atelier-stats-projects-search,
+.track-screen.track-screen .track-duration,
+.track-screen.track-screen .track-species {
+  border: 1px solid rgba(42, 36, 32, 0.1);
+  background-color: color-mix(in srgb, var(--color-surface-raised) 62%, transparent);
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
+  backdrop-filter: blur(12px) saturate(160%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 1px 2px rgba(42, 36, 32, 0.08), 0 6px 16px -8px rgba(42, 36, 32, 0.18);
+  transition: background-color 200ms, box-shadow 200ms;
+}
+
+.atelier-stats .atelier-stats-projects-button:not([data-slot]):hover,
+.track-screen.track-screen .track-duration:hover,
+.track-screen.track-screen .track-species:hover {
+  background-color: var(--color-surface-raised);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 1px 2px rgba(42, 36, 32, 0.1), 0 8px 20px -8px rgba(42, 36, 32, 0.22);
+}
+:root[data-theme="dark"] :is(.atelier-stats .atelier-stats-projects-button:not([data-slot]), .atelier-stats .atelier-stats-projects-search, .track-screen .track-duration, .track-screen .track-species) {
+  border-color: rgba(255, 255, 255, 0.15);
+  background-color: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 6px 16px -8px rgba(0, 0, 0, 0.5);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) :is(.atelier-stats .atelier-stats-projects-button:not([data-slot]), .atelier-stats .atelier-stats-projects-search, .track-screen .track-duration, .track-screen .track-species) {
+    border-color: rgba(255, 255, 255, 0.15);
+    background-color: rgba(255, 255, 255, 0.08);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 6px 16px -8px rgba(0, 0, 0, 0.5);
+  }
+}
+
+/* Assistant: answer choices can wrap, so they stay pills, in the frosted material. */
+.assistant-pill { border-color: rgba(42, 36, 32, 0.1); background-color: color-mix(in srgb, var(--color-surface-raised) 62%, transparent); -webkit-backdrop-filter: blur(12px) saturate(160%); backdrop-filter: blur(12px) saturate(160%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 1px 2px rgba(42, 36, 32, 0.08), 0 6px 16px -8px rgba(42, 36, 32, 0.18); }
+.assistant-new-chat-glass { width: 100%; }
+
+/* One backdrop for every destination, with the device or selected app appearance. */
+body {
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(ellipse at 5% 18%, light-dark(#809b772c, #57967547), transparent 60%),
+    radial-gradient(ellipse at 94% 62%, light-dark(#ba98582b, #ba905538), transparent 62%);
+  background-attachment: fixed;
+}
+
+/* The app bar frosts what scrolls under it. */
+:root .page-head {
+  background: color-mix(in srgb, var(--color-surface) 62%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(170%);
+  backdrop-filter: blur(20px) saturate(170%);
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--color-ink) 7%, transparent);
+}
+
+/* ---- Frosted glass cards ----------------------------------------------------------
+   Content cards take the kit's frosted look in CSS (one WebGL canvas per data card would
+   be heavy): a see-through white face, blur and saturation of the backdrop, a bright top
+   rim and a soft lift. `:is()` takes its strongest selector's weight so this wins over
+   each screen's own card colour; drag and drop states are left alone. */
+:root :is(
+  .atelier-feed-review,
+  .atelier-week-actions .atelier-review-card,
+  .assistant-suggestions,
+  .atelier-stats-card,
+  .atelier-stats .empty-state:not(.atelier-stats-chart-empty),
+  .forest-scene-frame,
+  .forest-tree-popup,
+  .today-tasks,
+  .planned-card:not(.reorder-over):not(.drop-valid):not(.drop-conflict),
+  .track-screen.track-screen .track-timer,
+  .track-screen.track-screen .track-up-next,
+  .assistant-form.atelier-assistant-composer,
+  .settings-shell .settings-rows
+) {
+  border: 1px solid light-dark(rgb(255 255 255 / .65), rgb(255 255 255 / .14));
+  background: light-dark(rgb(255 253 248 / .72), rgb(55 54 49 / .48));
+  -webkit-backdrop-filter: blur(24px) saturate(155%);
+  backdrop-filter: blur(24px) saturate(155%);
+  box-shadow: inset 0 1px 0 light-dark(#ffffff80, #ffffff0f), 0 8px 24px -18px #18171160;
+}
+.atelier-feed-review, .assistant-suggestions {
+  border-radius: var(--radius-md);
+  padding: clamp(14px, 2vw, 24px);
+}
+/* An empty chart sits inside its card: no second pane of glass. */
+:root:root:root:root:root .atelier-stats-chart .atelier-stats-chart-empty { background: transparent; }
+/* The Stats hero tile carries a faint sage wash so the headline number leads. */
+:root:root:root:root:root .atelier-stats-card.is-hero {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--color-accent) 12%, transparent), transparent 60%), color-mix(in srgb, var(--color-surface-raised) 58%, transparent);
+}
+/* Forest: the scene sits on frosted glass with a sky wash, inner rows of the frame clear. */
+:root:root:root:root:root .forest-scene-frame {
+  border-radius: var(--radius-md);
+  background-image: linear-gradient(180deg, color-mix(in srgb, #9cc3d6 22%, transparent), transparent 55%);
+}
+
+/* Settings > Appearance: the theme tabs and the motion switch sit on the group's leading edge. */
+.appearance-tabs { margin: var(--space-2) 0; }
+.appearance-motion { padding: var(--space-3) var(--space-4); }
+
+/* ---- Resting tab pill as glass --------------------------------------------------
+   The kit's selected-tab pill is a flat fill that the lens replaces while it moves.
+   At rest it now reads as a small pane of glass too: a translucent wash that frosts
+   the track, a bright top rim, a faint lower edge and a soft lift. The lens still
+   takes its colour from --glass-pill. The week's ink day pill keeps its own fill. */
+[data-glass-highlight]:not(.day-choice-pill) {
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.08) 60%, rgba(255, 255, 255, 0.22));
+  -webkit-backdrop-filter: blur(10px) saturate(180%);
+  backdrop-filter: blur(10px) saturate(180%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    inset 0 -1px 0 rgba(42, 36, 32, 0.06),
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.6),
+    0 1px 2px rgba(42, 36, 32, 0.1),
+    0 4px 12px -4px rgba(42, 36, 32, 0.22);
+}
+:root[data-theme="dark"] [data-glass-highlight]:not(.day-choice-pill) {
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.02) 60%, rgba(255, 255, 255, 0.06));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 0 0 0.5px rgba(255, 255, 255, 0.12), 0 4px 12px -4px rgba(0, 0, 0, 0.6);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) [data-glass-highlight]:not(.day-choice-pill) {
+    background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.02) 60%, rgba(255, 255, 255, 0.06));
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 0 0 0.5px rgba(255, 255, 255, 0.12), 0 4px 12px -4px rgba(0, 0, 0, 0.6);
+  }
+}
+/* Tab tracks: a faint frosted groove so the glass pill has something to sit in. */
+[data-slot="segmented-control"], .main-navigation-track {
+  box-shadow: inset 0 1px 2px rgba(42, 36, 32, 0.08), inset 0 0 0 0.5px rgba(42, 36, 32, 0.05);
+}
+
+/* ---- Week: the whole week when there is room -------------------------------------
+   The planner switched to one day at a time below a 1300px window, even when the
+   planner itself had room for seven columns. It now follows its own width: from
+   52rem it shows all seven days side by side and hides the day picker. */
+.weekly-planner { container: week-planner / inline-size; }
+@container week-planner (min-width: 52rem) {
+  .weekly-planner .day-selector { display: none; }
+  .weekly-planner .week-board {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(7rem, 1fr));
+    gap: var(--space-2);
+    margin-top: var(--space-2);
+  }
+  .weekly-planner .week-board .day-column { display: block; padding: var(--space-2); }
+  .weekly-planner .day-column .week-day-head { height: auto; min-height: 32px; flex-wrap: wrap; gap: var(--space-1); }
+  .weekly-planner .day-column .week-day-load { flex-basis: 100%; text-align: left; padding-left: var(--space-3); }
+}
+
+/* ---- Week: day picker cards (one day at a time) ---------------------------------
+   Frosted tiles: the weekday small and muted, the date large, the task count a small
+   badge, Today an accent dot. The selected day is the ink pill the lens travels with. */
+.weekly-planner .day-selector { gap: var(--space-2); }
+.weekly-planner .day-choice {
+  display: flex;
+  min-height: 84px;
+  padding: var(--space-2) var(--space-1);
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--color-surface-raised) 55%, transparent);
+  -webkit-backdrop-filter: blur(16px) saturate(170%);
+  backdrop-filter: blur(16px) saturate(170%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 1px 2px rgba(42, 36, 32, 0.06), 0 6px 16px -10px rgba(42, 36, 32, 0.25);
+  color: var(--color-ink);
+  cursor: pointer;
+  transition: background-color 160ms, box-shadow 160ms, transform 160ms;
+}
+.weekly-planner .day-choice:hover:not(.day-choice-on) { background: color-mix(in srgb, var(--color-surface-raised) 85%, transparent); transform: translateY(-1px); }
+.weekly-planner .day-choice > .relative { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 100%; }
+.weekly-planner .day-choice-weekday { color: var(--color-ink-muted); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+.weekly-planner .day-choice-date { font-size: 20px; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.weekly-planner .day-choice-month { color: var(--color-ink-muted); font-size: 11px; }
+.weekly-planner .day-choice .day-count { min-width: 20px; margin-top: 2px; padding: 0 6px; border-radius: 999px; background: rgba(42, 36, 32, 0.07); color: var(--color-ink-muted); font-size: 11px; font-weight: 600; line-height: 18px; }
+.weekly-planner .day-choice .day-count-zero { background: transparent; opacity: 0.6; }
+.weekly-planner .day-choice .today-mark { position: absolute; top: -2px; right: 8px; width: 6px; height: 6px; overflow: hidden; border-radius: 50%; background: var(--color-accent); color: transparent; font-size: 0; }
+.weekly-planner .day-choice-on { border-color: transparent; color: var(--color-ink-inverse); box-shadow: 0 8px 20px -10px rgba(42, 36, 32, 0.6); }
+.weekly-planner .day-choice-pill { border-radius: 16px; background: var(--color-ink); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18); }
+.weekly-planner .day-choice-on :is(.day-choice-weekday, .day-choice-month) { color: color-mix(in srgb, var(--color-ink-inverse) 70%, transparent); }
+.weekly-planner .day-choice-on .day-count { background: rgba(255, 255, 255, 0.16); color: var(--color-ink-inverse); }
+.weekly-planner .day-choice-on .today-mark { background: var(--color-ink-inverse); }
+.weekly-planner .day-selector[data-glass-traveling] .day-choice-on, .weekly-planner .day-selector[data-glass-traveling] .day-choice-on :is(.day-choice-weekday, .day-choice-month, .day-count) { color: var(--color-ink); }
+:root[data-theme="dark"] .weekly-planner .day-choice { border-color: rgba(255, 255, 255, 0.1); background: rgba(255, 255, 255, 0.06); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08); }
+
+/* Nav links: no native link drag or text selection, so a press can drag the glass pill
+   between pages as the Day range tabs do (a link drag would cancel the pointer). */
+.main-navigation-tab { -webkit-user-drag: none; user-select: none; -webkit-user-select: none; }
+
+/* Plan: closed-week history is a GlassSelect (a value from a list), as wide as the old field. */
+.closed-history { margin: var(--space-3) 0; }
+.closed-history .closed-history-select { width: min(30rem, 100%); }
+
+/* A single clear lens stays mounted as the destination changes. */
+.main-navigation-track {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  gap: 0;
+  touch-action: pan-y;
+  border: 1px solid light-dark(#ffffffbb, #ffffff26);
+  background: color-mix(in srgb, var(--color-surface-raised) 28%, transparent);
+  backdrop-filter: blur(18px) saturate(145%);
+  box-shadow: 0 2px 10px #18171112;
+}
+.app-navigation-glass {
+  position: absolute;
+  top: var(--space-1);
+  bottom: var(--space-1);
+  border-radius: var(--radius-pill);
+  pointer-events: none;
+  opacity: .66;
+  background: linear-gradient(150deg, #ffffff28, #ffffff09 65%);
+  box-shadow: inset 0 0 0 1px #ffffff65, 0 1px 2px #1c312522;
+  transition: left 180ms ease-out, width 180ms ease-out;
+}
+.main-navigation-track[data-dragging] .app-navigation-glass { opacity: .45; transition: none; }
+.main-navigation-track a:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; }
+@media (prefers-reduced-motion: reduce) { .app-navigation-glass { transition: none; } }
+@media (pointer: coarse) { .main-navigation-track a { min-height: 44px; } }
+@media (max-width: 30rem) {
+  .main-navigation { flex-wrap: nowrap; max-width: 100%; }
+  .main-navigation-track a { padding-inline: clamp(4px, 1.6vw, 8px); }
+  .main-navigation .settings-entry { margin-left: 0; }
+}
+
+/* Refraction layers extend beyond their controls. Keep that paint at the viewport edge. */
+#root { overflow-x: clip; }
+
+.app-text-field {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--color-surface-raised) 66%, transparent);
+}
+:root .app-text-field > input {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: var(--color-ink);
+}
+.app-text-field .app-text-clear {
+  position: relative;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  margin-inline-end: 4px;
+  border: 0;
+  border-radius: 50%;
+  color: var(--color-ink);
+  background: var(--color-surface-sunken);
+}

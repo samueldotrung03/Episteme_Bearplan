@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { TaskPlanning, WeeklyPlanner, type usePlanning } from "./WeeklyPlanner";
@@ -25,8 +25,14 @@ it("saves a start time and says Google will remind 30 minutes before", async () 
   const onRun = vi.fn(async (work: () => Promise<unknown>, _done: string) => { await work(); });
   render(<TaskPlanning task={task} plan={plan(null)} selectedDay="2026-11-05" onRun={onRun} />);
   await userEvent.click(screen.getByText("Move or remove plan"));
-  const input = screen.getByLabelText(/Start time on/);
-  await userEvent.type(input, "14:30");
+  // The start time is the kit's time reel: a labelled group of spinbuttons, minutes in steps of five.
+  const reel = within(screen.getByRole("group", { name: /Start time on/ }));
+  reel.getByRole("spinbutton", { name: "hour" }).focus();
+  await userEvent.keyboard("2");
+  reel.getByRole("spinbutton", { name: "minute" }).focus();
+  await userEvent.keyboard("{ArrowUp}".repeat(7)); // 00, then six five-minute steps
+  reel.getByRole("spinbutton", { name: "AM/PM" }).focus();
+  await userEvent.keyboard("p");
   await userEvent.click(screen.getByRole("button", { name: "Save time" }));
   expect(fetch).toHaveBeenCalledWith("/api/placements/pl1/time", expect.objectContaining({ method: "PUT", body: JSON.stringify({ start_time: "14:30" }) }));
   expect(onRun.mock.calls[0][1]).toMatch(/remind you 30 minutes before/);

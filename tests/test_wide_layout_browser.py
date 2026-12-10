@@ -97,7 +97,10 @@ def _read(page):
           const wide = matchMedia("(min-width: 90rem)").matches;
           const wider = matchMedia("(min-width: 120rem)").matches;
           const widest = matchMedia("(min-width: 160rem)").matches;
-          const weekSingle = matchMedia("(max-width: 81.25rem)").matches;
+          const planner = q(".weekly-planner");
+          const planStyle = planner && getComputedStyle(planner);
+          const contentWidth = planner ? planner.clientWidth - parseFloat(planStyle.paddingLeft) - parseFloat(planStyle.paddingRight) : 0;
+          const weekSingle = contentWidth < 52 * rem && matchMedia("(max-width: 81.25rem)").matches;
           const settingsStack = matchMedia("(max-width: 45rem)").matches;
           const settingsTight = matchMedia("(max-width: 60rem)").matches;
           let pagePad = 1.5 * rem;
@@ -193,7 +196,7 @@ def _shell(page, sample) -> None:
 
 def _screen_today(page, expect, samples, scheme, width) -> None:
     _nav(page, "Plan").click()
-    page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Today", exact=True).click()
+    page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Today", exact=True).click()
     expect(page.locator(".today-view")).to_be_visible()
     expect(page.locator(".today-view .today-tasks")).to_be_visible()
     geo = _read(page)
@@ -212,7 +215,7 @@ def _screen_today(page, expect, samples, scheme, width) -> None:
 
 
 def _screen_week(page, expect, samples, scheme, width) -> None:
-    page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Week", exact=True).click()
+    page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Week", exact=True).click()
     expect(page.locator(".week-board")).to_be_visible()
     geo = _read(page)
     _shell(page, {"geo": geo})
@@ -224,7 +227,7 @@ def _screen_done(page, expect, samples, scheme, width) -> None:
     page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Projects", exact=True).click()
     expect(page.locator(".projects-drawer")).to_be_visible()
     page.get_by_role("button", name="Layout lab", exact=True).click()
-    page.locator(".projects-filter-done").click()
+    page.get_by_role("radiogroup", name="Tasks to show").get_by_role("radio", name="Done", exact=True).click()
     expect(page.get_by_role("heading", name="Done", exact=True)).to_be_visible()
     geo = _read(page)
     _overflow(page)
@@ -256,7 +259,8 @@ def _screen_track(page, expect, samples, scheme, width) -> None:
         again = page.get_by_role("button", name="Focus again")
         if again.count():
             again.click()
-        page.locator("#tracking-task").select_option("")
+        page.get_by_role("combobox", name="Task to track", exact=True).click()
+        page.get_by_role("option", name="Choose a task or subtask", exact=True).click()
     expect(page.locator(".track-up-next")).to_be_visible()
     open_track_panel(page, "Tree shop")
     expect(page.locator(".shop-species .tree-art").first).to_be_visible()
@@ -289,8 +293,8 @@ def _screen_stats(page, expect, samples, scheme, width) -> None:
     _nav(page, "Stats").click()
     stats = page.locator(".atelier-stats")
     expect(stats).to_be_visible()
-    views = page.get_by_role("group", name="Stats view")
-    views.get_by_role("button", name="Dashboard", exact=True).click()
+    views = page.get_by_role("radiogroup", name="Stats view")
+    views.get_by_role("radio", name="Dashboard", exact=True).click()
     expect(page.get_by_role("heading", name="Focus per day", exact=True)).to_be_visible()
     geo = _read(page)
     _shell(page, {"geo": geo})
@@ -314,7 +318,7 @@ def _screen_stats(page, expect, samples, scheme, width) -> None:
     samples.append({"screen": "stats", "scheme": scheme, "width": width,
                     "stats": round(stats_width, 1), "forest": round(geo["forest"]["width"], 1),
                     "tree": [round(geo["forestArt"]["width"], 1), round(geo["forestArt"]["height"], 1)]})
-    views.get_by_role("button", name="Dashboard", exact=True).click()
+    views.get_by_role("radio", name="Dashboard", exact=True).click()
 
 
 def _screen_assistant(page, samples, scheme, width) -> None:

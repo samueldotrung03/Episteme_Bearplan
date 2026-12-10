@@ -14,7 +14,7 @@ def test_week_footer_and_cancel(browser, evidence, tmp_path, width, theme):
     page = browser.new_page(viewport={"width": width, "height": 900}, color_scheme=theme)
     try:
         page.goto(service.url + "/#plan")
-        page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Week").click()
+        page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Week").click()
         progress = page.get_by_role("progressbar", name="Weekly completion")
         expect(progress).to_be_visible()
         assert progress.get_attribute("value") == "0"

@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, test, vi, expect } from "vitest";
 import { TaskCaptureForm } from "./TaskCaptureForm";
 
+
 const projectId = "project";
 const ok = () => new Response(JSON.stringify({ task: { id: "task" }, placement: null }), { status: 201 });
 const closed = () => new Response(JSON.stringify({ error: { code: "week_conflict", field: "planned_date", message: "That week is closed." } }), { status: 409 });
@@ -107,11 +108,11 @@ test("denied access to browser storage keeps the draft and sends no task", async
 test("title length error is associated with the field and clears on correction", () => {
   render(<TaskCaptureForm projectId={projectId} onCancel={vi.fn()} onSaved={vi.fn()} />);
   const title = screen.getByLabelText("Title");
-  fireEvent.change(title, { target: { value: "x".repeat(201) } });
+  fireEvent.input(title, { target: { value: "x".repeat(201) } });
   expect(title).toHaveAttribute("aria-invalid", "true");
   expect(title).toHaveAccessibleDescription("Keep the title to 200 characters or fewer.");
   expect(screen.getByRole("button", { name: "Add task" })).toBeDisabled();
-  fireEvent.change(title, { target: { value: "Corrected title" } });
+  fireEvent.input(title, { target: { value: "Corrected title" } });
   expect(title).not.toHaveAttribute("aria-invalid");
   expect(title).not.toHaveAttribute("aria-describedby");
   expect(screen.getByRole("button", { name: "Add task" })).toBeEnabled();

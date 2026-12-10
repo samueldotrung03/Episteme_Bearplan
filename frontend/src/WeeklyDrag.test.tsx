@@ -78,7 +78,7 @@ test("Option/Alt dragging still moves the existing placement and never adds one"
 test("narrow-layout day buttons accept drops without changing selected day or week", async () => {
   const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(json(source));
   const { state } = setup();
-  const target = within(screen.getByRole("group", { name: "Selected day" })).getByRole("button", { name: /Friday, Oct 16/ });
+  const target = within(screen.getByRole("tablist", { name: "Selected day" })).getByRole("tab", { name: /Friday, Oct 16/ });
   const dataTransfer = start();
   expect(target).toHaveClass("drop-valid");
   fireEvent.dragOver(target, { dataTransfer });
@@ -185,7 +185,7 @@ test("within-day reorder uses the order route and leaves start times in place", 
   setup([timed, second], { tasks: [task, other] });
   expect(screen.getByText(/9:15|09:15/)).toBeInTheDocument();
   expect(screen.getByText(/2:30|14:30/)).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Move “Read chapter” earlier on Oct 15, 2026" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Move “Read chapter” earlier on Oct 15, 2026" })).toHaveAttribute("aria-disabled", "true");
   await userEvent.setup().click(screen.getByRole("button", { name: "Move “Read chapter” later on Oct 15, 2026" }));
   expect(screen.getByText("Saving order…")).toBeInTheDocument();
   const order = [{ id: "p1", revision: 1 }, { id: "p2", revision: 2 }];

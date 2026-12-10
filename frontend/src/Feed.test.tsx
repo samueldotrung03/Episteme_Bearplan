@@ -135,7 +135,7 @@ test("Run with nothing connected reports both services and does not call refresh
   expect(getBCourses).not.toHaveBeenCalled();
   expect(getGoogle).not.toHaveBeenCalled();
   await user.click(screen.getByRole("button", { name: "Run" }));
-  const live = screen.getByRole("status");
+  const live = screen.getByRole("status", { name: "Run results" });
   expect(live).toHaveTextContent("bCourses: Not connected.");
   expect(within(live).getAllByRole("link", { name: "Open Settings" })[0]).toHaveAttribute("href", "#settings/bcourses");
   expect(live).toHaveTextContent("Google Calendar: Not connected.");
@@ -157,17 +157,18 @@ test("Run refreshes connected services and reports success or failure per servic
   render(<Feed visible plan={plan()} projects={[]} loading={false} error={null} onRetry={vi.fn()} onOpenTask={vi.fn()} />);
   const run = screen.getByRole("button", { name: "Run" });
   const pending = user.click(run);
-  await waitFor(() => expect(run).toBeDisabled());
+  await waitFor(() => expect(run).toHaveAttribute("aria-disabled", "true"));
   expect(run).toHaveAttribute("aria-busy", "true");
-  expect(screen.getByRole("status")).toHaveTextContent("Syncing connected services");
+  expect(screen.getByRole("status", { name: "Run results" })).toHaveTextContent("Syncing connected services");
   finishBCourses(connectedBCourses);
   await pending;
   expect(refreshBCourses).toHaveBeenCalledTimes(1);
   expect(refreshCalendars).toHaveBeenCalledTimes(1);
-  const live = screen.getByRole("status");
+  const live = screen.getByRole("status", { name: "Run results" });
   expect(live).toHaveTextContent("bCourses: Synced.");
   expect(live).toHaveTextContent("Google Calendar: Cannot reach Google.");
-  expect(run).toBeEnabled();
+  // The button shows success for resetAfter (1.6 s), then is ready again.
+  await waitFor(() => expect(run).not.toHaveAttribute("aria-disabled"), { timeout: 3000 });
 });
 
 test("opening the app with no hash shows Feed first; #plan still opens Plan", async () => {
@@ -176,7 +177,7 @@ test("opening the app with no hash shows Feed first; #plan still opens Plan", as
   render(<App />);
   const nav = screen.getByRole("navigation", { name: "Main navigation" });
   const links = within(nav).getAllByRole("link").map((link) => link.getAttribute("href"));
-  expect(links.slice(0, 5)).toEqual(["#feed", "#plan", "#track", "#stats", "#assistant"]);
+  expect(links).toEqual(["#feed", "#plan", "#track", "#stats", "#assistant", "#settings"]);
   expect(within(nav).getByRole("link", { name: "Feed" })).toHaveAttribute("aria-current", "page");
   expect(await screen.findByRole("heading", { name: "Feed" })).toBeVisible();
   expect(screen.getByText("1 task today")).toBeVisible();

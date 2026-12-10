@@ -1,0 +1,192 @@
+// BearPlans desktop shell. The app itself is unchanged: this starts the same local
+// service that `python3 launch.py` starts (Python + SQLite, bound to 127.0.0.1) and
+// shows it in its own window. Quitting stops that service gracefully.
+//
+// - The repository root comes from BEARPLANS_ROOT, then `desktop.json` (written by
+//   `npm run package` into the packaged app), then the folder above this one.
+// - BEARPLANS_DATA_DIR and BEARPLANS_PORT pass straight through to the launcher.
+// - If BearPlans is already running for the same data folder, the window shows that
+//   instance and quitting leaves it running (it belongs to whoever started it).
+
+const { app, BrowserWindow, dialog, shell } = require("electron");
+const { spawn } = require("node:child_process");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const STOP_GRACE_MS = 20000;
+const OUTPUT_LINES = 40;
+
+function readConfig() {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(__dirname, "desktop.json"), "utf8"));
+  } catch {
+    return {};
+  }
+}
+
+const config = readConfig();
+const root = process.env.BEARPLANS_ROOT || config.root || path.resolve(__dirname, "..");
+
+// An app opened from Finder gets a bare PATH; add the usual places for python3 and npm
+// (launch.py may need npm to rebuild the interface), plus those recorded at packaging.
+const searchPath = [
+  ...(config.path || []),
+  ...(process.env.PATH || "").split(path.delimiter),
+  "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin",
+  "/Library/Frameworks/Python.framework/Versions/Current/bin",
+].filter((item, index, all) => item && all.indexOf(item) === index).join(path.delimiter);
+
+let win = null;
+let service = null;       // the launcher we started, while it runs
+let serviceUrl = null;    // where the app is served
+let ownsService = false;  // false when we joined an instance someone else started
+let quitting = false;
+const output = [];
+
+const logFile = () => path.join(app.getPath("logs"), "launcher.log");
+
+function remember(chunk) {
+  const text = chunk.toString();
+  fs.appendFile(logFile(), text, () => undefined);
+  for (const line of text.split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    output.push(line);
+    if (output.length > OUTPUT_LINES) output.shift();
+    const ready = line.match(/open:\s+(http:\/\/(?:127\.0\.0\.1|localhost):\d+\/)/);
+    const joined = line.match(/already running for .* at (http:\/\/(?:127\.0\.0\.1|localhost):\d+\/) with this build/);
+    if (ready || joined) showApp((ready || joined)[1], Boolean(ready));
+  }
+}
+
+function page(title, detail) {
+  const html = `<!doctype html><meta charset="utf-8"><title>BearPlans</title>
+<style>
+  :root { color-scheme: light dark; font: 15px/1.5 -apple-system, system-ui, sans-serif; }
+  body { margin: 0; display: grid; place-items: center; height: 100vh; background: #f3efe9; color: #2a2420; }
+  main { max-width: 34rem; padding: 2rem; text-align: center; }
+  h1 { font-size: 20px; font-weight: 600; margin: 0 0 .5rem; }
+  p { margin: 0; color: #6e645b; white-space: pre-wrap; }
+  @media (prefers-color-scheme: dark) { body { background: #171513; color: #f1ece6; } p { color: #ab9f94; } }
+</style><main><h1>${title}</h1><p>${detail}</p></main>`;
+  return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
+}
+
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1280,
+    height: 860,
+    minWidth: 640,
+    minHeight: 560,
+    title: "BearPlans",
+    backgroundColor: "#f3efe9",
+    show: false,
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  win.once("ready-to-show", () => win.show());
+  win.on("closed", () => { win = null; });
+
+  // Stay on the local app; anything else opens in the default browser.
+  const external = (url) => /^https?:\/\//.test(url) && !(serviceUrl && url.startsWith(serviceUrl));
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^(https?|mailto):/.test(url)) void shell.openExternal(url);
+    return { action: "deny" };
+  });
+  win.webContents.on("will-navigate", (event, url) => {
+    if (external(url)) {
+      event.preventDefault();
+      void shell.openExternal(url);
+    }
+  });
+
+  void win.loadURL(serviceUrl || page("Starting BearPlans…", "Getting your plan ready. The first start may take a minute while it sets up."));
+}
+
+function showApp(url, started) {
+  if (serviceUrl) return;
+  serviceUrl = url;
+  ownsService = started;
+  if (!win) createWindow();
+  else void win.loadURL(url);
+}
+
+function startService() {
+  output.length = 0;
+  serviceUrl = null;
+  const args = ["launch.py", "--no-browser"];
+  service = spawn("python3", args, {
+    cwd: root,
+    env: { ...process.env, PATH: searchPath, PYTHONUNBUFFERED: "1" },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  service.stdout.on("data", remember);
+  service.stderr.on("data", remember);
+  service.on("error", (error) => failed(`Could not run python3 in ${root}: ${error.message}`));
+  service.on("exit", (code, signal) => {
+    service = null;
+    if (quitting) return app.quit();
+    if (serviceUrl && !ownsService) return; // joined another instance; its launcher exits at once
+    failed(`The BearPlans service stopped (${signal || `exit ${code}`}).`);
+  });
+}
+
+async function failed(reason) {
+  if (quitting) return;
+  const detail = `${reason}\n\n${output.slice(-12).join("\n")}\n\nFull log: ${logFile()}`;
+  if (win) void win.loadURL(page("BearPlans couldn’t start", reason));
+  const { response } = await dialog.showMessageBox(win ?? undefined, {
+    type: "error",
+    message: "BearPlans couldn’t start",
+    detail,
+    buttons: ["Try Again", "Quit"],
+    defaultId: 0,
+    cancelId: 1,
+  });
+  if (response === 0) {
+    if (win) void win.loadURL(page("Starting BearPlans…", "Trying again."));
+    startService();
+  } else {
+    app.quit();
+  }
+}
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.setName("BearPlans");
+  app.on("second-instance", () => {
+    if (!win) createWindow();
+    if (win.isMinimized()) win.restore();
+    win.focus();
+  });
+
+  app.whenReady().then(() => {
+    fs.mkdirSync(app.getPath("logs"), { recursive: true });
+    fs.appendFileSync(logFile(), `\n--- ${new Date().toISOString()} starting in ${root}\n`);
+    createWindow();
+    startService();
+    // Dock icon after the window closed: open a new window on the running app.
+    app.on("activate", () => { if (!win) createWindow(); });
+  });
+
+  // Closing the window keeps BearPlans running (Mac convention); Cmd+Q stops it.
+  app.on("window-all-closed", () => {
+    if (process.platform !== "darwin") app.quit();
+  });
+
+  // Stop the service gracefully before quitting: SIGTERM reaches launch.py, which
+  // passes it on, and the service finishes its write and releases the data folder.
+  app.on("before-quit", (event) => {
+    quitting = true;
+    if (!service || !ownsService && serviceUrl) return;
+    event.preventDefault();
+    if (service.exitCode === null && !service.killed) service.kill("SIGTERM");
+    setTimeout(() => {
+      // Still running after the grace period: leave it rather than force-kill a write.
+      if (service) {
+        fs.appendFileSync(logFile(), "Service did not stop in time; left running.\n");
+        service = null;
+        app.quit();
+      }
+    }, STOP_GRACE_MS).unref();
+  });
+}

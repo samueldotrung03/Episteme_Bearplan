@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { beforeEach, vi } from "vitest";
 
+
 beforeEach(() => {
   localStorage.clear();
   window.history.replaceState(null, "", "/#plan");
@@ -530,7 +531,7 @@ function taskPlanner(title: string) {
 }
 
 function board() {
-  fireEvent.click(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("button", { name: "Week" }));
+  fireEvent.click(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("radio", { name: "Week" }));
   return within(screen.getByRole("region", { name: "Weekly plan" }));
 }
 
@@ -543,7 +544,7 @@ test("the server defines Today and the board spans Monday through Sunday across 
   const calls = fakeService([project(MATH, "Math 55", true)], []);
   const user = userEvent.setup();
   render(<App />);
-  fireEvent.click(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("button", { name: "Week" }));
+  fireEvent.click(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("radio", { name: "Week" }));
   expect(await screen.findByText("Today is Oct 15, 2026 · America/Los_Angeles")).toBeInTheDocument();
   expect(board().getByRole("region", { name: "Monday, Oct 12, 2026" })).toBeInTheDocument();
   expect(board().getByRole("region", { name: "Sunday, Oct 18, 2026" })).toBeInTheDocument();
@@ -724,11 +725,11 @@ test("selected-day controls change the day rendered in the narrow-window layout"
   fakeService([project(MATH, "Math 55", true)], []);
   const user = userEvent.setup();
   render(<App />);
-  fireEvent.click(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("button", { name: "Week" }));
+  fireEvent.click(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("radio", { name: "Week" }));
   await screen.findByText("Today is Oct 15, 2026 · America/Los_Angeles");
-  const selector = within(board().getByRole("group", { name: "Selected day" }));
-  await user.click(selector.getByRole("button", { name: /Friday, Oct 16/ }));
-  expect(selector.getByRole("button", { name: /Friday, Oct 16/ })).toHaveAttribute("aria-pressed", "true");
+  const selector = within(board().getByRole("tablist", { name: "Selected day" }));
+  await user.click(selector.getByRole("tab", { name: /Friday, Oct 16/ }));
+  expect(selector.getByRole("tab", { name: /Friday, Oct 16/ })).toHaveAttribute("aria-selected", "true");
   expect(board().getByRole("region", { name: "Friday, Oct 16, 2026" })).toHaveClass("day-selected");
   expect(board().getByRole("region", { name: "Thursday, Oct 15, 2026" })).not.toHaveClass("day-selected");
 });
@@ -776,7 +777,7 @@ test("retrying a failed Next navigation keeps its requested week instead of sile
   });
   const user = userEvent.setup();
   render(<App />);
-  fireEvent.click(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("button", { name: "Week" }));
+  fireEvent.click(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("radio", { name: "Week" }));
   await screen.findByRole("region", { name: "Monday, Oct 12, 2026" });
   await user.click(weekNav("Next week"));
   await screen.findByRole("alert");
@@ -799,7 +800,7 @@ test("retrying a failed Today navigation asks the service for current Today agai
   });
   const user = userEvent.setup();
   render(<App />);
-  fireEvent.click(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("button", { name: "Week" }));
+  fireEvent.click(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("radio", { name: "Week" }));
   await screen.findByRole("region", { name: "Monday, Oct 12, 2026" });
   await user.click(weekNav("Next week"));
   await screen.findByRole("region", { name: "Monday, Oct 19, 2026" });
@@ -1065,7 +1066,7 @@ test("Today and Week share one header and keep week controls in a stable slot", 
   expect(document.querySelectorAll(".plan-page-header")).toHaveLength(1);
   expect(document.querySelector(".today-view .plan-header, .weekly-planner .plan-header")).toBeNull();
   const nav = () => screen.getByRole("navigation", { name: "Plan views" });
-  const today = within(nav()).getByRole("button", { name: "Today" });
+  const today = within(nav()).getByRole("radio", { name: "Today" });
   const projects = within(nav()).getByRole("button", { name: "Projects" });
   const add = screen.getByRole("button", { name: "Add task" });
   expect(header!.contains(today)).toBe(true);
@@ -1076,7 +1077,7 @@ test("Today and Week share one header and keep week controls in a stable slot", 
   expect(screen.getByRole("region", { name: "Today" })).toBeVisible();
   expect(document.querySelector(".today-view .today-streak, .today-view .today-summary")).toBeTruthy();
 
-  fireEvent.click(within(nav()).getByRole("button", { name: "Week" }));
+  fireEvent.click(within(nav()).getByRole("radio", { name: "Week" }));
   expect(await screen.findByText("Today is Oct 15, 2026 · America/Los_Angeles")).toBeVisible();
   const weekControls = screen.getByRole("navigation", { name: "Week navigation" });
   expect(header!.contains(weekControls)).toBe(true);
@@ -1086,7 +1087,7 @@ test("Today and Week share one header and keep week controls in a stable slot", 
   expect(screen.getByRole("region", { name: "Weekly plan" })).toBeVisible();
   expect(screen.queryByRole("region", { name: "Today" })).not.toBeInTheDocument();
 
-  fireEvent.click(within(nav()).getByRole("button", { name: "Today" }));
+  fireEvent.click(within(nav()).getByRole("radio", { name: "Today" }));
   expect(screen.getByRole("region", { name: "Today" })).toBeVisible();
   expect(header!.querySelector(".week-navigation")).toHaveAttribute("aria-hidden", "true");
   expect(header!.contains(screen.getByRole("button", { name: "Add task" }))).toBe(true);
@@ -1114,16 +1115,16 @@ test("Projects opens as a drawer over Today and closes back to that board", asyn
   openProjects();
   expect(screen.getByRole("region", { name: "Projects" })).toBeVisible();
 
-  const filter = screen.getByRole("group", { name: "Tasks to show" });
-  expect(within(filter).getByRole("button", { name: "Active" })).toHaveAttribute("aria-pressed", "true");
-  expect(within(filter).getByRole("button", { name: "Done" })).toHaveAttribute("aria-pressed", "false");
+  const filter = screen.getByRole("radiogroup", { name: "Tasks to show" });
+  expect(within(filter).getByRole("radio", { name: "Active" })).toHaveAttribute("aria-checked", "true");
+  expect(within(filter).getByRole("radio", { name: "Done" })).toHaveAttribute("aria-checked", "false");
   expect(screen.getByRole("list", { name: "Tasks in Math 55" })).toBeVisible();
-  await user.click(within(filter).getByRole("button", { name: "Done" }));
+  await user.click(within(filter).getByRole("radio", { name: "Done" }));
   expect(await screen.findByText("No data recorded")).toBeVisible();
   expect(screen.getByText("Complete a task to see it here.")).toBeVisible();
   expect(screen.queryByText("Completed tasks for this project will appear here.")).not.toBeInTheDocument();
   expect(screen.queryByRole("list", { name: "Tasks in Math 55" })).not.toBeInTheDocument();
-  await user.click(within(filter).getByRole("button", { name: "Active" }));
+  await user.click(within(filter).getByRole("radio", { name: "Active" }));
   expect(screen.getByRole("list", { name: "Tasks in Math 55" })).toBeVisible();
 
   close.focus();
@@ -1137,7 +1138,7 @@ test("Projects opens as a drawer over Today and closes back to that board", asyn
   const projectsButton = () => within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("button", { name: "Projects" });
   expect(projectsButton()).toHaveFocus();
   expect(projectsButton()).toHaveAttribute("aria-pressed", "false");
-  expect(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("button", { name: "Today" })).toHaveAttribute("aria-pressed", "true");
+  expect(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("radio", { name: "Today" })).toHaveAttribute("aria-checked", "true");
   expect(screen.queryByRole("region", { name: "Projects" })).not.toBeInTheDocument();
   expect(screen.getByRole("region", { name: "Today" })).toBeVisible();
 
@@ -1151,10 +1152,10 @@ test("Projects opens as a drawer over Today and closes back to that board", asyn
   expect(projectsButton()).toHaveFocus();
 
   await user.click(projectsButton());
-  fireEvent.click(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("button", { name: "Week" }));
+  fireEvent.click(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("radio", { name: "Week" }));
   expect(screen.getByRole("region", { name: "Weekly plan" })).toBeVisible();
   expect(screen.queryByRole("region", { name: "Projects" })).not.toBeInTheDocument();
-  expect(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("button", { name: "Week" })).toHaveAttribute("aria-pressed", "true");
+  expect(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("radio", { name: "Week" })).toHaveAttribute("aria-checked", "true");
 });
 
 test("an unsaved project rename survives leaving and returning to Projects", async () => {
@@ -1166,7 +1167,7 @@ test("an unsaved project rename survives leaving and returning to Projects", asy
   const field = screen.getByLabelText(/rename/i);
   await user.clear(field);
   await user.type(field, "Project draft");
-  fireEvent.click(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("button", { name: "Week" }));
+  fireEvent.click(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("radio", { name: "Week" }));
   expect(screen.queryByRole("region", { name: "Projects" })).not.toBeInTheDocument();
   fireEvent.click(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("button", { name: "Projects" }));
   expect(screen.getByDisplayValue("Project draft")).toBeVisible();

@@ -1,5 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ApiError, saveBCoursesToken, saveGoogleClient } from "./api";
+import { TintedButton } from "./TintedButton";
+import { GlassInput } from "@/components/liquid-glass/glass-input";
 
 export type SetupProvider = "bCourses" | "Google";
 
@@ -42,6 +44,7 @@ export function CredentialForm({ provider, inline = false, onCancel, onSaved, on
   onBusy?: (busy: boolean) => void;
 }) {
   const token = provider === "bCourses";
+  const fieldId = useId();
   const errorId = useId();
   const hintId = useId();
   const field = useRef<HTMLInputElement>(null);
@@ -49,10 +52,17 @@ export function CredentialForm({ provider, inline = false, onCancel, onSaved, on
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [selected, setSelected] = useState(false);
+  const [tokenText, setTokenText] = useState("");
 
   useLayoutEffect(() => {
     if (error && !busy) field.current?.focus();
   }, [error, busy]);
+
+  // The token is held in state (the glass field's clear droplet follows it); the file input is native.
+  function clearField(input: HTMLInputElement) {
+    if (token) setTokenText("");
+    else input.value = "";
+  }
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -68,14 +78,14 @@ export function CredentialForm({ provider, inline = false, onCancel, onSaved, on
     onBusy?.(true);
     setError("");
     try {
-      if (token) await saveBCoursesToken(input.value);
+      if (token) await saveBCoursesToken(tokenText);
       else if (file) await saveGoogleClient(await file.text());
-      input.value = "";
+      clearField(input);
       setSelected(false);
       onSaved();
     } catch (caught) {
       if (token && caught instanceof ApiError && caught.code === "bcourses_token_saved_check_unrecorded") {
-        input.value = "";
+        clearField(input);
         setSelected(false);
         onSaved(caught.message);
         return;
@@ -90,22 +100,32 @@ export function CredentialForm({ provider, inline = false, onCancel, onSaved, on
 
   const describedBy = [inline ? hintId : "", error ? errorId : ""].filter(Boolean).join(" ") || undefined;
   return <form className={inline ? "settings-setup settings-setup-inline" : "settings-setup"} onSubmit={save} aria-busy={busy}>
-    <label className="connection-field">
-      {inline ? "Access token" : token ? "New bCourses token" : "Google Desktop app JSON file"}
-      <input ref={field} type={token ? "password" : "file"} autoComplete="off" autoFocus={!inline} required
-        maxLength={token ? 512 : undefined} accept={token ? undefined : ".json,application/json"}
-        placeholder={inline ? "Paste the token from bCourses" : undefined}
-        disabled={busy} aria-invalid={error ? true : undefined} aria-describedby={describedBy}
-        onChange={(event) => {
-          setSelected(token ? Boolean(event.currentTarget.value.trim()) : Boolean(event.currentTarget.files?.length));
-          setError("");
-        }} />
-    </label>
+    <div className="connection-field">
+      <label htmlFor={fieldId}>
+      {inline ? "Access token" : token ? "New bCourses token" : "Google Desktop app JSON file"}</label>
+      {token
+        ? <GlassInput id={fieldId} className="w-full" clearLabel="Clear token" ref={field} type="password" autoComplete="off" autoFocus={!inline} required
+          maxLength={512} placeholder={inline ? "Paste the token from bCourses" : undefined}
+          disabled={busy} aria-invalid={error ? true : undefined} aria-describedby={describedBy}
+          value={tokenText}
+          onValueChange={(next) => {
+            setTokenText(next);
+            setSelected(Boolean(next.trim()));
+            setError("");
+          }} />
+        : <input id={fieldId} ref={field} type="file" autoComplete="off" autoFocus={!inline} required
+          accept=".json,application/json"
+          disabled={busy} aria-invalid={error ? true : undefined} aria-describedby={describedBy}
+          onChange={(event) => {
+            setSelected(Boolean(event.currentTarget.files?.length));
+            setError("");
+          }} />}
+    </div>
     {inline ? <p id={hintId} className="settings-group-footer">Stored only on this laptop.</p> : null}
     {error ? <p id={errorId} className="error settings-callout" role="alert">{error}</p> : null}
     <div className="form-actions">
-      <button type="submit" disabled={busy || !selected}>{busy ? (inline ? "Connecting…" : "Saving…") : inline ? "Connect" : token ? "Check and save" : "Save sign-in file"}</button>
-      {onCancel ? <button type="button" className="secondary" disabled={busy} onClick={onCancel}>Cancel</button> : null}
+      <TintedButton tone="accent" type="submit" disabled={busy || !selected}>{busy ? (inline ? "Connecting…" : "Saving…") : inline ? "Connect" : token ? "Check and save" : "Save sign-in file"}</TintedButton>
+      {onCancel ? <TintedButton tone="surface" disabled={busy} onClick={onCancel}>Cancel</TintedButton> : null}
     </div>
     {busy ? <p role="status" className="settings-group-footer">Waiting for BearPlans to confirm the save…</p> : null}
   </form>;

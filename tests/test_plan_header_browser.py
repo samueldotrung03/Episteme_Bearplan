@@ -115,10 +115,10 @@ def test_shared_plan_header_keeps_its_place(browser, evidence, tmp_path, monkeyp
             page.emulate_media(color_scheme=theme)
             for width in WIDTHS:
                 page.set_viewport_size({"width": width, "height": 900})
-                page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Today", exact=True).click()
+                page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Today", exact=True).click()
                 _settle(page)
                 today = page.evaluate(MEASURE)
-                page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Week", exact=True).click()
+                page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Week", exact=True).click()
                 expect(page.locator(".weekly-planner")).to_be_visible()
                 _settle(page)
                 week = page.evaluate(MEASURE)
@@ -146,13 +146,13 @@ def test_shared_plan_header_keeps_its_place(browser, evidence, tmp_path, monkeyp
 
         page.set_viewport_size({"width": 1440, "height": 900})
         page.emulate_media(color_scheme="light", reduced_motion="no-preference")
-        page.get_by_role("button", name="Today", exact=True).click()
+        page.get_by_role("radio", name="Today", exact=True).click()
         _settle(page)
         assert page.locator(".today-view").evaluate("el => getComputedStyle(el).animationName") == "plan-board-in"
 
         page.set_viewport_size({"width": 800, "height": 360})
         page.add_style_tag(content=".today-view, .weekly-planner { min-height: 1400px; }")
-        page.get_by_role("button", name="Today", exact=True).click()
+        page.get_by_role("radio", name="Today", exact=True).click()
         expect(page.locator(".today-task").first).to_be_visible()
         page.locator(".today-task").first.click()
         page.evaluate("() => window.scrollTo(0, 180)")
@@ -179,10 +179,10 @@ def test_shared_plan_header_keeps_its_place(browser, evidence, tmp_path, monkeyp
         assert abs(page.evaluate("() => window.scrollY") - scrolled) <= 2
 
         page.emulate_media(reduced_motion="reduce")
-        page.get_by_role("button", name="Today", exact=True).click()
+        page.get_by_role("radio", name="Today", exact=True).click()
         assert page.locator(".today-view").evaluate("el => getComputedStyle(el).animationName") == "none"
         assert page.locator(".today-view").evaluate("el => getComputedStyle(el).animationDuration") == "0s"
-        page.get_by_role("button", name="Week", exact=True).click()
+        page.get_by_role("radio", name="Week", exact=True).click()
         note = page.locator(".weekly-planner > .timezone-note")
         expect(note).to_be_visible()
         assert note.evaluate("el => getComputedStyle(el).animationName") == "none"
@@ -208,14 +208,14 @@ def test_shared_plan_header_keeps_its_place(browser, evidence, tmp_path, monkeyp
         assert chosen
         dialog.get_by_role("button", name="Cancel", exact=True).click()
         expect(dialog).to_be_hidden()
-        page.get_by_role("button", name="Today", exact=True).click()
+        page.get_by_role("radio", name="Today", exact=True).click()
         add.click()
         expect(page.get_by_role("region", name="Projects")).to_have_count(0)
         expect(dialog.get_by_label("Planned day")).to_have_value("")
         expect(dialog.get_by_role("combobox", name="Project")).to_have_value(chosen)
         dialog.get_by_role("button", name="Cancel", exact=True).click()
 
-        page.get_by_role("button", name="Week", exact=True).click()
+        page.get_by_role("radio", name="Week", exact=True).click()
         _settle(page)
         begin_drag(page, handle(page, "Header week", monday))
         hover_destination(page, day_column(page, tuesday))
@@ -225,7 +225,7 @@ def test_shared_plan_header_keeps_its_place(browser, evidence, tmp_path, monkeyp
         placed = [item for item in moved["placements"] if item["task_id"] == week_task["id"]]
         assert len(placed) == 1 and placed[0]["planned_date"] == tuesday.isoformat()
         page.reload()
-        page.get_by_role("button", name="Week", exact=True).click()
+        page.get_by_role("radio", name="Week", exact=True).click()
         expect(handle(page, "Header week", tuesday)).to_be_visible()
         assert errors == []
     finally:

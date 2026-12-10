@@ -1,0 +1,9 @@
+# Assistant and Liquid Glass walkthroughs
+
+[Assistant](2026-12-09-assistant.html) · [Week wrap-up](2026-12-09-week-wrap-up.html) · [Forest](2026-12-09-stats-forest.html)
+
+The previous two walkthroughs omitted the app's Liquid Glass controls. All three now share glass navigation and use BearPlans’ TintedButton for workflow actions. The local bundle draws from the app’s MIT-licensed Liquid Glass source at revision 54339a38. Rebuild it from the repo root with `node docs/reviews/walkthrough-glass/build.mjs`. The pages open directly from disk. [Kit usage](https://liquidglass.onemorethink.dev/docs/button) · [Adapter source](walkthrough-glass/controls.jsx).
+
+The Assistant walkthrough answers one sample question. Open its task source, request completion, review the change, then Apply or Dismiss. Undo reopens the sample leaf. The sample assumes an incomplete leaf without an active countdown. An expanded source stays visible during proposal review. Changes last only for the current page visit.
+
+**Pass for the design walkthroughs.** On macOS, ran the local build and three disposable Playwright scripts with the repository Python and installed Chrome. The Assistant script exercised pointer press/drag/release, keyboard activation, source review, Apply and Undo at 390, 800 and 1440 px in light and dark themes. It observed 54–74 WebGL draw calls per run. A separate inspection confirmed the Apply and Dismiss canvases reached nonzero drawing dimensions after the CSS layer order was corrected. Dismiss returned focus under reduced motion with WebGL2 disabled. Both previous walkthroughs passed their six width/theme regression checks with the new controls. Visually inspected the 800 px light Assistant proposal. No live service, saved data, model or production UI was exercised. Desktop visual acceptance remains with the user.

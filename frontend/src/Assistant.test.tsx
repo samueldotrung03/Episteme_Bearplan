@@ -19,16 +19,10 @@ test("rail and chat pane frame the page; the context line names the project and 
   expect(within(rail).getByText("Your chats will appear here.")).toBeVisible();
   const column = view.container.querySelector(".assistant-column") as HTMLElement;
   expect(column).not.toContainElement(rail);
-  expect(within(column).getByText("Context: selected project · plan for Oct 26 – Nov 1")).toBeVisible();
   expect(within(column).getByRole("button", { name: "What should I focus on today?" })).toBeEnabled();
   expect(within(column).getByRole("textbox", { name: "Question" })).toHaveAttribute("placeholder", "Ask about your work…");
-  expect(within(column).getByText("Sees your tasks, calendar events, goals and bCourses due dates. Nothing leaves this laptop.")).toBeVisible();
-  expect(within(column).getByText("· runs on this laptop")).toBeVisible();
-  expect(within(column).getByText(/each question is answered on its own/)).toBeVisible();
-  view.rerender(<Assistant visible projectId="project" projectName="Math 55" date="2026-10-26" />);
-  expect(screen.getByText("Context: Math 55 · plan for Oct 26 – Nov 1")).toBeVisible();
-  view.rerender(<Assistant visible projectId={null} />);
-  expect(screen.getByText("Context: all projects · this week's plan")).toBeVisible();
+  expect(within(column).getByRole("combobox", { name: "Local model" })).toHaveValue("qwen3:4b");
+  expect(screen.queryByText(/^Context:/)).not.toBeInTheDocument();
 });
 
 test("does not contact Ollama when hidden; shows actionable unavailable state and retries", async () => {
@@ -75,7 +69,7 @@ test("cancel aborts inference and ignores late reply while preserving question",
   await user.click(screen.getByRole("button", { name: "Ask" }));
   expect(screen.queryByRole("button", { name: "Ask" })).not.toBeInTheDocument();
   expect(screen.getByRole("textbox", { name: "Question" })).toHaveAttribute("placeholder", "Answering… press Esc to stop");
-  expect(screen.getByText("· thinking on this laptop")).toBeVisible();
+  expect(screen.getByRole("combobox", { name: "Local model" })).toBeDisabled();
   const signal = (fetcher.mock.calls[1][1] as RequestInit).signal;
   await user.click(screen.getByRole("button", { name: "Stop answering" }));
   expect(signal?.aborted).toBe(true);

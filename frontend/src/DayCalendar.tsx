@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import "./atelier-calendar.css";
+import { TintedButton } from "./TintedButton";
 
 // Service dates are "YYYY-MM-DD". UTC arithmetic keeps the browser zone from shifting them.
 type Range = { start: string; end: string };
@@ -373,7 +374,7 @@ export function DayCalendar({ today, range, onChange, onClose }: {
       </tbody>
     </table>
     <div className="atelier-calendar-foot">
-      <button type="button" className="button-secondary" onClick={() => closeRef.current()}>Done</button>
+      <TintedButton tone="surface" onClick={() => closeRef.current()}>Done</TintedButton>
     </div>
   </dialog>;
 }

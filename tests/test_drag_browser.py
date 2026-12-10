@@ -137,14 +137,14 @@ def test_native_move_alt_move_cancel_controls_keyboard_and_narrow_days(browser, 
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.on("request", lambda request: placement_requests.append(request.method) if "/api/placements" in request.url and request.method != "GET" else None)
         page.goto(service.url + "/#plan")
-        page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Week").click()
+        page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Week").click()
         expect(handle(page, task["title"], monday)).to_be_visible()
         expect(day_column(page, monday).locator(".planned-context")).to_have_text("Inbox / Seminar paper")
         check_context_grip(page, monday)
         check_board_dates(page, placements=1)
         page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Projects").click()
         expect(page.locator(".planning-summary").filter(has_text=f"Planned: {shown(monday)}")).to_be_visible()
-        page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Week").click()
+        page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Week").click()
         expect(page.get_by_text("Option (Mac) / Alt (Windows)", exact=True)).to_have_count(0)
         expect(page.get_by_text("Add another planned day", exact=True)).to_have_count(0)
         expect(page.locator(".weekly-planner").get_by_text("Drag a card’s handle", exact=False)).to_have_count(0)
@@ -177,7 +177,7 @@ def test_native_move_alt_move_cancel_controls_keyboard_and_narrow_days(browser, 
         # Existing extra dates survive the interface simplification unchanged.
         _, other_placement = http_json("POST", service.url + "/api/placements", {"task_id": task["id"], "planned_date": thursday.isoformat()})
         page.reload()
-        page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Week").click()
+        page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Week").click()
         expect(handle(page, task["title"], thursday)).to_be_visible()
         both = plan(service)["placements"]
         assert len(both) == 2 and alt_moved[0] in both and other_placement in both
@@ -234,7 +234,7 @@ def test_native_move_alt_move_cancel_controls_keyboard_and_narrow_days(browser, 
         expect(card.get_by_role("button", name="Start tracking")).to_be_enabled()
         card.get_by_role("button", name="Start tracking").focus()
         page.keyboard.press("Enter")
-        expect(page.get_by_label("Task to track", exact=True)).to_have_value(task["id"])
+        expect(page.get_by_role("combobox", name="Task to track", exact=True)).to_contain_text(task["title"])
         assert http_json("GET", service.url + "/api/timer")[1]["active_session"] is None
         page.get_by_role("link", name="Plan", exact=True).click()
 
@@ -258,25 +258,25 @@ def test_native_move_alt_move_cancel_controls_keyboard_and_narrow_days(browser, 
         assert next(p for p in after_keyboard if p["id"] == placement["id"])["planned_date"] == tuesday.isoformat()
 
         page.set_viewport_size({"width": 375, "height": 900})
-        selector = page.get_by_role("group", name="Selected day")
-        selector.get_by_role("button", name=re.compile("Tue")).click()
-        selected_day = selector.get_by_role("button", pressed=True)
+        selector = page.get_by_role("tablist", name="Selected day")
+        selector.get_by_role("tab", name=re.compile("Tue")).click()
+        selected_day = selector.get_by_role("tab", selected=True)
         expect(selected_day).to_contain_text("Tue")
-        narrow_target = selector.get_by_role("button", name=re.compile("Fri"))
+        narrow_target = selector.get_by_role("tab", name=re.compile("Fri"))
         begin_drag(page, handle(page, task["title"], tuesday))
         hover_destination(page, narrow_target)
         expect(narrow_target).to_have_class(re.compile(r"\bdrop-valid\b"))
         page.screenshot(path=evidence / "drag-03-move-narrow.png", full_page=True, timeout=5000)
         finish_drop(page)
         expect(page.locator(".week-board .planned-card:visible")).to_have_count(0)
-        expect(selected_day).to_have_attribute("aria-pressed", "true")
-        expect(selected_day).to_contain_text("· 0")
-        expect(narrow_target).to_contain_text("· 1")
+        expect(selected_day).to_have_attribute("aria-selected", "true")
+        expect(selected_day.locator(".day-count")).to_have_text("0")
+        expect(narrow_target.locator(".day-count")).to_have_text("1")
         assert plan(service)["week_start"] == initial["week_start"]
         final = plan(service)
         assert len(final["placements"]) == 2 and other_placement in final["placements"]
         assert next(p for p in final["placements"] if p["id"] == placement["id"])["planned_date"] == friday.isoformat()
-        selector.get_by_role("button", name=re.compile("Fri")).click()
+        selector.get_by_role("tab", name=re.compile("Fri")).click()
         expect(handle(page, task["title"], friday)).to_be_visible()
         check_context_grip(page, friday)
         check_board_dates(page, placements=2)
@@ -295,8 +295,8 @@ def test_native_move_alt_move_cancel_controls_keyboard_and_narrow_days(browser, 
         assert plan(service) == final
         assert placement_requests and set(placement_requests) == {"PATCH"}
         page.reload()
-        page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Week").click()
-        page.get_by_role("group", name="Selected day").get_by_role("button", name=re.compile("Fri")).click()
+        page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Week").click()
+        page.get_by_role("tablist", name="Selected day").get_by_role("tab", name=re.compile("Fri")).click()
         expect(page.locator(".week-board .planned-card:visible")).to_have_count(1)
         assert errors == []
     finally:
@@ -318,7 +318,7 @@ def test_native_drag_failures_stale_conflicts_and_closed_source(browser, evidenc
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto(service.url + "/#plan")
-        page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Week").click()
+        page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Week").click()
         expect(handle(page, task["title"], monday)).to_be_visible()
         check_board_dates(page, placements=1)
         before = saved_rows(service)
@@ -374,7 +374,7 @@ def test_native_drag_failures_stale_conflicts_and_closed_source(browser, evidenc
         check_board_dates(page, placements=2)
         page.screenshot(path=evidence / "drag-06-closed-wide.png", full_page=True, timeout=5000)
         page.set_viewport_size({"width": 375, "height": 900})
-        page.get_by_role("group", name="Selected day").get_by_role("button", name=re.compile("Tue")).click()
+        page.get_by_role("tablist", name="Selected day").get_by_role("tab", name=re.compile("Tue")).click()
         assert no_horizontal_overflow(page)
         page.screenshot(path=evidence / "drag-07-closed-narrow.png", full_page=True, timeout=5000)
         assert service.stop() == 0
@@ -406,7 +406,7 @@ def test_within_day_reorder_keeps_time_conflict_retries_and_closed_week_is_read_
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto(service.url + "/#plan")
-        page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Week").click()
+        page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Week").click()
         for width in (640, 800, 1440):
             page.set_viewport_size({"width": width, "height": 900})
             assert no_horizontal_overflow(page)
@@ -448,7 +448,7 @@ def test_within_day_reorder_keeps_time_conflict_retries_and_closed_week_is_read_
         _, preview = http_json("GET", service.url + f"/api/weeks/{monday.isoformat()}/close-preview")
         assert http_json("POST", service.url + f"/api/weeks/{monday.isoformat()}/close", {"preview_token": preview["preview_token"]})[0] == 200
         page.reload()
-        page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Week").click()
+        page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Week").click()
         expect(page.get_by_text("Closed week · read-only history", exact=True)).to_be_visible()
         expect(page.locator(".placement-drag-handle")).to_have_count(0)
         expect(page.get_by_role("button", name=re.compile(r"earlier (today|on)|later (today|on)"))).to_have_count(0)

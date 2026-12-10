@@ -11,6 +11,18 @@ import {
 import { DayCalendar } from "./DayCalendar";
 import { EmptyState } from "./EmptyState";
 import "./atelier-stats.css";
+import { GlassTabs } from "@/components/liquid-glass";
+import { GLASS_HIGHLIGHT } from "./glassTheme";
+import { TintedButton } from "./TintedButton";
+
+const STATS_VIEW_OPTIONS = [{ value: "dashboard", label: "Dashboard" }, { value: "forest", label: "Forest" }] as const;
+const RANGE_OPTIONS = [
+  { value: "week", label: "This week" },
+  { value: "month", label: "This month" },
+  { value: "year", label: "This year" },
+  { value: "all", label: "All time" },
+  { value: "manual", label: "Manual" },
+] as const;
 
 type Range = { start: string; end: string };
 type Preset = "week" | "month" | "year" | "all" | "manual";
@@ -60,7 +72,7 @@ export function Statistics({ visible }: { visible: boolean }) {
   const visibleRef = useRef(visible);
   const baseRef = useRef(base);
   const choiceRef = useRef<Choice>({ preset, manual, projectIds });
-  const rangeSelect = useRef<HTMLSelectElement>(null);
+  const rangeTabs = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   visibleRef.current = visible;
   baseRef.current = base;
@@ -151,7 +163,8 @@ export function Statistics({ visible }: { visible: boolean }) {
 
   const closeCalendar = useCallback(() => {
     setCalendarOpen(false);
-    opener.current?.focus();
+    // Chosen from the range tabs: return to the checked radio (now Manual).
+    (opener.current ?? rangeTabs.current?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]'))?.focus();
   }, []);
   const openCalendar = (from: HTMLElement | null) => {
     opener.current = from;
@@ -190,31 +203,36 @@ export function Statistics({ visible }: { visible: boolean }) {
   };
 
   return <section hidden={!visible} className="atelier-stats" aria-label="Statistics" aria-busy={loading}>
-    <div className="atelier-stats-switch" role="group" aria-label="Stats view">
-      <button type="button" aria-pressed={view === "dashboard"} onClick={() => setView("dashboard")}>Dashboard</button>
-      <button type="button" aria-pressed={view === "forest"} onClick={() => setView("forest")}>Forest</button>
-    </div>
+    <GlassTabs
+      aria-label="Stats view"
+      className="atelier-stats-switch"
+      highlightClassName={GLASS_HIGHLIGHT}
+      value={view}
+      onValueChange={setView}
+      options={STATS_VIEW_OPTIONS}
+    />
     <div className="atelier-stats-lower">
       <div className="atelier-stats-streak">
         <CompactStreak state={streak} loading={loading && !streak} error={streakError} onRefresh={() => void refresh()} />
       </div>
       {base && liveRange ? <div className="atelier-stats-filters">
-        <label className="atelier-stats-filter">Day range
-          <select ref={rangeSelect} value={preset} onChange={(event) => {
-            const next = event.target.value as Preset;
-            if (next === "manual") openCalendar(event.currentTarget);
-            else setPreset(next);
-          }}>
-            <option value="week">This week</option>
-            <option value="month">This month</option>
-            <option value="year">This year</option>
-            <option value="all">All time</option>
-            <option value="manual">Manual</option>
-          </select>
-        </label>
-        {preset === "manual" && manual ? <button type="button" className="button-secondary atelier-stats-dates" onClick={(event) => openCalendar(event.currentTarget)}>
+        <div ref={rangeTabs} className="atelier-stats-filter">
+          <span aria-hidden="true">Day range</span>
+          <GlassTabs
+            aria-label="Day range"
+            size="sm"
+            highlightClassName={GLASS_HIGHLIGHT}
+            value={preset}
+            onValueChange={(next) => {
+              if (next === "manual") openCalendar(null);
+              else setPreset(next);
+            }}
+            options={RANGE_OPTIONS}
+          />
+        </div>
+        {preset === "manual" && manual ? <TintedButton tone="surface" className="atelier-stats-dates" onClick={(event) => openCalendar(event.currentTarget)}>
           {manual.start === manual.end ? formatDay(manual.start) : formatRange(manual.start, manual.end)}
-        </button> : null}
+        </TintedButton> : null}
         <ProjectMenu projects={projects} projectIds={projectIds} label={scopeText} onToggle={toggleProject} onAll={() => setProjectIds(null)} />
       </div> : null}
     </div>
@@ -223,11 +241,11 @@ export function Statistics({ visible }: { visible: boolean }) {
     {error && !shown ? <div className="atelier-stats-card atelier-stats-failure" role="alert">
       <h3>Stats can’t be read right now</h3>
       <p>{error}</p>
-      <button type="button" className="button-secondary" disabled={loading} onClick={() => void refresh()}>Retry</button>
+      <TintedButton tone="surface" disabled={loading} onClick={() => void refresh()}>Retry</TintedButton>
     </div> : null}
     {error && shown ? <div className="atelier-stats-banner" role="alert">
       <p>{error} Showing the last loaded statistics.</p>
-      <button type="button" className="button-secondary" disabled={loading} onClick={() => void refresh()}>Retry</button>
+      <TintedButton tone="surface" disabled={loading} onClick={() => void refresh()}>Retry</TintedButton>
     </div> : null}
 
     {base ? <div className="atelier-stats-stage">
@@ -319,8 +337,9 @@ function ProjectMenu({ projects, projectIds, label, onToggle, onAll }: {
       {open ? <input ref={search} className="atelier-stats-projects-search" type="search" aria-label="Find a project"
         aria-controls={listId} value={query} style={slotWidth.current ? { width: slotWidth.current } : undefined}
         onChange={(event) => setQuery(event.target.value)} onKeyDown={onArrows} />
-        : <button ref={button} type="button" className="atelier-stats-projects-button" aria-haspopup="listbox" aria-expanded={false}
-          aria-controls={listId} aria-label={`Projects, ${label}`} onClick={openMenu}>{label}</button>}
+        : <TintedButton ref={button} tone="surface" size="sm" type="button" className="atelier-stats-projects-button" aria-haspopup="listbox" aria-expanded={false}
+          aria-controls={listId} aria-label={`Projects, ${label}`} onClick={openMenu}
+          icon={<span className="icon icon-chevron atelier-stats-projects-chevron" aria-hidden="true" />} iconPosition="end">{label}</TintedButton>}
       {open ? <ul id={listId} className="atelier-stats-projects-menu" role="listbox" aria-label="Projects" aria-multiselectable="true">
         <li role="none">
           <button type="button" role="option" aria-selected={projectIds === null}

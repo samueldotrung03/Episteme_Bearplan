@@ -9,6 +9,7 @@
     "noEmit": true,
     "isolatedModules": true,
     "skipLibCheck": true,
+    "paths": { "@/*": ["./src/*"] },
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,

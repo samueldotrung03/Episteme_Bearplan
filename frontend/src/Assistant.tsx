@@ -5,6 +5,8 @@ import {
 } from "./api";
 import { savedDuration } from "./savedTime";
 import "./atelier-assistant.css";
+import { TintedButton } from "./TintedButton";
+import { GlassInput } from "@/components/liquid-glass/glass-input";
 
 const labels: Record<string, string> = {
   get_day_plan: "Day plan", get_week_plan: "Week plan", search_tasks: "Task search", list_tasks: "Task list",
@@ -103,10 +105,10 @@ function Proposal({ proposal, state, update, onChanged }: {
       </div>
       {open ? <div className="assistant-proposal-actions">
         <button type="button" className="button-tertiary" disabled={phase === "applying"} onClick={() => update(() => ({ phase: "dismissed" }))}>Dismiss</button>
-        <button type="button" className="button-primary" disabled={phase === "applying"} onClick={() => void apply()}>{phase === "applying" ? "Applying…" : "Apply"}</button>
+        <TintedButton tone="accent" disabled={phase === "applying"} onClick={() => void apply()}>{phase === "applying" ? "Applying…" : "Apply"}</TintedButton>
       </div> : null}
       {applied && state.result?.undoable ? <div className="assistant-proposal-actions">
-        <button type="button" className="button-secondary" disabled={phase === "undoing"} onClick={() => void undo()}>{phase === "undoing" ? "Undoing…" : "Undo"}</button>
+        <TintedButton tone="surface" disabled={phase === "undoing"} onClick={() => void undo()}>{phase === "undoing" ? "Undoing…" : "Undo"}</TintedButton>
       </div> : null}
     </div>
     {proposal.kind === "carry_over_week" ? <CarryList items={proposal.preview.items} /> : null}
@@ -203,14 +205,7 @@ function splitAnswer(answer: string): [string | null, string | null] {
   return text.length <= 110 && !text.includes("\n") ? [text, null] : [null, text];
 }
 
-const rangeDay = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
-function weekRange(start: string) {
-  const first = new Date(`${start}T00:00:00Z`);
-  if (Number.isNaN(first.getTime())) return start;
-  return `${rangeDay.format(first)} – ${rangeDay.format(new Date(first.getTime() + 6 * DAY))}`;
-}
-
-export function Assistant({ visible, projectId, date, projectName, onChanged, onOpenSettings }: {
+export function Assistant({ visible, projectId, date, onChanged, onOpenSettings }: {
   visible: boolean; projectId: string | null; date?: string; projectName?: string | null; onChanged?: () => void;
   onOpenSettings?: (event: MouseEvent<HTMLAnchorElement>) => void;
 }) {
@@ -401,8 +396,6 @@ export function Assistant({ visible, projectId, date, projectName, onChanged, on
   const updateCard = (key: string) => (next: (current: CardState) => CardState) =>
     setCards((current) => ({ ...current, [key]: next(current[key] ?? READY) }));
 
-  const projectLabel = projectName?.trim() ? projectName.trim() : projectId ? "selected project" : "all projects";
-  const context = `Context: ${projectLabel} · ${date ? `plan for ${weekRange(date)}` : "this week's plan"}`;
   const offline = statusError?.code === "ollama_unavailable";
   const noModels = Boolean(status && !status.models.length);
 
@@ -421,14 +414,11 @@ export function Assistant({ visible, projectId, date, projectName, onChanged, on
     <aside id="assistant-chats" className="assistant-rail" aria-label="Chats"
       onKeyDown={(event) => { if (event.key === "Escape" && railOpen) { event.preventDefault(); event.stopPropagation(); closeRail(); } }}>
       <div className="assistant-rail-top">
-        <button type="button" ref={newChatButton} className="assistant-new-chat" onClick={() => openChat(null)}>
-          <span className="icon icon-plus" aria-hidden="true" />New chat
-        </button>
-        <label className="assistant-search">
-          <span className="icon icon-search" aria-hidden="true" />
-          <input type="search" aria-label="Search chats" placeholder="Search chats" value={query} onChange={(event) => setQuery(event.target.value)}
-            onKeyDown={(event) => { if (event.key === "Escape" && query) { event.preventDefault(); event.stopPropagation(); setQuery(""); } }} />
-        </label>
+        <TintedButton tone="surface" ref={newChatButton} className="assistant-new-chat-glass" onClick={() => openChat(null)}
+          icon={<span className="icon icon-plus" aria-hidden="true" />} iconPosition="start">New chat</TintedButton>
+        <GlassInput className="assistant-search w-full" start={<span className="icon icon-search" aria-hidden="true" />} clearLabel="Clear search"
+          type="search" aria-label="Search chats" placeholder="Search chats" value={query} onChange={(event) => setQuery(event.target.value)}
+          onKeyDown={(event) => { if (event.key === "Escape" && query) { event.preventDefault(); event.stopPropagation(); setQuery(""); } }} />
       </div>
       <div className="assistant-rail-list">
         {results ? <>
@@ -468,7 +458,6 @@ export function Assistant({ visible, projectId, date, projectName, onChanged, on
               </button> : null}
             </>}
         </header>
-        <p className="assistant-context">{context}</p>
 
         {statusError || noModels ? <div className="assistant-banner" role="alert">
           <span className="icon icon-alert" aria-hidden="true" />
@@ -492,7 +481,7 @@ export function Assistant({ visible, projectId, date, projectName, onChanged, on
         </div> : statusError || noModels ? null : <div className="assistant-suggestions">
           <p>Ask about your plan, your deadlines or what to do next. For example:</p>
           <div className="assistant-pills">
-            {SUGGESTIONS.map((text) => <button type="button" key={text} className="assistant-pill" disabled={!ready || busy} onClick={() => void send(text)}>{text}</button>)}
+            {SUGGESTIONS.map((text) => <TintedButton tone="surface" key={text} disabled={!ready || busy} onClick={() => void send(text)}>{text}</TintedButton>)}
           </div>
         </div>}
 
@@ -504,26 +493,25 @@ export function Assistant({ visible, projectId, date, projectName, onChanged, on
             <label htmlFor="assistant-question" className="visually-hidden">Question</label>
             <textarea id="assistant-question" rows={1} maxLength={2000} disabled={busy} value={busy ? "" : prompt} onChange={(event) => setPrompt(event.target.value)} onKeyDown={composerKey}
               placeholder={busy ? "Answering… press Esc to stop" : pending ? "Answer the question above, or ask something new." : "Ask about your work…"} />
-            <p className="assistant-privacy">Sees your tasks, calendar events, goals and bCourses due dates. Nothing leaves this laptop.</p>
             <div className="assistant-composer-footer">
               {loading ? <p className="assistant-model" role="status"><span className="icon icon-check" aria-hidden="true" />Checking local models…</p>
                 : status && status.models.length ? <p className="assistant-model">
-                  <span className="icon icon-check" aria-hidden="true" />
-                  <select aria-label="Local model" value={model} disabled={busy} onChange={(event) => setModel(event.target.value)}>
-                    {!model ? <option value="">Choose a local model</option> : null}
-                    {status.models.map((item) => <option key={item.name} value={item.name}>{item.name}</option>)}
-                  </select>
-                  <span>· {busy ? "thinking on this laptop" : "runs on this laptop"}</span>
+                  {/* A frosted pill with a chevron, so it reads as a choice; native for keyboard and typeahead. */}
+                  <span className="assistant-model-picker">
+                    <select aria-label="Local model" value={model} disabled={busy} onChange={(event) => setModel(event.target.value)}>
+                      {!model ? <option value="">Choose a local model</option> : null}
+                      {status.models.map((item) => <option key={item.name} value={item.name}>{item.name}</option>)}
+                    </select>
+                    <span className="icon icon-chevron assistant-model-chevron" aria-hidden="true" />
+                  </span>
                 </p>
                 : <p className="assistant-model is-offline"><span className="icon icon-alert" aria-hidden="true" />{noModels ? "Local model isn’t installed" : offline ? "Local model isn’t running" : "Local assistant unavailable"}</p>}
-              {busy ? <button type="button" className="assistant-send is-stop" aria-label="Stop answering" title="Stop answering" onClick={stop}>
-                <span className="icon icon-close" aria-hidden="true" />
-              </button> : <button type="submit" className="assistant-send" aria-label="Ask" title="Ask" disabled={!ready || !prompt.trim()}>
-                <span className="icon icon-arrow-up" aria-hidden="true" />
-              </button>}
+              {busy ? <TintedButton key="stop" tone="surface" className="assistant-send-glass w-10 !px-0" aria-label="Stop answering" title="Stop answering" onClick={stop}
+                icon={<span className="icon icon-close" aria-hidden="true" />} />
+              : <TintedButton key="ask" tone="ink" type="submit" className="assistant-send-glass w-10 !px-0" aria-label="Ask" title="Ask" disabled={!ready || !prompt.trim()}
+                icon={<span className="icon icon-arrow-up" aria-hidden="true" />} />}
             </div>
           </form>
-          <p className="assistant-footnote">Answers come from the model on this laptop. Your plans never leave it. Chats stay in this window until you reload, and each question is answered on its own.</p>
         </div>
       </div>
     </div>

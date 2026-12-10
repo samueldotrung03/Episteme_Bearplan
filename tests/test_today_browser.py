@@ -113,7 +113,7 @@ def test_today_many_tasks_remain_reachable_and_start_correct_task(browser, tmp_p
         row.hover()
         expect(start).to_be_visible()
         start.click()
-        expect(page.get_by_label("Task to track", exact=True)).to_have_value(last["id"])
+        expect(page.get_by_role("combobox", name="Task to track", exact=True)).to_contain_text(last["title"])
         assert no_horizontal_overflow(page)
     finally:
         context.close()
@@ -127,10 +127,10 @@ def test_plan_views_preserve_draft_and_week(browser, evidence, tmp_path, width, 
     try:
         page.goto(service.url + "/#plan")
         nav = page.get_by_role("navigation", name="Plan views")
-        today = nav.get_by_role("button", name="Today")
-        week = nav.get_by_role("button", name="Week")
+        today = nav.get_by_role("radio", name="Today")
+        week = nav.get_by_role("radio", name="Week")
         projects = nav.get_by_role("button", name="Projects")
-        expect(today).to_have_attribute("aria-pressed", "true")
+        expect(today).to_have_attribute("aria-checked", "true")
         expect(page.get_by_role("region", name="Today")).to_be_visible()
         expect(page.locator(".weekly-planner")).to_be_hidden()
         projects.focus()

@@ -3,6 +3,8 @@ import type { Planning, Project, Task } from "./api";
 import { needsReview, REVIEW_GROUP_LABEL, todaySummary, todayTaskCount } from "./feedModel";
 import { runFeedSync, type FeedSyncResult } from "./feedSync";
 import "./atelier-feed.css";
+import { GlassActionButton } from "@/components/liquid-glass";
+import { GLASS_ACCENT } from "./glassTheme";
 
 const dueOn = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeZone: "UTC" });
 
@@ -55,9 +57,9 @@ export function Feed({
     <section hidden={!visible} className="atelier-feed" aria-label="Feed" aria-busy={busy}>
       <header className="atelier-feed-head">
         <h2 className="atelier-feed-title">Feed</h2>
-        <button type="button" className="button-primary" disabled={busy} aria-busy={busy} onClick={() => void run()}>
-          {busy ? "Running…" : "Run"}
-        </button>
+        <GlassActionButton material="tinted" className={GLASS_ACCENT} onAction={run} pendingLabel="Running" successLabel="Done" resetAfter={1600}>
+          Run
+        </GlassActionButton>
       </header>
       {loading && !plan ? <p role="status">Loading feed…</p> : null}
       {error ? <p className="error" role="alert">{error} <button type="button" className="link" onClick={() => void onRetry()}>Retry</button></p> : null}
@@ -89,7 +91,7 @@ export function Feed({
           )}
         </div>
       </> : null}
-      <div className="atelier-feed-results" role="status" aria-live="polite">
+      <div className="atelier-feed-results" role="status" aria-live="polite" aria-label="Run results">
         {busy ? <p className="atelier-feed-result">Syncing connected services…</p> : null}
         {results?.map((result) => (
           <p key={result.service} className={`atelier-feed-result${result.status === "error" ? " error" : ""}`}>

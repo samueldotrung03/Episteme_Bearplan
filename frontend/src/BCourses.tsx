@@ -7,6 +7,7 @@ import {
 import { EmptyState } from "./EmptyState";
 import { CheckRow, Row, Rows, SettingsGroup, syncedAt } from "./SettingsRows";
 import "./atelier-settings.css";
+import { TintedButton } from "./TintedButton";
 
 const dueLabel = new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const dayLabel = new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
@@ -138,7 +139,7 @@ export function BCourses({ visible, settingsVisible, coursePanel, onChanged, onO
   }, useNew ? `Updated the due date of “${item.title}”.` : `Kept your due date for “${item.title}”.`);
 
   const actions = (item: BCoursesAssignment) => <>
-    <button type="button" disabled={busy !== null} onClick={() => void add(item)} aria-label={`Add “${item.title}” as a task`}>Add</button>
+    <TintedButton tone="accent" disabled={busy !== null} onClick={() => void add(item)} aria-label={`Add “${item.title}” as a task`}>Add</TintedButton>
     <button type="button" className="link" disabled={busy !== null} onClick={() => void dismiss(item, true)} aria-label={`Dismiss “${item.title}”`}>Dismiss</button>
   </>;
   const list = (label: string, entries: BCoursesAssignment[]) => <ul className="bcourses-list" aria-label={label}>
@@ -148,7 +149,7 @@ export function BCourses({ visible, settingsVisible, coursePanel, onChanged, onO
   const refresh = () => void run("refresh", refreshBCourses, "Updated from bCourses.");
   const feedback = <>
     {error ? <p role="alert" className="error settings-callout">{error}</p> : null}
-    {error && !state ? <button type="button" disabled={busy !== null} onClick={() => setLoadAttempt((attempt) => attempt + 1)}>Retry status</button> : null}
+    {error && !state ? <TintedButton tone="accent" disabled={busy !== null} onClick={() => setLoadAttempt((attempt) => attempt + 1)}>Retry status</TintedButton> : null}
     {state?.sync.last_error && !error ? <p role="alert" className="error settings-callout">Last refresh failed: {state.sync.last_error}</p> : null}
     {status ? <p role="status" className="settings-note settings-note-wood">{status}</p> : null}
   </>;
@@ -158,11 +159,11 @@ export function BCourses({ visible, settingsVisible, coursePanel, onChanged, onO
       <SettingsGroup label="Courses to follow"
         footer="Assignments from the courses you tick wait in Review assignments. Nothing becomes a task until you choose Add there. Unticking a course keeps tasks you already added."
         actions={state?.courses.length && draft ? <>
-          <button type="button" disabled={busy !== null || !state.configured}
+          <TintedButton tone="accent" disabled={busy !== null || !state.configured}
             onClick={() => {
               const selection = [...chosen];
               void run("follow", () => followBCourses(selection), "Saved your courses and updated assignments.", selection);
-            }}>{busy === "follow" ? "Saving…" : "Save courses"}</button>
+            }}>{busy === "follow" ? "Saving…" : "Save courses"}</TintedButton>
           <button type="button" className="link" disabled={busy !== null} onClick={() => setDraft(null)}>Undo changes</button>
         </> : null}>
         {feedback}
@@ -189,8 +190,8 @@ export function BCourses({ visible, settingsVisible, coursePanel, onChanged, onO
         <Rows>
           <Row title={state?.sync.last_success_at ? `Last synced ${syncedAt(state.sync.last_success_at)}` : "Not synced yet"}
             detail="Syncs only when you choose Sync now">
-            <button type="button" className="secondary" disabled={busy !== null || !state?.configured} onClick={refresh}>
-              {busy === "refresh" ? "Syncing…" : "Sync now"}</button>
+            <TintedButton tone="surface" disabled={busy !== null || !state?.configured} onClick={refresh}>
+              {busy === "refresh" ? "Syncing…" : "Sync now"}</TintedButton>
           </Row>
         </Rows>
       </SettingsGroup>
@@ -198,15 +199,15 @@ export function BCourses({ visible, settingsVisible, coursePanel, onChanged, onO
         <Rows>
           <Row icon="book" title={fresh.length ? `${fresh.length} new ${fresh.length === 1 ? "assignment" : "assignments"} to review` : "No new assignments to review"}
             detail={changed.length ? `${changed.length} due ${changed.length === 1 ? "date" : "dates"} changed in bCourses` : "Add the ones you plan to do. Nothing is added automatically."}>
-            <a className="settings-action-link" href="#bcourses" onClick={onReviewAssignments}>Review assignments</a>
+            <TintedButton tone="surface" asChild><a className="settings-action-link" href="#bcourses" onClick={onReviewAssignments}>Review assignments</a></TintedButton>
           </Row>
         </Rows>
       </SettingsGroup> : <p className="settings-group-footer"><a href="#bcourses" onClick={onReviewAssignments}>Review assignments</a></p>}
     </>, coursePanel) : null}
     <section hidden={!visible} className="bcourses" aria-label="bCourses" aria-busy={busy !== null}>
       <div className="forest-heading"><h2 ref={reviewHeading} tabIndex={-1}>bCourses</h2>
-        <button type="button" disabled={busy !== null || !state?.configured} onClick={refresh}>
-          {busy === "refresh" ? "Refreshing…" : "Refresh"}</button>
+        <TintedButton tone="accent" disabled={busy !== null || !state?.configured} onClick={refresh}>
+          {busy === "refresh" ? "Refreshing…" : "Refresh"}</TintedButton>
       </div>
       <p className="muted">Assignments from the courses you follow wait here. Nothing becomes a task until you choose Add. BearPlans only reads bCourses; it never changes anything there.</p>
       {state?.sync.last_success_at ? <p className="muted">Last updated {stampLabel.format(new Date(state.sync.last_success_at))}.</p> : null}
@@ -219,7 +220,7 @@ export function BCourses({ visible, settingsVisible, coursePanel, onChanged, onO
         <ul className="bcourses-list" aria-label="Due date changed">
           {changed.map((item) => <Item key={item.assignment_id} item={item}>
             <span className="settings-sync-delta">Your task: {item.accepted_due_date ? day(item.accepted_due_date) : "no due date"} → bCourses: {item.due_date ? day(item.due_date) : "no due date"}</span>
-            <button type="button" disabled={busy !== null} onClick={() => void resolve(item, true)}>Use new due date</button>
+            <TintedButton tone="accent" disabled={busy !== null} onClick={() => void resolve(item, true)}>Use new due date</TintedButton>
             <button type="button" className="link" disabled={busy !== null} onClick={() => void resolve(item, false)}>Keep mine</button>
           </Item>)}
         </ul>
