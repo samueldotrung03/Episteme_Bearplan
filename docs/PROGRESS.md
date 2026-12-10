@@ -60,6 +60,8 @@ Checks: `tsc` is clean and `npm run build` passed. `diff -r` with the kit clone 
 
 The user approved the Projects and editor text on Dec 10 (“Text is fine”).
 
+**Dec 10, Feed fix (Claude, committed on `atelier-prototype`).** The user found that unplanned Needs review items (“Not planned yet”) did nothing when clicked. They were plain text, because they had no day to open. At the user's choice (“Yes, open editor”), they now open the task editor to pick a planned day. After Save, focus returns to the Feed item, which now opens its day in Plan. Checked in the browser pane with Reading response 4: Feed → editor → Tuesday 8 → Save, then Feed → Plan › Week with focus on the task. `tsc` and the build pass.
+
 Next: the user compares the two prototypes, then decides on the palette. Still left out: reordering, Stats and Assistant.
 
 ## Live whole-app UI refinement (Dec 9)

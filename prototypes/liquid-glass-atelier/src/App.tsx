@@ -214,6 +214,7 @@ export function App() {
               onRetry={() => changeState("sample")}
               onSynced={(task) => setTasks((all) => (all.some((t) => t.id === task.id) ? all : [...all, task]))}
               onOpen={openFromFeed}
+              onPlan={openEditor}
             />
           ) : view === "projects" ? (
             <Projects

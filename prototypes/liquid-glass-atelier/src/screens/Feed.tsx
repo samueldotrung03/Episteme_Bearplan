@@ -12,12 +12,15 @@ export function Feed({
   onRetry,
   onSynced,
   onOpen,
+  onPlan,
 }: {
   state: ScreenState;
   tasks: Task[];
   onRetry: () => void;
   onSynced: (task: Task) => void;
   onOpen: (task: Task) => void;
+  /** An unplanned item: open the task editor to pick a day. */
+  onPlan: (task: Task) => void;
 }) {
   const [results, setResults] = useState<SyncResult[] | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
@@ -70,13 +73,13 @@ export function Feed({
               {earlier.length ? (
                 <section className="panel" aria-labelledby="feed-earlier">
                   <h2 id="feed-earlier">{GROUP_LABEL.earlier}</h2>
-                  <ItemList items={earlier} label={GROUP_LABEL.earlier} onOpen={onOpen} />
+                  <ItemList items={earlier} label={GROUP_LABEL.earlier} onOpen={onOpen} onPlan={onPlan} />
                 </section>
               ) : null}
               <section className="panel" aria-labelledby="feed-review">
                 <h2 id="feed-review">Needs review</h2>
                 {review.length ? (
-                  <ItemList items={review} label="Needs review" onOpen={onOpen} />
+                  <ItemList items={review} label="Needs review" onOpen={onOpen} onPlan={onPlan} />
                 ) : (
                   <p className="muted">Nothing is due this week. Sync to bring in new work.</p>
                 )}
@@ -138,28 +141,22 @@ function meta(item: ReviewItem): string {
   return `${when} · ${task.course}${task.plannedDate ? "" : " · Not planned yet"}`;
 }
 
-function ItemList({ items, label, onOpen }: { items: ReviewItem[]; label: string; onOpen: (task: Task) => void }) {
+function ItemList({ items, label, onOpen, onPlan }: { items: ReviewItem[]; label: string; onOpen: (task: Task) => void; onPlan: (task: Task) => void }) {
   return (
     <ul className="list" aria-label={label}>
-      {items.map((item) =>
-        item.task.plannedDate ? (
-          <li key={item.task.id}>
-            <button
-              type="button"
-              className={`feed-item${item.group === "earlier" ? " feed-item-earlier" : ""}`}
-              onClick={() => onOpen(item.task)}
-            >
-              <span className="feed-item-title">{item.task.title}</span>
-              <span className="feed-item-meta">{meta(item)}</span>
-            </button>
-          </li>
-        ) : (
-          <li key={item.task.id} className="feed-item">
+      {items.map((item) => (
+        <li key={item.task.id} data-task={item.task.id}>
+          {/* A planned item opens its day in Plan; an unplanned one opens the editor to pick a day. */}
+          <button
+            type="button"
+            className={`feed-item${item.group === "earlier" ? " feed-item-earlier" : ""}`}
+            onClick={() => (item.task.plannedDate ? onOpen(item.task) : onPlan(item.task))}
+          >
             <span className="feed-item-title">{item.task.title}</span>
             <span className="feed-item-meta">{meta(item)}</span>
-          </li>
-        ),
-      )}
+          </button>
+        </li>
+      ))}
     </ul>
   );
 }
