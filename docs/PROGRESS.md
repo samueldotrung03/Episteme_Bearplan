@@ -10,7 +10,11 @@ Six user-owned gates block the trial or alpha. The user authorized this single c
 
 ### Resume here
 
-The December 9 UI build passed all four repository checks on macOS arm64. Frontend tests reported 363 passed and one skipped. Python and browser tests reported 1,214 passed and one skipped. The next UI acceptance step is the combined visual review under G-12. [Verification](reviews/2026-12-09-live-ui-refinement.md).
+The checkout is mid-merge with `origin/main` (job helper `ce78bde`, gilt accent `09488bd`). Conflict markers are gone, but 13 files are still unmerged and nothing from the post-merge pass is staged. The user finishes the merge and commits; leave `.claude/launch.json` (a local preview config) out of the commit.
+
+The post-merge review fixed the Profile tab selection, the Plan header at phone width, Feed's Sync action and alignment, and the design skill notes. It also synced the vendored kit to `476bd84` (`LIQUID_GLASS.md`). On the merged tree `python3 tools/check.py` passed all six steps: 408 frontend tests and 1,263 Python and browser tests passed, one skipped each. [Post-merge review](reviews/2026-12-09-post-merge-review.md) · [Earlier verification](reviews/2026-12-09-live-ui-refinement.md).
+
+Next: the user commits the merge, then the combined visual review under G-12. Open decision: whether to adopt the atelier skill's lapis, sepia and Inter look; BearPlans' own palette is kept until then.
 
 ## Walkthrough navigation (Dec 9)
 
@@ -235,6 +239,71 @@ G-05, G-06). The gate limit of three applies to new app builds. G-18 still
 describes frontend wiring as a prerequisite. The Dec 7 baseline includes
 ordering controls and the Dec 5 Week review records browser runs for them.
 User acceptance remains open. The core design prototype is ready for feedback.
+## Current: job-application helper (Dec 7, committed)
+
+The local job-application helper is in this commit, on top of the Feed, Week,
+and gilt commit `09488bd`. Schema 27 adds a profile, saved answers, and the
+extension routes. Settings › Profile edits those records. The Chrome extension
+scans a page, fills from the profile, and drafts open questions with local
+Ollama (`qwen3:8b`, then `qwen3:4b`). Six user-owned gates still block the trial
+or the alpha (G-14, G-16, G-18, G-04, G-05, G-06). No new row was added to
+GATES.md.
+
+Reviews:
+[backend](reviews/2026-12-07-job-helper-backend.md),
+[Profile UI](reviews/2026-12-07-job-helper-ui.md),
+[extension](reviews/2026-12-07-job-helper-extension.md),
+[integration](reviews/2026-12-07-job-helper-integration.md).
+Independent verification was **PASS WITH NOTES**
+(`/Users/hiberkeley/.ao/dev/data/artifacts/episteme_bearplan-32/verification-2026-12-07-job-helper.md`).
+Re-verification of the fixes was **PASS WITH NOTES**
+(`/Users/hiberkeley/.ao/dev/data/artifacts/episteme_bearplan-32/reverification-2026-12-07-job-helper.md`).
+That re-verification's full check passed all 6 steps: frontend 407 passed and 1
+skipped, backend 1261 passed and 1 skipped, extension unit 16, extension
+end-to-end 9.
+
+**Open follow-ups:**
+
+- Drafts still add claims that are not in the profile. On the re-verification's five `qwen3:8b` drafts, four did. A sentence-level grounding check, or a stronger local model, is still needed. The prompt forbids invented traits, and the side chat says to review the draft. That did not stop the model.
+- A length limit that lands on a space keeps a dangling connector such as "and". A cut through the next word drops that connector. Text already inside the limit is unchanged.
+- A languages checkbox such as "Which languages do you use?" stays "Answer yourself". A field labeled Skills does map.
+- A saved answer at the maximum length is shown in full on the Settings page.
+- `GET` from a `chrome-extension://` origin returns 200 on safe routes such as `/api/tasks`. `POST /api/tasks` from that origin is 403. No CORS headers are added. The extension calls `/api/extension/` only.
+
+**Pending manual check (not a GATES.md row):** load `extension/dist` in the user's own Chrome, pair it from Settings › Profile, and try one real Greenhouse or Lever page. About 15 minutes. This was not added to GATES.md.
+
+The Dec 5 follow-ups stay open: at 640px a long week title truncates to "Nov 30 – De…", and empty Forest has no moon until a tree exists.
+
+## Done: Dec 5 slices plus gilt dark accent (Dec 7, commit 09488bd)
+
+On December 7, 2026 the Feed, Week, and nocturne slices were combined and the
+dark accent was changed from green `#5fae86` to gilt. Committed as `09488bd`
+on `f51ea69`. Six user-owned gates still block the trial or the alpha (G-14,
+G-16, G-18, G-04, G-05, G-06). These slices are restyle-only (no API, schema,
+or saved-data change), so their acceptance checks were appended to G-12 in the
+"can wait" table, as the Week and dark-palette builders asked. They do not add
+a blocking gate.
+
+Applied in order, then the gilt follow-up:
+
+- Feed: earlier-this-week unfinished tasks use the wood highlight; clicking a row opens Plan › Week on that day. [Review](reviews/2026-12-05-feed-earlier-and-week-link.md).
+- Week: from 800px the board shows all seven days; at 640px the Selected-day chips and one column stay. [Review](reviews/2026-12-05-week-whole-overview.md).
+- Dark palette from the nocturne logo, then gilt accent `#f5c451` (logo `#eec978` lifted so it stays clear of muted `#d4b878` and wood-400 `#cc9b3b`). Light accent stays `#2f6b4f`. Selected states stay ink. [Palette review](reviews/2026-12-05-dark-palette-from-logo.md). [Combine review](reviews/2026-12-07-combine-dec5-gilt.md).
+
+Independent verification of the three slices before gilt: PASS WITH NOTES
+(`/Users/hiberkeley/.ao/dev/data/artifacts/episteme_bearplan-25/verification-2026-12-05.md`).
+The note that the dark accent was still green is what the gilt decision answers.
+
+Click-through on disposable data, port 8831, with the service clock pinned to
+Saturday 12 December 2026 so "Earlier this week" is not empty (the real day is
+Monday). Dark: wood rows stay brown, Run/Start/progress/links/radios/focus are
+gilt, selected nav and chips stay cream. Light: accent stays green; Appearance
+radios are that green. Empty Forest shows "No data recorded" and no moon.
+
+**Open follow-ups (not fixed here):**
+
+- At 640px the week title truncates to "Nov 30 – De…" because the heading shares the row with "Back to this week".
+- Empty Forest has no isometric plot or moon until a finished countdown grows a tree.
 
 ## Done: four interface changes (Dec 4)
 
@@ -663,6 +732,20 @@ the [dialog review](reviews/2026-11-11-task-entry-dialog.md).
 The register of open gates, with owners and actions, is [GATES.md](GATES.md); the
 limit on waiting work is in [AGENTS.md](../AGENTS.md#open-gates-and-the-limit-on-waiting-work).
 The bullets below are kept as context while the task-entry slice edits this file.
+
+- **Dec 7, job helper, left open.** qwen3:8b drafts still add unsupported claims
+  (four of five re-verification samples). A max length that lands on a space can
+  keep a dangling connector. A languages checkbox is not mapped from skills. Long
+  saved answers are shown in full. `GET` from a `chrome-extension://` origin
+  returns 200 on safe routes. Pending, and not added to GATES.md: the user loads
+  `extension/dist` in their own Chrome, pairs it, and tries one real Greenhouse
+  or Lever page.
+- **Dec 7, left open from the Feed, Week, and gilt commit.** At 640px the week
+  title truncates to "Nov 30 – De…" (the heading shares the row with "Back to
+  this week"; noted by the Dec 5 verifier, not changed). Empty Forest has no moon
+  until a tree exists: with no finished countdown it shows "No data recorded"
+  and no isometric plot. Acceptance of the wood Feed rows, the seven-day Week
+  board, and the gilt dark accent is on G-12.
 
 - The broader UX transformation and original UX-06–36 design/runtime acceptance
   remain open. Earlier unfinished, planned-week Done and within-day ordering

@@ -1,0 +1,35 @@
+## evil-origin-valid-token
+HTTP/1.1 403 Forbidden
+no Access-Control-* headers
+
+## no-token
+HTTP/1.1 401 Unauthorized
+no Access-Control-* headers
+
+## pairing-get-extension-origin
+HTTP/1.1 403 Forbidden
+no Access-Control-* headers
+
+## pairing-post-extension-origin
+HTTP/1.1 403 Forbidden
+no Access-Control-* headers
+
+## options-draft
+HTTP/1.1 403 Forbidden
+no Access-Control-* headers
+
+## options-profile
+HTTP/1.1 405 Method Not Allowed
+no Access-Control-* headers
+
+## extension-origin-valid-token
+HTTP/1.1 200 OK
+no Access-Control-* headers
+
+## missing-origin-valid-token
+HTTP/1.1 200 OK
+no Access-Control-* headers
+
+## get-profile-headers
+HTTP/1.1 200 OK
+no Access-Control-* headers

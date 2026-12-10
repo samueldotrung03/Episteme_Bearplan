@@ -727,11 +727,16 @@ test("selected-day controls change the day rendered in the narrow-window layout"
   render(<App />);
   fireEvent.click(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("radio", { name: "Week" }));
   await screen.findByText("Today is Oct 15, 2026 · America/Los_Angeles");
+  expect(board().getByRole("region", { name: "Monday, Oct 12, 2026" })).toBeInTheDocument();
   const selector = within(board().getByRole("tablist", { name: "Selected day" }));
   await user.click(selector.getByRole("tab", { name: /Friday, Oct 16/ }));
   expect(selector.getByRole("tab", { name: /Friday, Oct 16/ })).toHaveAttribute("aria-selected", "true");
   expect(board().getByRole("region", { name: "Friday, Oct 16, 2026" })).toHaveClass("day-selected");
   expect(board().getByRole("region", { name: "Thursday, Oct 15, 2026" })).not.toHaveClass("day-selected");
+  expect(board().getByRole("region", { name: "Monday, Oct 12, 2026" })).toBeInTheDocument();
+  await user.click(within(board().getByRole("region", { name: "Wednesday, Oct 14, 2026" })).getByRole("button", { name: "Wednesday, Oct 14, 2026" }));
+  expect(board().getByRole("region", { name: "Wednesday, Oct 14, 2026" })).toHaveClass("day-selected");
+  expect(board().getByRole("region", { name: "Friday, Oct 16, 2026" })).not.toHaveClass("day-selected");
 });
 
 test("a successful save with a failed readback is reported as saved and refresh can be retried without a second write", async () => {

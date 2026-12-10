@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, vi } from "vitest";
 import App from "./App";
 import { Feed } from "./Feed";
-import type { BCoursesState, GoogleState, Placement, Planning, Project, Task } from "./api";
+import type { BCoursesState, EarlierUnfinishedTask, GoogleState, Placement, Planning, Project, Task } from "./api";
 import * as api from "./api";
 
 const at = "2026-10-14T16:00:00.000000Z";
@@ -31,19 +31,36 @@ function plan(over: Partial<Planning> = {}): Planning {
 
 const project: Project = { id: PROJECT, name: "Math 55", is_default: true, created_at: at, updated_at: at, revision: 1 };
 
+function earlierTask(id: string, title: string, lastPlannedDate: string, over: Partial<EarlierUnfinishedTask> = {}): EarlierUnfinishedTask {
+  return {
+    id, title, project_id: PROJECT, project_name: "Math 55", parent_id: null, parent_title: null,
+    last_planned_date: lastPlannedDate, deadline: null, estimate_minutes: null, ...over,
+  };
+}
+
 const seeded = plan({
   tasks: [
     task("today-plan", "Today reading"),
     task("today-done", "Done today", { completed: true }),
+    task("yesterday", "Yesterday reading"),
+    task("lab", "Lab and essay", { deadline: "2026-10-17" }),
     task("overdue", "Overdue paper", { deadline: "2026-10-10" }),
     task("due-today", "Due today quiz", { deadline: "2026-10-15" }),
     task("later", "Later problem set", { deadline: "2026-10-17" }),
     task("next-week", "Next week essay", { deadline: "2026-10-22" }),
     task("no-due", "No due date"),
+    task("last-week", "Last week leftover"),
   ],
   placements: [
     placement("p1", "today-plan", "2026-10-15"),
     placement("p2", "today-done", "2026-10-15"),
+    placement("p3", "yesterday", "2026-10-14"),
+    placement("p4", "lab", "2026-10-14"),
+  ],
+  earlier_unfinished: [
+    earlierTask("yesterday", "Yesterday reading", "2026-10-14"),
+    earlierTask("lab", "Lab and essay", "2026-10-14", { deadline: "2026-10-17" }),
+    earlierTask("last-week", "Last week leftover", "2026-10-11"),
   ],
 });
 
@@ -96,6 +113,7 @@ function fakeApp(planning = seeded) {
 beforeEach(() => {
   localStorage.clear();
   window.history.replaceState(null, "", "/");
+  Element.prototype.scrollIntoView = vi.fn();
 });
 
 test("empty feed states are plain", () => {
@@ -104,7 +122,7 @@ test("empty feed states are plain", () => {
   expect(screen.getByText("No tasks planned for today")).toBeVisible();
   expect(screen.getByRole("heading", { name: "Needs review" })).toBeVisible();
   expect(screen.getByText("Nothing due this week")).toBeVisible();
-  expect(screen.getByRole("button", { name: "Run" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Sync" })).toBeEnabled();
 });
 
 test("counts today's unfinished plans and lists due work in importance order", () => {
@@ -121,10 +139,39 @@ test("counts today's unfinished plans and lists due work in importance order", (
   expect(screen.queryByText("Next week essay")).not.toBeInTheDocument();
   expect(screen.queryByText("No due date")).not.toBeInTheDocument();
   fireEvent.click(items[0]);
-  expect(open).toHaveBeenCalledWith(expect.objectContaining({ id: "overdue", title: "Overdue paper" }));
+  expect(open).toHaveBeenCalledWith(expect.objectContaining({ id: "overdue", title: "Overdue paper" }), "2026-10-15");
 });
 
-test("Run with nothing connected reports both services and does not call refresh", async () => {
+test("lists unfinished earlier-this-week plans with a wood highlight and planned day", () => {
+  const open = vi.fn();
+  render(<Feed visible plan={seeded} projects={[project]} loading={false} error={null} onRetry={vi.fn()} onOpenTask={open} />);
+  expect(screen.getByRole("heading", { name: "Earlier this week, not done" })).toBeVisible();
+  const earlier = screen.getByRole("list", { name: "Earlier this week, not done" });
+  const items = within(earlier).getAllByRole("button");
+  expect(items.map((item) => item.textContent)).toEqual([
+    "Lab and essayEarlier this week, not done · Wednesday, Oct 14, 2026 · Math 55",
+    "Yesterday readingEarlier this week, not done · Wednesday, Oct 14, 2026 · Math 55",
+  ]);
+  expect(items[0]).toHaveClass("atelier-feed-item-earlier");
+  expect(items[1]).toHaveClass("atelier-feed-item-earlier");
+  expect(screen.queryByText("Last week leftover")).not.toBeInTheDocument();
+  expect(screen.queryByText("Today reading")).not.toBeInTheDocument();
+  expect(within(screen.getByRole("list", { name: "Needs review" })).queryByText("Lab and essay")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /Yesterday reading/ }));
+  expect(open).toHaveBeenCalledWith(expect.objectContaining({ id: "yesterday" }), "2026-10-14");
+});
+
+test("Enter on a feed item opens it", async () => {
+  const open = vi.fn();
+  const user = userEvent.setup();
+  render(<Feed visible plan={seeded} projects={[project]} loading={false} error={null} onRetry={vi.fn()} onOpenTask={open} />);
+  const item = screen.getByRole("button", { name: /Yesterday reading/ });
+  item.focus();
+  await user.keyboard("{Enter}");
+  expect(open).toHaveBeenCalledWith(expect.objectContaining({ id: "yesterday" }), "2026-10-14");
+});
+
+test("Sync with nothing connected reports both services and does not call refresh", async () => {
   const getBCourses = vi.spyOn(api, "getBCourses").mockResolvedValue(disconnectedBCourses);
   const getGoogle = vi.spyOn(api, "getGoogle").mockResolvedValue(disconnectedGoogle);
   const refreshBCourses = vi.spyOn(api, "refreshBCourses").mockResolvedValue(disconnectedBCourses);
@@ -134,8 +181,8 @@ test("Run with nothing connected reports both services and does not call refresh
   render(<Feed visible plan={plan()} projects={[]} loading={false} error={null} onRetry={onRetry} onOpenTask={vi.fn()} />);
   expect(getBCourses).not.toHaveBeenCalled();
   expect(getGoogle).not.toHaveBeenCalled();
-  await user.click(screen.getByRole("button", { name: "Run" }));
-  const live = screen.getByRole("status", { name: "Run results" });
+  await user.click(screen.getByRole("button", { name: "Sync" }));
+  const live = screen.getByRole("status", { name: "Sync results" });
   expect(live).toHaveTextContent("bCourses: Not connected.");
   expect(within(live).getAllByRole("link", { name: "Open Settings" })[0]).toHaveAttribute("href", "#settings/bcourses");
   expect(live).toHaveTextContent("Google Calendar: Not connected.");
@@ -145,7 +192,7 @@ test("Run with nothing connected reports both services and does not call refresh
   expect(onRetry).toHaveBeenCalledTimes(1);
 });
 
-test("Run refreshes connected services and reports success or failure per service", async () => {
+test("Sync refreshes connected services and reports success or failure per service", async () => {
   vi.spyOn(api, "getBCourses").mockResolvedValue(connectedBCourses);
   vi.spyOn(api, "getGoogle").mockResolvedValue(connectedGoogle);
   let finishBCourses!: (value: BCoursesState) => void;
@@ -155,16 +202,16 @@ test("Run refreshes connected services and reports success or failure per servic
   const refreshCalendars = vi.spyOn(api, "refreshGoogleCalendars").mockRejectedValue(new api.ApiError("Cannot reach Google."));
   const user = userEvent.setup();
   render(<Feed visible plan={plan()} projects={[]} loading={false} error={null} onRetry={vi.fn()} onOpenTask={vi.fn()} />);
-  const run = screen.getByRole("button", { name: "Run" });
+  const run = screen.getByRole("button", { name: "Sync" });
   const pending = user.click(run);
   await waitFor(() => expect(run).toHaveAttribute("aria-disabled", "true"));
   expect(run).toHaveAttribute("aria-busy", "true");
-  expect(screen.getByRole("status", { name: "Run results" })).toHaveTextContent("Syncing connected services");
+  expect(screen.getByRole("status", { name: "Sync results" })).toHaveTextContent("Syncing connected services");
   finishBCourses(connectedBCourses);
   await pending;
   expect(refreshBCourses).toHaveBeenCalledTimes(1);
   expect(refreshCalendars).toHaveBeenCalledTimes(1);
-  const live = screen.getByRole("status", { name: "Run results" });
+  const live = screen.getByRole("status", { name: "Sync results" });
   expect(live).toHaveTextContent("bCourses: Synced.");
   expect(live).toHaveTextContent("Google Calendar: Cannot reach Google.");
   // The button shows success for resetAfter (1.6 s), then is ready again.
@@ -187,12 +234,12 @@ test("opening the app with no hash shows Feed first; #plan still opens Plan", as
   expect(screen.queryByRole("region", { name: "Feed" })).not.toBeInTheDocument();
 });
 
-test("Feed Run does not fire refresh endpoints until it is pressed", async () => {
+test("Feed Sync does not fire refresh endpoints until it is pressed", async () => {
   const calls = fakeApp();
   render(<App />);
   await screen.findByRole("heading", { name: "Feed" });
   expect(calls.some((call) => call.url.includes("/refresh") || call.url.includes("/tasks/sync"))).toBe(false);
-  await userEvent.click(screen.getByRole("button", { name: "Run" }));
+  await userEvent.click(screen.getByRole("button", { name: "Sync" }));
   await screen.findByText(/bCourses: Not connected/);
   expect(calls.filter((call) => call.url === "/api/bcourses/refresh")).toHaveLength(0);
   expect(calls.filter((call) => call.url.includes("/calendars/refresh"))).toHaveLength(0);
@@ -203,8 +250,16 @@ test("a review item opens that task in Plan", async () => {
   fakeApp();
   const user = userEvent.setup();
   render(<App />);
-  await user.click(await screen.findByRole("button", { name: /Overdue paper/ }));
+  await user.click(await screen.findByRole("button", { name: /Yesterday reading/ }));
   expect(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "Plan" })).toHaveAttribute("aria-current", "page");
-  expect(await screen.findByRole("heading", { name: "Projects" })).toBeVisible();
-  expect(await screen.findByRole("checkbox", { name: "Overdue paper" })).toBeVisible();
+  expect(screen.getByRole("radio", { name: "Week" })).toHaveAttribute("aria-checked", "true");
+  expect(screen.queryByRole("heading", { name: "Projects" })).not.toBeInTheDocument();
+  const wednesdayButtons = await screen.findAllByRole("button", { name: /Wednesday, Oct 14, 2026/ });
+  expect(wednesdayButtons.some((button) => button.getAttribute("aria-pressed") === "true")).toBe(true);
+  const selectedDay = document.querySelector(".week-board .day-column.day-selected");
+  expect(selectedDay).toHaveAttribute("aria-label", "Wednesday, Oct 14, 2026");
+  const card = await screen.findByRole("checkbox", { name: /Yesterday reading, planned/ });
+  expect(card).toBeVisible();
+  expect(card).toHaveFocus();
+  expect(card.closest(".planned-card")).toHaveClass("planned-card-feed-focus");
 });

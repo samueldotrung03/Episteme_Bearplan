@@ -1,5 +1,9 @@
 # BearPlans — completed work log
 
+## 2026-12-09 — Post-merge review, kit sync and four UI fixes
+
+Reviewed the live UI redesign on the tree merged with the job helper and gilt accent. Synced five vendored Liquid Glass files to kit `476bd84` and added `LIQUID_GLASS.md`. Fixed the Profile tab selection regression, the Plan header at phone width, Feed's Sync action and alignment, and the design skill notes. `python3 tools/check.py` passed all six steps (408 frontend, 1,263 Python and browser tests). Uncommitted; the merge is the user's to finish. [Review](reviews/2026-12-09-post-merge-review.md).
+
 ## 2026-12-09 — Live navigation and appearance implementation
 
 Implemented the pointer-following lens and shared light and dark surfaces in the live React app. Exercised the six destinations at 390, 640 and 1440 CSS pixels with disposable records. Visual acceptance is grouped under G-12. [Verification](reviews/2026-12-09-live-ui-refinement.md).
@@ -223,6 +227,87 @@ Week and Track from the Dec 7 app baseline. Chrome/Playwright checks covered
 and reopening, timer states, keyboard focus and reduced motion. Long task
 titles wrap tightly in Week at 800 px. Design-only delivery.
 [Review and evidence](reviews/2026-12-08-core-workflow-redesign.md).
+## 2026-12-07 — Job-application helper (profile, saved answers, Chrome extension, local drafts)
+
+Local helper for filling job applications from this computer. Committed as this
+commit, on top of the Feed, Week, and gilt commit `09488bd`. Schema 27. No
+hosting and no cloud model. Six user-owned blocking gates are unchanged. The
+user's own Chrome acceptance is listed as pending in PROGRESS and was not added
+to GATES.md.
+
+**Changed areas**
+
+- Backend: schema 27; `/api/profile`; `/api/answers`; `/api/extension/*` for pairing, fill plans, and drafts. Drafts call local Ollama outside the database write. History turns are limited to 8,000 characters. A draft length cut stops on a word boundary.
+- Settings › Profile: details, saved answers, and extension pairing. A 409 keeps this tab's edits and the other tab's edits. A field both tabs changed waits for a choice.
+- Chrome extension: scan, fill, and a side-panel draft chat. The chat says to review the draft before filling.
+- `tools/check.py` runs the extension unit tests and the extension browser tests. The extension browser evidence from that command goes to a temporary folder.
+
+Reviews:
+[backend](reviews/2026-12-07-job-helper-backend.md),
+[Profile UI](reviews/2026-12-07-job-helper-ui.md),
+[extension](reviews/2026-12-07-job-helper-extension.md),
+[integration and the later fixes](reviews/2026-12-07-job-helper-integration.md).
+
+**Verification**
+
+- Independent verification: **PASS WITH NOTES**, `/Users/hiberkeley/.ao/dev/data/artifacts/episteme_bearplan-32/verification-2026-12-07-job-helper.md`.
+- Re-verification of the four fixes: **PASS WITH NOTES**, `/Users/hiberkeley/.ao/dev/data/artifacts/episteme_bearplan-32/reverification-2026-12-07-job-helper.md`. That pass did not edit the product. Its `python3 tools/check.py` passed all 6 steps in 442.6s: frontend typecheck; frontend tests **407 passed, 1 skipped**; frontend build; backend **1261 passed, 1 skipped**; extension unit **16 passed**; extension end-to-end **9 passed**. The known week-reopen flake did not fail.
+- The integration review records an earlier clean run with the same six totals (436.1s) after two failed full runs: the profile browser tests still expected the old 409 copy, then the known flake alone. The browser tests were updated for the merge, not weakened.
+
+**Still open, recorded in PROGRESS:** qwen3:8b still adds claims that are not in the profile (four of the five re-verification drafts). A length limit that lands on a space can keep a dangling connector. A languages checkbox is not mapped. Long saved answers are shown in full. `GET` from a `chrome-extension://` origin returns 200 on safe routes.
+
+## 2026-12-07 — Feed earlier-week, seven-day Week, nocturne palette, gilt dark accent
+
+Combined three already-verified frontend slices onto `f51ea69`, then changed the
+dark accent from `#5fae86` to gilt. Committed as `09488bd`. No API, schema, or
+saved-data change. Restyle acceptance checks appended to G-12. Six user-owned
+blocking gates unchanged (G-14, G-16, G-18, G-04, G-05, G-06).
+
+Independent verification of the three slices before the gilt change: **PASS WITH
+NOTES**, `/Users/hiberkeley/.ao/dev/data/artifacts/episteme_bearplan-25/verification-2026-12-05.md`.
+The note was that the dark accent was still green. This entry answers that.
+
+Reviews:
+[Feed earlier-this-week and Week jump](reviews/2026-12-05-feed-earlier-and-week-link.md),
+[Week seven-day overview](reviews/2026-12-05-week-whole-overview.md),
+[dark palette from the nocturne logo](reviews/2026-12-05-dark-palette-from-logo.md),
+[this combination and the gilt accent](reviews/2026-12-07-combine-dec5-gilt.md).
+
+**What landed**
+
+- Feed highlights unfinished leaves planned earlier this week in wood, and a click opens Plan › Week on that day.
+- Week shows all seven days from 800px. At 640px the Selected-day chips and one column remain. Selected day stays ink.
+- Dark tokens follow the nocturne logo (canvas `#0d0b0a`, ink `#fff5d4`, wood `#3f2e16` / `#966a1a` / `#cc9b3b`).
+- Dark accent is `#f5c451` (hover `#f6ca61`, pressed `#ecbd4e`), on-accent `#0d0b0a`, in both dark blocks. Light accent stays `#2f6b4f`. Radios, range, and progress use `accent-color: var(--accent)`.
+
+**Checks (macOS, this worktree, disposable data):**
+
+- `python3 tools/check.py` after the Appearance route fix in the browser test:
+  typecheck PASS (0.4s); frontend tests **379 passed, 1 skipped** (10.5s);
+  build PASS (0.7s); backend **1 failed, 1219 passed, 1 skipped** (344.7s).
+  The only failure was the known flake
+  `tests/test_compact_week_tasks_browser.py::test_compact_week_reopen_failure_retry[640-light]`
+  (checkbox stayed checked; focus was inactive). Rerun alone: **1 passed** in 2.10s.
+- An earlier full run failed only
+  `tests/test_dark_palette_browser.py::test_appearance_dark_and_system_dark_use_nocturne_tokens`
+  because it opened `#settings` (Connections), where the radios are not rendered.
+  The test now opens `#settings/appearance`. The checked-state and colour
+  assertions are unchanged. Isolated rerun: **1 passed** in 1.52s.
+- Frontend skip remains `ConnectionPanels.test.tsx`. Backend skip remains
+  `tests/test_timer_clock.py` (Windows-only).
+
+**Smoke (disposable `/tmp/bearplans-gilt.4V8S`, port 8831, missing secrets file,
+service clock pinned to Saturday 12 December 2026 20:00 UTC):** Feed wood rows
+versus gilt Run ("Not connected"); Monday lab opens Week `Dec 7 – 13`; seven
+days; progress fill gilt at 1 of 4; Track Start then Pause; empty Forest has no
+moon; Settings Dark radio is gilt and Light radio is green. Evidence under
+`docs/reviews/evidence/2026-12-07-combine-dec5-gilt/`. Never used port 8771 or
+the real data folder.
+
+**Still open:** at 640px the week title truncates to "Nov 30 – De…" because the
+heading shares the row with "Back to this week". The short heading `Dec 7 – 13`
+fits; the ellipsis remains for a longer range. The same note is in PROGRESS and
+in the combine review. Empty Forest still has no moon until a tree exists.
 
 ## 2026-12-04 — Four interface changes combined (chat rename, dark logos, empty states, Feed)
 

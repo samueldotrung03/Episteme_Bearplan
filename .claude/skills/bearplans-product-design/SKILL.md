@@ -1,12 +1,12 @@
 ---
 name: bearplans-product-design
-description: BearPlans product design DNA for the live React app. It covers the Atelier warm-neutral palette, pine accent, Geist type, the spacing scale, Liquid Glass controls, frosted panels and the ambient backdrop. Use when designing, restyling, refining or reviewing any BearPlans screen or control in code, when the user annotates the running app and asks to refine it, or when adding a new control. It works together with the liquid-glass skill, which says which kit component to use and how to install it. Not for backend work, Figma-only tickets (use bearplans-design) or assistant write actions.
+description: BearPlans product design DNA for the live React app. It covers the Atelier warm-neutral palette, pine accent (gilt in dark), Geist type, the spacing scale, Liquid Glass controls, frosted panels and the ambient backdrop. Use when designing, restyling, refining or reviewing any BearPlans screen or control in code, when the user annotates the running app and asks to refine it, or when adding a new control. It works together with the liquid-glass skill, which says which kit component to use and how to install it. Not for backend work, Figma-only tickets (use bearplans-design) or assistant write actions.
 ---
 
 # BearPlans product design
 
 BearPlans is a calm, warm, local-first planner for one student. A screen should
-read like a tidy wooden desk: warm paper surfaces, dark ink text, one pine-green
+read like a tidy wooden desk: warm paper surfaces, dark ink text, one accent
 action at a time, and real glass on the things you touch. This skill is the design
 DNA for the live app (`frontend/`). Pair it with the **liquid-glass** skill. That
 skill picks the kit component; this one says how it looks and behaves in BearPlans.
@@ -18,12 +18,12 @@ leave Codex's uncommitted work alone.
 ## The DNA in one screen
 
 - **Canvas:** warm paper (`--color-canvas #f3efe9`) under a faint, fixed ambient
-  light of sage top left, ochre top right and clay low right (`glass.css`, "Ambient
-  backdrop"). Glass needs something behind it to bend.
+  light of sage on the left and ochre on the right (the `body` rule in
+  `glass.css`). Glass needs something behind it to bend.
 - **Ink:** text and the primary dark actions use `--color-ink #2a2420`; secondary
   text uses `--color-ink-muted #6e645b`. Never use pure black or grey.
-- **One accent:** pine green `--color-accent #2f6b4f` (dark mode `#5fae86`) marks the
-  one action that moves work forward (Next task, Start focused task). It never
+- **One accent:** `--color-accent`, pine green `#2f6b4f` in light and gilt `#f5c451`
+  in dark, marks the one action that moves work forward (Next task, Start focused task). It never
   decorates.
 - **Wood:** `--color-wood-100/200/400` for calendar events, history and warmth.
 - **Type:** local Geist Variable. Use 15 px for task titles, 13 px for context and
@@ -39,7 +39,8 @@ leave Codex's uncommitted work alone.
   app follows the Mac's Reduce Motion setting. "Always animate glass" in Settings →
   Appearance (`src/motionPreference.ts`) lets the user opt in anyway.
 - **Light first, then dark.** Every rule you add needs a
-  `:root[data-theme="dark"]` variant and a `prefers-color-scheme` variant.
+  `:root[data-theme="dark"]` variant and a `prefers-color-scheme` variant. The saved
+  choice and the resolved theme live in `src/appearance.ts`.
 - **Copy:** short and plain. Drop lines that only restate what the screen already
   shows. The user removed the Assistant's context line, privacy line, "runs on this
   laptop" and footnote for this reason.
@@ -52,16 +53,18 @@ Full token values and the per-screen control map are in
 | Thing | Treatment | How |
 | --- | --- | --- |
 | Primary action (Add task, Ask) | Tinted glass in ink | `<TintedButton tone="ink">` |
-| The forward action (Next, Start focus) | Tinted glass in pine | `<TintedButton tone="accent">` |
+| The forward action (Next, Start focus) | Tinted glass in the accent | `<TintedButton tone="accent">` |
 | Secondary actions (Refresh, Cancel, End Week) | Tinted glass on a raised surface | `<TintedButton tone="surface">` |
 | 2–5 choices in a view (Today/Week, Day range, Appearance) | `GlassTabs`, `highlightClassName={GLASS_HIGHLIGHT}` | resting pill is frosted (`--glass-pill`) |
-| Page navigation and day pickers | Own `role="tablist"` + `GlassLens` + `data-glass-highlight` span | links need `draggable={false}` |
+| Page navigation | `<nav>` of real links in `NavigationTrack`, with its own glass lens span | `aria-current="page"`; links need `draggable={false}`; Settings is a separate link |
+| Week day picker | Own `role="tablist"` + `GlassLens` + `data-glass-highlight` span | tabs with `aria-selected` |
 | A value from a list (Task to track, Closed-week history) | `GlassSelect` | one per screen where possible |
-| Short typed text (titles, names, token, chat search) | `GlassInput` | keep `<label htmlFor>` and `id` |
+| Task titles and project names | `GlassTextField` (`src/GlassTextField.tsx`) | keep `<label htmlFor>` and `id` |
+| Token and chat search | kit `GlassInput` | needs a `clearLabel` |
 | Related actions on one thing (Earlier / Later) | `GlassButtonGroup` with `GLASS_SURFACE` | disabled items use `aria-disabled` |
 | A near time (event start) | `GlassDateReel mode="time" minuteStep={5}` | far or any-week dates stay native |
 | On/off that applies at once | kit `Switch` | saved-with-a-button choices stay checkboxes |
-| Panels, cards, tiles, composer | **Frosted CSS, not kit glass**: blur 24 px with saturation 170 %, a white rim and a soft lift | shared rule in `glass.css` |
+| Panels, cards, tiles, composer | **Frosted CSS, not kit glass**: blur 24 px with saturation 155 %, a white rim and a soft lift | shared rule in `glass.css` |
 | Native fields kept native | Frosted pill (blur 12 px, 62 % surface wash) | e.g. Stats project search, Track duration and species, Assistant model |
 
 Wrappers live in `src/TintedButton.tsx` and `src/glassTheme.ts`. Use them rather
@@ -73,9 +76,9 @@ than writing `bg-*` classes by hand.
   frosted cards (Stats, Forest, Today, week cards, Track timer, composer, Settings
   rows) over the ambient backdrop. Do this with CSS `backdrop-filter`. Never wrap a
   layout box in `GlassCard`.
-- **Nav uses the lens.** The kit says tabs are not for page navigation. The user
-  wants the pill to slide and drag between pages, so the nav is a `tablist` of real
-  links with `GlassLens`.
+- **Nav slides a lens.** The kit says tabs are not for page navigation. The user
+  wants the pill to slide and drag between pages, so the nav keeps real links (no
+  tab roles) and `NavigationTrack` draws one `GlassLayer` lens behind them.
 - **Motion override.** The kit says to add no motion guard. BearPlans answers the
   kit's reduced-motion query only when the user turns on "Always animate glass".
 
@@ -83,19 +86,24 @@ than writing `bg-*` classes by hand.
 
 1. **Never edit `src/components/liquid-glass/`.** Customise through props,
    `className` and CSS only. Import non-index components from their own file
-   (`@/components/liquid-glass/glass-select`, `controls/Switch`, and so on).
+   (`@/components/liquid-glass/glass-select`, `controls/Switch`, and so on). The
+   vendored copy matches `~/.claude/vendor/liquid-glass-design_clone` at `476bd84`
+   (see `LIQUID_GLASS.md`); `GlassLens` takes an `orientation` prop.
 2. **Old CSS must skip kit elements.** Unlayered app CSS beats the kit's layered
    Tailwind. Any app rule that styles `button`, `input` or a reused class must use
    `:not([data-slot])`, or it will flatten the glass's padding, background or
-   box-sizing.
+   box-sizing. `:not([data-slot])` also raises the rule's specificity, so it can
+   override an equal-weight screen rule that loads earlier (it broke the Profile
+   tabs).
 3. **Where styles go.** Put shared glass and DNA rules in `src/glass.css` (loaded
    last; Tailwind scans all of `src`). Put screen-specific rules in that screen's
    `atelier-*.css`. If a rule loses on specificity, check for an older rule in
    `styles.css` first (for example, Refresh was pinned by an old
    `align-self: flex-start`).
 4. **Keep the roles honest.**
-   - Tabs are `radiogroup`/`radio` with `aria-checked`. Lens tablists are
-     `tablist`/`tab` with `aria-selected`.
+   - `GlassTabs` are `radiogroup`/`radio` with `aria-checked`. Hand-built tablists
+     (day picker, Profile sections) are `tablist`/`tab` with `aria-selected`. Page
+     navigation is links with `aria-current="page"`.
    - A GlassSelect is a `combobox` whose options sit in a listbox popup. jsdom tests
      query those options with `{ hidden: true }`.
    - Keep keyboard shortcuts away from open pickers: `isField()` in Countdown skips

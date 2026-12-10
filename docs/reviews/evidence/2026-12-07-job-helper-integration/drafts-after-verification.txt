@@ -1,0 +1,34 @@
+### why here
+status: 200
+ms: 4921
+model: qwen3:8b
+chars: 200
+I am interested in working at Acme because the company builds local developer tools, which aligns with my academic focus in computer science and my interest in practical software development projects.
+
+### project
+status: 200
+ms: 1345
+model: qwen3:8b
+chars: 131
+I built a line-following rover as a project during my time as a computer science student at the University of California, Berkeley.
+
+### experience
+status: 200
+ms: 1737
+model: qwen3:8b
+chars: 179
+I am a computer science student at the University of California, Berkeley, and I have built a line-following rover. I have not held a job. My skills include TypeScript and Python.
+
+### company
+status: 200
+ms: 1481
+model: qwen3:8b
+chars: 133
+I am interested in Acme because I have worked on a rover project, which aligns with my passion for robotics and software development.
+
+### contribute-80
+status: 200
+ms: 1423
+model: qwen3:8b
+chars: 74
+I will contribute by completing assigned tasks, learning the codebase, and

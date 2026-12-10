@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Campus robotics lab application</title>
+  <link rel="stylesheet" href="page.css">
+</head>
+<body>
+  <main data-job-description>
+    <h1>Robotics lab assistant</h1>
+    <p>The lab builds small robots for teaching. This role helps students finish a line-following rover and write up what the rover did. Work is on campus in Berkeley.</p>
+  </main>
+  <form id="apply" method="post" action="/apply">
+    <label for="email">Email</label>
+    <input id="email" name="email" type="email" autocomplete="email">
+    <output id="react-mirror"></output>
+
+    <input id="city" name="city" type="text" aria-label="City" autocomplete="address-level2">
+
+    <fieldset>
+      <legend>Are you willing to relocate?</legend>
+      <label><input type="radio" name="relocate" value="yes"> Yes</label>
+      <label><input type="radio" name="relocate" value="no"> No</label>
+    </fieldset>
+
+    <fieldset>
+      <legend>Which languages do you use?</legend>
+      <label><input type="checkbox" name="languages" value="typescript"> TypeScript</label>
+      <label><input type="checkbox" name="languages" value="python"> Python</label>
+    </fieldset>
+
+    <div class="question">What is your GitHub URL?</div>
+    <div class="answer"><input id="github" name="github" type="url"></div>
+
+    <input type="hidden" name="csrf" value="secret">
+    <div hidden>
+      <label for="secret-note">Hidden note</label>
+      <input id="secret-note" name="secret-note">
+    </div>
+
+    <button type="submit" id="submit-application">Apply</button>
+  </form>
+  <script>
+    const input = document.getElementById("email");
+    const mirror = document.getElementById("react-mirror");
+    const desc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+    let tracker = desc.get.call(input);
+    input._valueTracker = {
+      getValue() { return tracker; },
+      setValue(value) { tracker = String(value); },
+    };
+    Object.defineProperty(input, "value", {
+      configurable: true,
+      get() { return desc.get.call(this); },
+      set(value) {
+        tracker = String(value);
+        desc.set.call(this, value);
+      },
+    });
+    input.addEventListener("input", () => {
+      const next = desc.get.call(input);
+      if (next !== tracker) {
+        tracker = next;
+        mirror.textContent = next;
+      }
+    });
+    document.getElementById("apply").addEventListener("submit", (event) => {
+      event.preventDefault();
+      document.documentElement.dataset.submitted = "yes";
+    });
+    document.getElementById("submit-application").addEventListener("click", () => {
+      const clicks = Number(document.documentElement.dataset.submitClicks || "0") + 1;
+      document.documentElement.dataset.submitClicks = String(clicks);
+    });
+  </script>
+</body>
+</html>

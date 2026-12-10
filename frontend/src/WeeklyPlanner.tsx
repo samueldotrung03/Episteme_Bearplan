@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, type DragEvent } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type DragEvent } from "react";
 import { ApiError, addGoogleEvent, assignTask, getPlanning, movePlacement, orderPlacement, removePlacement, setPlacementTime, setTaskCompletion, type GoogleEvent, type Placement, type Planning, type Project, type SourceMarker, type Task } from "./api";
 import { WeekActions, WeekTaskDetails, historicalContext } from "./WeekActions";
 import { StartTrackingButton } from "./Countdown";
@@ -258,7 +258,7 @@ function PlannedCard({ task, placement, context, onRun, locked, onTrack, drag, o
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   return (
-    <li className={`planned-card${task.completed ? " planned-card-done" : ""}${reorderOver ? " reorder-over" : ""}`} onKeyDown={(event) => onNeighborReorderKey(event, order)} onDragStart={(event) => {
+    <li className={`planned-card${task.completed ? " planned-card-done" : ""}${reorderOver ? " reorder-over" : ""}`} data-task-id={task.id} data-planned-date={placement.planned_date} tabIndex={-1} onKeyDown={(event) => onNeighborReorderKey(event, order)} onDragStart={(event) => {
       if (!(event.target instanceof Element) || !event.target.closest(".placement-drag-handle")) event.preventDefault();
     }} onDragOver={(event) => drag.overCard(event, placement)} onDrop={(event) => drag.dropCard(event, placement)}>
       <div className="planned-card-heading" hidden={task.completed}>
@@ -309,7 +309,7 @@ function PlannedCard({ task, placement, context, onRun, locked, onTrack, drag, o
   );
 }
 
-export function WeeklyPlanner({ state, projects, onRun, locked, onTrack }: { state: ReturnType<typeof usePlanning>; projects: Project[]; onRun: Run; locked: boolean; onTrack?: (taskId: string) => void }) {
+export function WeeklyPlanner({ state, projects, onRun, locked, onTrack, focusFromFeed = null }: { state: ReturnType<typeof usePlanning>; projects: Project[]; onRun: Run; locked: boolean; onTrack?: (taskId: string) => void; focusFromFeed?: { taskId: string; date: string; nonce: number } | null }) {
   const { plan, selectedDay, setSelectedDay, loading, error, navigate, refresh } = state;
   const [dragged, setDragged] = useState<DraggedPlacement | null>(null);
   const draggedRef = useRef<DraggedPlacement | null>(null);
@@ -331,6 +331,24 @@ export function WeeklyPlanner({ state, projects, onRun, locked, onTrack }: { sta
     return () => window.removeEventListener("keydown", key);
   }, [endDrag]);
   useEffect(endDrag, [plan?.week_start, Boolean(plan?.closed_week), endDrag]);
+  useLayoutEffect(() => {
+    if (!focusFromFeed || !plan) return;
+    const root = document.querySelector(".weekly-planner");
+    if (!root) return;
+    const card = root.querySelector<HTMLElement>(`[data-task-id="${focusFromFeed.taskId}"][data-planned-date="${focusFromFeed.date}"]`)
+      ?? root.querySelector<HTMLElement>(`[data-task-id="${focusFromFeed.taskId}"]`);
+    const column = root.querySelector<HTMLElement>(`.day-column[data-day="${focusFromFeed.date}"]`);
+    const target = card ?? column;
+    target?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    if (card) {
+      card.classList.add("planned-card-feed-focus");
+      const focusable = card.querySelector<HTMLElement>('input[type="checkbox"]') ?? card;
+      focusable.focus({ preventScroll: true });
+      const timer = window.setTimeout(() => card.classList.remove("planned-card-feed-focus"), 1600);
+      return () => window.clearTimeout(timer);
+    }
+    column?.focus({ preventScroll: true });
+  }, [focusFromFeed, plan]);
   const days = plan ? Array.from({ length: 7 }, (_, index) => addDays(plan.week_start, index)) : [];
   // Events from the user's followed Google calendars (read-only), sent with the week.
   const events = plan?.calendar_events ?? [];
@@ -487,9 +505,11 @@ export function WeeklyPlanner({ state, projects, onRun, locked, onTrack }: { sta
               const dayTasks = placements.map((placement) => closed ? historicalTasks.get(placement.task_id) : tasksById.get(placement.task_id)).filter((task): task is Task => !!task);
               const dayMinutes = dayTasks.reduce((sum, task) => sum + (task.estimate_minutes ?? 0), 0);
               return (
-                <section key={date} className={`day-column${selectedDay === date ? " day-selected" : ""}${date === plan.today ? " day-today" : ""}${destinationClass(date)}`} onDragOver={(event) => dragOver(event, date)} onDrop={(event) => void drop(event, date)} aria-label={`${dayName.format(plainDate(date))}, ${showDate(date)}`}>
+                <section key={date} className={`day-column${selectedDay === date ? " day-selected" : ""}${date === plan.today ? " day-today" : ""}${destinationClass(date)}`} data-day={date} tabIndex={-1} onDragOver={(event) => dragOver(event, date)} onDrop={(event) => void drop(event, date)} aria-label={`${dayName.format(plainDate(date))}, ${showDate(date)}`}>
                   <h3 className="week-day-head">
-                    <span className="week-day-label">{weekdayShort.format(plainDate(date))} {dayOfMonth(date)}{date === plan.today ? <span className="visually-hidden">, Today</span> : null}</span>
+                    <button type="button" className="week-day-label" aria-pressed={selectedDay === date} aria-label={`${dayName.format(plainDate(date))}, ${showDate(date)}${date === plan.today ? ", Today" : ""}`} onClick={() => setSelectedDay(date)}>
+                      {weekdayShort.format(plainDate(date))} {dayOfMonth(date)}
+                    </button>
                     <span className="week-day-load">{dayTasks.length ? `${dayTasks.length} · ${formatPlanned(dayMinutes)}` : "0"}</span>
                   </h3>
                   <CalendarEvents events={events.filter((event) => event.first_day <= date && event.last_day >= date)} date={date} onRun={onRun} locked={locked || loading} />

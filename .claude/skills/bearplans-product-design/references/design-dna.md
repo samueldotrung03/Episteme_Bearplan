@@ -1,25 +1,30 @@
 # BearPlans design DNA: tokens and control map
 
 The source of truth is the code: `frontend/src/styles.css` (Atelier tokens),
-`frontend/src/glass.css` (glass and backdrop) and `frontend/src/glassTheme.ts`. This
-file records the values and the decisions behind them as of Dec 8, 2026. If the code
+`frontend/src/glass.css` (glass and backdrop), `frontend/src/glassTheme.ts`,
+`appearance.ts` (theme choice) and `motionPreference.ts` (glass motion). This file
+records the values and the decisions behind them as of Dec 9, 2026. If the code
 disagrees, the code wins; update this file.
 
 ## Colour tokens
 
 | Token | Light | Dark | Use |
 | --- | --- | --- | --- |
-| `--color-canvas` | `#f3efe9` | `#171513` | page |
-| `--color-surface` | `#fbf9f6` | `#1f1c19` | panels |
-| `--color-surface-raised` | `#ffffff` | `#27231f` | cards, surface glass tint |
-| `--color-surface-sunken` | `#eae4db` | `#2f2a25` | wells, progress tracks |
-| `--color-ink` | `#2a2420` | `#f1ece6` | text, ink actions, selected day |
-| `--color-ink-muted` | `#6e645b` | `#ab9f94` | secondary text |
-| `--color-ink-inverse` | `#fbf9f6` | `#1b1815` | text on ink |
-| `--color-line` / `-strong` | ink 10 % / 18 % | ivory 12 % / 24 % | hairlines |
-| `--color-accent` | `#2f6b4f` pine | `#5fae86` | the one forward action |
-| `--color-wood-100/200/400` | `#f1e6d6` `#e3cfb3` `#b98f63` | `#3b3024` `#6b5641` `#c9a072` | events, history |
-| `--color-warning` | `#c98a1b` | `#e0a64a` | caution |
+| `--color-canvas` | `#f3efe9` | `#0d0b0a` | page |
+| `--color-surface` | `#fbf9f6` | `#1a1613` | panels |
+| `--color-surface-raised` | `#ffffff` | `#241c14` | cards, surface glass tint |
+| `--color-surface-sunken` | `#eae4db` | `#2c2318` | wells, progress tracks |
+| `--color-ink` | `#2a2420` | `#fff5d4` | text, ink actions, selected day |
+| `--color-ink-muted` | `#6e645b` | `#d4b878` | secondary text |
+| `--color-ink-inverse` | `#fbf9f6` | `#0d0b0a` | text on ink |
+| `--color-line` / `-strong` | ink 10 % / 18 % | ivory 14 % / 24 % | hairlines |
+| `--color-accent` | `#2f6b4f` pine | `#f5c451` gilt | the one forward action |
+| `--color-on-accent` | `#fbf9f6` | `#0d0b0a` | text on accent |
+| `--color-accent-hover` / `-pressed` | not set | `#f6ca61` / `#ecbd4e` | accent button states |
+| `--color-accent-soft` | not set | gilt 28 % | text selection |
+| `--color-accent-focus` / `-progress` | not set | `#f5c451` | focus ring, progress bars |
+| `--color-wood-100/200/400` | `#f1e6d6` `#e3cfb3` `#b98f63` | `#3f2e16` `#966a1a` `#cc9b3b` | events, history |
+| `--color-warning` | `#c98a1b` | `#eec978` | caution |
 | `--glass-pill` | `rgba(255,255,255,.62)` | `rgba(255,255,255,.13)` | resting tab pill and lens colour |
 
 ## Scale
@@ -31,11 +36,12 @@ disagrees, the code wins; update this file.
 
 ## Material recipes (in `glass.css`)
 
-- **Ambient backdrop:** four soft radial gradients (sage, ochre, clay, sage) with
-  `background-attachment: fixed`, kept faint so text contrast is unchanged.
-- **Frosted card:** `backdrop-filter: blur(24px) saturate(170%)`, a translucent
-  surface wash, a white inner rim and a soft lifted shadow. Dark mode swaps in an
-  ivory rim and a black shadow.
+- **Ambient backdrop:** two soft radial gradients on `body` (sage left, ochre
+  right) with `background-attachment: fixed`, kept faint.
+- **Frosted card:** `backdrop-filter: blur(24px) saturate(155%)`, a translucent
+  wash, a thin white rim and a soft lifted shadow; `light-dark()` dims the wash and
+  rim in dark.
+- **Frosted app bar:** blur 20 px with saturation 170 % over a 62 % surface wash.
 - **Frosted native field:** blur 12 px with saturation 160 %, a 62 % surface wash,
   a 1 px ink hairline, a white top highlight and a small lift.
 - **Glass tab pill:** a translucent `--glass-pill`, a top-to-bottom white gradient,
@@ -47,12 +53,15 @@ disagrees, the code wins; update this file.
 
 ## Control map by screen
 
-- **Header:** a nav `tablist` of links with `GlassLens` that can be dragged between
-  pages. Settings is a glass icon button.
-- **Feed:** tinted Run and Start buttons.
+- **Header:** `<nav aria-label="Main navigation">` with real links in
+  `NavigationTrack` (`aria-current="page"`). A glass lens span slides to the current
+  link and can be dragged; arrows, Home and End move between pages. Settings is a
+  separate glass icon link with a gear.
+- **Feed:** Run is an accent `GlassActionButton`; task rows are plain buttons.
 - **Plan:**
   - Today/Week `GlassTabs`.
   - Projects (surface) and Add task (ink) buttons.
+  - Add and edit forms use `GlassTextField` for titles and project names.
   - Today rows: a hover-revealed Start button and an Earlier/Later `GlassButtonGroup`.
   - Week: seven columns (container ≥ 52 rem) or day tiles.
   - Closed-week history is a `GlassSelect`.

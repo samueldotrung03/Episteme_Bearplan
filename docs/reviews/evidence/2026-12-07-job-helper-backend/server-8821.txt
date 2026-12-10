@@ -1,0 +1,5 @@
+BearPlans 0.1.0
+  data:   disposable mktemp directory (not the user Library folder)
+  schema: version 27
+  open:   http://127.0.0.1:8821/  (Ctrl+C to stop)
+Token hint and pairing key were absent from this log, from bearplans.sqlite3, and from status.json after DELETE /api/extension/pairing.

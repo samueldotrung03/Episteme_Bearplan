@@ -1,0 +1,7 @@
+BearPlans checks (full); disposable data: /var/folders/wk/3yfnwgrx2qdbvr75y1kcqrx00000gn/T/bearplans-check-6ti3ropc/data
+PASS            frontend typecheck       0.4s
+PASS            frontend tests          10.1s — 362 passed | 1 skipped (363)
+PASS            frontend build           0.6s
+PASS            backend tests          325.2s — 1246 passed, 1 skipped in 324.64s (0:05:24)
+check: all 4 steps passed in 336.2s
+EXIT:0

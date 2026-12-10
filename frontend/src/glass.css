@@ -311,3 +311,5 @@ body {
   color: var(--color-ink);
   background: var(--color-surface-sunken);
 }
+
+.appearance-tabs { accent-color: var(--accent); }

@@ -1,0 +1,436 @@
+/* Profile settings pane. Tokens only: warm surfaces, one accent (Save / the section's
+   primary action), labels in ink above the fields. */
+
+.settings-icon-profile { --icon: url("./assets/atelier/profile.svg"); }
+
+.profile-purpose {
+  margin: 0;
+  max-width: 68ch;
+  color: var(--color-ink);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.profile-unsaved {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+/* Section switch: the house GlassTabs (frosted resting pill, glass lens). Settings'
+   generic button rule skips kit elements, so only placement is set here. */
+.profile-pane .profile-switch {
+  align-self: flex-start;
+  max-width: 100%;
+}
+
+.profile-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  min-width: 0;
+}
+
+.profile-panel[hidden] { display: none; }
+
+.profile-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  min-width: 0;
+}
+
+.profile-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+}
+
+.profile-card :is(h4, p) { margin: 0; }
+
+.profile-card h4 {
+  color: var(--color-ink);
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.profile-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.profile-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+}
+
+.profile-field-span { grid-column: 1 / -1; }
+
+.profile-pane .profile-field > label,
+.profile-pane .profile-legend {
+  color: var(--color-ink);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.profile-legend {
+  padding: 0;
+}
+
+.profile-hint,
+.profile-count {
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.profile-field-error {
+  margin: 0;
+  color: var(--error);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.profile-pane :is(input, textarea, select):not([data-slot]) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-raised);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.profile-pane input,
+.profile-pane select {
+  height: var(--size-control);
+  padding: 0 var(--space-3);
+}
+
+.profile-pane textarea:not([data-slot]) {
+  border-radius: var(--radius-md);
+  min-height: 6rem;
+  padding: var(--space-2) var(--space-3);
+  resize: vertical;
+}
+
+.profile-pane textarea.profile-resume { min-height: 12rem; }
+
+.profile-pane :is(input, textarea)::placeholder { color: var(--color-ink-muted); }
+
+.profile-pane :is(input, textarea, select):focus-visible {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 0;
+  border-color: var(--color-ink);
+}
+
+.profile-pane :is(input, textarea)[aria-invalid="true"] {
+  border-color: var(--error);
+}
+
+.profile-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}
+
+.profile-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--size-control);
+  color: var(--color-ink);
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.profile-pane .profile-choice input {
+  flex: none;
+  width: 1.15rem;
+  height: 1.15rem;
+  min-width: 1.15rem;
+  margin: 0;
+  padding: 0;
+}
+
+.profile-repeat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-raised);
+}
+
+.profile-repeat-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.profile-repeat-head h5 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.profile-savebar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+}
+
+.profile-callout {
+  margin: 0;
+  max-width: 68ch;
+  padding: var(--space-3) var(--space-4);
+  border-left: 3px solid var(--color-wood-400);
+  border-radius: var(--radius-sm);
+  background: var(--color-wood-100);
+  color: var(--color-ink);
+}
+
+.profile-callout p { margin: 0; }
+
+.profile-conflict {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.profile-callout-error {
+  border-left-color: var(--error);
+  background: color-mix(in srgb, var(--error) 8%, var(--color-surface));
+}
+
+.profile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.profile-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.profile-answer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+}
+
+.profile-answer h4 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.profile-answer p {
+  margin: 0;
+  white-space: pre-wrap;
+  line-height: 1.5;
+}
+
+.profile-token {
+  margin: 0;
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  color: var(--color-ink);
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.profile-token h4 { margin: 0 0 var(--space-2); font-size: 16px; font-weight: 500; }
+.profile-token p { margin: 0; }
+
+.profile-token-value {
+  margin: var(--space-3) 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-raised);
+  font-size: 14px;
+  line-height: 1.4;
+  user-select: all;
+}
+
+/* Native text and danger buttons. Settings' generic button rule weighs 0,4,1 (its
+   `a.settings-action-link:not([data-slot])` branch) and its hover 0,5,1, so these rules
+   repeat a class to stay ahead; without it every native button here turns pine. */
+.settings-shell .profile-pane button.link.link:not([data-slot]) {
+  align-self: flex-start;
+  width: fit-content;
+  min-height: var(--size-control-sm);
+  height: var(--size-control-sm);
+  padding: 0 var(--space-3);
+  border: 0;
+  background: transparent;
+  color: var(--color-ink);
+  font-size: 13px;
+}
+
+.settings-shell .profile-pane button.link.link:not([data-slot]):hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-ink) 6%, transparent);
+}
+
+.settings-shell .profile-pane button.profile-text-danger.profile-text-danger:not([data-slot]) {
+  min-height: var(--size-control-sm);
+  height: var(--size-control-sm);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--color-line-strong);
+  background: var(--color-surface-raised);
+  color: var(--settings-danger);
+  font-size: 13px;
+}
+
+.settings-shell .profile-pane button.profile-text-danger.profile-text-danger:not([data-slot]):hover:not(:disabled) {
+  background: color-mix(in srgb, var(--settings-danger) 8%, var(--color-surface-raised));
+}
+
+/* Unpair row: the same danger row as the rest of Settings. Settings' own danger-row rule
+   (0,3,2) loses to its generic button rule (0,4,1), which paints it as a pine pill. */
+.settings-shell .profile-pane .settings-rows > li > button.settings-row-danger:not([data-slot]) {
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 56px;
+  height: auto;
+  padding: var(--space-2) var(--space-4);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--settings-danger);
+  font-size: 14px;
+  font-weight: 400;
+  text-align: left;
+}
+
+.settings-shell .profile-pane .settings-rows > li > button.settings-row-danger.settings-row-danger:not([data-slot]):hover:not(:disabled) {
+  background: color-mix(in srgb, var(--settings-danger) 6%, transparent);
+}
+
+/* ---- Liquid Glass materials ------------------------------------------------------
+   Cards take the frosted card material from glass.css; native fields take the frosted
+   field material (thin rim, white wash, blur, soft lift). Dark variants follow both the
+   app setting and the system setting. */
+.settings-shell .profile-pane :is(.profile-card, .profile-answer, .profile-token) {
+  border: 1px solid rgb(255 255 255 / .65);
+  background: rgb(255 253 248 / .72);
+  -webkit-backdrop-filter: blur(24px) saturate(155%);
+  backdrop-filter: blur(24px) saturate(155%);
+  box-shadow: inset 0 1px 0 #ffffff80, 0 8px 24px -18px #18171160;
+}
+
+.settings-shell .profile-pane .profile-repeat {
+  border: 1px solid rgba(42, 36, 32, 0.08);
+  background: color-mix(in srgb, var(--color-surface-raised) 50%, transparent);
+}
+
+.settings-shell .profile-pane .profile-token-value {
+  border: 1px solid rgba(42, 36, 32, 0.1);
+  background: color-mix(in srgb, var(--color-surface-raised) 62%, transparent);
+}
+
+.settings-shell .profile-pane :is(input:not([type="radio"]):not([type="checkbox"]), textarea, select):not([data-slot]) {
+  border: 1px solid rgba(42, 36, 32, 0.1);
+  background-color: color-mix(in srgb, var(--color-surface-raised) 62%, transparent);
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
+  backdrop-filter: blur(12px) saturate(160%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 1px 2px rgba(42, 36, 32, 0.08), 0 6px 16px -8px rgba(42, 36, 32, 0.18);
+  transition: background-color 200ms, box-shadow 200ms;
+}
+
+.settings-shell .profile-pane :is(input:not([type="radio"]):not([type="checkbox"]), textarea, select):not([data-slot]):is(:hover, :focus) {
+  background-color: var(--color-surface-raised);
+}
+
+.settings-shell .profile-pane :is(input, textarea):not([data-slot])[aria-invalid="true"] {
+  border-color: var(--error);
+}
+
+.settings-shell .profile-pane :is(input, textarea, select):not([data-slot]):focus-visible {
+  border-color: var(--color-ink);
+}
+
+:root[data-theme="dark"] .settings-shell .profile-pane :is(.profile-card, .profile-answer, .profile-token) {
+  border-color: rgb(255 255 255 / .14);
+  background: rgb(55 54 49 / .48);
+  box-shadow: inset 0 1px 0 #ffffff0f, 0 8px 24px -18px #18171160;
+}
+
+:root[data-theme="dark"] .settings-shell .profile-pane :is(.profile-repeat, .profile-token-value) {
+  border-color: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+:root[data-theme="dark"] .settings-shell .profile-pane :is(input:not([type="radio"]):not([type="checkbox"]), textarea, select):not([data-slot]) {
+  border-color: rgba(255, 255, 255, 0.15);
+  background-color: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 6px 16px -8px rgba(0, 0, 0, 0.5);
+}
+
+:root[data-theme="dark"] .settings-shell .profile-pane :is(input:not([type="radio"]):not([type="checkbox"]), textarea, select):not([data-slot]):is(:hover, :focus) {
+  background-color: rgba(255, 255, 255, 0.12);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .settings-shell .profile-pane :is(.profile-card, .profile-answer, .profile-token) {
+    border-color: rgb(255 255 255 / .14);
+    background: rgb(55 54 49 / .48);
+    box-shadow: inset 0 1px 0 #ffffff0f, 0 8px 24px -18px #18171160;
+  }
+
+  :root:not([data-theme]) .settings-shell .profile-pane :is(.profile-repeat, .profile-token-value) {
+    border-color: rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.05);
+  }
+
+  :root:not([data-theme]) .settings-shell .profile-pane :is(input:not([type="radio"]):not([type="checkbox"]), textarea, select):not([data-slot]) {
+    border-color: rgba(255, 255, 255, 0.15);
+    background-color: rgba(255, 255, 255, 0.08);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 6px 16px -8px rgba(0, 0, 0, 0.5);
+  }
+
+  :root:not([data-theme]) .settings-shell .profile-pane :is(input:not([type="radio"]):not([type="checkbox"]), textarea, select):not([data-slot]):is(:hover, :focus) {
+    background-color: rgba(255, 255, 255, 0.12);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .profile-pane { scroll-behavior: auto; }
+}

@@ -3,6 +3,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as api from "./api";
+import { emptyProfile } from "./profileForm";
 import { bcoursesStatusLine, googleStatusLine, SettingsScreen } from "./Settings";
 
 const timestamp = "2026-11-06T12:00:00Z";
@@ -76,6 +77,7 @@ describe("Settings shell", () => {
     expect(within(nav).getByRole("link", { name: "Connections" })).toHaveAttribute("aria-current", "page");
     expect(await within(nav).findByRole("link", { name: /Google Calendar Connected · 2 calendars/ })).toHaveAttribute("href", "#google");
     expect(await within(nav).findByRole("link", { name: /bCourses Connected · 2 courses/ })).toBeVisible();
+    expect(within(nav).getByRole("link", { name: "Profile" })).toHaveAttribute("href", "#settings/profile");
     expect(within(nav).getByRole("link", { name: "Assistant" })).toHaveAttribute("href", "#settings/assistant");
     expect(within(nav).getByRole("link", { name: "Data" })).toHaveAttribute("href", "#settings/data");
     expect(within(nav).getByRole("link", { name: "Appearance" })).toHaveAttribute("href", "#settings/appearance");
@@ -94,6 +96,26 @@ describe("Settings shell", () => {
     expect(window.location.hash).toBe("#settings/data");
     expect(screen.getByText("~/AppData/Local/BearPlans")).toBeVisible();
     expect(screen.getByRole("heading", { name: "Google Calendar", level: 3, hidden: true })).not.toBeVisible();
+  });
+
+  it("asks before leaving unsaved profile edits", async () => {
+    mockProviders();
+    vi.spyOn(api, "getProfile").mockResolvedValue(emptyProfile());
+    const user = userEvent.setup();
+    renderSettings();
+    const nav = screen.getByRole("navigation", { name: "Settings sections" });
+    await user.click(within(nav).getByRole("link", { name: "Profile" }));
+    const name = await screen.findByLabelText("Full name");
+    await user.type(name, "Ada");
+    await user.click(within(nav).getByRole("link", { name: "Data" }));
+    expect(window.location.hash).toBe("#settings/profile");
+    const dialog = await screen.findByRole("dialog", { name: "Leave without saving?" });
+    await user.click(within(dialog).getByRole("button", { name: "Stay" }));
+    expect(name).toHaveValue("Ada");
+    await user.click(within(nav).getByRole("link", { name: "Data" }));
+    await user.click(screen.getByRole("button", { name: "Leave without saving" }));
+    expect(window.location.hash).toBe("#settings/data");
+    expect(screen.getByRole("heading", { name: "Data", level: 3 })).toBeVisible();
   });
 
   it("Appearance stores the choice and sets the document theme", async () => {

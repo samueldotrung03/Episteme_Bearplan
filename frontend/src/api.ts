@@ -51,12 +51,24 @@ export class ApiError extends Error {
   readonly field?: string;
   readonly status?: number;
   readonly code?: string;
+  /** Present on a profile `revision_conflict`, so a retry can save without another read. */
+  readonly revision?: number;
+  /** The saved profile returned with a `revision_conflict`, when the body included one. */
+  readonly profile?: Profile;
 
-  constructor(message: string, field?: string, status?: number, code?: string) {
+  constructor(
+    message: string,
+    field?: string,
+    status?: number,
+    code?: string,
+    details?: { revision?: number; profile?: Profile },
+  ) {
     super(message);
     this.field = field;
     this.status = status;
     this.code = code;
+    this.revision = details?.revision;
+    this.profile = details?.profile;
   }
 }
 
@@ -165,12 +177,26 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
   const body: unknown = await response.json().catch(() => null);
   if (!response.ok) {
-    const error = (body as { error?: { message?: unknown; field?: unknown; code?: unknown } } | null)?.error;
+    const error = (body as { error?: {
+      message?: unknown; field?: unknown; code?: unknown; revision?: unknown; profile?: unknown;
+    } } | null)?.error;
     const message = typeof error?.message === "string" ? error.message : `The service returned an error (${response.status}).`;
+    const revision = typeof error?.revision === "number" && Number.isInteger(error.revision) ? error.revision : undefined;
+    const profile = conflictProfile(error?.profile);
+    const details = revision !== undefined || profile ? { revision, profile } : undefined;
     throw new ApiError(message, typeof error?.field === "string" ? error.field : undefined,
-      response.status, typeof error?.code === "string" ? error.code : undefined);
+      response.status, typeof error?.code === "string" ? error.code : undefined, details);
   }
   return body as T;
+}
+
+/** A conflict profile is usable only when it has the revision and name the form already understands. */
+function conflictProfile(value: unknown): Profile | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const profile = value as Partial<Profile>;
+  if (typeof profile.revision !== "number" || !Number.isInteger(profile.revision)) return undefined;
+  if (typeof profile.full_name !== "string") return undefined;
+  return profile as Profile;
 }
 
 const json = (method: string, body: unknown): RequestInit => ({ method, body: JSON.stringify(body) });
@@ -772,4 +798,116 @@ export function addGoogleEvent(accountKey: string, calendarId: string, eventId: 
 }
 export function getGoogleChanges(signal?: AbortSignal): Promise<{ version: number }> {
   return request("/api/google/changes", { signal });
+}
+
+export const RESUME_TEXT_MAX_LENGTH = 50_000;
+export const ANSWER_QUESTION_MAX_LENGTH = 1_000;
+export const ANSWER_TEXT_MAX_LENGTH = 10_000;
+
+export interface EducationEntry {
+  school: string;
+  degree: string;
+  major: string;
+  gpa: string;
+  start_date: string;
+  end_date: string;
+}
+
+export interface ExperienceEntry {
+  company: string;
+  title: string;
+  location: string;
+  start_date: string;
+  end_date: string;
+  summary: string;
+}
+
+/** Job-application profile. Empty string means not set. `revision` is server-owned. */
+export interface Profile {
+  revision: number;
+  full_name: string;
+  preferred_name: string;
+  first_name: string;
+  last_name: string;
+  pronouns: string;
+  email: string;
+  phone: string;
+  address_line: string;
+  city: string;
+  region: string;
+  postal_code: string;
+  country: string;
+  linkedin_url: string;
+  github_url: string;
+  portfolio_url: string;
+  other_urls: string[];
+  work_authorization: string;
+  requires_sponsorship: boolean | null;
+  willing_to_relocate: boolean | null;
+  earliest_start_date: string;
+  education: EducationEntry[];
+  experience: ExperienceEntry[];
+  skills: string[];
+  resume_text: string;
+  updated_at: string | null;
+}
+
+/** Body for PUT /api/profile. `updated_at` stays server-owned. */
+export type ProfileSave = Omit<Profile, "updated_at">;
+
+export interface SavedAnswer {
+  id: string;
+  question: string;
+  answer: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ExtensionPairingStatus {
+  paired: boolean;
+  token_hint: string | null;
+  paired_at: string | null;
+}
+
+/** Returned only by POST /api/extension/pairing. The full token is shown once and not stored. */
+export interface ExtensionPairingToken {
+  token: string;
+  token_hint: string;
+  paired_at: string;
+}
+
+export function getProfile(signal?: AbortSignal): Promise<Profile> {
+  return request<Profile>("/api/profile", { signal });
+}
+
+export function saveProfile(profile: ProfileSave): Promise<Profile> {
+  return request<Profile>("/api/profile", json("PUT", profile));
+}
+
+export async function listAnswers(signal?: AbortSignal): Promise<SavedAnswer[]> {
+  return (await request<{ answers: SavedAnswer[] }>("/api/answers", { signal })).answers;
+}
+
+export function createAnswer(question: string, answer: string): Promise<SavedAnswer> {
+  return request<SavedAnswer>("/api/answers", json("POST", { question, answer }));
+}
+
+export function updateAnswer(id: string, edit: { question?: string; answer?: string }): Promise<SavedAnswer> {
+  return request<SavedAnswer>(`/api/answers/${encodeURIComponent(id)}`, json("PATCH", edit));
+}
+
+export async function deleteAnswer(id: string): Promise<void> {
+  await request<unknown>(`/api/answers/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+export function getExtensionPairing(signal?: AbortSignal): Promise<ExtensionPairingStatus> {
+  return request<ExtensionPairingStatus>("/api/extension/pairing", { signal });
+}
+
+export function pairExtension(): Promise<ExtensionPairingToken> {
+  return request<ExtensionPairingToken>("/api/extension/pairing", { method: "POST" });
+}
+
+export async function unpairExtension(): Promise<void> {
+  await request<unknown>("/api/extension/pairing", { method: "DELETE" });
 }

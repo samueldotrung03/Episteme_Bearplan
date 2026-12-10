@@ -21,12 +21,14 @@ from backend.platform.google import GoogleAuth, GoogleCalendarClient, GoogleTask
 from backend.domain.google_tasks import GoogleSyncService
 from backend.platform.ollama import OllamaProvider
 from backend.domain.corrections import CorrectionConflict
-from backend.domain.errors import InvalidInput
+from backend.domain.errors import AnswerNotFound, InvalidInput, PayloadTooLarge, RevisionConflict
+from backend.domain.extension_pairing import EXTENSION_PATHS, MAX_REQUEST_BYTES, PAIRING_PATH, token_matches
+from backend.domain.job_draft import DraftError
 from backend.domain.planning import PlacementConflict, PlacementOrderConflict, WeekConflict
 from backend.domain.rewards import RewardConfig, ShopConflict, ShopService
 from backend.domain.streaks import StreakDataError
 from backend.domain.timer import Clock, TimerConflict, TimerService
-from backend.routes import assistant, bcourses, connections, corrections, forest, google, planning, projects, shop, statistics, streaks, tasks, timer, weeks
+from backend.routes import assistant, bcourses, connections, corrections, extension, forest, google, planning, profile, projects, shop, statistics, streaks, tasks, timer, weeks
 from backend.storage.db import Database, StorageError
 
 LOCAL_HOSTNAMES = frozenset({"127.0.0.1", "localhost", "[::1]"})
@@ -44,12 +46,33 @@ def _hostname(host_header: str) -> str:
     return host.split(":", 1)[0]
 
 
+def _request_path(scope: Scope) -> str:
+    path = scope.get("path", "")
+    if len(path) > 1 and path.endswith("/"):
+        return path.rstrip("/")
+    return path
+
+
+def _cross_origin(headers: dict[str, str], host: str) -> bool:
+    origin = headers.get("origin")
+    cross_site = headers.get("sec-fetch-site") == "cross-site"
+    return cross_site or (origin is not None and origin.lower() != f"http://{host.lower()}")
+
+
+def _body_too_large(headers: dict[str, str]) -> bool:
+    raw = headers.get("content-length", "")
+    return bool(raw) and raw.isdigit() and int(raw) > MAX_REQUEST_BYTES
+
+
 class LocalOnlyMiddleware:
     """Reject requests that did not come from this machine's own BearPlans page.
 
     - Host must be a loopback name, which blocks DNS-rebinding pages.
     - Mutating requests that carry an Origin must come from the same origin they
       address, so an unrelated website (or another local web app) cannot call them.
+    - The extension read/draft routes accept a chrome-extension origin, or no
+      Origin header, and always require the pairing token. Any other Origin is
+      rejected. Pairing itself stays on the BearPlans page.
     """
 
     def __init__(self, app: ASGIApp) -> None:
@@ -64,13 +87,51 @@ class LocalOnlyMiddleware:
         if _hostname(host) not in LOCAL_HOSTNAMES:
             await _reject(scope, receive, send, 400, "invalid_host", "Requests must address this computer.")
             return
-        if scope["method"] not in SAFE_METHODS:
-            origin = headers.get("origin")
-            cross_site = headers.get("sec-fetch-site") == "cross-site"
-            if cross_site or (origin is not None and origin.lower() != f"http://{host.lower()}"):
+        path = _request_path(scope)
+        if path in EXTENSION_PATHS:
+            await self._extension(scope, receive, send, headers)
+            return
+        if path == PAIRING_PATH:
+            # Every method, including GET: an extension or another site cannot see the token.
+            if _cross_origin(headers, host):
                 await _reject(scope, receive, send, 403, "cross_origin", "Cross-origin changes are not allowed.")
                 return
+            if scope["method"] not in SAFE_METHODS and _body_too_large(headers):
+                await _reject(scope, receive, send, 413, "payload_too_large", "That request is too large.")
+                return
+            await self.app(scope, receive, send)
+            return
+        if scope["method"] not in SAFE_METHODS:
+            if _cross_origin(headers, host):
+                await _reject(scope, receive, send, 403, "cross_origin", "Cross-origin changes are not allowed.")
+                return
+            if _sized_path(path) and _body_too_large(headers):
+                await _reject(scope, receive, send, 413, "payload_too_large", "That request is too large.")
+                return
         await self.app(scope, receive, send)
+
+    async def _extension(self, scope: Scope, receive: Receive, send: Send, headers: dict[str, str]) -> None:
+        # Chromium may omit Origin on a service-worker fetch to loopback.
+        # A blank Origin is treated as missing. Any other non-extension Origin,
+        # including the BearPlans page itself, is rejected before the token check.
+        origin = (headers.get("origin") or "").strip()
+        if origin and not origin.lower().startswith("chrome-extension://"):
+            await _reject(scope, receive, send, 403, "cross_origin", "Cross-origin changes are not allowed.")
+            return
+        if not token_matches(headers.get("x-bearplans-token", "").strip()):
+            await _reject(
+                scope, receive, send, 401, "extension_unpaired",
+                "This extension is not paired. Pair it from BearPlans, then try again.",
+            )
+            return
+        if scope["method"] not in SAFE_METHODS and _body_too_large(headers):
+            await _reject(scope, receive, send, 413, "payload_too_large", "That request is too large.")
+            return
+        await self.app(scope, receive, send)
+
+
+def _sized_path(path: str) -> bool:
+    return path in {"/api/profile", "/api/answers"} or path.startswith("/api/answers/")
 
 
 async def _reject(scope: Scope, receive: Receive, send: Send, status: int, code: str, message: str) -> None:
@@ -135,8 +196,11 @@ def create_app(
     async def sync_google_after_changes(request: Request, call_next):
         # Any saved change may affect Google Tasks; sync shortly after (debounced).
         response = await call_next(request)
+        path = request.url.path
         if (request.method not in SAFE_METHODS and response.status_code < 400
-                and request.url.path.startswith("/api/") and not request.url.path.startswith("/api/google")):
+                and path.startswith("/api/") and not path.startswith("/api/google")
+                and not path.startswith("/api/extension") and not path.startswith("/api/answers")
+                and path != "/api/profile"):
             google_sync.nudge()
         return response
 
@@ -213,6 +277,34 @@ def create_app(
             status_code=503,
         )
 
+    @app.exception_handler(DraftError)
+    async def draft_error(_: Request, exc: DraftError) -> JSONResponse:
+        return JSONResponse({"error": {"code": exc.code, "message": exc.message}}, status_code=exc.status)
+
+    @app.exception_handler(PayloadTooLarge)
+    async def payload_too_large(_: Request, exc: PayloadTooLarge) -> JSONResponse:
+        return JSONResponse(
+            {"error": {"code": "payload_too_large", "field": exc.field, "message": exc.message}},
+            status_code=413,
+        )
+
+    @app.exception_handler(RevisionConflict)
+    async def revision_conflict(_: Request, exc: RevisionConflict) -> JSONResponse:
+        return JSONResponse(
+            {"error": {
+                "code": "revision_conflict",
+                "field": exc.field,
+                "message": exc.message,
+                "revision": exc.profile.revision,
+                "profile": exc.profile.model_dump(),
+            }},
+            status_code=409,
+        )
+
+    @app.exception_handler(AnswerNotFound)
+    async def answer_not_found(_: Request, exc: AnswerNotFound) -> JSONResponse:
+        return JSONResponse({"error": {"code": exc.code, "message": exc.message}}, status_code=404)
+
     @app.exception_handler(InvalidInput)
     async def invalid_input(_: Request, exc: InvalidInput) -> JSONResponse:
         return JSONResponse(
@@ -255,6 +347,8 @@ def create_app(
     app.include_router(bcourses.router)
     app.include_router(google.router)
     app.include_router(connections.router)
+    app.include_router(profile.router)
+    app.include_router(extension.router)
 
     if static_dir is not None and (static_dir / "index.html").is_file():
         app.mount("/", StaticFiles(directory=static_dir, html=True), name="interface")

@@ -123,6 +123,28 @@ test("an empty weekly board reports zero progress", () => {
   expect(screen.getByRole("progressbar", { name: "Weekly completion" })).toHaveValue(0);
 });
 
+test("selecting a weekday keeps every day's tasks on the week board", async () => {
+  const state = boardState(planning({
+    tasks: [task(), task("fri", { title: "Friday notes" })],
+    placements: [placement(), placement("p2", "fri", "2026-10-16")],
+  }));
+  const user = userEvent.setup();
+  render(<WeeklyPlanner state={state} projects={[]} onRun={run} locked={false} />);
+  const days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].map((name, index) =>
+    screen.getByRole("region", { name: `${name}, Oct ${12 + index}, 2026` }));
+  expect(days).toHaveLength(7);
+  expect(days[3]).toHaveClass("day-selected");
+  expect(days[3]).toHaveClass("day-today");
+  expect(days[4]).not.toHaveClass("day-selected");
+  expect(within(days[3]).getByLabelText("Read chapter, planned Oct 15, 2026")).toBeInTheDocument();
+  expect(within(days[4]).getByLabelText("Friday notes, planned Oct 16, 2026")).toBeInTheDocument();
+  expect(within(days[3]).getByRole("button", { name: "Thursday, Oct 15, 2026, Today" })).toHaveAttribute("aria-pressed", "true");
+  await user.click(within(days[4]).getByRole("button", { name: "Friday, Oct 16, 2026" }));
+  expect(state.setSelectedDay).toHaveBeenCalledWith("2026-10-16");
+  expect(within(days[4]).getByLabelText("Friday notes, planned Oct 16, 2026")).toBeInTheDocument();
+  expect(within(days[3]).getByLabelText("Read chapter, planned Oct 15, 2026")).toBeInTheDocument();
+});
+
 test("day choices count visible placements including completed work and frozen history", () => {
   const open = planning({ tasks: [task(), task("done", { completed: true })], placements: [placement(), placement("p2", "done"), placement("p3", "leaf", "2026-10-16")] });
   const { rerender } = render(<WeeklyPlanner state={boardState(open)} projects={[]} onRun={run} locked={false} />);

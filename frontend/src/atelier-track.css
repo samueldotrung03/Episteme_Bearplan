@@ -32,14 +32,14 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .track-screen.track-screen {
-    --track-glass-strong: rgba(39, 35, 31, 0.86);
-    --track-glass-edge: rgba(241, 236, 230, 0.12);
+    --track-glass-strong: rgba(36, 28, 20, 0.86);
+    --track-glass-edge: rgba(255, 245, 212, 0.14);
   }
 }
 
 :root[data-theme="dark"] .track-screen.track-screen {
-  --track-glass-strong: rgba(39, 35, 31, 0.86);
-  --track-glass-edge: rgba(241, 236, 230, 0.12);
+  --track-glass-strong: rgba(36, 28, 20, 0.86);
+  --track-glass-edge: rgba(255, 245, 212, 0.14);
 }
 
 .track-screen.track-screen[hidden] { display: none; }
@@ -55,7 +55,7 @@
 }
 
 .track-screen.track-screen .track-title:focus { outline: none; }
-.track-screen.track-screen .track-title:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; }
+.track-screen.track-screen .track-title:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 .track-screen.track-screen .track-loading { margin: 0; color: var(--color-ink-muted); font-size: 13px; }
 
@@ -284,7 +284,7 @@
 .track-screen.track-screen .track-species select { max-width: 9rem; cursor: pointer; }
 
 .track-screen.track-screen .track-duration input:focus-visible,
-.track-screen.track-screen .track-species select:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 0; }
+.track-screen.track-screen .track-species select:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
 
 .track-screen.track-screen .track-hint { margin: calc(-1 * var(--space-3)) 0 0; font-size: 13px; }
 .track-screen.track-screen .track-hint.is-error { color: var(--error); }
@@ -491,6 +491,14 @@
   line-height: 1.5;
   transform: translateX(-50%);
 }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .track-screen.track-screen .track-toast {
+    box-shadow: 0 8px 32px rgb(13 11 10 / 45%);
+  }
+}
+:root[data-theme="dark"] .track-screen.track-screen .track-toast {
+  box-shadow: 0 8px 32px rgb(13 11 10 / 45%);
+}
 
 .track-screen.track-screen .track-toast > span { min-width: 0; overflow-wrap: anywhere; }
 
@@ -563,7 +571,7 @@
   border-radius: var(--radius-pill);
   overflow: hidden;
   background: var(--color-surface-sunken);
-  accent-color: var(--color-accent);
+  accent-color: var(--color-accent-progress, var(--color-accent));
 }
 
 .track-screen.track-screen .session-tree progress { background: var(--color-surface-raised); }
@@ -826,7 +834,7 @@
 .track-screen.track-screen :focus-visible,
 .compact-timer.compact-timer :focus-visible,
 .page > .timer-error :focus-visible {
-  outline: 2px solid var(--color-ink);
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 

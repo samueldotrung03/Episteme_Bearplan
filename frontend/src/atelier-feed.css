@@ -5,8 +5,9 @@
   flex-direction: column;
   gap: var(--space-6);
   width: 100%;
-  max-width: 42rem;
-  margin: 0 auto var(--space-12);
+  /* Start at the page gutter like Plan, Track, Stats and Settings so switching tabs does not shift content. */
+  max-width: none;
+  margin: 0 0 var(--space-12);
   padding: 28px 0 0;
   color: var(--color-ink);
 }
@@ -82,6 +83,27 @@
 
 .atelier-feed-item:hover {
   background: color-mix(in srgb, var(--color-ink) 4%, var(--color-surface-raised));
+}
+
+/* Missed this-week plans: opaque wood fill (DNA cards stay opaque; tint is for hover). */
+.atelier-feed-item-earlier {
+  background: var(--color-wood-100);
+  border-color: var(--color-wood-200);
+  color: var(--color-ink);
+}
+
+.atelier-feed-item-earlier:hover {
+  background: color-mix(in srgb, var(--color-ink) 4%, var(--color-wood-100));
+}
+
+.atelier-feed-item-earlier .atelier-feed-item-meta {
+  color: var(--color-ink-muted);
+}
+
+@media (prefers-contrast: more) {
+  .atelier-feed-item-earlier {
+    border-color: var(--color-wood-400);
+  }
 }
 
 .atelier-feed-item-title {

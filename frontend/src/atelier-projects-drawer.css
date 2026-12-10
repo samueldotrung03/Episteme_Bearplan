@@ -7,12 +7,12 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --color-glass-strong: rgba(31, 28, 25, 0.88);
+    --color-glass-strong: rgba(26, 22, 19, 0.88);
   }
 }
 
 :root[data-theme="dark"] {
-  --color-glass-strong: rgba(31, 28, 25, 0.88);
+  --color-glass-strong: rgba(26, 22, 19, 0.88);
 }
 
 .projects-drawer-root {
@@ -31,6 +31,10 @@
   inset: 0;
   background: rgba(42, 36, 32, 0.28);
 }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .projects-drawer-scrim { background: rgb(13 11 10 / 55%); }
+}
+:root[data-theme="dark"] .projects-drawer-scrim { background: rgb(13 11 10 / 55%); }
 
 .projects-drawer {
   position: absolute;
@@ -55,6 +59,10 @@
   overflow: hidden;
   animation: projects-drawer-in 160ms ease-out;
 }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .projects-drawer { box-shadow: 0 12px 40px rgb(13 11 10 / 45%); }
+}
+:root[data-theme="dark"] .projects-drawer { box-shadow: 0 12px 40px rgb(13 11 10 / 45%); }
 
 @keyframes projects-drawer-in {
   from { transform: translateX(16px); }
@@ -271,7 +279,7 @@
 }
 
 .capture-form select:focus-visible {
-  outline: 2px solid var(--color-ink);
+  outline: 2px solid var(--focus);
   outline-offset: 0;
   border-color: var(--color-ink);
 }

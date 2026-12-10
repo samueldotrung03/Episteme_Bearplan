@@ -101,43 +101,53 @@
   line-height: 1.5;
 }
 
+/* Dark tokens from lotus-16a-gilded-nocturne (night #0d0b0a / #1a1613, gilt #fff5d4 / #cc9b3b / #eec978)
+   and design DNA (warm never grey; selected is ink, not coloured; one accent). The dark accent is
+   gilt #f5c451: logo #eec978 lifted in saturation so it stays clear of muted #d4b878 and of
+   wood-400 #cc9b3b. Keep both dark selectors in sync. Light accent stays #2f6b4f. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --color-canvas: #171513;
-    --color-surface: #1f1c19;
-    --color-surface-raised: #27231f;
-    --color-surface-sunken: #2f2a25;
-    --color-ink: #f1ece6;
-    --color-ink-muted: #ab9f94;
-    --color-ink-inverse: #1b1815;
-    --color-line: rgba(241, 236, 230, 0.12);
-    --color-line-strong: rgba(241, 236, 230, 0.24);
-    --color-accent: #5fae86;
-    --color-on-accent: #0e1a13;
-    --color-wood-100: #3b3024;
-    --color-wood-200: #6b5641;
-    --color-wood-400: #c9a072;
-    --color-warning: #e0a64a;
-    --color-glass: rgba(31, 28, 25, 0.72);
-    --border: #3a342e;
-    --error: #ff8a8f;
+    --color-canvas: #0d0b0a;
+    --color-surface: #1a1613;
+    --color-surface-raised: #241c14;
+    --color-surface-sunken: #2c2318;
+    --color-ink: #fff5d4;
+    --color-ink-muted: #d4b878;
+    --color-ink-inverse: #0d0b0a;
+    --color-line: rgba(255, 245, 212, 0.14);
+    --color-line-strong: rgba(255, 245, 212, 0.24);
+    --color-accent: #f5c451;
+    --color-accent-hover: #f6ca61;
+    --color-accent-pressed: #ecbd4e;
+    --color-accent-soft: rgba(245, 196, 81, 0.28);
+    --color-accent-focus: #f5c451;
+    --color-accent-progress: #f5c451;
+    --color-on-accent: #0d0b0a;
+    --focus: var(--color-accent-focus);
+    --color-wood-100: #3f2e16;
+    --color-wood-200: #966a1a;
+    --color-wood-400: #cc9b3b;
+    --color-warning: #eec978;
+    --color-glass: rgba(26, 22, 19, 0.72);
+    --border: #3f2e16;
+    --error: #e8897a;
 
-    --tree-ground: #3a342e;
+    --tree-ground: #3f2e16;
     --tree-pine: var(--color-accent);
-    --tree-pine-deep: #3d8a66;
-    --tree-pine-bark: #c4a27a;
-    --tree-pine-groove: #5c4034;
+    --tree-pine-deep: var(--color-accent-pressed);
+    --tree-pine-bark: #c79738;
+    --tree-pine-groove: #6a4d20;
     --tree-birch-leaf: #c5d48a;
     --tree-birch-leaf-deep: #a8bc62;
-    --tree-birch-young: #d7b98a;
-    --tree-birch-bark: #efe6d2;
-    --tree-birch-base: #2a2622;
-    --tree-birch-mark: #2a2622;
+    --tree-birch-young: #c79738;
+    --tree-birch-bark: #fff5d4;
+    --tree-birch-base: #1a1613;
+    --tree-birch-mark: #1a1613;
     --tree-cherry-mark: #4a2c28;
     --tree-oak: #8fb56a;
     --tree-oak-deep: #6e9a4e;
-    --tree-oak-bark: #c4a27a;
-    --tree-oak-groove: #5c4034;
+    --tree-oak-bark: #c79738;
+    --tree-oak-groove: #6a4d20;
     --tree-cherry-bark: #e0b2a8;
     --tree-cherry-leaf: #a3b57a;
     --tree-cherry-bloom: #e7a8ba;
@@ -147,21 +157,21 @@
     --ink-pine-shade: var(--tree-pine-deep);
     --ink-pine-needle: var(--tree-pine);
     --ink-pine-trunk: var(--tree-pine-bark);
-    --ink-pine-trunk-light: #edd7b8;
-    --ink-pine-limb: #8d6948;
+    --ink-pine-trunk-light: #f0ce82;
+    --ink-pine-limb: #966a1a;
     --ink-pine-groove: var(--tree-pine-groove);
     --ink-birch-shade: var(--tree-birch-leaf-deep);
     --ink-birch-leaf: var(--tree-birch-leaf);
     --ink-birch-bark: var(--tree-birch-bark);
-    --ink-birch-twig: #6a5e52;
-    --ink-birch-scaffold: #a89880;
+    --ink-birch-twig: #6a4d20;
+    --ink-birch-scaffold: #c79738;
     --ink-birch-midrib: #7e9440;
     --ink-oak-shade: var(--tree-oak-deep);
     --ink-oak-leaf: var(--tree-oak);
     --ink-oak-highlight: #dceab0;
-    --ink-oak-limb: #8d6948;
+    --ink-oak-limb: #966a1a;
     --ink-oak-trunk: var(--tree-oak-bark);
-    --ink-oak-trunk-light: #e4c7a2;
+    --ink-oak-trunk-light: #eec978;
     --ink-oak-midrib: #4e6a32;
     --ink-oak-groove: var(--tree-oak-groove);
     --ink-cherry-shade: #7d8f55;
@@ -178,42 +188,48 @@
   }
 }
 
-  :root[data-theme="dark"] {
-    --color-canvas: #171513;
-    --color-surface: #1f1c19;
-    --color-surface-raised: #27231f;
-    --color-surface-sunken: #2f2a25;
-    --color-ink: #f1ece6;
-    --color-ink-muted: #ab9f94;
-    --color-ink-inverse: #1b1815;
-    --color-line: rgba(241, 236, 230, 0.12);
-    --color-line-strong: rgba(241, 236, 230, 0.24);
-    --color-accent: #5fae86;
-    --color-on-accent: #0e1a13;
-    --color-wood-100: #3b3024;
-    --color-wood-200: #6b5641;
-    --color-wood-400: #c9a072;
-    --color-warning: #e0a64a;
-    --color-glass: rgba(31, 28, 25, 0.72);
-    --border: #3a342e;
-    --error: #ff8a8f;
+:root[data-theme="dark"] {
+    --color-canvas: #0d0b0a;
+    --color-surface: #1a1613;
+    --color-surface-raised: #241c14;
+    --color-surface-sunken: #2c2318;
+    --color-ink: #fff5d4;
+    --color-ink-muted: #d4b878;
+    --color-ink-inverse: #0d0b0a;
+    --color-line: rgba(255, 245, 212, 0.14);
+    --color-line-strong: rgba(255, 245, 212, 0.24);
+    --color-accent: #f5c451;
+    --color-accent-hover: #f6ca61;
+    --color-accent-pressed: #ecbd4e;
+    --color-accent-soft: rgba(245, 196, 81, 0.28);
+    --color-accent-focus: #f5c451;
+    --color-accent-progress: #f5c451;
+    --color-on-accent: #0d0b0a;
+    --focus: var(--color-accent-focus);
+    --color-wood-100: #3f2e16;
+    --color-wood-200: #966a1a;
+    --color-wood-400: #cc9b3b;
+    --color-warning: #eec978;
+    --color-glass: rgba(26, 22, 19, 0.72);
+    --border: #3f2e16;
+    --error: #e8897a;
 
-    --tree-ground: #3a342e;
+    --tree-ground: #3f2e16;
     --tree-pine: var(--color-accent);
-    --tree-pine-deep: #3d8a66;
-    --tree-pine-bark: #c4a27a;
-    --tree-pine-groove: #5c4034;
+    --tree-pine-deep: var(--color-accent-pressed);
+    --tree-pine-bark: #c79738;
+    --tree-pine-groove: #6a4d20;
     --tree-birch-leaf: #c5d48a;
     --tree-birch-leaf-deep: #a8bc62;
-    --tree-birch-young: #d7b98a;
-    --tree-birch-bark: #efe6d2;
-    --tree-birch-base: #2a2622;
-    --tree-birch-mark: #2a2622;
+    --tree-birch-young: #c79738;
+    --tree-birch-bark: #fff5d4;
+    --tree-birch-base: #1a1613;
+    --tree-birch-mark: #1a1613;
     --tree-cherry-mark: #4a2c28;
     --tree-oak: #8fb56a;
     --tree-oak-deep: #6e9a4e;
-    --tree-oak-bark: #c4a27a;
-    --tree-oak-groove: #5c4034;
+    --tree-oak-bark: #c79738;
+    --tree-oak-groove: #6a4d20;
     --tree-cherry-bark: #e0b2a8;
     --tree-cherry-leaf: #a3b57a;
     --tree-cherry-bloom: #e7a8ba;
@@ -223,21 +239,21 @@
     --ink-pine-shade: var(--tree-pine-deep);
     --ink-pine-needle: var(--tree-pine);
     --ink-pine-trunk: var(--tree-pine-bark);
-    --ink-pine-trunk-light: #edd7b8;
-    --ink-pine-limb: #8d6948;
+    --ink-pine-trunk-light: #f0ce82;
+    --ink-pine-limb: #966a1a;
     --ink-pine-groove: var(--tree-pine-groove);
     --ink-birch-shade: var(--tree-birch-leaf-deep);
     --ink-birch-leaf: var(--tree-birch-leaf);
     --ink-birch-bark: var(--tree-birch-bark);
-    --ink-birch-twig: #6a5e52;
-    --ink-birch-scaffold: #a89880;
+    --ink-birch-twig: #6a4d20;
+    --ink-birch-scaffold: #c79738;
     --ink-birch-midrib: #7e9440;
     --ink-oak-shade: var(--tree-oak-deep);
     --ink-oak-leaf: var(--tree-oak);
     --ink-oak-highlight: #dceab0;
-    --ink-oak-limb: #8d6948;
+    --ink-oak-limb: #966a1a;
     --ink-oak-trunk: var(--tree-oak-bark);
-    --ink-oak-trunk-light: #e4c7a2;
+    --ink-oak-trunk-light: #eec978;
     --ink-oak-midrib: #4e6a32;
     --ink-oak-groove: var(--tree-oak-groove);
     --ink-cherry-shade: #7d8f55;
@@ -417,6 +433,10 @@ body {
   overflow: auto;
 }
 .task-capture-dialog::backdrop { background: rgb(0 0 0 / 50%); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .task-capture-dialog::backdrop { background: rgb(13 11 10 / 55%); }
+}
+:root[data-theme="dark"] .task-capture-dialog::backdrop { background: rgb(13 11 10 / 55%); }
 .task-capture-dialog .capture-form { margin: 0; max-width: none; }
 
 @media (max-width: 32rem) {
@@ -472,6 +492,17 @@ body {
     margin: 0.2rem 0 0;
     accent-color: var(--accent);
   }
+
+input[type="radio"],
+input[type="range"],
+progress {
+  accent-color: var(--accent);
+}
+
+::selection {
+  background: var(--color-accent-soft, color-mix(in srgb, var(--color-accent) 28%, transparent));
+  color: var(--color-ink);
+}
 
   button:not([data-slot]) { /* [data-slot]: Liquid Glass kit buttons style themselves */
     font: inherit;
@@ -937,8 +968,8 @@ details > summary:focus-visible {
 }
 
 .week-progress::-webkit-progress-bar { background: var(--border); }
-.week-progress::-webkit-progress-value { background: var(--accent); }
-.week-progress::-moz-progress-bar { background: var(--accent); }
+.week-progress::-webkit-progress-value { background: var(--color-accent-progress, var(--accent)); }
+.week-progress::-moz-progress-bar { background: var(--color-accent-progress, var(--accent)); }
 
 .week-badge {
   display: inline-block;
@@ -1038,6 +1069,20 @@ details > summary:focus-visible {
   .workspace {
     grid-template-columns: minmax(19rem, 22rem) minmax(0, 1fr);
   }
+}
+
+@media (max-width: 47.5rem) {
+  .page {
+    padding: 1.25rem 0.75rem 2rem;
+  }
+
+  .workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .weekly-planner {
+    order: -1;
+  }
 
   .day-selector {
     display: grid;
@@ -1093,20 +1138,6 @@ details > summary:focus-visible {
 
   .planned-card .planning-form {
     max-width: 23rem;
-  }
-}
-
-@media (max-width: 47.5rem) {
-  .page {
-    padding: 1.25rem 0.75rem 2rem;
-  }
-
-  .workspace {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .weekly-planner {
-    order: -1;
   }
 }
 
@@ -1379,6 +1410,15 @@ details > summary:focus-visible {
 
 .placement-drag-handle:active { cursor: grabbing; }
 
+/* Chrome skips buttons/inputs as drag targets, so a 7-day column's Later
+   control would otherwise fall through to the day and look like a no-op. */
+.weekly-planner:has(.drag-indicator) .planned-card button,
+.weekly-planner:has(.drag-indicator) .planned-card input,
+.weekly-planner:has(.drag-indicator) .planned-card summary,
+.weekly-planner:has(.drag-indicator) .planned-card label {
+  pointer-events: none;
+}
+
 .drag-indicator {
   /* Native drag sources and destinations must not move when feedback appears. */
   position: fixed;
@@ -1397,6 +1437,10 @@ details > summary:focus-visible {
   background: var(--surface);
   overflow-wrap: anywhere;
 }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .drag-indicator { box-shadow: 0 0.25rem 1rem rgb(13 11 10 / 45%); }
+}
+:root[data-theme="dark"] .drag-indicator { box-shadow: 0 0.25rem 1rem rgb(13 11 10 / 45%); }
 
 .day-column.drop-valid,
 .day-choice.drop-valid {
@@ -1432,7 +1476,7 @@ details > summary:focus-visible {
 .session-tree > div { flex: 1; min-width: 0; }
 .session-tree h4 { margin: 0; }
 .session-tree p { margin: 0.4rem 0; }
-.session-tree progress { width: min(100%, 18rem); accent-color: var(--accent); }
+.session-tree progress { width: min(100%, 18rem); accent-color: var(--color-accent-progress, var(--accent)); }
 .tree-art { display: block; flex: 0 0 8rem; width: 8rem; max-width: 100%; height: 9rem; --tree-quiet: 0%; }
 .session-tree .tree-art { flex-basis: 10rem; width: 10rem; height: 11.25rem; }
 .tree-art.tree-unfinished,
@@ -1486,11 +1530,11 @@ path.tree-bark { fill: none; stroke: var(--tree-stroke); }
 .forest-scene .forest-sun,
 .forest-scene .forest-moon { display: none; }
 .forest-scene .forest-sun { fill: #e7b15a; }
-.forest-scene .forest-moon { fill: #efe6d2; }
+.forest-scene .forest-moon { fill: #fff5d4; }
 .forest-scene .forest-sun-glow { fill: #f0c36e; opacity: 0.9; }
 .forest-scene .forest-sun-highlight { fill: #f6d7a2; }
 .forest-scene .forest-sun-rays { fill: none; stroke: #e8b86a; stroke-width: 3.5; stroke-linecap: round; }
-.forest-scene .forest-moon-glow { fill: #efe6d2; opacity: 0.8; }
+.forest-scene .forest-moon-glow { fill: #f7e3aa; opacity: 0.8; }
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) .forest-scene .forest-sun { display: inline; }
 }
@@ -1573,7 +1617,7 @@ path.tree-bark { fill: none; stroke: var(--tree-stroke); }
 .streak-count { margin-bottom: 0.35rem; font-size: 1.15rem; }
 .streak-count strong { color: var(--accent); font-size: 1.75rem; }
 .streak-progress-label { display: block; margin: 1rem 0 0.35rem; }
-.daily-streak > progress { width: 100%; height: 1rem; accent-color: var(--accent); }
+.daily-streak > progress { width: 100%; height: 1rem; accent-color: var(--color-accent-progress, var(--accent)); }
 .streak-days { list-style: none; margin: 1rem 0; padding: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0.5rem; }
 .streak-day { display: flex; flex-direction: column; gap: 0.35rem; min-width: 0; border: 1px solid var(--border); border-radius: 0.5rem; padding: 0.6rem 0.45rem; background: var(--bg); font-size: 0.8rem; font-variant-numeric: tabular-nums; }
 .streak-day time { font-weight: 650; }
@@ -1646,6 +1690,10 @@ path.tree-bark { fill: none; stroke: var(--tree-stroke); }
 .connection-dialog::backdrop {
   background: rgb(0 0 0 / 50%);
 }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .connection-dialog::backdrop { background: rgb(13 11 10 / 55%); }
+}
+:root[data-theme="dark"] .connection-dialog::backdrop { background: rgb(13 11 10 / 55%); }
 
 .connection-dialog h3 {
   margin-top: 0;
@@ -1784,12 +1832,23 @@ path.tree-bark { fill: none; stroke: var(--tree-stroke); }
   gap: var(--space-3);
   min-width: 0;
 }
-@media (max-width: 30rem) {
+/* Today hides the week controls but keeps their slot, so the date may run into
+   it. The hidden controls take no clicks, and Week keeps the same positions. */
+@media (min-width: 39.0625rem) {
+  .plan-header-grid:has(> .week-navigation[aria-hidden="true"]) .plan-context-heading { grid-column: 2 / -1; }
+}
+@media (max-width: 39rem) {
   .plan-header-grid {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: "switch" "heading" "week" "actions";
   }
   .plan-page-header .week-navigation { justify-self: start; }
+  /* Phone width: the date wraps instead of ellipsizing, and Today drops the
+     hidden week controls so no empty row sits above Projects / Add task. */
+  .plan-page-header .plan-context-heading { overflow: visible; white-space: normal; overflow-wrap: break-word; }
+  .plan-page-header .plan-context-heading time { display: inline-block; margin-left: 0; }
+  .plan-header-grid:has(> .week-navigation[aria-hidden="true"]) { grid-template-areas: "switch" "heading" "actions"; }
+  .plan-page-header .week-navigation[aria-hidden="true"] { display: none; }
 }
 
 /* Only the board under the shared header moves. The header itself does not. */
@@ -1865,18 +1924,34 @@ path.tree-bark { fill: none; stroke: var(--tree-stroke); }
 .week-progress-label { color: var(--color-ink-muted); font-weight: 400; }
 .week-progress { flex: 0 1 10rem; width: 10rem; height: 4px; border-radius: var(--radius-pill); overflow: hidden; background: var(--color-surface-sunken); }
 .week-progress::-webkit-progress-bar { background: var(--color-surface-sunken); }
-.week-progress::-webkit-progress-value { background: var(--color-accent); }
-.week-progress::-moz-progress-bar { background: var(--color-accent); }
+.week-progress::-webkit-progress-value { background: var(--color-accent-progress, var(--color-accent)); }
+.week-progress::-moz-progress-bar { background: var(--color-accent-progress, var(--color-accent)); }
 .week-badge { padding: 2px var(--space-2); border: 1px solid var(--color-line-strong); border-radius: var(--radius-pill); background: var(--color-surface-raised); color: var(--color-ink); font-size: 12px; font-weight: 500; line-height: 1.5; }
 .week-badge-closed { border-style: solid; border-color: transparent; background: var(--color-wood-100); color: var(--color-ink); }
 
-.week-board { gap: var(--space-4); margin-top: 0; }
-.day-column { min-height: 6rem; padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; }
+.week-board { gap: var(--space-2); margin-top: 0; }
+.day-column { min-height: 6rem; padding: var(--space-1); border: 0; border-radius: var(--radius-sm); background: transparent; }
+.day-column.day-selected {
+  background: color-mix(in srgb, var(--color-ink) 5%, transparent);
+  box-shadow: inset 0 0 0 1px var(--color-line);
+}
 .day-today { border-color: transparent; }
-.day-column h3.week-day-head { display: flex; align-items: center; gap: var(--space-2); height: 40px; margin: 0 0 var(--space-2); font-size: 13px; font-weight: 500; line-height: 1.3; }
-.day-column .week-day-head > span { display: inline-block; margin: 0; }
-.day-column .week-day-label { padding: var(--space-1) var(--space-3); border-radius: var(--radius-pill); color: var(--color-ink); font-size: 13px; font-weight: 500; white-space: nowrap; }
-.day-column.day-today .week-day-label { background: var(--color-ink); color: var(--color-ink-inverse); }
+.day-column h3.week-day-head { display: flex; align-items: center; gap: var(--space-2); min-height: 40px; height: auto; margin: 0 0 var(--space-2); font-size: 13px; font-weight: 500; line-height: 1.3; }
+.day-column .week-day-head > span, .day-column .week-day-head > button { display: inline-block; margin: 0; }
+.day-column .week-day-label {
+  max-width: 100%;
+  padding: var(--space-1) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-ink);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.day-column .week-day-label:hover { background: color-mix(in srgb, var(--color-ink) 6%, transparent); }
+.day-column.day-today .week-day-label, .day-column.day-today .week-day-label:hover { background: var(--color-ink); color: var(--color-ink-inverse); }
 .day-column .week-day-load { flex: 1 1 0; min-width: 0; overflow: hidden; color: var(--color-ink-muted); font-size: 12px; font-weight: 400; line-height: 1.5; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
 .empty-day { margin: 0; padding: var(--space-3); font-size: 13px; }
 
@@ -1891,11 +1966,19 @@ path.tree-bark { fill: none; stroke: var(--tree-stroke); }
 
 .planned-card { display: flex; flex-direction: column; gap: var(--space-1); margin: 0 0 var(--space-2); padding: var(--space-3); border: 1px solid var(--color-line); border-radius: var(--radius-sm); background: var(--color-surface-raised); }
 .planned-card:hover { border-color: var(--color-line-strong); }
+.planned-card.planned-card-feed-focus {
+  background: var(--color-wood-100);
+  border-color: var(--color-wood-200);
+  color: var(--color-ink);
+}
+@media (prefers-reduced-motion: reduce) {
+  .planned-card.planned-card-feed-focus { transition: none; }
+}
 .planned-card-heading { align-items: center; gap: var(--space-1); min-height: 18px; margin: 0; font-size: 12px; line-height: 1.5; }
 .planned-start { flex: none; color: var(--color-ink); }
 .planned-card-heading .planned-context { flex: 1 1 0; min-width: 0; margin: 0; overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .planned-title { align-items: flex-start; gap: var(--space-2); margin: 0; }
-.planned-title label { color: var(--color-ink); font-size: 14px; font-weight: 500; line-height: 1.3; }
+.planned-title label { color: var(--color-ink); font-size: 14px; font-weight: 500; line-height: 1.3; overflow-wrap: anywhere; }
 .planned-title input[type="checkbox"] { appearance: none; -webkit-appearance: none; display: grid; place-content: center; width: 18px; height: 18px; margin: 0; border: var(--stroke-control) solid var(--color-line-strong); border-radius: var(--radius-pill); background: var(--color-surface-raised); cursor: pointer; }
 .planned-title input[type="checkbox"]:hover { border-color: var(--color-ink-muted); }
 .planned-title input[type="checkbox"]:checked { border-color: var(--color-ink); background: var(--color-ink); }
@@ -1913,13 +1996,19 @@ path.tree-bark { fill: none; stroke: var(--tree-stroke); }
 .planned-card .placement-drag-handle { flex: 0 0 14px; width: 14px; height: 18px; margin-left: -2px; }
 .historical-card .historical-status { margin: var(--space-1) 0 0; font-size: 12px; }
 
-@media (max-width: 81.25rem) {
+@media (min-width: 90rem) {
+  .week-board { gap: var(--space-4); }
+}
+
+@media (max-width: 47.5rem) {
   .day-selector { gap: var(--space-1); margin: 0 0 var(--space-3); }
   .day-choice { border: 1px solid var(--color-line); border-radius: var(--radius-sm); background: var(--color-surface-raised); color: var(--color-ink); }
   /* The selected day's ink pill is the GlassLens highlight; it swells into glass on a change. */
   .day-choice-on { border-color: transparent; color: var(--color-ink-inverse); }
   .day-choice-pill { border-radius: var(--radius-sm); background: var(--color-ink); }
   [data-glass-traveling] .day-choice-on, .day-selector[data-glass-traveling] .day-choice-on { color: var(--color-ink); }
+  .day-column { padding: var(--space-3); }
+  .day-column.day-selected { background: transparent; box-shadow: none; }
 }
 
 /* Today: Earlier unfinished (B1), Figma S1 "partial · earlier unfinished" 32:1888. */
@@ -1935,7 +2024,8 @@ path.tree-bark { fill: none; stroke: var(--tree-stroke); }
 .button-ink { background: var(--color-ink); color: var(--color-ink-inverse); }
 .button-primary { background: var(--color-accent); color: var(--color-on-accent); }
 .button-ink:hover:not(:disabled) { background: color-mix(in srgb, var(--color-ink) 88%, var(--color-ink-inverse)); }
-.button-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--color-accent) 88%, var(--color-ink)); }
+.button-primary:hover:not(:disabled) { background: var(--color-accent-hover, color-mix(in srgb, var(--color-accent) 88%, var(--color-ink))); }
+.button-primary:active:not(:disabled) { background: var(--color-accent-pressed, color-mix(in srgb, var(--color-accent) 88%, var(--color-ink))); }
 .button-ink .icon, .button-secondary .icon, .button-tertiary .icon { width: 20px; height: 20px; }
 button.link.button-secondary { color: var(--color-ink); text-decoration: none; padding: 0 var(--space-4); border-color: var(--color-line-strong); }
 button.link.button-danger-text { display: inline-flex; align-items: center; height: var(--size-control); padding: 0 var(--space-3); border-radius: var(--radius-pill); color: var(--error); text-decoration: none; font-size: 14px; font-weight: 500; }
@@ -2007,7 +2097,7 @@ button.link.button-danger-text:hover:not(:disabled) { background: color-mix(in s
 .task-form label, .planning-form label { color: var(--color-ink); font-size: 13px; font-weight: 500; }
 .task-form input:not([type="checkbox"]), .task-form textarea, .text-form input { height: var(--size-control); padding: 0 var(--space-3); border: 1px solid var(--color-line-strong); border-radius: var(--radius-sm); background: var(--color-surface-raised); color: var(--color-ink); font: inherit; font-size: 14px; }
 .task-form textarea { height: auto; min-height: 64px; padding: var(--space-2) var(--space-3); resize: vertical; }
-.task-form input:focus-visible, .task-form textarea:focus-visible, .text-form input:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 0; border-color: var(--color-ink); }
+.task-form input:focus-visible, .task-form textarea:focus-visible, .text-form input:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; border-color: var(--focus); }
 .task-form .form-actions { justify-content: flex-end; gap: var(--space-2); }
 .task-form .form-actions .button-danger-text { margin-right: auto; }
 .task-form .confirm-removal { margin-top: var(--space-4); padding: var(--space-4); border-radius: var(--radius-sm); background: var(--color-surface-sunken); }

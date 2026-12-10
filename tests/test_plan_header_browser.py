@@ -92,6 +92,61 @@ def _settle(page):
     )
 
 
+PHONE = """() => {
+  const header = document.querySelector(".plan-page-header");
+  const heading = header.querySelector(".plan-context-heading");
+  const actions = header.querySelector(".plan-header-actions");
+  const h = heading.getBoundingClientRect();
+  const a = actions.getBoundingClientRect();
+  return {
+    clipped: heading.scrollWidth - heading.clientWidth,
+    ellipsis: getComputedStyle(heading).textOverflow === "ellipsis" && getComputedStyle(heading).overflow === "hidden",
+    gap: a.top - h.bottom,
+    timeRight: heading.querySelector("time") ? heading.querySelector("time").getBoundingClientRect().right : 0,
+    viewport: document.documentElement.clientWidth,
+    overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    text: heading.textContent,
+  };
+}"""
+
+
+def test_plan_header_reads_whole_at_phone_width(browser, evidence, tmp_path, monkeypatch):
+    server, thread, url = _server(tmp_path, monkeypatch)
+    context = browser.new_context(viewport={"width": 390, "height": 844}, color_scheme="light", locale="en-US")
+    try:
+        page = context.new_page()
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.goto(url + "/#plan")
+        expect(page.get_by_role("region", name="Today")).to_be_visible()
+        _settle(page)
+        nav = page.get_by_role("navigation", name="Plan views")
+        for theme in THEMES:
+            page.emulate_media(color_scheme=theme)
+            for width in (375, 390, 500):
+                page.set_viewport_size({"width": width, "height": 844})
+                nav.get_by_role("radio", name="Today", exact=True).click()
+                _settle(page)
+                today = page.evaluate(PHONE)
+                assert today["text"].startswith("Today ") and "," in today["text"], today
+                assert today["clipped"] <= 0 and not today["ellipsis"], (width, theme, today)
+                assert today["timeRight"] <= today["viewport"], (width, theme, today)
+                assert 4 <= today["gap"] <= 16, (width, theme, today)
+                assert today["overflow"] <= 0, (width, theme, today)
+                page.screenshot(path=str(evidence / f"plan-header-phone-{width}-{theme}.png"))
+                nav.get_by_role("radio", name="Week", exact=True).click()
+                expect(page.locator(".weekly-planner")).to_be_visible()
+                _settle(page)
+                week = page.evaluate(PHONE)
+                assert week["clipped"] <= 0 and week["overflow"] <= 0, (width, theme, week)
+                expect(page.locator(".plan-page-header .week-navigation")).to_be_visible()
+        assert errors == []
+    finally:
+        context.close()
+        server.should_exit = True
+        thread.join(10)
+
+
 def test_shared_plan_header_keeps_its_place(browser, evidence, tmp_path, monkeypatch):
     server, thread, url = _server(tmp_path, monkeypatch)
     context = browser.new_context(viewport={"width": 1440, "height": 900}, color_scheme="light", locale="en-US")

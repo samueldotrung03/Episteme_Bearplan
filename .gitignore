@@ -7,6 +7,10 @@ __pycache__/
 # Frontend
 frontend/node_modules/
 frontend/dist/
+
+# Chrome extension (sources stay; install and build output do not)
+extension/node_modules/
+extension/dist/
 *.tsbuildinfo
 
 # User data never belongs in the repository

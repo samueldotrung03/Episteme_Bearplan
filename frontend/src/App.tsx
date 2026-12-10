@@ -23,12 +23,14 @@ import { Statistics } from "./Statistics";
 import { Today } from "./Today";
 import { Assistant } from "./Assistant";
 import { Feed } from "./Feed";
+import { feedTargetDay } from "./feedModel";
 import { useGoogleChanges } from "./Google";
 import { readSettingsPane, SettingsScreen } from "./Settings";
 import { TaskCaptureForm } from "./TaskCaptureForm";
 import { DoneView } from "./DoneView";
 import { openBCoursesReview, TaskSourceBadges } from "./BCoursesBadges";
 import { readPendingCapture } from "./taskCaptureRecovery";
+import { guardProfileLeave, isProfileDirty } from "./profileLeave";
 import { useResolvedAppearance } from "./appearance";
 import { PRIMARY_BRAND_LOGOS } from "./assets/logos";
 import "./atelier-projects-drawer.css";
@@ -62,6 +64,10 @@ function formatEstimate(minutes: number): string {
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
   return rest ? `${hours} h ${rest} min` : `${hours} h`;
+}
+
+function plainClick(event: { button: number; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean }): boolean {
+  return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
 }
 
 function isTextEntry(target: EventTarget | null): boolean {
@@ -121,6 +127,7 @@ export default function App() {
   const navCurrent = NAV_DESTINATIONS.some((item) => item.id === screen) ? screen : null;
   const [board, setBoard] = useState<"today" | "week">("today");
   const [projectsOpen, setProjectsOpen] = useState(false);
+  const [feedFocus, setFeedFocus] = useState<{ taskId: string; date: string; nonce: number } | null>(null);
   const [projectListMode, setProjectListMode] = useState<"active" | "done">("active");
   // One header stays mounted for Today and Week. The drawer covers it while
   // open and has the only visible copy of these controls. Keep the page from
@@ -231,6 +238,17 @@ export default function App() {
 
   useEffect(() => {
     const navigate = () => {
+      const hash = window.location.hash;
+      if (isProfileDirty() && hash !== "#settings/profile") {
+        const wanted = hash || "#feed";
+        const state = window.history.state;
+        window.history.replaceState(state, "", "#settings/profile");
+        guardProfileLeave(() => {
+          window.history.replaceState(state, "", wanted);
+          setScreen(readScreen());
+        });
+        return;
+      }
       setScreen(readScreen());
     };
     window.addEventListener("hashchange", navigate);
@@ -250,19 +268,23 @@ export default function App() {
   }, [screen]);
 
   function openSettings(event: React.MouseEvent<HTMLAnchorElement>) {
-    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (!plainClick(event)) return;
     event.preventDefault();
     if (screen === "settings") return;
-    window.history.pushState({ settingsReturn: { screen, scrollY: window.scrollY } }, "", "#settings");
-    setScreen("settings");
+    guardProfileLeave(() => {
+      window.history.pushState({ settingsReturn: { screen, scrollY: window.scrollY } }, "", "#settings");
+      setScreen("settings");
+    });
   }
 
   function openAssignmentReview(event: React.MouseEvent<HTMLAnchorElement>) {
-    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (!plainClick(event)) return;
     event.preventDefault();
-    settingsReturn.current = null;
-    window.history.pushState(null, "", "#bcourses");
-    setScreen("bcourses");
+    guardProfileLeave(() => {
+      settingsReturn.current = null;
+      window.history.pushState(null, "", "#bcourses");
+      setScreen("bcourses");
+    });
   }
 
   function backToWork() {
@@ -276,32 +298,37 @@ export default function App() {
   }
 
   function openTrack(taskId?: string) {
-    if (taskId) {
-      setTrackingTaskId(taskId);
-      setTrackingRequest((current) => current + 1);
-    }
-    setScreen("track");
-    window.location.hash = "track";
-    timer.refresh();
+    guardProfileLeave(() => {
+      if (taskId) {
+        setTrackingTaskId(taskId);
+        setTrackingRequest((current) => current + 1);
+      }
+      setScreen("track");
+      if (window.location.hash !== "#track") window.location.hash = "track";
+      timer.refresh();
+    });
   }
 
-  function openTaskFromFeed(task: Task) {
-    setSelectedId(task.project_id);
+  function followNav(event: React.MouseEvent<HTMLAnchorElement>, hash: string) {
+    if (!plainClick(event)) return;
+    event.preventDefault();
+    guardProfileLeave(() => {
+      if (window.location.hash !== hash) window.location.hash = hash;
+      setScreen(readScreen());
+    });
+  }
+
+  function openTaskFromFeed(task: Task, date?: string) {
     const plan = planning.plan;
-    const dates = (plan?.placements ?? []).filter((placement) => placement.task_id === task.id).map((placement) => placement.planned_date);
-    const onToday = Boolean(plan && dates.includes(plan.today));
-    const inWeek = Boolean(plan && dates.some((date) => date >= plan.week_start && date <= plan.week_end));
-    if (onToday) showBoard("today");
-    else if (inWeek) showBoard("week");
-    else showBoard("today");
-    setProjectsOpen(!onToday && !inWeek);
+    const target = plan ? feedTargetDay(plan, task, date) : date ?? "";
+    showBoard("week");
+    if (target) planning.setSelectedDay(target);
+    if (plan && target && (target < plan.week_start || target > plan.week_end)) {
+      void planning.navigate(target);
+    }
+    setFeedFocus((current) => ({ taskId: task.id, date: target, nonce: (current?.nonce ?? 0) + 1 }));
     setScreen("plan");
     if (window.location.hash !== "#plan") window.location.hash = "plan";
-    requestAnimationFrame(() => {
-      const row = document.querySelector<HTMLElement>(`[data-task-id="${task.id}"], #done-${task.id}`);
-      row?.scrollIntoView?.({ block: "nearest" });
-      row?.focus?.({ preventScroll: true });
-    });
   }
 
   const loadProjects = useCallback(() => {
@@ -574,7 +601,10 @@ export default function App() {
               const current = navCurrent === id;
               return <a key={id} href={`#${id}`} draggable={false} aria-current={current ? "page" : undefined}
                 className="main-navigation-tab relative"
-                onClick={() => { if (id === "track") openTrack(); else setScreen(id); }}>
+                onClick={event => {
+                  if (id !== "track") return followNav(event, `#${id}`);
+                  if (plainClick(event)) { event.preventDefault(); openTrack(); }
+                }}>
                 <span className="relative z-20">{label}</span>
               </a>;
             })}
@@ -621,7 +651,7 @@ export default function App() {
       </div>
 
       <div className="workspace plan-workspace" hidden={board !== "week"} inert={projectsOpen ? true : undefined} aria-hidden={projectsOpen ? true : undefined}>
-        <WeeklyPlanner state={planning} projects={projects ?? []} onRun={run} locked={mutations > 0 || planning.loading || Boolean(loadError) || Boolean(planning.error)} onTrack={openTrack} />
+        <WeeklyPlanner state={planning} projects={projects ?? []} onRun={run} locked={mutations > 0 || planning.loading || Boolean(loadError) || Boolean(planning.error)} onTrack={openTrack} focusFromFeed={feedFocus} />
       </div>
 
       <div className="projects-drawer-root" hidden={!projectsOpen}>

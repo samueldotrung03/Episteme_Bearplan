@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BearPlans pairing</title>
+  <link rel="stylesheet" href="ui.css">
+</head>
+<body class="options">
+  <header class="top">
+    <img src="icons/icon48.png" alt="" width="48" height="48">
+    <div>
+      <h1>Pair BearPlans</h1>
+      <p class="lede">The token stays in this browser, on this Mac.</p>
+    </div>
+  </header>
+  <form id="pairing">
+    <label for="port">Port</label>
+    <input id="port" name="port" type="number" inputmode="numeric" min="1" max="65535" value="8771" required>
+    <label for="token">Token</label>
+    <input id="token" name="token" type="password" autocomplete="off" spellcheck="false">
+    <div class="actions">
+      <button type="submit" id="save">Save</button>
+      <button type="button" id="test" class="primary">Test connection</button>
+    </div>
+    <p id="message" class="meta" role="status" hidden></p>
+  </form>
+  <section class="privacy">
+    <h2>What leaves this browser</h2>
+    <p class="lede">Scan sends the form labels and the job text only to BearPlans at 127.0.0.1. Nothing is sent to a cloud service. The extension never submits an application.</p>
+  </section>
+  <script type="module" src="options.js"></script>
+</body>
+</html>

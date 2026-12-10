@@ -680,7 +680,12 @@ export function drawDom(ctx: CanvasRenderingContext2D, root: Element, options: D
     const drawChildren = () => {
       const inFlexOrGrid = /flex|grid/.test(style.display)
       const children: { node: ChildNode; childStyle: CSSStyleDeclaration | null; layer: number; z: number; rect?: DOMRect }[] = []
+      // What `content-visibility: hidden` or a closed <details> keeps out of sight still has its boxes:
+      // none of it is painted (of a closed <details>, only its summary shows).
+      if (style.contentVisibility === 'hidden') return
+      const summary = element instanceof HTMLDetailsElement && !element.open ? element.querySelector(':scope > summary') : undefined
       for (const node of element.childNodes) {
+        if (summary !== undefined && node !== summary) continue
         if (!(node instanceof Element)) {
           children.push({ node, childStyle: null, layer: 1, z: 0 })
           continue
