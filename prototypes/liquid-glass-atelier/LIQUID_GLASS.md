@@ -16,6 +16,7 @@ A design-only concept of BearPlans Feed and Plan › Today in the `design-liquid
 - Features: Feed (Sync; earlier this week, not done; needs review), Plan › Today (streak with the last seven days, events, tasks with Start and complete, earlier unfinished work with Move to today), Plan › Week (seven days, due dates kept apart from planned work, week navigation) and Track (a countdown from the task's estimate with Pause, Resume, Finish early and a finished state).
 - Navigation: GlassTabs Feed / Plan / Track in the top bar; on phones the same tabs sit at the bottom. Plan has its own Today / Week tabs; Week shows a day picker at 900px or less.
 - Projects (Active / Done, by project; Done by planned week, with Reopen) and one task editor in a GlassDialog (GlassInput, GlassSelect), with checks and a kept draft.
+- Larger tasks made of steps: progress in Projects, done steps folded away, completion derived from the steps, Add step, and step and larger-task modes in the editor.
 - Kit note: the editor's Save is the kit's solid Close with `!bg-lapis`, so the main action stays lapis rather than the kit's system blue.
 - Kit note: the Sync GlassActionButton gets `!pl-4` so its label is centred before the droplet (the kit pads 20px left, ~15px right). No kit file is edited.
 - Glass: the tabs, buttons, checkboxes, toasts and one focal GlassCard per screen (Sync card on Feed, streak card on Today). Lists sit on plain panels.

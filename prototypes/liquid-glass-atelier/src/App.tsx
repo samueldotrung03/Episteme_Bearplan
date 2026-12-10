@@ -1,15 +1,20 @@
 import { useEffect, useRef, useState } from "react";
 import { GlassTabs } from "@/components/liquid-glass";
-import { GlassToaster, toast } from "@/components/liquid-glass/glass-toast";
+import { GlassToaster, toast as kitToast } from "@/components/liquid-glass/glass-toast";
+import "./toast-motion";
 import { Scene } from "@/components/scene/Scene";
 import { Sky } from "@/components/scene/Sky";
-import { SAMPLE_TASKS, TODAY, WEEK_START, estimateOf, projectsOf, type Task } from "./data";
+import { SAMPLE_TASKS, TODAY, WEEK_START, estimateOf, projectsOf, stepsOf, withParents, type Task } from "./data";
 import { Feed } from "./screens/Feed";
 import { Projects, type ProjectsView } from "./screens/Projects";
 import { TaskEditor, draftFor, draftKey, type Draft } from "./screens/TaskEditor";
 import { Today } from "./screens/Today";
 import { Track } from "./screens/Track";
 import { Week } from "./screens/Week";
+
+/** Every toast here stays 4 s (the kit's default is 5 s). */
+const TOAST_MS = 4000;
+const toast = (title: string, options: Parameters<typeof kitToast>[1] = {}) => kitToast(title, { duration: TOAST_MS, ...options });
 
 export type ScreenState = "sample" | "empty" | "loading" | "error";
 type View = "feed" | "plan" | "track" | "projects";
@@ -67,7 +72,7 @@ export function App() {
   const mainRef = useRef<HTMLElement>(null);
 
   // First use shows only tasks added in this visit (their ids start with "n").
-  const shownTasks = state === "empty" ? tasks.filter((task) => task.id.startsWith("n")) : tasks;
+  const shownTasks = withParents(state === "empty" ? tasks.filter((task) => task.id.startsWith("n")) : tasks);
   const running = !!session && !session.finished && session.since !== null;
   const elapsed = elapsedOf(session, now);
   const active = session && !session.finished ? session : null;
@@ -142,10 +147,15 @@ export function App() {
   function complete(id: string, done: boolean) {
     if (done && active?.taskId === id) finish(true);
     updateTask(id, { done });
-    const title = tasks.find((task) => task.id === id)?.title ?? "Task";
+    const task = tasks.find((item) => item.id === id);
+    const title = task?.title ?? "Task";
+    // The last open step also completes its larger task: say so.
+    const parent = task?.parentId ? tasks.find((item) => item.id === task.parentId) : undefined;
+    const steps = parent ? stepsOf(tasks, parent.id) : [];
+    const finishesParent = done && !!parent && steps.every((step) => step.id === id || step.done);
     if (done)
-      toast("Task complete", {
-        description: title,
+      toast(finishesParent ? `${parent!.title} is complete` : "Task complete", {
+        description: finishesParent ? `All ${steps.length} steps are done.` : title,
         action: {
           label: "Undo",
           onAction: () => {
@@ -156,31 +166,58 @@ export function App() {
       });
   }
 
+  /** A larger task closed by hand: every open step closes with it, and Undo opens exactly those again. */
+  function completeAll(parentId: string) {
+    const parent = tasks.find((task) => task.id === parentId);
+    const closed = stepsOf(tasks, parentId).filter((step) => !step.done).map((step) => step.id);
+    if (active && closed.includes(active.taskId)) finish(true);
+    setTasks((all) => all.map((task) => (closed.includes(task.id) ? { ...task, done: true } : task)));
+    toast(`${parent?.title ?? "Task"} is complete`, {
+      description: closed.length === 1 ? "Its last open step was completed too." : `Its ${closed.length} open steps were completed too.`,
+      action: {
+        label: "Undo",
+        onAction: () => {
+          setTasks((all) => all.map((task) => (closed.includes(task.id) ? { ...task, done: false } : task)));
+          refocus(parentId, '[role="checkbox"]');
+        },
+      },
+    });
+  }
+
   function openEditor(task: Task | null) {
     setEditing({ open: true, initial: draftFor(task) });
+  }
+
+  function openNewStep(parent: Task) {
+    setEditing({ open: true, initial: draftFor(null, parent.course, parent.id) });
   }
 
   function saveTask(draft: Draft) {
     const change = {
       title: draft.title,
       course: draft.course ?? "",
-      estimateMin: Number(draft.estimate),
-      plannedDate: draft.planned || undefined,
+      estimateMin: draft.hasSteps ? undefined : Number(draft.estimate),
+      plannedDate: draft.hasSteps ? undefined : draft.planned || undefined,
+      parentId: draft.parentId ?? undefined,
+      hasSteps: draft.hasSteps || undefined,
       deadline: draft.deadline || undefined,
     };
     const id = draft.id ?? `n${Date.now()}`;
-    if (draft.id) updateTask(id, change);
-    else setTasks((all) => [...all, { id, done: false, ...change }]);
-    setDrafts(({ [draftKey(draft.id)]: _gone, ...rest }) => rest);
+    if (draft.id) {
+      updateTask(id, change);
+      // A larger task moved to another project takes its steps along.
+      if (draft.hasSteps) setTasks((all) => all.map((task) => (task.parentId === id ? { ...task, course: change.course } : task)));
+    } else setTasks((all) => [...all, { id, done: false, ...change }]);
+    setDrafts(({ [draftKey(draft)]: _gone, ...rest }) => rest);
     setEditing((current) => ({ ...current, open: false }));
     if (!draft.id) setProjectsView("active");
-    toast(draft.id ? "Task saved" : "Task added", { description: draft.title });
+    toast(draft.id ? (draft.parentId ? "Step saved" : "Task saved") : draft.parentId ? "Step added" : "Task added", { description: draft.title });
     // Once the pane has gone, focus the task's row.
     refocus(id, "button", 300);
   }
 
   function closeEditor(draft: Draft | null) {
-    const key = draftKey(editing.initial.id);
+    const key = draftKey(editing.initial);
     setEditing((current) => ({ ...current, open: false }));
     if (draft) {
       setDrafts((all) => ({ ...all, [key]: draft }));
@@ -224,7 +261,9 @@ export function App() {
               onView={setProjectsView}
               onAdd={() => openEditor(null)}
               onEdit={openEditor}
+              onAddStep={openNewStep}
               onComplete={complete}
+              onCompleteAll={completeAll}
               onReopen={(id) => {
                 updateTask(id, { done: false });
                 toast("Task reopened", {
@@ -327,11 +366,12 @@ export function App() {
       <TaskEditor
         open={editing.open}
         initial={editing.initial}
-        recoveredDraft={drafts[draftKey(editing.initial.id)] ?? null}
+        recoveredDraft={drafts[draftKey(editing.initial)] ?? null}
         projects={projectsOf(tasks)}
+        parentTitle={tasks.find((task) => task.id === editing.initial.parentId)?.title ?? null}
         onSave={saveTask}
         onClose={closeEditor}
-        onDiscardDraft={() => setDrafts(({ [draftKey(editing.initial.id)]: _gone, ...rest }) => rest)}
+        onDiscardDraft={() => setDrafts(({ [draftKey(editing.initial)]: _gone, ...rest }) => rest)}
       />
       <GlassToaster aria-label="Notifications" />
     </>

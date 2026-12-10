@@ -3,7 +3,7 @@ import { Field, FieldLabel } from "@ui-sdk/react/field";
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from "@/components/liquid-glass/glass-dialog";
 import { GlassInput, GlassInputError } from "@/components/liquid-glass/glass-input";
 import { GlassSelect } from "@/components/liquid-glass/glass-select";
-import { DEFAULT_ESTIMATE_MIN, TODAY, WEEK_START, dayName, dayOfMonth, weekDates, type Task } from "../data";
+import { DEFAULT_ESTIMATE_MIN, TODAY, WEEK_START, dayName, dayOfMonth, longDate, weekDates, type Task } from "../data";
 
 /** The editor's working copy. Empty strings mean "none". */
 export type Draft = {
@@ -13,11 +13,15 @@ export type Draft = {
   estimate: string;
   planned: string;
   deadline: string;
+  /** Set for a step: the larger task it belongs to. */
+  parentId: string | null;
+  /** A larger task: its steps keep their own days and estimates. */
+  hasSteps: boolean;
 };
 
-export const draftKey = (id: string | null) => id ?? "new";
+export const draftKey = (draft: Pick<Draft, "id" | "parentId">) => draft.id ?? (draft.parentId ? `new-step-${draft.parentId}` : "new");
 
-export function draftFor(task: Task | null, course: string | null = null): Draft {
+export function draftFor(task: Task | null, course: string | null = null, parentId: string | null = null): Draft {
   return task
     ? {
         id: task.id,
@@ -26,17 +30,22 @@ export function draftFor(task: Task | null, course: string | null = null): Draft
         estimate: String(task.estimateMin ?? DEFAULT_ESTIMATE_MIN),
         planned: task.plannedDate ?? "",
         deadline: task.deadline ?? "",
+        parentId: task.parentId ?? null,
+        hasSteps: !!task.hasSteps,
       }
-    : { id: null, title: "", course, estimate: String(DEFAULT_ESTIMATE_MIN), planned: TODAY, deadline: "" };
+    : { id: null, title: "", course, estimate: String(DEFAULT_ESTIMATE_MIN), planned: parentId ? "" : TODAY, deadline: "", parentId, hasSteps: false };
 }
 
 const same = (a: Draft, b: Draft) => JSON.stringify(a) === JSON.stringify(b);
 
 const NONE = "none";
-const dayOptions = (noneLabel: string) => [
-  { value: NONE, label: noneLabel },
-  ...weekDates(WEEK_START).map((date) => ({ value: date, label: `${dayName(date)} ${dayOfMonth(date)}${date === TODAY ? " (today)" : ""}` })),
-];
+/** This week's days, plus the task's own date when it falls outside the week, so it is kept as it is. */
+const dayOptions = (noneLabel: string, current: string) => {
+  const week = weekDates(WEEK_START);
+  const extra = current && !week.includes(current) ? [{ value: current, label: longDate(current) }] : [];
+  const days = week.map((date) => ({ value: date, label: `${dayName(date)} ${dayOfMonth(date)}${date === TODAY ? " (today)" : ""}` }));
+  return [{ value: NONE, label: noneLabel }, ...(current && current < WEEK_START ? [...extra, ...days] : [...days, ...extra])];
+};
 
 /**
  * One editor for a task: title, project, estimate, planned day and deadline, saved together.
@@ -47,6 +56,7 @@ export function TaskEditor({
   initial,
   recoveredDraft,
   projects,
+  parentTitle,
   onSave,
   onClose,
   onDiscardDraft,
@@ -57,6 +67,8 @@ export function TaskEditor({
   /** Unsaved changes kept from an earlier opening, if any. */
   recoveredDraft: Draft | null;
   projects: string[];
+  /** For a step: the larger task's title. */
+  parentTitle: string | null;
   onSave: (draft: Draft) => void;
   /** Closed without saving: the draft if it has changes, else null. */
   onClose: (draft: Draft | null) => void;
@@ -99,8 +111,14 @@ export function TaskEditor({
       }}
     >
       <GlassDialogContent className="task-editor">
-        <GlassDialogTitle>{initial.id ? "Edit Task" : "New Task"}</GlassDialogTitle>
-        <GlassDialogDescription>Saving updates the task in Projects, Today and Week.</GlassDialogDescription>
+        <GlassDialogTitle>{initial.parentId ? (initial.id ? "Edit Step" : "New Step") : initial.id ? "Edit Task" : "New Task"}</GlassDialogTitle>
+        <GlassDialogDescription>
+          {initial.parentId && parentTitle
+            ? `A step of ${parentTitle}. It shows in Today and Week on its own day.`
+            : initial.hasSteps
+              ? "Its steps keep their own days and estimates. It is done when every step is done."
+              : "Saving updates the task in Projects, Today and Week."}
+        </GlassDialogDescription>
 
         {showRecovered ? (
           <p className="recovered" role="status">
@@ -140,6 +158,7 @@ export function TaskEditor({
               label="Project"
               className="w-full"
               placeholder="Choose a project"
+              disabled={!!draft.parentId}
               value={draft.course}
               onValueChange={(value) => {
                 set({ course: value });
@@ -154,6 +173,7 @@ export function TaskEditor({
             ) : null}
           </div>
 
+          {!draft.hasSteps ? (
           <Field name="estimate">
             <FieldLabel className="field-label">Estimate in minutes</FieldLabel>
             <GlassInput
@@ -173,8 +193,10 @@ export function TaskEditor({
             <GlassInputError match="rangeOverflow">Enter at most 240 minutes.</GlassInputError>
             <GlassInputError match="stepMismatch">Use steps of 5 minutes.</GlassInputError>
           </Field>
+          ) : null}
 
-          <div className="editor-pair">
+          <div className={draft.hasSteps ? "" : "editor-pair"}>
+            {!draft.hasSteps ? (
             <GlassSelect
               label="Planned day"
               className="w-full"
@@ -183,8 +205,9 @@ export function TaskEditor({
                 set({ planned: !value || value === NONE ? "" : value });
                 setErrors((current) => ({ ...current, dates: undefined }));
               }}
-              options={dayOptions("Not planned")}
+              options={dayOptions("Not planned", initial.planned)}
             />
+            ) : null}
             <GlassSelect
               label="Deadline"
               className="w-full"
@@ -193,7 +216,7 @@ export function TaskEditor({
                 set({ deadline: !value || value === NONE ? "" : value });
                 setErrors((current) => ({ ...current, dates: undefined }));
               }}
-              options={dayOptions("No deadline")}
+              options={dayOptions("No deadline", initial.deadline)}
             />
           </div>
           {errors.dates ? (

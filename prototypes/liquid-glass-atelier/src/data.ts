@@ -13,6 +13,10 @@ export type Task = {
   done: boolean;
   /** Minutes the student expects it to take; Track counts down from this. */
   estimateMin?: number;
+  /** A step of a larger task. */
+  parentId?: string;
+  /** A larger task made of steps: done when every step is done, never planned itself. */
+  hasSteps?: boolean;
 };
 
 export const DEFAULT_ESTIMATE_MIN = 25;
@@ -39,15 +43,33 @@ export const SAMPLE_TASKS: Task[] = [
   { id: "p1", title: "Problem set 5", course: "Linear Algebra", plannedDate: "2026-12-03", deadline: "2026-12-04", done: true, estimateMin: 50 },
   { id: "p2", title: "Essay topic proposal", course: "Writing Seminar", plannedDate: "2026-12-02", done: true, estimateMin: 30 },
   { id: "p3", title: "Lab 4 pre-lab questions", course: "Biology Lab", plannedDate: "2026-12-04", done: true, estimateMin: 20 },
+  // A larger task made of steps.
+  { id: "f0", title: "Final project plan", course: "Intro Psychology", deadline: "2026-12-18", done: false, hasSteps: true },
+  { id: "f1", title: "Pick a topic", course: "Intro Psychology", parentId: "f0", plannedDate: "2026-12-09", done: true, estimateMin: 20 },
+  { id: "f2", title: "Find five sources", course: "Intro Psychology", parentId: "f0", plannedDate: "2026-12-11", done: false, estimateMin: 45 },
   {
     id: "w5",
     title: "Start the final project plan, with a list of sources, a timeline and questions for office hours",
     course: "Intro Psychology",
+    parentId: "f0",
     plannedDate: "2026-12-12",
     done: false,
     estimateMin: 60,
   },
+  { id: "f3", title: "Send questions before office hours", course: "Intro Psychology", parentId: "f0", done: false, estimateMin: 15 },
 ];
+
+/** Steps of a larger task, in plan order. */
+export const stepsOf = (tasks: Task[], id: string) => tasks.filter((task) => task.parentId === id);
+
+/** A larger task is done exactly when all of its steps are. */
+export function withParents(tasks: Task[]): Task[] {
+  return tasks.map((task) => {
+    if (!task.hasSteps) return task;
+    const steps = stepsOf(tasks, task.id);
+    return steps.length ? { ...task, done: steps.every((step) => step.done) } : task;
+  });
+}
 
 /** What a sample sync brings in. */
 export const SYNCED_TASK: Task = { id: "s1", title: "Quiz 7 practice", course: "Linear Algebra", deadline: "2026-12-13", done: false, estimateMin: 30 };

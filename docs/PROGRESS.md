@@ -62,7 +62,44 @@ The user approved the Projects and editor text on Dec 10 (“Text is fine”).
 
 **Dec 10, Feed fix (Claude, committed on `atelier-prototype`).** The user found that unplanned Needs review items (“Not planned yet”) did nothing when clicked. They were plain text, because they had no day to open. At the user's choice (“Yes, open editor”), they now open the task editor to pick a planned day. After Save, focus returns to the Feed item, which now opens its day in Plan. Checked in the browser pane with Reading response 4: Feed → editor → Tuesday 8 → Save, then Feed → Plan › Week with focus on the task. `tsc` and the build pass.
 
-Next: the user compares the two prototypes, then decides on the palette. Still left out: reordering, Stats and Assistant.
+**Dec 10, steps (Claude, committed on `atelier-prototype`).** The user said “continue”. The Dec 8 prototype's last piece missing here was larger tasks made of steps (“derived parent completion/reopening”). The atelier skill keeps daylight as the default and allows a dark scene only when the user asks, so dark mode was not built.
+
+- **Sample:** “Final project plan” (Intro Psychology, due Fri Dec 18) has four steps; the long-title task is now one of them.
+- **Projects › Active:**
+  - A larger task shows “1 of 4 steps done” with a thin lapis progress bar, and its open steps indented under it.
+  - Finished steps fold into “1 done step”.
+  - It has “Add step” and “Edit” buttons. On a phone, the buttons sit under the title.
+- **Completion:** a larger task is done exactly when every step is (`withParents` in `data.ts`). Completing the last step shows “Final project plan is complete · All 4 steps are done.” Undo, or reopening any step, reopens it.
+- **Projects › Done:** lists steps with “Step of Final project plan”. The open/done counts are steps and single tasks, not larger tasks.
+- **Editor:**
+  - New/Edit Step: the project is locked to the larger task's.
+  - A larger task hides the estimate and planned day.
+  - A date outside this week (Dec 18) is kept and shown as “Friday, December 18” instead of being lost.
+
+Checks: `tsc` and `npm run build` passed. `diff -r` still shows only `LICENSE`. Browser pane at 1440 and 390 px, with no sideways scroll:
+- These worked: completing the last step completes the larger task, Undo and reopening a step reopen it, Add step (focus on the new step), and the larger-task editor.
+- Focus goes back to Edit after Cancel, and the two buttons are 8 px apart.
+- No console errors.
+- Not checked: keyboard-only use of the selects, no-WebGL and other browsers.
+
+**Toast motion (Dec 10).** The user first asked for a toast half the size and shown about 4 s. After seeing it, they asked to keep the toast's size and make only the motion smaller.
+- **Size:** the toast is the kit's default again, 360×71 px.
+- **Timing:** every toast in `App.tsx` keeps `duration: 4000`. Measured: gone about 4.3 s after the click.
+- **Motion** (`src/toast-motion.ts`): it sets the kit's own exported tuning objects once, so no kit file changes. Only the toaster uses `GATHER` in this app; `glass-sweep` is not used.
+  - `ARRIVE`: grows from 0.9 instead of 0.8, haze 20 instead of 40.
+  - `GATHER`: reach 0.8, pull 0.08, haze 8, crest 11, trough 4, wake 7, split 1. That is about half of each.
+  - Measured: it grows from 324px to 363px, then settles at 360px.
+
+**Closing a larger task by hand (Dec 10).** At the user's request, a larger task in Projects has a checkbox.
+- **Asking first:** checking it, while any step is still open, opens a kit alert dialog: “Complete Final project plan?” · “Its 3 open steps will be completed too:” with the open steps listed, then Cancel and Complete All. The main action is lapis, and focus starts on Cancel.
+- **Cancel or Escape:** the box unticks, nothing changes, and focus goes back to the box. The box shows ticked while the question is open, which also resets the kit Checkbox: it only resyncs when its prop changes.
+- **Complete All:** completes exactly those steps, and so the larger task, and ends a running timer on one of them. It shows the toast “Final project plan is complete · Its 3 open steps were completed too.” with Undo, and focus moves to the project's heading.
+- **Undo:** reopens exactly those steps and focuses the box.
+- Checked in the browser pane at 1440 and 390px: Cancel, Escape, Complete All and Undo; counts went 11 open → 8 → 11. No sideways scroll. Build passes; kit unchanged.
+
+The user approved the steps text (“looks good”).
+
+Next: the user compares the two prototypes, then decides on the palette. Still left out (the live app has them, the Dec 8 prototype did not): reordering, Stats and Assistant.
 
 ## Live whole-app UI refinement (Dec 9)
 
