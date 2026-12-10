@@ -1,0 +1,477 @@
+import { useState, type CSSProperties } from "react";
+import { GlassButton, GlassCard } from "@/components/liquid-glass";
+import { GlassDateReel } from "@/components/liquid-glass/glass-date-reel";
+import { GlassPopupAnchor, GlassPopupSurface, useGlassPopup } from "@/components/liquid-glass";
+import { GlassMenuCheckboxItem, GlassMenuSeparator } from "@/components/liquid-glass/glass-menu";
+import { Menu, MenuContent, MenuTrigger } from "@ui-sdk/react/menu";
+import { GlassSelect } from "@/components/liquid-glass/glass-select";
+import {
+  FOCUS_GOAL_MIN,
+  STREAK_BEFORE_TODAY,
+  TODAY,
+  WEEK_START,
+  addDays,
+  dayName,
+  dayOfMonth,
+  dayShort,
+  datesBetween,
+  duration,
+  rangeLabel,
+  type FocusSession,
+  type Task,
+} from "../data";
+import type { ScreenState } from "../App";
+import { Skeleton } from "./Skeleton";
+
+export type TimeRange = "week" | "last-week" | "month" | "year" | "manual";
+export type StatsFilter = {
+  time: TimeRange;
+  /** Manual range, both days included. */
+  from: string;
+  to: string;
+  /** Chosen projects; null means all of them. */
+  projects: string[] | null;
+};
+export const DEFAULT_FILTER: StatsFilter = { time: "week", from: "2026-12-01", to: TODAY, projects: null };
+
+const TIME_OPTIONS: { value: TimeRange; label: string }[] = [
+  { value: "week", label: "This week" },
+  { value: "last-week", label: "Last week" },
+  { value: "month", label: "This month" },
+  { value: "year", label: "This year" },
+  { value: "manual", label: "Manual" },
+];
+const YEAR_START = "2026-01-01";
+const DAYS_PER_PAGE = 14;
+
+/** The first and last day a filter covers. */
+function spanOf(filter: StatsFilter): [string, string] {
+  switch (filter.time) {
+    case "week":
+      return [WEEK_START, addDays(WEEK_START, 6)];
+    case "last-week":
+      return [addDays(WEEK_START, -7), addDays(WEEK_START, -1)];
+    case "month":
+      return ["2026-12-01", "2026-12-31"];
+    case "year":
+      return [YEAR_START, "2026-12-31"];
+    case "manual":
+      return [filter.from, filter.to];
+  }
+}
+
+/** Stats: focus per day against the daily goal, what got done, and the sessions behind it, for any days and projects. */
+export function Stats({
+  state,
+  tasks,
+  sessions,
+  liveSeconds,
+  liveCourse,
+  projects,
+  filter,
+  onFilter,
+  onGoToday,
+  onRetry,
+}: {
+  state: ScreenState;
+  tasks: Task[];
+  /** Saved sessions: the sample history and any finished in Track. */
+  sessions: FocusSession[];
+  /** A timer running now counts toward today, for its task's project. */
+  liveSeconds: number;
+  liveCourse: string | null;
+  projects: string[];
+  filter: StatsFilter;
+  onFilter: (filter: StatsFilter) => void;
+  onGoToday: () => void;
+  onRetry: () => void;
+}) {
+  const [from, to] = spanOf(filter);
+  // Manual dates are a draft until Apply: Cancel leaves the range you had.
+  const [draft, setDraft] = useState<{ from: string; to: string } | null>(null);
+  const draftBad = !!draft && draft.from > draft.to;
+  const focusTime = () => window.setTimeout(() => document.querySelector<HTMLElement>('.stats-filters [role="combobox"]')?.focus(), 50);
+  const chosen = (course: string) => filter.projects === null || filter.projects.includes(course);
+  const noProject = filter.projects !== null && filter.projects.length === 0;
+
+  const days = datesBetween(from, to);
+  const inRange = sessions.filter((session) => session.date >= from && session.date <= to && chosen(session.course));
+  const live = liveCourse && chosen(liveCourse) ? liveSeconds : 0;
+  const byDate = new Map<string, number>();
+  for (const session of inRange) byDate.set(session.date, (byDate.get(session.date) ?? 0) + session.seconds);
+  if (live && TODAY >= from && TODAY <= to) byDate.set(TODAY, (byDate.get(TODAY) ?? 0) + live);
+  const secondsOn = (date: string) => byDate.get(date) ?? 0;
+
+  const pastDays = days.filter((date) => date <= TODAY);
+  const total = pastDays.reduce((sum, date) => sum + secondsOn(date), 0);
+  const goalDays = pastDays.filter((date) => secondsOn(date) >= FOCUS_GOAL_MIN * 60).length;
+  const planned = tasks.filter((task) => !task.hasSteps && task.plannedDate && task.plannedDate >= from && task.plannedDate <= to && chosen(task.course));
+  const done = planned.filter((task) => task.done).length;
+  // The streak counts all projects up to today, so it shows only then.
+  const showStreak = filter.projects === null && TODAY >= from && TODAY <= to;
+  const streak = STREAK_BEFORE_TODAY + (secondsOn(TODAY) >= FOCUS_GOAL_MIN * 60 ? 1 : 0);
+
+  const loading = state === "loading";
+  const failed = state === "error";
+  const timeLabel = TIME_OPTIONS.find((option) => option.value === filter.time)!.label.toLowerCase();
+
+  return (
+    <>
+      <div className="screen-head">
+        <div>
+          <h1 tabIndex={-1}>Stats</h1>
+          <p className="sub">{rangeLabel(from, to)}</p>
+        </div>
+      </div>
+
+      <section className="panel stats-filters" aria-label="Filters">
+        <div className="filter-row">
+          <GlassSelect
+            label="Time"
+            className="filter-field"
+            value={draft ? "manual" : filter.time}
+            onValueChange={(value) => {
+              if (!value) return;
+              if (value === "manual") setDraft({ from: filter.from, to: filter.to });
+              else {
+                setDraft(null);
+                onFilter({ ...filter, time: value as TimeRange });
+              }
+            }}
+            options={TIME_OPTIONS}
+            disabled={loading}
+          />
+          <ProjectFilter projects={projects} chosen={filter.projects} disabled={loading} onChange={(next) => onFilter({ ...filter, projects: next })} />
+        </div>
+        {draft ? (
+          <div className="manual-edit" role="group" aria-label="Manual dates">
+            <div className="filter-row manual-range">
+              <div className="reel-field">
+                <span className="field-label" id="from-label">
+                  From
+                </span>
+                <GlassDateReel
+                  mode="date"
+                  aria-labelledby="from-label"
+                  min={YEAR_START}
+                  max={TODAY}
+                  value={draft.from}
+                  onValueChange={(value) => value && setDraft({ ...draft, from: String(value).slice(0, 10) })}
+                />
+              </div>
+              <div className="reel-field">
+                <span className="field-label" id="to-label">
+                  To
+                </span>
+                <GlassDateReel
+                  mode="date"
+                  aria-labelledby="to-label"
+                  min={YEAR_START}
+                  max={TODAY}
+                  value={draft.to}
+                  onValueChange={(value) => value && setDraft({ ...draft, to: String(value).slice(0, 10) })}
+                />
+              </div>
+            </div>
+            {draftBad ? (
+              <p className="form-error" role="alert">
+                The start date is after the end date. Move one of them.
+              </p>
+            ) : null}
+            <div className="manual-actions">
+              <GlassButton
+                material="tinted"
+                className="bg-lapis-pale text-lapis"
+                onClick={() => {
+                  setDraft(null);
+                  focusTime();
+                }}
+              >
+                Cancel
+              </GlassButton>
+              <GlassButton
+                material="tinted"
+                className="bg-lapis text-white"
+                disabled={draftBad}
+                onClick={() => {
+                  onFilter({ ...filter, time: "manual", from: draft.from, to: draft.to });
+                  setDraft(null);
+                  focusTime();
+                }}
+              >
+                Apply
+              </GlassButton>
+            </div>
+          </div>
+        ) : filter.time === "manual" ? (
+          <div className="manual-summary">
+            <span>{rangeLabel(filter.from, filter.to)}</span>
+            <GlassButton material="tinted" className="bg-lapis-pale text-lapis" onClick={() => setDraft({ from: filter.from, to: filter.to })}>
+              Change dates
+            </GlassButton>
+          </div>
+        ) : null}
+      </section>
+
+      {loading ? (
+        <section className="panel" aria-busy="true">
+          <Skeleton />
+        </section>
+      ) : failed ? (
+        <section className="panel">
+          <div className="error-line" role="alert">
+            <span>Stats can’t be read right now. Your saved focus is safe.</span>
+            <GlassButton material="tinted" className="bg-lapis-pale text-lapis" onClick={onRetry}>
+              Retry
+            </GlassButton>
+          </div>
+        </section>
+      ) : noProject ? (
+        <section className="panel">
+          <p className="muted">No project is chosen. Choose one or more projects, or All projects.</p>
+        </section>
+      ) : total === 0 ? (
+        <section className="panel stats-empty">
+          <p className="muted">
+            {state === "empty" ? "No focus saved yet. Start a timer on Today, and each day’s minutes show here." : "No focus was saved in these days for these projects."}
+          </p>
+          {state === "empty" ? (
+            <GlassButton material="tinted" className="bg-lapis text-white" onClick={onGoToday}>
+              Go to Today
+            </GlassButton>
+          ) : null}
+        </section>
+      ) : (
+        <>
+          <GlassCard live className="stats-card" role="group" aria-label="Summary">
+            <p className="stats-label">Focused {filter.time === "manual" ? "in these days" : timeLabel}</p>
+            <p className="stats-total">{duration(total)}</p>
+            <dl className="stats-facts">
+              <div>
+                <dt>Goal met</dt>
+                <dd>
+                  {goalDays} of {pastDays.length} {pastDays.length === 1 ? "day" : "days"}
+                </dd>
+              </div>
+              <div>
+                <dt>Tasks done</dt>
+                <dd>{planned.length ? `${done} of ${planned.length} planned` : "None planned"}</dd>
+              </div>
+              {showStreak ? (
+                <div>
+                  <dt>Streak</dt>
+                  <dd>
+                    {streak} {streak === 1 ? "day" : "days"}
+                  </dd>
+                </div>
+              ) : null}
+            </dl>
+          </GlassCard>
+
+          <FocusChart days={days} secondsOn={secondsOn} />
+
+          <SessionList sessions={inRange} key={`${from}-${to}-${filter.projects?.join() ?? "all"}`} />
+        </>
+      )}
+    </>
+  );
+}
+
+/** One or more projects, or all of them, from checkable items in a glass menu. */
+function ProjectFilter({
+  projects,
+  chosen,
+  disabled,
+  onChange,
+}: {
+  projects: string[];
+  chosen: string[] | null;
+  disabled: boolean;
+  onChange: (next: string[] | null) => void;
+}) {
+  const isOn = (name: string) => chosen === null || chosen.includes(name);
+  const summary = chosen === null ? "All projects" : chosen.length === 1 ? chosen[0] : chosen.length === 0 ? "No project" : `${chosen.length} projects`;
+  function toggle(name: string, on: boolean) {
+    const current = chosen ?? projects;
+    const next = on ? [...current, name] : current.filter((item) => item !== name);
+    // Every project ticked is the same as All.
+    onChange(projects.every((item) => next.includes(item)) ? null : projects.filter((item) => next.includes(item)));
+  }
+  // The kit's own popup, as the Time select uses it: the list stretches out under the button, which stays.
+  const popup = useGlassPopup({ matchWidth: true });
+  return (
+    <div className="filter-field">
+      <span className="field-label" id="project-label">
+        Project
+      </span>
+      <Menu>
+        <MenuTrigger data-glass-host="" aria-labelledby="project-label project-value" disabled={disabled}
+          // The same look as the Time select's button.
+          className="flex h-12 w-full cursor-pointer items-center justify-between rounded-full border border-black/10 bg-white/60 pr-4 pl-5 text-[15px] font-medium text-neutral-900 outline-none select-none focus-visible:ring-2 focus-visible:ring-[#3291FF] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-40 data-[glass-tone=dark]:text-white data-[glass-tone=light]:text-neutral-900"
+        >
+          <GlassPopupAnchor popup={popup} />
+          <span id="project-value" className="filter-value">
+            {summary}
+          </span>
+          <svg aria-hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="size-4 shrink-0 opacity-60">
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </MenuTrigger>
+        <MenuContent data-glass-popup="" data-glass-skip="" sideOffset={12} className="rounded-3xl p-1.5 text-[15px] text-neutral-900 outline-none data-[glass-tone=dark]:text-white data-[glass-tone=light]:text-neutral-900">
+          <GlassPopupSurface popup={popup} />
+          <div role="group" aria-label="Projects" className="max-h-72 overflow-y-auto rounded-[18px] outline-none">
+            <GlassMenuCheckboxItem value="all" style={{ "--glass-i": 0 } as CSSProperties} checked={chosen === null} onCheckedChange={(on) => onChange(on ? null : [])}>
+              All projects
+            </GlassMenuCheckboxItem>
+            <GlassMenuSeparator />
+            {projects.map((name, index) => (
+              <GlassMenuCheckboxItem key={name} value={name} style={{ "--glass-i": index + 1 } as CSSProperties} checked={isOn(name)} onCheckedChange={(on) => toggle(name, on)}>
+                {name}
+              </GlassMenuCheckboxItem>
+            ))}
+          </div>
+        </MenuContent>
+      </Menu>
+    </div>
+  );
+}
+
+const GOAL_SHARE = 0.6; // with no taller bar, the goal line sits at 60% of the plot
+const MONTH = new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC" });
+const MONTH_LONG = new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC" });
+const monthOf = (date: string) => new Date(`${date}T00:00:00Z`);
+
+type Bar = { key: string; label: string; name: string; seconds: number; future: boolean; today: boolean; showLabel: boolean };
+
+/**
+ * Up to a month: one bar a day. Longer: one bar a month, its average day. The goal line is always
+ * the daily goal, and each bar has its minutes as text, so nothing depends on height alone.
+ */
+function FocusChart({ days, secondsOn }: { days: string[]; secondsOn: (date: string) => number }) {
+  const byMonth = days.length > 31;
+  let bars: Bar[];
+  if (!byMonth) {
+    bars = days.map((date, index) => ({
+      key: date,
+      label: days.length <= 7 ? dayShort(date) : String(dayOfMonth(date)),
+      name: `${dayName(date)} ${dayOfMonth(date)}`,
+      seconds: date > TODAY ? 0 : secondsOn(date),
+      future: date > TODAY,
+      today: date === TODAY,
+      // In a long range, label the first, every 5th day and today.
+      showLabel: days.length <= 7 || index === 0 || dayOfMonth(date) % 5 === 0 || date === TODAY,
+    }));
+  } else {
+    const months = [...new Set(days.map((date) => date.slice(0, 7)))];
+    bars = months.map((month) => {
+      const past = days.filter((date) => date.startsWith(month) && date <= TODAY);
+      const sum = past.reduce((total, date) => total + secondsOn(date), 0);
+      const first = `${month}-01`;
+      return {
+        key: month,
+        label: MONTH.format(monthOf(first)),
+        name: MONTH_LONG.format(monthOf(first)),
+        seconds: past.length ? sum / past.length : 0,
+        future: past.length === 0,
+        today: TODAY.startsWith(month),
+        showLabel: true,
+      };
+    });
+  }
+  const goal = FOCUS_GOAL_MIN * 60;
+  const top = Math.max(...bars.map((bar) => bar.seconds), goal / GOAL_SHARE);
+  const todayBar = bars.find((bar) => bar.today && !byMonth);
+  return (
+    <section className="panel" aria-labelledby="stats-chart">
+      <div className="panel-head">
+        <h2 id="stats-chart">{byMonth ? "Average focus a day, by month" : "Focus per day"}</h2>
+        {todayBar ? <span className="count">Today {duration(todayBar.seconds)}</span> : null}
+      </div>
+      <div className={`chart${bars.length > 7 ? " is-dense" : ""}`}>
+        <span className="chart-goal" style={{ bottom: `calc(22px + ${(goal / top).toFixed(4)} * (100% - 40px))` }} aria-hidden="true">
+          <span>goal</span>
+        </span>
+        <ol className="chart-bars" aria-label={byMonth ? "Average focus a day, by month" : "Focus per day"} style={{ gridTemplateColumns: `repeat(${bars.length}, minmax(0, 1fr))` }}>
+          {bars.map((bar) => {
+            const minutes = Math.floor(bar.seconds / 60);
+            const met = bar.seconds >= goal;
+            return (
+              <li
+                key={bar.key}
+                className={`${bar.today ? "is-today" : ""}${bar.future ? " is-future" : ""}${met ? " is-met" : ""}`}
+                aria-label={`${bar.name}: ${bar.future ? "not yet" : `${minutes} min${byMonth ? " a day" : ""}${met ? ", goal met" : ""}`}${bar.today ? (byMonth ? ", this month" : ", today") : ""}`}
+              >
+                <span className="chart-value" aria-hidden="true">
+                  {bar.future || bars.length > 14 ? "" : minutes}
+                </span>
+                <span className="chart-slot" aria-hidden="true">
+                  {!bar.future && bar.seconds > 0 ? <span className="chart-bar" style={{ height: `${(bar.seconds / top) * 100}%` }} /> : null}
+                </span>
+                <span className="chart-day" aria-hidden="true">
+                  {bar.showLabel ? bar.label : ""}
+                </span>
+              </li>
+            );
+          })}
+        </ol>
+      </div>
+      <p className="note stats-caption">
+        {byMonth ? `the line marks the ${FOCUS_GOAL_MIN} min daily goal; each bar is a month’s average day` : `the line marks the ${FOCUS_GOAL_MIN} min daily goal`}
+      </p>
+    </section>
+  );
+}
+
+/** Saved sessions by day, newest first. Each day starts folded; long ranges show 14 days at a time. */
+function SessionList({ sessions }: { sessions: FocusSession[] }) {
+  const [shown, setShown] = useState(DAYS_PER_PAGE);
+  const dates = [...new Set(sessions.map((session) => session.date))].sort().reverse();
+  const visible = dates.slice(0, shown);
+  return (
+    <section className="panel" aria-labelledby="stats-sessions">
+      <div className="panel-head">
+        <h2 id="stats-sessions">Sessions</h2>
+        <span className="count">
+          {sessions.length} on {dates.length} {dates.length === 1 ? "day" : "days"}
+        </span>
+      </div>
+      <div className="session-days">
+        {visible.map((date) => {
+          const list = sessions.filter((session) => session.date === date);
+          const total = list.reduce((sum, session) => sum + session.seconds, 0);
+          return (
+            <details key={date} className="session-day">
+              <summary>
+                <span className="session-day-name">{`${date === TODAY ? "Today · " : ""}${dayName(date)}, ${MONTH.format(monthOf(date))} ${dayOfMonth(date)}`}</span>
+                <span className="session-day-meta">
+                  {list.length} {list.length === 1 ? "session" : "sessions"} · {duration(total)}
+                </span>
+              </summary>
+              <ul className="list">
+                {list.map((session) => (
+                  <li key={session.id} className="row session-row">
+                    <div className="row-main">
+                      <div className="row-title">{session.title}</div>
+                      <div className="row-meta">{session.course}</div>
+                    </div>
+                    <span className="session-time">{duration(session.seconds)}</span>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          );
+        })}
+      </div>
+      {dates.length > shown ? (
+        <div className="more-days">
+          <GlassButton material="tinted" className="bg-lapis-pale text-lapis" onClick={() => setShown((count) => count + DAYS_PER_PAGE)}>
+            Show {Math.min(DAYS_PER_PAGE, dates.length - shown)} more days
+          </GlassButton>
+          <span className="muted">
+            {shown} of {dates.length} days shown
+          </span>
+        </div>
+      ) : null}
+    </section>
+  );
+}

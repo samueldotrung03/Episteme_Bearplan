@@ -503,3 +503,124 @@ body {
 .confirm-steps { margin: -4px 0 0; padding-left: 18px; font-size: 14px; display: grid; gap: 4px; }
 .confirm-steps li { overflow-wrap: anywhere; list-style: disc; }
 .confirm-steps li::marker { color: var(--ink-soft); }
+
+/* ---- Stats ---- */
+.stats-card { padding: 20px 22px; margin-bottom: 16px; }
+.stats-label { margin: 0; font-size: 14px; color: var(--ink-soft); }
+.stats-total { margin: 2px 0 14px; font-size: 32px; font-weight: 600; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.stats-facts { display: flex; flex-wrap: wrap; gap: 12px 32px; margin: 0; }
+.stats-facts dt { font-size: 13px; color: var(--ink-soft); }
+.stats-facts dd { margin: 2px 0 0; font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.stats-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+.stats-caption { margin: 8px 0 0; }
+
+.chart { position: relative; height: 200px; margin-top: 8px; }
+.chart-bars {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+}
+.chart-bars li { display: grid; grid-template-rows: 18px 1fr 22px; align-items: end; justify-items: center; min-width: 0; }
+.chart-value { font-size: 12px; color: var(--ink-soft); font-variant-numeric: tabular-nums; align-self: end; }
+.chart-slot { position: relative; width: min(36px, 100%); height: 100%; display: flex; align-items: flex-end; }
+.chart-bar {
+  position: relative;
+  width: 100%;
+  border-radius: 8px 8px 3px 3px;
+  /* Ink black: solid at the base, clear at the top, with a fine lit edge on top. */
+  background: linear-gradient(to top, rgb(27 26 23 / 0.72), rgb(27 26 23 / 0.06));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.7), inset 0 0 0 1px rgb(27 26 23 / 0.12);
+  backdrop-filter: blur(2px);
+  transform-origin: bottom;
+  animation: bar-rise var(--dur-screen) var(--ease-out) both;
+}
+.chart-bars li.is-met .chart-bar { background: linear-gradient(to top, rgb(27 26 23 / 0.84), rgb(27 26 23 / 0.1)); }
+.chart-bars li.is-today .chart-bar {
+  background: linear-gradient(to top, rgb(27 26 23 / 1), rgb(27 26 23 / 0.2));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.75), inset 0 0 0 1px rgb(27 26 23 / 0.35);
+}
+.chart-bars li.is-today .chart-value,
+.chart-bars li.is-today .chart-day { color: var(--ink); font-weight: 600; }
+.chart-day { font-size: 12px; color: var(--ink-soft); align-self: center; }
+.chart-bars li.is-future .chart-day { opacity: 0.55; }
+/* The goal line spans the plot: 18px value row above, 22px day row below. */
+.chart-goal {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+  border-top: 1px dashed var(--sepia);
+  pointer-events: none;
+}
+.chart-goal span {
+  position: absolute;
+  right: 0;
+  top: -18px;
+  font-family: var(--font-note);
+  font-style: italic;
+  font-size: 13px;
+  color: var(--sepia);
+}
+@keyframes bar-rise { from { transform: scaleY(0); } }
+@media (prefers-reduced-motion: reduce) { .chart-bar { animation: none; } }
+
+.session-row { min-height: 48px; }
+.session-time { font-size: 14px; color: var(--ink-soft); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* ---- Stats filters ---- */
+.stats-filters { display: grid; gap: 12px; }
+.filter-row { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: flex-end; }
+.filter-field { width: 16rem; max-width: 100%; display: flex; flex-direction: column; gap: 6px; }
+.filter-field .field-label { margin-bottom: 0; }
+.filter-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.manual-range { align-items: flex-start; }
+.reel-field { display: flex; flex-direction: column; gap: 6px; }
+@media (max-width: 640px) { .filter-field { width: 100%; } }
+
+/* Dense ranges: thinner bars, no gaps to speak of. */
+.chart.is-dense .chart-bars { gap: 2px; }
+.chart.is-dense .chart-bar { border-radius: 4px 4px 2px 2px; }
+.chart.is-dense .chart-day { font-size: 11px; }
+
+/* ---- Sessions: one folded line per day ---- */
+.session-day + .session-day { border-top: 1px solid var(--line); }
+.session-day summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  cursor: pointer;
+  border-radius: 8px;
+}
+.session-day summary::-webkit-details-marker { display: none; }
+.session-day summary::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid var(--ink-soft);
+  border-bottom: 1.5px solid var(--ink-soft);
+  transform: rotate(-45deg);
+  transition: transform var(--dur-control) var(--ease-out);
+  flex-shrink: 0;
+}
+.session-day[open] summary::before { transform: rotate(45deg); }
+.session-day summary:focus-visible { outline: 2px solid var(--lapis); outline-offset: 2px; }
+.session-day-name { flex: 1; font-size: 15px; font-weight: 500; }
+.session-day-meta { font-size: 13px; color: var(--ink-soft); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.session-day .list { padding-left: 19px; margin-bottom: 6px; }
+.more-days { display: flex; align-items: center; gap: 12px; margin-top: 12px; flex-wrap: wrap; }
+@media (prefers-reduced-motion: reduce) { .session-day summary::before { transition: none; } }
+/* From and To side by side, on a phone too. */
+.manual-range { flex-wrap: nowrap; gap: 16px; }
+.reel-field { flex: 0 1 auto; min-width: 0; }
+
+/* Manual dates: a draft with Cancel and Apply, then one line once applied. */
+.manual-edit { display: grid; gap: 12px; }
+.manual-actions { display: flex; gap: 8px; }
+.manual-summary { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 15px; }

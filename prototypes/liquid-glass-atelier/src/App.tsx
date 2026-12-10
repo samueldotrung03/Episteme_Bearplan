@@ -4,9 +4,10 @@ import { GlassToaster, toast as kitToast } from "@/components/liquid-glass/glass
 import "./toast-motion";
 import { Scene } from "@/components/scene/Scene";
 import { Sky } from "@/components/scene/Sky";
-import { SAMPLE_TASKS, TODAY, WEEK_START, estimateOf, projectsOf, stepsOf, withParents, type Task } from "./data";
+import { SAMPLE_TASKS, TODAY, WEEK_START, HISTORY_SESSIONS, estimateOf, projectsOf, stepsOf, withParents, type FocusSession, type Task } from "./data";
 import { Feed } from "./screens/Feed";
 import { Projects, type ProjectsView } from "./screens/Projects";
+import { DEFAULT_FILTER, Stats, type StatsFilter } from "./screens/Stats";
 import { TaskEditor, draftFor, draftKey, type Draft } from "./screens/TaskEditor";
 import { Today } from "./screens/Today";
 import { Track } from "./screens/Track";
@@ -17,7 +18,7 @@ const TOAST_MS = 4000;
 const toast = (title: string, options: Parameters<typeof kitToast>[1] = {}) => kitToast(title, { duration: TOAST_MS, ...options });
 
 export type ScreenState = "sample" | "empty" | "loading" | "error";
-type View = "feed" | "plan" | "track" | "projects";
+type View = "feed" | "plan" | "track" | "projects" | "stats";
 type PlanView = "today" | "week";
 
 const NAV = [
@@ -25,6 +26,7 @@ const NAV = [
   { value: "plan", label: "Plan" },
   { value: "track", label: "Track" },
   { value: "projects", label: "Projects" },
+  { value: "stats", label: "Stats" },
 ];
 
 const PLAN_VIEWS = [
@@ -65,6 +67,9 @@ export function App() {
   const [savedFocus, setSavedFocus] = useState(0); // seconds from finished sessions
   const [now, setNow] = useState(() => Date.now());
   const [focusTarget, setFocusTarget] = useState<string | null>(null);
+  const [statsFilter, setStatsFilter] = useState<StatsFilter>(DEFAULT_FILTER);
+  // Sessions finished in this visit, added to the sample history in Stats.
+  const [savedSessions, setSavedSessions] = useState<FocusSession[]>([]);
   const [projectsView, setProjectsView] = useState<ProjectsView>("active");
   // The task editor: what it opened on, and unsaved changes kept per task ("new" for a new one).
   const [editing, setEditing] = useState<{ open: boolean; initial: Draft }>({ open: false, initial: draftFor(null) });
@@ -99,7 +104,17 @@ export function App() {
     if (!active) return;
     const seconds = Math.min(active.estimate, Math.round(elapsedOf(active, Date.now())));
     setSavedFocus((total) => total + seconds);
+    saveSession(active.taskId, seconds);
     setSession({ ...active, banked: seconds, since: null, finished: { seconds, early } });
+  }
+
+  function saveSession(taskId: string, seconds: number) {
+    if (seconds <= 0) return;
+    const task = tasks.find((item) => item.id === taskId);
+    setSavedSessions((all) => [
+      ...all,
+      { id: `l${Date.now()}`, title: task?.title ?? "Task", course: task?.course ?? "", date: TODAY, seconds },
+    ]);
   }
 
   /** Ends any open session quietly, keeping its time. */
@@ -107,6 +122,7 @@ export function App() {
     if (!active) return;
     const seconds = Math.round(elapsedOf(active, Date.now()));
     setSavedFocus((total) => total + seconds);
+    saveSession(active.taskId, seconds);
     setSession(null);
   }
 
@@ -252,6 +268,22 @@ export function App() {
               onSynced={(task) => setTasks((all) => (all.some((t) => t.id === task.id) ? all : [...all, task]))}
               onOpen={openFromFeed}
               onPlan={openEditor}
+            />
+          ) : view === "stats" ? (
+            <Stats
+              state={state}
+              tasks={shownTasks}
+              sessions={state === "empty" ? savedSessions : [...HISTORY_SESSIONS, ...savedSessions]}
+              liveSeconds={active ? elapsed : 0}
+              liveCourse={active ? (tasks.find((task) => task.id === active.taskId)?.course ?? null) : null}
+              projects={projectsOf(tasks)}
+              filter={statsFilter}
+              onFilter={setStatsFilter}
+              onGoToday={() => {
+                setPlanView("today");
+                go("plan");
+              }}
+              onRetry={() => changeState("sample")}
             />
           ) : view === "projects" ? (
             <Projects

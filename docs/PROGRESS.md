@@ -4,7 +4,7 @@ Updated December 9, 2026. Read [AGENTS.md](../AGENTS.md) before resuming.
 Finished work and evidence are in [COMPLETED.md](COMPLETED.md); this file is the
 single current handoff.
 
-## Second prototype: Liquid Glass atelier look (Dec 10, Claude, uncommitted, rebuilt)
+## Second prototype: Liquid Glass atelier look (Dec 10, Claude, on `atelier-prototype`, pull request 1)
 
 A separate, design-only React project at `prototypes/liquid-glass-atelier/` for the open palette decision under “Resume here” below. It is compared with the Dec 8 Codex/Terra prototype in BearPlans' Atelier look (`~/.codex/visualizations/2026/12/09/01a2582e-…/`). Nothing in `frontend/` changed.
 
@@ -96,6 +96,46 @@ Checks: `tsc` and `npm run build` passed. `diff -r` still shows only `LICENSE`. 
 - **Complete All:** completes exactly those steps, and so the larger task, and ends a running timer on one of them. It shows the toast “Final project plan is complete · Its 3 open steps were completed too.” with Undo, and focus moves to the project's heading.
 - **Undo:** reopens exactly those steps and focuses the box.
 - Checked in the browser pane at 1440 and 390px: Cancel, Escape, Complete All and Undo; counts went 11 open → 8 → 11. No sideways scroll. Build passes; kit unchanged.
+
+**Stats (Dec 10, Claude, committed on `atelier-prototype`).** The user approved everything so far and said “continue”. Everything the Dec 8 prototype had is covered, so this builds the live app's next core screen, in a simpler form. The tabs are now Feed / Plan / Track / Projects / Stats; all five fit on a phone (341px).
+
+- **Stats** (`src/screens/Stats.tsx`): This week / Last week GlassTabs, with the date range under the heading.
+- **Summary card** (the focal GlassCard): “Focused this week 4 h 25 min” · Goal met “3 of 4 days” · Tasks done “5 of 14 planned” · Streak “4 days”. Last week has no streak.
+- **Focus per day:** seven lapis bars, with today's bar full lapis. Each bar shows its minutes as text, and a dashed sepia line marks the 60 min goal, measured exactly at 60 min. The caption reads “the line marks the 60 min daily goal”. Bars rise once on entry, and stay still under reduced motion.
+- **Sessions:** saved sessions by day, newest first.
+- **Sample data:** `SAMPLE_SESSIONS` covers Nov 30 – Dec 13. The daily totals match the existing streak and Today's 38 min.
+- **Live sessions:** a session finished or ended in Track is added to the sessions and to today's bar. A running timer counts toward today.
+- **States:**
+  - First use: “No focus saved yet. Start a timer on Today, and each day’s minutes show here.” with Go to Today.
+  - Loading: skeleton.
+  - Error: “Stats can’t be read right now. Your saved focus is safe.” with Retry.
+
+Checks: `tsc` and build pass; the kit is unchanged. Browser pane at 1440 and 390px: no sideways scroll, both ranges, Track → Stats (sessions 8 → 9), and all four states. Go to Today worked. No new console errors.
+
+**Stats, second pass (same day).** The user asked for three changes:
+- **Filters:** a filter area with Time and Project replaces the week tabs.
+  - Time is a GlassSelect: This week, Last week, This month, This year, Manual. Manual shows From and To GlassDateReels (`mode="date"`, Jan 1 – today), side by side on a phone too.
+  - A start after the end shows “The start date is after the end date. Move one of them.” and hides the stats until fixed.
+  - Project is a GlassMenu with checkbox items: All projects, then each project; one or several can be ticked. Ticking every project is the same as All, and none shows “No project is chosen. Choose one or more projects, or All projects.” The streak shows only for All projects and a range that includes today.
+- **Sessions:** each day is folded by default (`details`), and shows “Wednesday, Dec 9 · 2 sessions · 1 h 30 min”. Long ranges show 14 days, then “Show 14 more days” · “14 of 238 days shown”.
+- **Bars:** they fade from solid lapis at the base to clear at the top, with a fine white top edge and a light blur. Today is the strongest, and days that met the goal are a little stronger.
+- **Chart:** up to 31 days, one bar a day; numbers are shown up to 14 bars, and longer ranges label every 5th day. Longer than a month, “Average focus a day, by month”, with the same 60 min goal line.
+- **Sample history:** made-up sessions from Jan 5 to Nov 29, with quieter breaks in March and the summer, generated the same way each time (`HISTORY_SESSIONS`). The exact week samples are unchanged.
+
+Checked in the browser pane at 1440 and 390px, with no sideways scroll:
+- All five Time options, Manual from the keyboard, and the error and its recovery.
+- Project: one, two, All, none; focus goes into the menu and back to its button on Escape.
+- Days fold and open, Show more works, and the First use, Loading and Error states.
+- No new console errors. Build passes; kit unchanged.
+
+**Stats, third pass (same day).** The user asked for three refinements:
+- **Manual has an exit.** Choosing Manual opens a draft: From and To wheels with Cancel and Apply. Cancel goes back to the range you had (for example Last week), with focus on Time. Apply sets the range, and the wheels fold into one line, “December 1 – 10, 2026 · Change dates”. Apply is off while the start is after the end. Stats only change on Apply.
+- **The Project button stays visible.** The kit's GlassMenu turns its button into the menu by design, so Project is now built the kit's documented “Your own popup” way. It uses UI SDK `Menu` parts with `GlassPopupAnchor`/`GlassPopupSurface` and the kit's `GlassMenuCheckboxItem`. The list stretches out 12px under the button, as the Time select's does, at the same width and look. The button keeps showing “All projects” (or “Linear Algebra”, “4 projects”), and focus goes into the list and back to the button on Escape.
+- **Bars are ink black.** They fade the same way, from solid at the base to clear at the top. Today is the strongest; its label is now ink bold instead of lapis.
+
+Checked in the browser pane at 1440 and 390px: Cancel, Apply, Change dates then Cancel, and project ticks (one, all, none). No sideways scroll. No new console errors. Build passes; kit unchanged.
+
+Not built: the live app's Forest view, closed-week table and corrections; also reordering and Assistant.
 
 The user approved the steps text (“looks good”).
 

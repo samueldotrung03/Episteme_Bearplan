@@ -170,3 +170,94 @@ export function reviewItems(tasks: Task[]): { earlier: ReviewItem[]; review: Rev
     .sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group));
   return { earlier, review };
 }
+
+/** One saved focus session, as Track saves it. */
+export type FocusSession = { id: string; title: string; course: string; date: string; seconds: number };
+
+const m = (minutes: number) => minutes * 60;
+/** Sample sessions for this week and last; each day's sum matches the streak (60 min or more qualifies). */
+export const SAMPLE_SESSIONS: FocusSession[] = [
+  // Last week, Nov 30 – Dec 6
+  { id: "x1", title: "Problem set 5", course: "Linear Algebra", date: "2026-11-30", seconds: m(45) },
+  { id: "x2", title: "Essay topic proposal", course: "Writing Seminar", date: "2026-12-01", seconds: m(40) },
+  { id: "x3", title: "Lecture 20 notes", course: "Linear Algebra", date: "2026-12-01", seconds: m(30) },
+  { id: "x4", title: "Vocabulary review, unit 4", course: "Spanish 2", date: "2026-12-02", seconds: m(30) },
+  { id: "x5", title: "Problem set 5", course: "Linear Algebra", date: "2026-12-03", seconds: m(55) },
+  { id: "x6", title: "Lab 4 pre-lab questions", course: "Biology Lab", date: "2026-12-04", seconds: m(20) },
+  { id: "x7", title: "Reading response 3", course: "Intro Psychology", date: "2026-12-06", seconds: m(35) },
+  { id: "x8", title: "Weekly review", course: "Writing Seminar", date: "2026-12-06", seconds: m(30) },
+  // This week, Dec 7 – 13
+  { id: "s1", title: "Lecture 21 notes", course: "Linear Algebra", date: "2026-12-07", seconds: m(30) },
+  { id: "s2", title: "Vocabulary review, unit 5", course: "Spanish 2", date: "2026-12-07", seconds: m(45) },
+  { id: "s3", title: "Lab report figures", course: "Biology Lab", date: "2026-12-08", seconds: m(40) },
+  { id: "s4", title: "Lab safety quiz", course: "Biology Lab", date: "2026-12-08", seconds: m(22) },
+  { id: "s5", title: "Peer review two drafts", course: "Writing Seminar", date: "2026-12-09", seconds: m(50) },
+  { id: "s6", title: "Pick a topic", course: "Intro Psychology", date: "2026-12-09", seconds: m(40) },
+  { id: "s7", title: "Review the lecture slides", course: "Linear Algebra", date: TODAY, seconds: m(25) },
+  { id: "s8", title: "Problem set 6, questions 1 to 4", course: "Linear Algebra", date: TODAY, seconds: m(13) },
+];
+
+/** Earlier in the year: made up the same way every time, so the prototype always shows the same history. */
+const EARLY_WORK: Record<string, string[]> = {
+  "Linear Algebra": ["Problem set", "Lecture notes", "Quiz practice"],
+  "Writing Seminar": ["Essay draft", "Reading notes", "Peer review"],
+  "Intro Psychology": ["Chapter reading", "Reading response", "Study guide"],
+  "Biology Lab": ["Lab report", "Pre-lab questions", "Data tables"],
+  "Spanish 2": ["Vocabulary review", "Listening practice", "Grammar drills"],
+};
+const COURSES = Object.keys(EARLY_WORK);
+/** A small, steady pseudo-random number from a seed (0 to 1). */
+const noise = (seed: number) => {
+  const x = Math.sin(seed * 12.9898) * 43758.5453;
+  return x - Math.floor(x);
+};
+function earlierSessions(): FocusSession[] {
+  const list: FocusSession[] = [];
+  for (let date = "2026-01-05", i = 0; date < "2026-11-30"; date = addDays(date, 1), i++) {
+    const weekday = utc(date).getUTCDay();
+    const weekend = weekday === 0 || weekday === 6;
+    // Breaks in March and late June to August are quieter, as a term would be.
+    const month = Number(date.slice(5, 7));
+    const quiet = month === 7 || (month === 6 && Number(date.slice(8)) > 15) || (month === 3 && Number(date.slice(8)) > 22);
+    const day = noise(i + 1);
+    if ((weekend && day < 0.45) || (quiet && day < 0.75) || day < 0.12) continue;
+    const parts = day > 0.6 ? 2 : 1;
+    for (let k = 0; k < parts; k++) {
+      const course = COURSES[Math.floor(noise(i * 7 + k * 3 + 2) * COURSES.length)];
+      const kinds = EARLY_WORK[course];
+      const title = kinds[Math.floor(noise(i * 5 + k + 9) * kinds.length)];
+      const minutes = 15 + Math.round(noise(i * 11 + k * 13 + 4) * (quiet ? 30 : 55));
+      list.push({ id: `h${i}-${k}`, title, course, date, seconds: m(minutes) });
+    }
+  }
+  return list;
+}
+export const HISTORY_SESSIONS: FocusSession[] = [...earlierSessions(), ...SAMPLE_SESSIONS];
+
+/** "December 1 – 10, 2026", "November 30 – December 6, 2026", "2026" spans. */
+export function rangeLabel(from: string, to: string) {
+  const a = utc(from);
+  const b = utc(to);
+  const month = (d: Date) => d.toLocaleString("en-US", { month: "long", timeZone: "UTC" });
+  if (from === to) return longDate(from) + `, ${a.getUTCFullYear()}`;
+  if (a.getUTCFullYear() !== b.getUTCFullYear())
+    return `${month(a)} ${a.getUTCDate()}, ${a.getUTCFullYear()} – ${month(b)} ${b.getUTCDate()}, ${b.getUTCFullYear()}`;
+  if (a.getUTCMonth() === b.getUTCMonth()) return `${month(a)} ${a.getUTCDate()} – ${b.getUTCDate()}, ${a.getUTCFullYear()}`;
+  return `${month(a)} ${a.getUTCDate()} – ${month(b)} ${b.getUTCDate()}, ${a.getUTCFullYear()}`;
+}
+
+/** Every date from `from` to `to`, both included. */
+export function datesBetween(from: string, to: string) {
+  const list: string[] = [];
+  for (let date = from; date <= to; date = addDays(date, 1)) list.push(date);
+  return list;
+}
+
+/** "1 h 05 min", "45 min", "under 1 min". */
+export function duration(seconds: number) {
+  const total = Math.floor(seconds / 60);
+  if (total < 1) return seconds > 0 ? "under 1 min" : "0 min";
+  const h = Math.floor(total / 60);
+  const min = total % 60;
+  return h ? `${h} h ${String(min).padStart(2, "0")} min` : `${min} min`;
+}
