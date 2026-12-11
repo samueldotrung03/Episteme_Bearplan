@@ -6,7 +6,9 @@ single current handoff.
 
 ## Second prototype: Liquid Glass atelier look (Dec 10, Claude, on `atelier-prototype`, pull request 1)
 
-A separate, design-only React project at `prototypes/liquid-glass-atelier/` for the open palette decision under “Resume here” below. It is compared with the Dec 8 Codex/Terra prototype in BearPlans' Atelier look (`~/.codex/visualizations/2026/12/09/01a2582e-…/`). Nothing in `frontend/` changed.
+**Decision (Dec 11, the user, after the side-by-side comparison):** “I want the Atelier — the one that we have been working on since yesterday.” BearPlans adopts the atelier look from this prototype: daylight canvas, lapis accent, sepia notes, Inter (with IM Fell English for short notes), the sky scene, and its dark “atelier at night”, over BearPlans' warm-paper / pine / gilt / Geist palette. Not yet applied to `frontend/`: carrying it into the live app is separate, not-yet-authorized work. The two fixes the comparison found are done in the prototype (Dec 11, committed, “Yes, fix both”): the sketch layer is masked to the empty margin beside the 1080px content column and fades out before it, so nothing sits behind cards, controls or text (at 1280px only its edge shows; on wide windows the whole drawing sits in the margin; narrow windows have none). Page headings are 40px (30px on phones), up from 26px / 22px. Checked at 1280, 1680, 768 and 375. Found while checking: at tablet width the top bar was 849px on a 768px window (six tabs, the concept tag and the gear); the tag now hides below 900px, as it already did on phones, since the footer says the same.
+
+A separate, design-only React project at `prototypes/liquid-glass-atelier/`, made for the palette decision (now decided, above). It is compared with the Dec 8 Codex/Terra prototype in BearPlans' Atelier look (`~/.codex/visualizations/2026/12/09/01a2582e-…/`). Nothing in `frontend/` changed.
 
 The first version was built from an older copy of the `design-liquid-glass-atelier` skill. The user updated the skill on claude.ai (cloud 00:27 PST, Dec 10). Once the new copy reached this computer (SKILL.md 9429 bytes, 01:26:50, “Design or restyle an app (feature-first) or a landing page”), the old folder was deleted and the prototype was rebuilt from scratch with `design-liquid-glass-setup` and the updated skill in app mode. [Setup record](../prototypes/liquid-glass-atelier/LIQUID_GLASS.md).
 
@@ -225,6 +227,9 @@ Checked: open a past chat; ask in it; New Chat → ask → it appears under Toda
 
 Checked: Sync → Settings link; disconnect and reconnect Google (dialog, focus, Today's line); model change shows in replies; Copy Path; the Shortcuts list; phone width (no sideways scroll). tsc and build pass; kit unchanged. Files: `screens/Settings.tsx` (new), `App.tsx`, `screens/Feed.tsx`, `screens/Today.tsx`, `screens/Assistant.tsx`, `styles.css`.
 
+**Prototype comparison (Dec 11, committed).** [Side by side with the Dec 8 Codex prototype](reviews/2026-12-11-prototype-comparison.md): Feed, Plan › Today, Track, Projects, and Dark, at 1280 × 800, with a table of differences and a recommendation (keep BearPlans' palette and Geist, bring over the atelier's glass, motion and screens, drop the sketch from behind content, larger headings). The palette decision is still the user's. The Codex prototype is served by a local `codex-dec8-prototype` entry in `.claude/launch.json` (port 5190; not committed).
+- Fixed while capturing: in Dark, kit glass on the transparent gray panels turned near-white (Earlier / Later, the chat search box), because the kit tints glass with the first background-color behind it and treats a translucent one as solid. Dark panels, the Ask box, the live bar, proposal cards and the correction preview now paint their fill as a background-image. Checked on Plan and the Assistant in Dark.
+
 **Read receipt in the Assistant (Dec 11, committed, the user's request).** Under the question waiting for its answer, a small right-aligned line reads “Sent”, then “Seen” after 250 ms (when the model picks it up), and disappears when the reply arrives, as in a messaging app (`Receipt` in `screens/Assistant.tsx`, `.ask-receipt`). Stop also removes it, since Stop writes a reply. Hidden from screen readers; “Reading your plan…” stays the spoken status. Checked by sampling every 100 ms: Sent → Seen (300 ms) → reply (700 ms).
 
 **Profile and Appearance (Dec 11, committed, the user's choice after the commit).** Settings now has six sections: Connections, Profile, Assistant, Appearance, Data, Shortcuts. On phones (≤760px) a “Section” GlassSelect replaces the tab row.
@@ -271,7 +276,7 @@ Checked: Use Claude → confirm → badge, footer, subtitle and reply line; Canc
 
 The user approved the steps text (“looks good”).
 
-Next: the user compares the two prototypes, then decides on the palette. Every core live-app screen now has a prototype form (Settings without Profile and Appearance).
+Next: the palette is decided (Atelier, see the top of this section). Every core live-app screen now has a prototype form (Settings without Profile and Appearance).
 
 ## Live whole-app UI refinement (Dec 9)
 
@@ -283,7 +288,7 @@ The checkout is mid-merge with `origin/main` (job helper `ce78bde`, gilt accent 
 
 The post-merge review fixed the Profile tab selection, the Plan header at phone width, Feed's Sync action and alignment, and the design skill notes. It also synced the vendored kit to `476bd84` (`LIQUID_GLASS.md`). On the merged tree `python3 tools/check.py` passed all six steps: 408 frontend tests and 1,263 Python and browser tests passed, one skipped each. [Post-merge review](reviews/2026-12-09-post-merge-review.md) · [Earlier verification](reviews/2026-12-09-live-ui-refinement.md).
 
-Next: the user commits the merge, then the combined visual review under G-12. Open decision: whether to adopt the atelier skill's lapis, sepia and Inter look; BearPlans' own palette is kept until then.
+Next: the user commits the merge, then the combined visual review under G-12. Palette decided Dec 11: the atelier look (lapis, sepia, Inter) replaces BearPlans' own palette; the live app keeps its current palette until that change is authorized and built.
 
 ## Walkthrough navigation (Dec 9)
 

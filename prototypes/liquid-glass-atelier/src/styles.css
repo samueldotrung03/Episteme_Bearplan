@@ -1158,3 +1158,39 @@ html.dark .ask-question { background: rgb(255 255 255 / 0.1); }
 .ask-receipt.is-seen { animation: receipt-in 200ms var(--ease-out); }
 @keyframes receipt-in { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .ask-receipt.is-seen { animation: none; } }
+
+/* The kit's glass takes its tint from the first painted background-color behind it and treats a
+   translucent one as solid, so 6% white read as white and lit dark-mode glass on panels. In dark the
+   panels paint their gray as a background-image instead: same look, and the glass sees the dark page. */
+html.dark .panel,
+html.dark .week-status,
+html.dark .ask-form,
+html.dark .live-bar,
+html.dark .ask-proposal,
+html.dark .correction-preview {
+  background-color: transparent;
+  background-image: linear-gradient(var(--dark-fill, var(--surface)), var(--dark-fill, var(--surface)));
+}
+html.dark .ask-form, html.dark .live-bar { --dark-fill: rgb(255 255 255 / 0.07); }
+html.dark .ask-proposal { --dark-fill: rgb(255 255 255 / 0.05); }
+html.dark .correction-preview { --dark-fill: rgb(147 173 240 / 0.08); }
+
+/* The sketch stays in the empty margin beside the content column (max 1080px, centred), fading out
+   before it reaches the content, so it never sits behind a card, a control or text. Where there is
+   no margin (narrow windows, phones) it gives way entirely. */
+.sketch {
+  --sketch-free: max(0px, calc((100vw - 1080px) / 2));
+  -webkit-mask-image: linear-gradient(to left, #000 0, #000 calc(var(--sketch-free) - 48px), transparent var(--sketch-free));
+  mask-image: linear-gradient(to left, #000 0, #000 calc(var(--sketch-free) - 48px), transparent var(--sketch-free));
+}
+
+/* Page headings: large enough to anchor each screen */
+.screen-head h1 { font-size: 40px; line-height: 1.1; letter-spacing: -0.025em; }
+@media (max-width: 640px) {
+  .screen-head h1 { font-size: 30px; }
+}
+/* Six sections, the tag and the gear don't fit across a tablet; the footer says the same as the tag. */
+@media (max-width: 900px) {
+  .concept-tag { display: none; }
+  .settings-open { margin-left: auto; }
+}
