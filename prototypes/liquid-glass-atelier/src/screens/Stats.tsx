@@ -1,5 +1,6 @@
 import { useState, type CSSProperties } from "react";
-import { GlassButton, GlassCard } from "@/components/liquid-glass";
+import { GlassButton, GlassCard, GlassTabs } from "@/components/liquid-glass";
+import { Forest, type GrowingSession } from "./Forest";
 import { GlassDateReel } from "@/components/liquid-glass/glass-date-reel";
 import { GlassPopupAnchor, GlassPopupSurface, useGlassPopup } from "@/components/liquid-glass";
 import { GlassMenuCheckboxItem, GlassMenuSeparator } from "@/components/liquid-glass/glass-menu";
@@ -17,12 +18,16 @@ import {
   datesBetween,
   duration,
   rangeLabel,
+  type ClosedWeek,
+  type Correction,
   type FocusSession,
   type Task,
 } from "../data";
 import type { ScreenState } from "../App";
 import { Skeleton } from "./Skeleton";
+import { CorrectSession } from "./CorrectSession";
 
+export type StatsView = "dashboard" | "forest";
 export type TimeRange = "week" | "last-week" | "month" | "year" | "manual";
 export type StatsFilter = {
   time: TimeRange;
@@ -72,6 +77,11 @@ export function Stats({
   onFilter,
   onGoToday,
   onRetry,
+  view,
+  onView,
+  growing,
+  onCorrect,
+  closedWeeks,
 }: {
   state: ScreenState;
   tasks: Task[];
@@ -85,6 +95,14 @@ export function Stats({
   onFilter: (filter: StatsFilter) => void;
   onGoToday: () => void;
   onRetry: () => void;
+  view: StatsView;
+  onView: (view: StatsView) => void;
+  /** The session running now, if any, for the Forest. */
+  growing: GrowingSession | null;
+  /** Saves a corrected time for a saved session. */
+  onCorrect: (id: string, fix: Correction) => void;
+  /** Closed weeks' saved history, for the By closed week table. */
+  closedWeeks: ClosedWeek[];
 }) {
   const [from, to] = spanOf(filter);
   // Manual dates are a draft until Apply: Cancel leaves the range you had.
@@ -121,6 +139,17 @@ export function Stats({
         <div>
           <h1 tabIndex={-1}>Stats</h1>
           <p className="sub">{rangeLabel(from, to)}</p>
+        </div>
+        <div className="head-controls">
+          <GlassTabs<StatsView>
+            aria-label="Show"
+            value={view}
+            onValueChange={onView}
+            options={[
+              { value: "dashboard", label: "Dashboard" },
+              { value: "forest", label: "Forest" },
+            ]}
+          />
         </div>
       </div>
 
@@ -233,7 +262,13 @@ export function Stats({
       ) : total === 0 ? (
         <section className="panel stats-empty">
           <p className="muted">
-            {state === "empty" ? "No focus saved yet. Start a timer on Today, and each day’s minutes show here." : "No focus was saved in these days for these projects."}
+            {state === "empty"
+              ? view === "forest"
+                ? "No trees yet. Each focus session you finish on Today plants one here."
+                : "No focus saved yet. Start a timer on Today, and each day’s minutes show here."
+              : view === "forest"
+                ? "No trees grew in these days for these projects."
+                : "No focus was saved in these days for these projects."}
           </p>
           {state === "empty" ? (
             <GlassButton material="tinted" className="bg-lapis text-white" onClick={onGoToday}>
@@ -241,6 +276,8 @@ export function Stats({
             </GlassButton>
           ) : null}
         </section>
+      ) : view === "forest" ? (
+        <Forest sessions={inRange} growing={growing && TODAY >= from && TODAY <= to && chosen(growing.course) ? growing : null} key={`${from}-${to}-${filter.projects?.join() ?? "all"}`} />
       ) : (
         <>
           <GlassCard live className="stats-card" role="group" aria-label="Summary">
@@ -278,7 +315,13 @@ export function Stats({
 
           <TopProjects sessions={inRange} planned={planned} total={total} />
 
-          <SessionList sessions={inRange} key={`${from}-${to}-${filter.projects?.join() ?? "all"}`} />
+          <ClosedWeekTable
+            weeks={closedWeeks.filter((week) => addDays(week.start, 6) >= from && week.start <= to)}
+            chosen={chosen}
+            sessions={sessions.filter((session) => chosen(session.course))}
+          />
+
+          <SessionList sessions={inRange} allSessions={sessions} onCorrect={onCorrect} key={`${from}-${to}-${filter.projects?.join() ?? "all"}`} />
         </>
       )}
     </>
@@ -470,9 +513,89 @@ function TopProjects({ sessions, planned, total }: { sessions: FocusSession[]; p
   );
 }
 
+/** Closed weeks, newest first: focus, and the planned work done or missed as it stood at closing. */
+function ClosedWeekTable({ weeks, chosen, sessions }: { weeks: ClosedWeek[]; chosen: (course: string) => boolean; sessions: FocusSession[] }) {
+  const rows = [...weeks]
+    .sort((a, b) => b.start.localeCompare(a.start))
+    .map((week) => {
+      const items = week.items.filter((item) => chosen(item.course));
+      const end = addDays(week.start, 6);
+      const focus = sessions.filter((session) => session.date >= week.start && session.date <= end).reduce((sum, session) => sum + session.seconds, 0);
+      const done = items.filter((item) => item.done).length;
+      return { start: week.start, end, focus, done, total: items.length, missed: items.length - done };
+    });
+  const sum = (key: "focus" | "done" | "total" | "missed") => rows.reduce((total, row) => total + row[key], 0);
+  const label = (start: string, end: string) => {
+    const a = `${MONTH.format(monthOf(start))} ${dayOfMonth(start)}`;
+    return start.slice(5, 7) === end.slice(5, 7) ? `${a} – ${dayOfMonth(end)}` : `${a} – ${MONTH.format(monthOf(end))} ${dayOfMonth(end)}`;
+  };
+  return (
+    <section className="panel" aria-labelledby="stats-weeks">
+      <details className="sessions-all">
+        <summary>
+          <h2 id="stats-weeks">By closed week</h2>
+          <span className="count">{rows.length === 1 ? "1 week" : `${rows.length} weeks`}</span>
+        </summary>
+        {rows.length ? (
+          <div className="week-table-wrap">
+            <table className="week-table">
+              <thead>
+                <tr>
+                  <th scope="col">Week</th>
+                  <th scope="col">Focus</th>
+                  <th scope="col">Done</th>
+                  <th scope="col">Missed</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row) => (
+                  <tr key={row.start}>
+                    <th scope="row">{label(row.start, row.end)}</th>
+                    <td>{duration(row.focus)}</td>
+                    <td>
+                      {row.done} of {row.total}
+                    </td>
+                    <td>{row.missed}</td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <th scope="row">All closed weeks</th>
+                  <td>{duration(sum("focus"))}</td>
+                  <td>
+                    {sum("done")} of {sum("total")}
+                  </td>
+                  <td>{sum("missed")}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        ) : (
+          <p className="muted week-table-empty">No closed week in these days.</p>
+        )}
+        <p className="note stats-caption">missed counts planned work still unfinished when its week closed, even if it was carried over and finished later</p>
+      </details>
+    </section>
+  );
+}
+
 /** Saved sessions by day, newest first. The section and each day start folded; long ranges show 14 days at a time. */
-function SessionList({ sessions }: { sessions: FocusSession[] }) {
+function SessionList({
+  sessions,
+  allSessions,
+  onCorrect,
+}: {
+  sessions: FocusSession[];
+  /** Every saved session, for a day's full total in the correction preview. */
+  allSessions: FocusSession[];
+  onCorrect: (id: string, fix: Correction) => void;
+}) {
   const [shown, setShown] = useState(DAYS_PER_PAGE);
+  const [correcting, setCorrecting] = useState<string | null>(null);
+  const target = allSessions.find((session) => session.id === correcting) ?? null;
+  const dayTotal = target ? allSessions.filter((session) => session.date === target.date).reduce((sum, session) => sum + session.seconds, 0) : 0;
+  const close = (id: string) => window.setTimeout(() => document.querySelector<HTMLElement>(`[data-session="${id}"] button`)?.focus(), 50);
   const dates = [...new Set(sessions.map((session) => session.date))].sort().reverse();
   const visible = dates.slice(0, shown);
   return (
@@ -498,12 +621,24 @@ function SessionList({ sessions }: { sessions: FocusSession[] }) {
               </summary>
               <ul className="list">
                 {list.map((session) => (
-                  <li key={session.id} className="row session-row">
+                  <li key={session.id} data-session={session.id} className="row session-row">
                     <div className="row-main">
                       <div className="row-title">{session.title}</div>
-                      <div className="row-meta">{session.course}</div>
+                      <div className="row-meta">
+                        {session.course}
+                        {session.original !== undefined ? ` · corrected from ${duration(session.original)}` : ""}
+                      </div>
                     </div>
                     <span className="session-time">{duration(session.seconds)}</span>
+                    <GlassButton
+                      material="tinted"
+                      size="sm"
+                      className="bg-lapis-pale text-lapis"
+                      aria-label={`Correct the time for ${session.title}, ${duration(session.seconds)}`}
+                      onClick={() => setCorrecting(session.id)}
+                    >
+                      Correct
+                    </GlassButton>
                   </li>
                 ))}
               </ul>
@@ -522,6 +657,19 @@ function SessionList({ sessions }: { sessions: FocusSession[] }) {
         </div>
       ) : null}
       </details>
+      <CorrectSession
+        session={target}
+        dayTotal={dayTotal}
+        onSave={(id, fix) => {
+          onCorrect(id, fix);
+          setCorrecting(null);
+          close(id);
+        }}
+        onClose={() => {
+          if (correcting) close(correcting);
+          setCorrecting(null);
+        }}
+      />
     </section>
   );
 }

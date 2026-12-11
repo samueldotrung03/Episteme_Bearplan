@@ -43,6 +43,9 @@ export const SAMPLE_TASKS: Task[] = [
   { id: "p1", title: "Problem set 5", course: "Linear Algebra", plannedDate: "2026-12-03", deadline: "2026-12-04", done: true, estimateMin: 50 },
   { id: "p2", title: "Essay topic proposal", course: "Writing Seminar", plannedDate: "2026-12-02", done: true, estimateMin: 30 },
   { id: "p3", title: "Lab 4 pre-lab questions", course: "Biology Lab", plannedDate: "2026-12-04", done: true, estimateMin: 20 },
+  // Left unfinished last week, which is still open: End Week and carryover start from these.
+  { id: "p4", title: "Reading response 3", course: "Intro Psychology", plannedDate: "2026-12-01", done: false, estimateMin: 30 },
+  { id: "p5", title: "Conjugation drills, unit 4", course: "Spanish 2", plannedDate: "2026-12-05", done: false, estimateMin: 25 },
   // A larger task made of steps.
   { id: "f0", title: "Final project plan", course: "Intro Psychology", deadline: "2026-12-18", done: false, hasSteps: true },
   { id: "f1", title: "Pick a topic", course: "Intro Psychology", parentId: "f0", plannedDate: "2026-12-09", done: true, estimateMin: 20 },
@@ -159,7 +162,7 @@ export type ReviewItem = { task: Task; group: ReviewGroup };
 /** The Feed's two lists, worked out from the plan the same way for every state. */
 export function reviewItems(tasks: Task[]): { earlier: ReviewItem[]; review: ReviewItem[] } {
   const open = tasks.filter((task) => !task.done);
-  const earlier = open.filter((task) => task.plannedDate && task.plannedDate < TODAY).map((task) => ({ task, group: "earlier" as const }));
+  const earlier = open.filter((task) => task.plannedDate && task.plannedDate >= WEEK_START && task.plannedDate < TODAY).map((task) => ({ task, group: "earlier" as const }));
   const order: ReviewGroup[] = ["was_due", "due_today", "later"];
   const review = open
     .filter((task) => !earlier.some((item) => item.task.id === task.id) && task.deadline && task.deadline <= WEEK_END)
@@ -172,7 +175,43 @@ export function reviewItems(tasks: Task[]): { earlier: ReviewItem[]; review: Rev
 }
 
 /** One saved focus session, as Track saves it. */
-export type FocusSession = { id: string; title: string; course: string; date: string; seconds: number };
+export type FocusSession = {
+  id: string;
+  title: string;
+  course: string;
+  date: string;
+  /** Time focused. */
+  seconds: number;
+  /** The timer's planned length; when missing, the session ran to its end. */
+  planned?: number;
+  /** As the live app saves it: a session that reached its planned time grows a mature tree. */
+  outcome?: "mature" | "unfinished";
+  /** The tree picked for it; the sample picks one from the task. */
+  treeKey?: string;
+  /** After a correction: the time the timer saved, which is also the most a correction can bring back. */
+  original?: number;
+  /** Why the time was corrected. */
+  reason?: string;
+};
+
+export type Correction = { seconds: number; reason: string };
+
+/**
+ * A session with its correction applied. Time can only go down from what the timer saved, or back up to it.
+ * The tree follows the corrected time: below the planned length it is unfinished.
+ */
+export function corrected(session: FocusSession, fix?: Correction): FocusSession {
+  if (!fix) return session;
+  const planned = session.planned ?? session.seconds;
+  return {
+    ...session,
+    original: session.seconds,
+    seconds: fix.seconds,
+    reason: fix.reason,
+    planned,
+    outcome: fix.seconds >= planned ? "mature" : "unfinished",
+  };
+}
 
 const m = (minutes: number) => minutes * 60;
 /** Sample sessions for this week and last; each day's sum matches the streak (60 min or more qualifies). */
@@ -183,18 +222,18 @@ export const SAMPLE_SESSIONS: FocusSession[] = [
   { id: "x3", title: "Lecture 20 notes", course: "Linear Algebra", date: "2026-12-01", seconds: m(30) },
   { id: "x4", title: "Vocabulary review, unit 4", course: "Spanish 2", date: "2026-12-02", seconds: m(30) },
   { id: "x5", title: "Problem set 5", course: "Linear Algebra", date: "2026-12-03", seconds: m(55) },
-  { id: "x6", title: "Lab 4 pre-lab questions", course: "Biology Lab", date: "2026-12-04", seconds: m(20) },
+  { id: "x6", title: "Lab 4 pre-lab questions", course: "Biology Lab", date: "2026-12-04", seconds: m(20), planned: m(45), outcome: "unfinished" },
   { id: "x7", title: "Reading response 3", course: "Intro Psychology", date: "2026-12-06", seconds: m(35) },
   { id: "x8", title: "Weekly review", course: "Writing Seminar", date: "2026-12-06", seconds: m(30) },
   // This week, Dec 7 – 13
   { id: "s1", title: "Lecture 21 notes", course: "Linear Algebra", date: "2026-12-07", seconds: m(30) },
   { id: "s2", title: "Vocabulary review, unit 5", course: "Spanish 2", date: "2026-12-07", seconds: m(45) },
   { id: "s3", title: "Lab report figures", course: "Biology Lab", date: "2026-12-08", seconds: m(40) },
-  { id: "s4", title: "Lab safety quiz", course: "Biology Lab", date: "2026-12-08", seconds: m(22) },
+  { id: "s4", title: "Lab safety quiz", course: "Biology Lab", date: "2026-12-08", seconds: m(22), planned: m(30), outcome: "unfinished" },
   { id: "s5", title: "Peer review two drafts", course: "Writing Seminar", date: "2026-12-09", seconds: m(50) },
   { id: "s6", title: "Pick a topic", course: "Intro Psychology", date: "2026-12-09", seconds: m(40) },
   { id: "s7", title: "Review the lecture slides", course: "Linear Algebra", date: TODAY, seconds: m(25) },
-  { id: "s8", title: "Problem set 6, questions 1 to 4", course: "Linear Algebra", date: TODAY, seconds: m(13) },
+  { id: "s8", title: "Problem set 6, questions 1 to 4", course: "Linear Algebra", date: TODAY, seconds: m(13), planned: m(25), outcome: "unfinished" },
 ];
 
 /** Earlier in the year: made up the same way every time, so the prototype always shows the same history. */
@@ -227,7 +266,10 @@ function earlierSessions(): FocusSession[] {
       const kinds = EARLY_WORK[course];
       const title = kinds[Math.floor(noise(i * 5 + k + 9) * kinds.length)];
       const minutes = 15 + Math.round(noise(i * 11 + k * 13 + 4) * (quiet ? 30 : 55));
-      list.push({ id: `h${i}-${k}`, title, course, date, seconds: m(minutes) });
+      // About one session in ten stopped before its planned time.
+      const early = noise(i * 17 + k * 5 + 6) < 0.1;
+      const planned = early ? Math.max(minutes + 5, Math.round(minutes / (0.2 + noise(i * 3 + k + 8) * 0.75) / 5) * 5) : minutes;
+      list.push({ id: `h${i}-${k}`, title, course, date, seconds: m(minutes), ...(early ? { planned: m(planned), outcome: "unfinished" as const } : {}) });
     }
   }
   return list;
@@ -261,3 +303,46 @@ export function duration(seconds: number) {
   const min = total % 60;
   return h ? `${h} h ${String(min).padStart(2, "0")} min` : `${min} min`;
 }
+
+/** A closed week: its plan and completion as they stood when it closed. Later changes to the tasks leave it alone. */
+export type ClosedWeek = {
+  start: string;
+  items: { taskId: string; title: string; course: string; planned: string; done: boolean }[];
+};
+
+export const LAST_WEEK_START = addDays(WEEK_START, -7);
+
+/** Freezes a week's planned work, as End Week does. */
+export function snapshotWeek(tasks: Task[], start: string): ClosedWeek {
+  const end = addDays(start, 6);
+  const items = tasks
+    .filter((task) => !task.hasSteps && task.plannedDate && task.plannedDate >= start && task.plannedDate <= end)
+    .map((task) => ({ taskId: task.id, title: task.title, course: task.course, planned: task.plannedDate!, done: task.done }))
+    .sort((a, b) => a.planned.localeCompare(b.planned));
+  return { start, items };
+}
+
+/** Sample history: every week from January up to the one before last is already closed. */
+function earlierClosedWeeks(): ClosedWeek[] {
+  const weeks: ClosedWeek[] = [];
+  for (let start = "2026-01-05", w = 0; start < LAST_WEEK_START; start = addDays(start, 7), w++) {
+    const month = Number(start.slice(5, 7));
+    const quiet = month === 7 || month === 8 || (month === 6 && Number(start.slice(8)) > 15);
+    const count = quiet ? 2 + Math.floor(noise(w + 31) * 3) : 4 + Math.floor(noise(w + 41) * 5);
+    const items = Array.from({ length: count }, (_, k) => {
+      const course = COURSES[Math.floor(noise(w * 7 + k * 3 + 51) * COURSES.length)];
+      const kinds = EARLY_WORK[course];
+      return {
+        taskId: `c${w}-${k}`,
+        title: `${kinds[Math.floor(noise(w * 5 + k + 61) * kinds.length)]} ${1 + ((w + k) % 9)}`,
+        course,
+        planned: addDays(start, Math.floor(noise(w * 3 + k * 11 + 71) * 5)),
+        done: noise(w * 13 + k * 17 + 81) < 0.82,
+      };
+    });
+    items.sort((a, b) => a.planned.localeCompare(b.planned));
+    weeks.push({ start, items });
+  }
+  return weeks;
+}
+export const SAMPLE_CLOSED_WEEKS: ClosedWeek[] = earlierClosedWeeks();

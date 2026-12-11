@@ -52,6 +52,12 @@ body {
   outline-offset: 3px;
   border-radius: 10px;
 }
+/* A kit text field: the ring goes around the whole glass pill, not the bare input inside it */
+input[data-slot="input"]:focus-visible { outline: none; }
+:where(div):has(> input[data-slot="input"]:focus-visible) {
+  outline: 2px solid var(--lapis);
+  outline-offset: 3px;
+}
 
 /* ---------- Scene ---------- */
 .scene {
@@ -287,7 +293,6 @@ body {
 .row-title { font-size: 15px; font-weight: 500; overflow-wrap: anywhere; }
 .row-meta { font-size: 13px; color: var(--ink-soft); margin-top: 2px; }
 .row.is-done .row-title { text-decoration: line-through; color: var(--ink-soft); font-weight: 400; }
-.row.is-done label > span:first-child { text-decoration: line-through; color: var(--ink-soft); font-weight: 400; }
 .row-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .timer { font-variant-numeric: tabular-nums; font-size: 14px; color: var(--lapis); min-width: 3.5em; text-align: right; }
 
@@ -426,7 +431,6 @@ body {
 .due-list { list-style: none; margin: 0 0 8px; padding: 0 0 8px; border-bottom: 1px dashed var(--line); display: grid; gap: 4px; font-size: 13px; overflow-wrap: anywhere; }
 .due-label { font-family: var(--font-note); font-style: italic; color: var(--sepia); font-size: 14px; }
 .week-task { padding: 6px 0; }
-.week-task.is-done label > span:first-child { text-decoration: line-through; color: var(--ink-soft); font-weight: 400; }
 .week-task label { overflow-wrap: anywhere; }
 .day-empty { font-size: 13px; }
 .day-note { margin-top: 6px; font-size: 14px; }
@@ -626,7 +630,15 @@ body {
 .manual-summary { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 15px; }
 
 /* ---- Top projects ---- */
-.top-project { padding: 10px 0; display: grid; gap: 6px; }
+.top-projects { counter-reset: rank; }
+/* Each project carries its rank, 1 first, in a column of its own */
+.top-project { padding: 10px 0; display: grid; grid-template-columns: 28px minmax(0, 1fr); column-gap: 8px; row-gap: 6px; counter-increment: rank; }
+.top-project > * { grid-column: 2; }
+.top-project::before {
+  content: counter(rank);
+  grid-column: 1; grid-row: 1 / span 3;
+  font-size: 15px; font-weight: 600; color: var(--ink-soft); font-variant-numeric: tabular-nums;
+}
 .top-project-line { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .share-bar { height: 4px; border-radius: 999px; background: rgb(27 26 23 / 0.07); overflow: hidden; }
 .share-bar span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(to right, rgb(27 26 23 / 0.85), rgb(27 26 23 / 0.45)); }
@@ -657,3 +669,121 @@ body {
 .sessions-all > summary:focus-visible { outline: 2px solid var(--lapis); outline-offset: 2px; }
 .sessions-all[open] > .session-days { margin-top: 6px; }
 @media (prefers-reduced-motion: reduce) { .sessions-all > summary::before { transition: none; } }
+
+/* ---- Forest: rows of trees on a meadow, back rows smaller (after Forest Focus's canvas) ---- */
+.forest-tally { margin: 0 0 10px; font-size: 13px; color: var(--ink-soft); }
+.forest-scene {
+  position: relative;
+  border-radius: 16px;
+  padding: 0 12px;
+  /* Pale sky at the back, warm light from the upper left, meadow toward the front. */
+  background:
+    radial-gradient(110% 70% at 0% 0%, var(--light-warm), transparent 60%),
+    linear-gradient(to bottom, rgb(230 236 248 / 0.85), rgb(236 238 224 / 0.75) 90px, rgb(203 214 182 / 0.55));
+  border: 1px solid var(--line);
+  max-height: 520px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.forest-scene::after {
+  /* The ground the front row stands on. */
+  content: "";
+  position: sticky;
+  display: block;
+  bottom: 0;
+  height: 22px;
+  margin: -22px -12px 0;
+  background: linear-gradient(to bottom, rgb(170 190 150 / 0), rgb(170 190 150 / 0.45));
+  pointer-events: none;
+}
+.grove { position: relative; }
+.tree {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  cursor: pointer;
+  transform-origin: 50% 92%;
+  transition: translate var(--dur-control) var(--ease-out), background var(--dur-control) var(--ease-out);
+}
+.tree svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.tree:hover { translate: 0 -3px; }
+.tree:focus-visible { outline: 2px solid var(--lapis); outline-offset: 1px; }
+.tree[aria-pressed="true"] { background: rgb(255 255 255 / 0.55); box-shadow: inset 0 0 0 1.5px var(--ink); }
+/* The tree growing now breathes gently, every 4 s. */
+.tree.is-growing svg { animation: tree-breathe 4s ease-in-out infinite; transform-origin: 50% 92%; }
+@keyframes tree-breathe { 50% { transform: scale(1.04); } }
+.tree-details { display: flex; align-items: center; gap: 12px; min-height: 76px; padding: 10px 2px 0; }
+.tree-details > svg { width: 56px; height: 67px; flex-shrink: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .tree { transition: none; }
+  .tree:hover { translate: none; }
+  .tree.is-growing svg { animation: none; }
+}
+
+/* ---- Track: the session's tree grows inside the dial ---- */
+.dial-tree { width: 60px; height: 72px; margin: 0 auto 2px; }
+.dial-tree svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.dial-tree svg > * { transition: opacity var(--dur-screen) var(--ease-out); }
+
+/* Reordering today's open tasks */
+/* Phone: the order and Start buttons sit under the task, so the title keeps its width */
+@media (max-width: 560px) {
+  .row:has(.order-group) { flex-wrap: wrap; row-gap: 6px; }
+  .row:has(.order-group) .row-actions { width: auto; flex: 1 0 100%; justify-content: flex-end; margin-left: 0; }
+}
+
+/* Session corrections */
+.session-row .session-time { margin-left: auto; }
+.correction-preview { display: grid; gap: 4px; font-size: 14px; padding: 10px 12px; border-radius: 12px; background: rgb(31 79 184 / 0.06); }
+.correction-preview p { margin: 0; }
+
+/* A planned task: the box checks it, the title opens the editor */
+.task-check { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
+.task-check label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.task-open {
+  display: flex; flex-direction: column; min-width: 0; padding: 1px 0 0; border: 0; background: none;
+  font: inherit; color: inherit; text-align: left; cursor: pointer;
+}
+.task-open-title { font-size: 13px; line-height: 20px; font-weight: 500; overflow-wrap: anywhere; text-underline-offset: 3px; }
+.task-open-meta { font-size: 12px; color: var(--ink-soft); }
+.task-open:hover .task-open-title, .task-open:focus-visible .task-open-title { text-decoration: underline; }
+.task-check.is-small { gap: 10px; }
+.task-check.is-small .task-open { padding-top: 0; }
+.task-check.is-small .task-open-title { line-height: 18px; }
+.is-done .task-open-title { text-decoration: line-through; color: var(--ink-soft); font-weight: 400; }
+.is-done .task-open:hover .task-open-title { text-decoration: line-through underline; }
+
+/* Screen head: the Plan view switch sits level with the title in Today and Week; the week tools go under it */
+@media (min-width: 641px) {
+  .screen-head:has(.is-stacked) { align-items: flex-start; }
+  .head-controls.is-stacked { flex-direction: column; align-items: flex-end; padding-top: 21px; }
+}
+
+/* Closed weeks: the status line above the week, and the review and carryover lists */
+.week-status {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px;
+  margin: 0 0 12px; padding: 10px 12px 10px 16px; border-radius: 16px;
+  background: rgb(251 248 241 / 0.9); border: 1px solid var(--line);
+}
+.week-status-text { font-size: 14px; flex: 1 1 260px; }
+.week-badge {
+  font-size: 13px; font-weight: 500; color: var(--sepia);
+  padding: 4px 10px; border-radius: 999px; background: rgb(139 107 74 / 0.1);
+}
+.closed-item { display: flex; flex-direction: column; min-width: 0; }
+.week-task.is-done .closed-item .task-open-title { text-decoration: line-through; color: var(--ink-soft); font-weight: 400; }
+.review-items { max-height: 280px; overflow-y: auto; margin: 4px 0 0; }
+.review-item { display: grid; gap: 2px; padding: 8px 0; }
+.review-item .row-title { font-size: 14px; }
+.review-note { font-size: 13px; margin: 8px 0 0; }
+.week-table-wrap { max-height: 360px; overflow-y: auto; margin-top: 6px; }
+.week-table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.week-table th, .week-table td { padding: 8px 6px; text-align: right; border-top: 1px solid var(--line); }
+.week-table th:first-child { text-align: left; font-weight: 500; }
+.week-table thead th { font-size: 13px; font-weight: 500; color: var(--ink-soft); border-top: 0; position: sticky; top: 0; background: rgb(251 248 241); }
+.week-table tfoot th, .week-table tfoot td { font-weight: 600; }
+.week-table-empty { margin: 8px 0 0; }
+.week-table td { white-space: nowrap; }
+@media (max-width: 640px) { .week-table { font-size: 13px; } .week-table th, .week-table td { padding: 8px 4px; } }

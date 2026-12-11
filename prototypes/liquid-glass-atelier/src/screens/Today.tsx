@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { PlayIcon } from "@hugeicons/core-free-icons";
-import { GlassButton, GlassCard } from "@/components/liquid-glass";
-import { Checkbox } from "@/components/liquid-glass/controls/Checkbox";
+import { ArrowDown01Icon, ArrowUp01Icon, PlayIcon } from "@hugeicons/core-free-icons";
+import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassCard } from "@/components/liquid-glass";
 import {
   FOCUS_GOAL_MIN,
   FOCUS_SO_FAR_MIN,
@@ -10,6 +9,7 @@ import {
   STREAK_BEFORE_TODAY,
   STREAK_DAYS,
   TODAY,
+  WEEK_START,
   dayLetter,
   dayName,
   estimateOf,
@@ -19,8 +19,8 @@ import {
 import type { ScreenState, Session } from "../App";
 import { clock } from "./Track";
 import { Skeleton } from "./Skeleton";
-
-const LAPIS = "#1F4FB8";
+import { onReorderKey } from "../reorder";
+import { TaskCheck } from "./TaskCheck";
 
 export function Today({
   state,
@@ -34,6 +34,8 @@ export function Today({
   onOpenTimer,
   onComplete,
   onMoveToToday,
+  onReorder,
+  onEdit,
 }: {
   state: ScreenState;
   tasks: Task[];
@@ -48,6 +50,10 @@ export function Today({
   onOpenTimer: () => void;
   onComplete: (id: string, done: boolean) => void;
   onMoveToToday: (id: string) => void;
+  /** Moves an open task one place earlier (-1) or later (1) today. */
+  onReorder: (id: string, direction: -1 | 1) => void;
+  /** Opens a task in the editor. */
+  onEdit: (task: Task) => void;
 }) {
   const [moved, setMoved] = useState<string | null>(null);
   const listRef = useRef<HTMLUListElement>(null);
@@ -63,7 +69,7 @@ export function Today({
   const todays = tasks.filter((task) => task.plannedDate === TODAY);
   const open = todays.filter((task) => !task.done);
   const doneCount = todays.length - open.length;
-  const earlier = tasks.filter((task) => !task.done && task.plannedDate && task.plannedDate < TODAY);
+  const earlier = tasks.filter((task) => !task.done && task.plannedDate && task.plannedDate >= WEEK_START && task.plannedDate < TODAY);
   const events = state === "empty" ? [] : SAMPLE_EVENTS;
   const firstOpen = open[0]?.id;
 
@@ -82,7 +88,7 @@ export function Today({
             </p>
           ) : null}
         </div>
-        <div className="head-controls">{switcher}</div>
+        <div className="head-controls is-stacked">{switcher}</div>
       </div>
 
       <div className="columns today-grid">
@@ -127,16 +133,16 @@ export function Today({
                 {todays.map((task) => {
                   const isActive = active?.taskId === task.id;
                   const main = isActive || (!active && task.id === firstOpen);
+                  const place = open.findIndex((item) => item.id === task.id);
                   return (
-                    <li key={task.id} data-task={task.id} className={`row${task.done ? " is-done" : ""}`}>
+                    <li
+                      key={task.id}
+                      data-task={task.id}
+                      className={`row${task.done ? " is-done" : ""}`}
+                      onKeyDown={task.done ? undefined : (event) => onReorderKey(event, task.id, onReorder)}
+                    >
                       <div className="row-main">
-                        <Checkbox
-                          label={task.title}
-                          description={`${task.course} · ${estimateOf(task)} min`}
-                          checked={task.done}
-                          color={LAPIS}
-                          onChange={(checked) => onComplete(task.id, checked)}
-                        />
+                        <TaskCheck task={task} meta={`${task.course} · ${estimateOf(task)} min`} onComplete={onComplete} onOpen={onEdit} />
                       </div>
                       {!task.done ? (
                         <div className="row-actions">
@@ -145,6 +151,28 @@ export function Today({
                               {active.since === null ? "Paused · " : ""}
                               {clock(remaining)}
                             </span>
+                          ) : null}
+                          {open.length > 1 ? (
+                            <GlassButtonGroup aria-label={`Order of ${task.title}`} className="order-group">
+                              <GlassButtonGroupItem
+                                data-order="earlier"
+                                reveal="Earlier"
+                                aria-label={`Move ${task.title} earlier today`}
+                                disabled={place === 0}
+                                onClick={() => onReorder(task.id, -1)}
+                              >
+                                <HugeiconsIcon icon={ArrowUp01Icon} />
+                              </GlassButtonGroupItem>
+                              <GlassButtonGroupItem
+                                data-order="later"
+                                reveal="Later"
+                                aria-label={`Move ${task.title} later today`}
+                                disabled={place === open.length - 1}
+                                onClick={() => onReorder(task.id, 1)}
+                              >
+                                <HugeiconsIcon icon={ArrowDown01Icon} />
+                              </GlassButtonGroupItem>
+                            </GlassButtonGroup>
                           ) : null}
                           <GlassButton
                             material="tinted"

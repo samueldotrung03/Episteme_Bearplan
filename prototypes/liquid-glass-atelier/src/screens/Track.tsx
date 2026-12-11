@@ -3,6 +3,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { PauseIcon, PlayIcon } from "@hugeicons/core-free-icons";
 import { GlassButton, GlassCard } from "@/components/liquid-glass";
 import type { Task } from "../data";
+import { SPECIES_NAME, TreeArt, speciesOf, stageOf, treeName, treeOf, type Tree } from "../trees";
 import type { ScreenState, Session } from "../App";
 import { Skeleton } from "./Skeleton";
 
@@ -119,6 +120,12 @@ export function Track({
       ? "Paused"
       : "Focusing";
 
+  // The session's tree grows with the share of the planned time focused; stopping early leaves it unfinished.
+  const tree: Tree = finished
+    ? treeOf({ id: task.id, title: task.title, course: task.course, date: "", seconds: finished.seconds, planned: total, outcome: finished.seconds >= total ? "mature" : "unfinished", treeKey: task.id })
+    : { species: speciesOf(task.id), stage: stageOf(progress), unfinished: false, progress };
+  const kind = SPECIES_NAME[tree.species].toLowerCase();
+
   return (
     <>
       {head}
@@ -142,6 +149,9 @@ export function Track({
               />
             </svg>
             <div className="dial-center">
+              <div className="dial-tree" role="img" aria-label={treeName(tree)}>
+                <TreeArt tree={tree} />
+              </div>
               {finished ? (
                 <>
                   <span className="dial-time">{clock(finished.seconds)}</span>
@@ -162,7 +172,8 @@ export function Track({
           {finished ? (
             <>
               <p className="muted track-copy">
-                {spoken(finished.seconds)} added to today's focus time.
+                {spoken(finished.seconds)} added to today's focus time.{" "}
+                {tree.unfinished ? `An unfinished ${kind} ${tree.stage} joins your forest.` : `A mature ${kind} joins your forest.`}
                 {task.done ? " The task is complete." : ""}
               </p>
               <div className="track-actions">

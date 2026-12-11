@@ -4,14 +4,15 @@ import { GlassToaster, toast as kitToast } from "@/components/liquid-glass/glass
 import "./toast-motion";
 import { Scene } from "@/components/scene/Scene";
 import { Sky } from "@/components/scene/Sky";
-import { SAMPLE_TASKS, TODAY, WEEK_START, HISTORY_SESSIONS, estimateOf, projectsOf, stepsOf, withParents, type FocusSession, type Task } from "./data";
+import { LAST_WEEK_START, SAMPLE_CLOSED_WEEKS, SAMPLE_TASKS, TODAY, WEEK_START, HISTORY_SESSIONS, addDays, snapshotWeek, type ClosedWeek, corrected, duration, estimateOf, projectsOf, stepsOf, withParents, type Correction, type FocusSession, type Task } from "./data";
 import { Feed } from "./screens/Feed";
 import { Projects, type ProjectsView } from "./screens/Projects";
-import { DEFAULT_FILTER, Stats, type StatsFilter } from "./screens/Stats";
+import { DEFAULT_FILTER, Stats, type StatsFilter, type StatsView } from "./screens/Stats";
 import { TaskEditor, draftFor, draftKey, type Draft } from "./screens/TaskEditor";
 import { Today } from "./screens/Today";
 import { Track } from "./screens/Track";
 import { Week } from "./screens/Week";
+import { CarryoverDialog, EndWeekDialog } from "./screens/WeekClose";
 
 /** Every toast here stays 4 s (the kit's default is 5 s). */
 const TOAST_MS = 4000;
@@ -67,9 +68,16 @@ export function App() {
   const [savedFocus, setSavedFocus] = useState(0); // seconds from finished sessions
   const [now, setNow] = useState(() => Date.now());
   const [focusTarget, setFocusTarget] = useState<string | null>(null);
+  const [orderNote, setOrderNote] = useState("");
+  const [closedWeeks, setClosedWeeks] = useState<ClosedWeek[]>(SAMPLE_CLOSED_WEEKS);
+  const [closing, setClosing] = useState<ClosedWeek | null>(null);
+  const [carrying, setCarrying] = useState<string | null>(null);
   const [statsFilter, setStatsFilter] = useState<StatsFilter>(DEFAULT_FILTER);
   // Sessions finished in this visit, added to the sample history in Stats.
   const [savedSessions, setSavedSessions] = useState<FocusSession[]>([]);
+  // Corrections sit over the saved sessions, which keep the time the timer saved.
+  const [corrections, setCorrections] = useState<Record<string, Correction>>({});
+  const [statsView, setStatsView] = useState<StatsView>("dashboard");
   const [projectsView, setProjectsView] = useState<ProjectsView>("active");
   // The task editor: what it opened on, and unsaved changes kept per task ("new" for a new one).
   const [editing, setEditing] = useState<{ open: boolean; initial: Draft }>({ open: false, initial: draftFor(null) });
@@ -96,6 +104,60 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [elapsed, active]);
 
+  /** Moves an open task one place earlier or later among the open tasks planned for its day. */
+  function reorder(id: string, direction: -1 | 1) {
+    const task = shownTasks.find((item) => item.id === id);
+    if (!task?.plannedDate || task.done) return;
+    const peers = shownTasks.filter((item) => item.plannedDate === task.plannedDate && !item.done);
+    const at = peers.findIndex((item) => item.id === id);
+    const other = peers[at + direction];
+    if (!other) return;
+    setTasks((all) => {
+      const next = [...all];
+      const i = next.findIndex((item) => item.id === id);
+      const j = next.findIndex((item) => item.id === other.id);
+      [next[i], next[j]] = [next[j], next[i]];
+      return next;
+    });
+    setOrderNote(`${task.title} moved ${direction < 0 ? "earlier" : "later"}, now ${at + direction + 1} of ${peers.length}`);
+    // Focus stays on what moved it: the Earlier or Later button, or the task's checkbox for Alt + arrows.
+    const button = (document.activeElement as HTMLElement | null)?.dataset.order;
+    refocus(id, button ? `[data-order="${button}"]` : '[role="checkbox"]', 0);
+  }
+
+  const shownClosed = state === "empty" ? closedWeeks.filter((week) => week.start >= LAST_WEEK_START) : closedWeeks;
+  const closedOf = (start: string) => shownClosed.find((week) => week.start === start) ?? null;
+  /** Unfinished work of a closed week that is still open and still planned in that week. */
+  function carryCandidates(start: string) {
+    const week = closedOf(start);
+    if (!week) return [];
+    return week.items
+      .filter((item) => !item.done)
+      .flatMap((item) => {
+        const task = tasks.find((t) => t.id === item.taskId);
+        return task && !task.done && task.plannedDate === item.planned ? [{ taskId: item.taskId, title: task.title, course: task.course, planned: item.planned }] : [];
+      });
+  }
+
+  function closeWeek() {
+    if (!closing) return;
+    const week = closing;
+    setClosedWeeks((all) => [...all.filter((item) => item.start !== week.start), week]);
+    setClosing(null);
+    toast("Week closed", { description: "Its plan and completion are saved in history." });
+    window.setTimeout(() => document.querySelector<HTMLElement>("main h1")?.focus(), 300);
+  }
+
+  function carryOver(moves: { taskId: string; date: string }[]) {
+    setTasks((all) => all.map((task) => {
+      const move = moves.find((item) => item.taskId === task.id);
+      return move ? { ...task, plannedDate: move.date } : task;
+    }));
+    setCarrying(null);
+    toast(moves.length === 1 ? "1 task carried over" : `${moves.length} tasks carried over`, { description: "The closed week still counts them as missed." });
+    window.setTimeout(() => document.querySelector<HTMLElement>("main h1")?.focus(), 300);
+  }
+
   function updateTask(id: string, change: Partial<Task>) {
     setTasks((all) => all.map((task) => (task.id === id ? { ...task, ...change } : task)));
   }
@@ -104,16 +166,26 @@ export function App() {
     if (!active) return;
     const seconds = Math.min(active.estimate, Math.round(elapsedOf(active, Date.now())));
     setSavedFocus((total) => total + seconds);
-    saveSession(active.taskId, seconds);
+    saveSession(active.taskId, seconds, active.estimate);
     setSession({ ...active, banked: seconds, since: null, finished: { seconds, early } });
   }
 
-  function saveSession(taskId: string, seconds: number) {
+  /** Saves a session and its tree: mature when it reached its planned time, otherwise unfinished. */
+  function saveSession(taskId: string, seconds: number, planned: number) {
     if (seconds <= 0) return;
     const task = tasks.find((item) => item.id === taskId);
     setSavedSessions((all) => [
       ...all,
-      { id: `l${Date.now()}`, title: task?.title ?? "Task", course: task?.course ?? "", date: TODAY, seconds },
+      {
+        id: `l${Date.now()}`,
+        title: task?.title ?? "Task",
+        course: task?.course ?? "",
+        date: TODAY,
+        seconds,
+        planned,
+        outcome: seconds >= planned ? "mature" : "unfinished",
+        treeKey: taskId,
+      },
     ]);
   }
 
@@ -122,7 +194,7 @@ export function App() {
     if (!active) return;
     const seconds = Math.round(elapsedOf(active, Date.now()));
     setSavedFocus((total) => total + seconds);
-    saveSession(active.taskId, seconds);
+    saveSession(active.taskId, seconds, active.estimate);
     setSession(null);
   }
 
@@ -273,12 +345,35 @@ export function App() {
             <Stats
               state={state}
               tasks={shownTasks}
-              sessions={state === "empty" ? savedSessions : [...HISTORY_SESSIONS, ...savedSessions]}
+              sessions={(state === "empty" ? savedSessions : [...HISTORY_SESSIONS, ...savedSessions]).map((item) => corrected(item, corrections[item.id]))}
+              closedWeeks={shownClosed}
+              onCorrect={(id, fix) => {
+                const saved = [...HISTORY_SESSIONS, ...savedSessions].find((item) => item.id === id);
+                if (!saved) return;
+                const restored = fix.seconds === saved.seconds;
+                setCorrections(({ [id]: _old, ...rest }) => (restored ? rest : { ...rest, [id]: fix }));
+                toast(restored ? "Session time restored" : "Session time corrected", {
+                  description: `${saved.title} · ${duration(fix.seconds)}`,
+                });
+              }}
               liveSeconds={active ? elapsed : 0}
               liveCourse={active ? (tasks.find((task) => task.id === active.taskId)?.course ?? null) : null}
+              growing={
+                active && elapsed > 0
+                  ? {
+                      title: tasks.find((task) => task.id === active.taskId)?.title ?? "Task",
+                      course: tasks.find((task) => task.id === active.taskId)?.course ?? "",
+                      seconds: Math.round(elapsed),
+                      planned: active.estimate,
+                      treeKey: active.taskId,
+                    }
+                  : null
+              }
               projects={projectsOf(tasks)}
               filter={statsFilter}
               onFilter={setStatsFilter}
+              view={statsView}
+              onView={setStatsView}
               onGoToday={() => {
                 setPlanView("today");
                 go("plan");
@@ -341,6 +436,14 @@ export function App() {
               }}
               onSelectDay={setWeekDay}
               onComplete={complete}
+              onReorder={reorder}
+              onEdit={openEditor}
+              closed={closedOf(weekStart)}
+              canClose={!closedOf(weekStart) && addDays(weekStart, 6) < TODAY}
+              lastWeekOpen={state !== "empty" && !closedOf(LAST_WEEK_START)}
+              carryCount={carryCandidates(weekStart).length}
+              onEndWeek={() => setClosing(snapshotWeek(shownTasks, weekStart))}
+              onCarry={() => setCarrying(weekStart)}
               onRetry={() => changeState("sample")}
             />
           ) : (
@@ -361,6 +464,8 @@ export function App() {
               }}
               onOpenTimer={() => go("track")}
               onComplete={complete}
+              onReorder={reorder}
+              onEdit={openEditor}
               onMoveToToday={(id) => {
                 const before = tasks.find((task) => task.id === id)?.plannedDate;
                 updateTask(id, { plannedDate: TODAY });
@@ -405,6 +510,11 @@ export function App() {
         onClose={closeEditor}
         onDiscardDraft={() => setDrafts(({ [draftKey(editing.initial)]: _gone, ...rest }) => rest)}
       />
+      <EndWeekDialog preview={closing} onConfirm={closeWeek} onClose={() => setClosing(null)} />
+      <CarryoverDialog week={carrying} candidates={carrying ? carryCandidates(carrying) : []} onApply={carryOver} onClose={() => setCarrying(null)} />
+      <p className="sr-only" role="status">
+        {orderNote}
+      </p>
       <GlassToaster aria-label="Notifications" />
     </>
   );
