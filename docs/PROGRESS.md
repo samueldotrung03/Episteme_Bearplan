@@ -4,6 +4,280 @@ Updated December 9, 2026. Read [AGENTS.md](../AGENTS.md) before resuming.
 Finished work and evidence are in [COMPLETED.md](COMPLETED.md); this file is the
 single current handoff.
 
+## Second prototype: Liquid Glass atelier look (Dec 10, Claude, on `atelier-prototype`, pull request 1)
+
+**Decision (Dec 11, the user, after the side-by-side comparison):** “I want the Atelier — the one that we have been working on since yesterday.” BearPlans adopts the atelier look from this prototype: daylight canvas, lapis accent, sepia notes, Inter (with IM Fell English for short notes), the sky scene, and its dark “atelier at night”, over BearPlans' warm-paper / pine / gilt / Geist palette. Not yet applied to `frontend/`: carrying it into the live app is separate, not-yet-authorized work. The two fixes the comparison found are done in the prototype (Dec 11, committed, “Yes, fix both”): the sketch layer is masked to the empty margin beside the 1080px content column and fades out before it, so nothing sits behind cards, controls or text (at 1280px only its edge shows; on wide windows the whole drawing sits in the margin; narrow windows have none). Page headings are 40px (30px on phones), up from 26px / 22px. Checked at 1280, 1680, 768 and 375. Found while checking: at tablet width the top bar was 849px on a 768px window (six tabs, the concept tag and the gear); the tag now hides below 900px, as it already did on phones, since the footer says the same.
+
+A separate, design-only React project at `prototypes/liquid-glass-atelier/`, made for the palette decision (now decided, above). It is compared with the Dec 8 Codex/Terra prototype in BearPlans' Atelier look (`~/.codex/visualizations/2026/12/09/01a2582e-…/`). Nothing in `frontend/` changed.
+
+The first version was built from an older copy of the `design-liquid-glass-atelier` skill. The user updated the skill on claude.ai (cloud 00:27 PST, Dec 10). Once the new copy reached this computer (SKILL.md 9429 bytes, 01:26:50, “Design or restyle an app (feature-first) or a landing page”), the old folder was deleted and the prototype was rebuilt from scratch with `design-liquid-glass-setup` and the updated skill in app mode. [Setup record](../prototypes/liquid-glass-atelier/LIQUID_GLASS.md).
+
+- **Setup:** the kit was copied from the local clone at `476bd84` (`diff -r` shows only the added MIT `LICENSE`). Packages are pinned exactly, with the same versions as before. Preview: `atelier-prototype` (port 5180).
+- **Shared:** a pale sky with slow clouds and a sepia sketch layer on the right. GlassTabs Feed / Plan sit in the top bar, and at the bottom on phones. The label “Concept · nothing is saved” is shown. A footer strip switches each screen between Sample week, First use, Loading and Error.
+- **Feed:** plain lists for “Earlier this week, not done” and “Needs review” (Due today, Due Friday, Was due Wednesday; unplanned items say “Not planned yet”). A planned item opens Plan › Today with focus on that task. The focal GlassCard holds Sync (a lapis GlassActionButton). Sync adds one sample item and lists results per source. In the Error state, Sync fails and says so.
+- **Plan › Today:** the streak card (the focal GlassCard) shows the streak, minutes against a 60 min goal, and the last seven days. Below it: events, then tasks with a kit Checkbox and Start/Stop. A timer runs, and Stop adds the time to the streak minutes and shows a toast. Then “Earlier this week, not done” with Move to today. Complete and Move show a toast with Undo.
+
+Checks: `npm run build` passed (`tsc --noEmit && vite build`). In the browser pane at 1440×900 and 390×844 there was no sideways scroll on either screen. These worked: Sync (success and failure), Retry, Feed item → Today, Start → Stop, complete, Move to today, Undo, and all four states. Keyboard: the lapis focus ring showed on tabs, buttons and checkboxes. Focus stayed on the button when Start became Stop, on the checkbox after complete, and on the tabs when arrowing between them. It followed the task after Move to today, and returned to the row after an Undo from a toast (F6 → Tab → Enter). There were no console or server errors. Reduced motion: the pane runs with reduced motion on. Clouds and the screen fade were still, and the meter had no transition, as the CSS intends. The cloud drift and screen fade with reduced motion off were **not** observed. Not checked: the no-WebGL fallback and other browsers. Left out on purpose: reordering, Week and Track. The visible text is waiting for the user's review.
+
+**Dec 10, second pass (Claude).** The user said the rebuild “actually looks good”. They asked to fix their annotations and keep going with the next step. The notes on the brand caption (“an atelier concept”) and the Feed subtitle (“What to look at this week.”) said “no need”, so both lines were removed. The Sync label sat off-centre because the kit pads the label 20px on the left but only ~15px before the droplet. The kit file stays untouched; `className="!pl-4"` on the Feed's GlassActionButton evens it out.
+
+Next step built: Week and Track, the old prototype's remaining core screens (Dec 8 brief).
+
+- **Navigation:** Feed / Plan / Track. Plan has a Today / Week GlassTabs switch in its screen head.
+- **Week** (`src/screens/Week.tsx`): the heading shows the full date range (“December 7 – 13, 2026”), with a cross-month format in `weekRange`. A GlassButtonGroup has previous week, This week and next week. Seven plain day columns show “Due” deadlines (sepia) apart from the planned tasks (Checkbox). Today is marked, and a day where everything is done says “all done”. At 900px or less, a GlassTabs day picker shows one day at a time. A Feed item planned on another day opens that weekday in Week with focus on the task.
+- **Track** (`src/screens/Track.tsx`): Start in Today opens Track. It counts down from the task's estimate (new `estimateMin` sample field) and shows the time as text plus a lapis ring. It has Pause / Resume and Finish early, and ends by itself at zero (“Time is up”). The finished state shows the focused time with Mark complete and Back to Today. The time counts toward the streak minutes. Today's row for the running task shows the time left and “Open timer”. With no session, Track says how to start one.
+- **Sample data:** five more tasks across the week, including one long title.
+
+Checks: `npm run build` passed (the only warning is the >500 kB bundle). `diff -r` against the kit clone still shows only `LICENSE`. In the browser pane at 1440×900 and 390×844 there was no sideways scroll. These flows worked:
+- Feed → Week on the right day, with focus on the task.
+- Start → Pause (the time holds) → Resume (it ticks) → Finish early → Mark complete → Back to Today, with focus on the task.
+- First use, Loading and Error on Week and Track.
+
+Focus followed each Track step; a one-frame delay was needed after Mark complete. There were no console errors. The pane's reduced motion was **off** this time, so the countdown ring and clouds were seen moving. The reduced-motion rules for the ring were added but not watched. Not checked: the no-WebGL fallback and other browsers. Still left out: reordering, Stats and Assistant.
+
+The user approved the Week and Track text on Dec 10 (“Text is fine”). It was committed and pushed as `6aae8ba` on `atelier-prototype` ([pull request 1](https://github.com/samueldotrung03/Episteme_Bearplan/pull/1)).
+
+**Dec 10, third pass (Claude, committed on `atelier-prototype`).** The user said “continue”, so I built the next part of the old prototype: Projects, the task editor and Done.
+
+- **Projects** (`src/screens/Projects.tsx`): a fourth main tab. It has Active / Done GlassTabs and a lapis “Add task” button.
+  - Active lists open tasks by project. Each row has a Checkbox to complete it and an Edit button. Rows show the planned day, the deadline and the estimate.
+  - Done shows finished tasks by project, then by planned week, newest week first (“This week · December 7 – 13, 2026”). Each has a Reopen button, with an Undo toast.
+- **Task editor** (`src/screens/TaskEditor.tsx`): one kit GlassDialog for adding and editing. It saves the title, project, estimate, planned day and deadline together.
+  - Checks:
+    - A title is required.
+    - A project must be chosen.
+    - The estimate must be 5–240 min, in steps of 5.
+    - The planned day can't be after the deadline: “Plan it earlier, or move the deadline.”
+  - Closing with changes keeps them as a draft, with a toast. Opening the task again brings the draft back, with “Start over”.
+  - Save is lapis, set through `className="!bg-lapis"` on the kit's solid Close.
+- **Sample data:** three tasks finished last week, for Done.
+- **First use:** a task added in First use now shows there.
+- **Add task:** off while Loading or Error.
+
+Checks: `tsc` is clean and `npm run build` passed. `diff -r` with the kit clone still shows only `LICENSE`. In the browser pane at 1440 and 390 px there was no sideways scroll; the four bottom tabs fit, and the editor fits a phone.
+- These worked: every check, Save then Add with focus on the new row, the edit draft after Cancel and after Escape, Start over, Reopen, and the First use, Loading and Error states.
+- Focus goes back to Edit after Cancel.
+- After a fresh load there were no console errors. The “Invalid hook call” errors listed are from the load where Vite first bundled the dialog packages.
+- Not checked: keyboard-only use of the selects, no-WebGL and other browsers.
+
+The user approved the Projects and editor text on Dec 10 (“Text is fine”).
+
+**Dec 10, Feed fix (Claude, committed on `atelier-prototype`).** The user found that unplanned Needs review items (“Not planned yet”) did nothing when clicked. They were plain text, because they had no day to open. At the user's choice (“Yes, open editor”), they now open the task editor to pick a planned day. After Save, focus returns to the Feed item, which now opens its day in Plan. Checked in the browser pane with Reading response 4: Feed → editor → Tuesday 8 → Save, then Feed → Plan › Week with focus on the task. `tsc` and the build pass.
+
+**Dec 10, steps (Claude, committed on `atelier-prototype`).** The user said “continue”. The Dec 8 prototype's last piece missing here was larger tasks made of steps (“derived parent completion/reopening”). The atelier skill keeps daylight as the default and allows a dark scene only when the user asks, so dark mode was not built.
+
+- **Sample:** “Final project plan” (Intro Psychology, due Fri Dec 18) has four steps; the long-title task is now one of them.
+- **Projects › Active:**
+  - A larger task shows “1 of 4 steps done” with a thin lapis progress bar, and its open steps indented under it.
+  - Finished steps fold into “1 done step”.
+  - It has “Add step” and “Edit” buttons. On a phone, the buttons sit under the title.
+- **Completion:** a larger task is done exactly when every step is (`withParents` in `data.ts`). Completing the last step shows “Final project plan is complete · All 4 steps are done.” Undo, or reopening any step, reopens it.
+- **Projects › Done:** lists steps with “Step of Final project plan”. The open/done counts are steps and single tasks, not larger tasks.
+- **Editor:**
+  - New/Edit Step: the project is locked to the larger task's.
+  - A larger task hides the estimate and planned day.
+  - A date outside this week (Dec 18) is kept and shown as “Friday, December 18” instead of being lost.
+
+Checks: `tsc` and `npm run build` passed. `diff -r` still shows only `LICENSE`. Browser pane at 1440 and 390 px, with no sideways scroll:
+- These worked: completing the last step completes the larger task, Undo and reopening a step reopen it, Add step (focus on the new step), and the larger-task editor.
+- Focus goes back to Edit after Cancel, and the two buttons are 8 px apart.
+- No console errors.
+- Not checked: keyboard-only use of the selects, no-WebGL and other browsers.
+
+**Toast motion (Dec 10).** The user first asked for a toast half the size and shown about 4 s. After seeing it, they asked to keep the toast's size and make only the motion smaller.
+- **Size:** the toast is the kit's default again, 360×71 px.
+- **Timing:** every toast in `App.tsx` keeps `duration: 4000`. Measured: gone about 4.3 s after the click.
+- **Motion** (`src/toast-motion.ts`): it sets the kit's own exported tuning objects once, so no kit file changes. Only the toaster uses `GATHER` in this app; `glass-sweep` is not used.
+  - `ARRIVE`: grows from 0.9 instead of 0.8, haze 20 instead of 40.
+  - `GATHER`: reach 0.8, pull 0.08, haze 8, crest 11, trough 4, wake 7, split 1. That is about half of each.
+  - Measured: it grows from 324px to 363px, then settles at 360px.
+
+**Closing a larger task by hand (Dec 10).** At the user's request, a larger task in Projects has a checkbox.
+- **Asking first:** checking it, while any step is still open, opens a kit alert dialog: “Complete Final project plan?” · “Its 3 open steps will be completed too:” with the open steps listed, then Cancel and Complete All. The main action is lapis, and focus starts on Cancel.
+- **Cancel or Escape:** the box unticks, nothing changes, and focus goes back to the box. The box shows ticked while the question is open, which also resets the kit Checkbox: it only resyncs when its prop changes.
+- **Complete All:** completes exactly those steps, and so the larger task, and ends a running timer on one of them. It shows the toast “Final project plan is complete · Its 3 open steps were completed too.” with Undo, and focus moves to the project's heading.
+- **Undo:** reopens exactly those steps and focuses the box.
+- Checked in the browser pane at 1440 and 390px: Cancel, Escape, Complete All and Undo; counts went 11 open → 8 → 11. No sideways scroll. Build passes; kit unchanged.
+
+**Stats (Dec 10, Claude, committed on `atelier-prototype`).** The user approved everything so far and said “continue”. Everything the Dec 8 prototype had is covered, so this builds the live app's next core screen, in a simpler form. The tabs are now Feed / Plan / Track / Projects / Stats; all five fit on a phone (341px).
+
+- **Stats** (`src/screens/Stats.tsx`): This week / Last week GlassTabs, with the date range under the heading.
+- **Summary card** (the focal GlassCard): “Focused this week 4 h 25 min” · Goal met “3 of 4 days” · Tasks done “5 of 14 planned” · Streak “4 days”. Last week has no streak.
+- **Focus per day:** seven lapis bars, with today's bar full lapis. Each bar shows its minutes as text, and a dashed sepia line marks the 60 min goal, measured exactly at 60 min. The caption reads “the line marks the 60 min daily goal”. Bars rise once on entry, and stay still under reduced motion.
+- **Sessions:** saved sessions by day, newest first.
+- **Sample data:** `SAMPLE_SESSIONS` covers Nov 30 – Dec 13. The daily totals match the existing streak and Today's 38 min.
+- **Live sessions:** a session finished or ended in Track is added to the sessions and to today's bar. A running timer counts toward today.
+- **States:**
+  - First use: “No focus saved yet. Start a timer on Today, and each day’s minutes show here.” with Go to Today.
+  - Loading: skeleton.
+  - Error: “Stats can’t be read right now. Your saved focus is safe.” with Retry.
+
+Checks: `tsc` and build pass; the kit is unchanged. Browser pane at 1440 and 390px: no sideways scroll, both ranges, Track → Stats (sessions 8 → 9), and all four states. Go to Today worked. No new console errors.
+
+**Stats, second pass (same day).** The user asked for three changes:
+- **Filters:** a filter area with Time and Project replaces the week tabs.
+  - Time is a GlassSelect: This week, Last week, This month, This year, Manual. Manual shows From and To GlassDateReels (`mode="date"`, Jan 1 – today), side by side on a phone too.
+  - A start after the end shows “The start date is after the end date. Move one of them.” and hides the stats until fixed.
+  - Project is a GlassMenu with checkbox items: All projects, then each project; one or several can be ticked. Ticking every project is the same as All, and none shows “No project is chosen. Choose one or more projects, or All projects.” The streak shows only for All projects and a range that includes today.
+- **Sessions:** each day is folded by default (`details`), and shows “Wednesday, Dec 9 · 2 sessions · 1 h 30 min”. Long ranges show 14 days, then “Show 14 more days” · “14 of 238 days shown”.
+- **Bars:** they fade from solid lapis at the base to clear at the top, with a fine white top edge and a light blur. Today is the strongest, and days that met the goal are a little stronger.
+- **Chart:** up to 31 days, one bar a day; numbers are shown up to 14 bars, and longer ranges label every 5th day. Longer than a month, “Average focus a day, by month”, with the same 60 min goal line.
+- **Sample history:** made-up sessions from Jan 5 to Nov 29, with quieter breaks in March and the summer, generated the same way each time (`HISTORY_SESSIONS`). The exact week samples are unchanged.
+
+Checked in the browser pane at 1440 and 390px, with no sideways scroll:
+- All five Time options, Manual from the keyboard, and the error and its recovery.
+- Project: one, two, All, none; focus goes into the menu and back to its button on Escape.
+- Days fold and open, Show more works, and the First use, Loading and Error states.
+- No new console errors. Build passes; kit unchanged.
+
+**Stats, third pass (same day).** The user asked for three refinements:
+- **Manual has an exit.** Choosing Manual opens a draft: From and To wheels with Cancel and Apply. Cancel goes back to the range you had (for example Last week), with focus on Time. Apply sets the range, and the wheels fold into one line, “December 1 – 10, 2026 · Change dates”. Apply is off while the start is after the end. Stats only change on Apply.
+- **The Project button stays visible.** The kit's GlassMenu turns its button into the menu by design, so Project is now built the kit's documented “Your own popup” way. It uses UI SDK `Menu` parts with `GlassPopupAnchor`/`GlassPopupSurface` and the kit's `GlassMenuCheckboxItem`. The list stretches out 12px under the button, as the Time select's does, at the same width and look. The button keeps showing “All projects” (or “Linear Algebra”, “4 projects”), and focus goes into the list and back to the button on Escape.
+- **Bars are ink black.** They fade the same way, from solid at the base to clear at the top. Today is the strongest; its label is now ink bold instead of lapis.
+
+Checked in the browser pane at 1440 and 390px: Cancel, Apply, Change dates then Cancel, and project ticks (one, all, none). No sideways scroll. No new console errors. Build passes; kit unchanged.
+
+**Stats, fourth pass (Dec 10).** The user asked for three additions:
+- **Sessions folds as a whole.** The section starts as one 40px line, “Sessions · 360 on 238 days”. Opening it shows the days, still folded each.
+- **Top projects.** A new panel between the chart and Sessions lists each project in the range and filter, most time first. Each row shows time spent, a thin ink bar for its share of all focus, and “23% of focus · 2 of 3 tasks done · 67% complete” (or “No tasks planned”).
+- **Completion rate.** The summary card adds “Completion rate”, which is tasks done ÷ planned (for example 47% this year). It is hidden when nothing was planned.
+
+Checked at 1440 and 390px: this week and this year, Spanish 2 alone (100% of focus), and the Sessions summary takes keyboard focus. No sideways scroll and no new console errors. Build passes; kit unchanged.
+
+**Forest (Dec 10, Claude, committed on `atelier-prototype`).** Stats has Dashboard / Forest GlassTabs. The first sepia-sketch trees didn't look good to the user, who pointed to [Forest Focus](https://github.com/Sriram-Nambiar/forest-productivity) and asked to apply its forest model and growing system. The drawings and code are our own, written after studying theirs; the repo has no license file, though its README says MIT.
+- **Growing system (`src/trees.tsx`).** A tree grows with the share of the planned time focused: seed under ⅓, sprout under ⅔, sapling until the end, then mature. This follows their seed/small/medium/full thresholds. Stopping early leaves the tree unfinished, bare and faded at the stage it reached; it is never mature. That matches the live app's saved outcomes, `mature` and `unfinished`, and uses the live app's calm word rather than their “died”.
+- **Data.** Sessions now carry `planned`, `outcome` and `treeKey`. Three sample sessions this week and last, and about one in ten earlier ones, stopped early. Track's Finish early and a quiet settle save an unfinished tree; reaching the planned time saves a mature one.
+- **Tree library.** Oak, Pine, Birch and Cherry, drawn in their layered style: a filled canopy, dark at the back to light at the front, with a soft highlight, a ground shadow and shade on the right. Saplings are the grown tree at 60%. Each species is picked steadily from its task.
+- **Departure from the atelier palette.** Leaves are muted greens, and Cherry is a muted pink. The user asked for this look.
+- **Forest layout (their canvas).** Trees stand in rows on a meadow; back rows are smaller and overlap, and the newest are in front. 24 trees or fewer are drawn large. The tally reads “6 mature · 2 unfinished · 1 growing now”.
+- **Growing now.** The running session's tree shows in the forest with a gentle 4 s breathe, still under reduced motion. It also grows inside the Track dial above the time. When the session ends, the copy says “A mature oak joins your forest.” or “An unfinished cherry seed joins your forest.”
+
+Checked at 1440 and 390px: This week (8), This year (360, one view without scrolling), selection details, Start → seed in the dial → growing now in Forest → Finish early → unfinished seed. No sideways scroll and no new console errors. Build passes; kit unchanged. Not watched: the dial tree reaching sprout, sapling and mature in real time (it uses the same drawings as the forest).
+
+**Reordering (Dec 10, Claude, committed on `atelier-prototype`).** The user approved the Forest (“Looks good”, “everything looks good now, you can continue”). Reordering was the next piece the live app has and this prototype didn't. Each open task on Today has an Earlier / Later GlassButtonGroup (arrow icons that reveal their word), placed before Start. Alt + ↑ / ↓ on a task row does the same on Today and in Week. Order is shared: Week shows the day in Today's order. Only open tasks move; done tasks keep their place. The first open task gets the full-lapis Start, so the order decides what to start next. A hidden status line reads, for example, “Problem set 6, questions 1 to 4 moved later, now 2 of 4”. Focus stays on the button, or on the checkbox for Alt + arrows. On a phone the buttons sit under the task. A caption about the order and the shortcut was tried and removed at the user's note (“no need”): shortcuts will be listed in Settings, not under each feature. Files: `src/reorder.ts` (new), `App.tsx`, `screens/Today.tsx`, `screens/Week.tsx` and `styles.css`.
+
+Checked at desktop and 375px: Later by click, then Alt+↓ twice to the end (Later is disabled there and keeps focus), and Alt+↑ in Week. No sideways scroll; at first the phone Start ran past the card edge because of an older `margin-left`, now fixed. No console errors; build passes; kit unchanged. Not checked: screen-reader output, and drag to reorder (not built).
+
+**Session corrections (Dec 10, Claude, committed on `atelier-prototype`).** The user approved reordering after removing its caption (“you are solid to move on for next part”). Following the live app's rules in AGENTS.md, each session in Stats › Sessions has a Correct button that opens “Correct Session Time”. It requires a reason, and the time can only be lowered, or brought back up to what the timer saved, never above it. A live preview shows the session's change, the day's total and, when it changes, the tree (“Its tree changes from Cherry, mature to Cherry, unfinished sprout”). Saving updates every Stats total, Top projects and the Forest. A corrected row reads “Linear Algebra · corrected from 25 min”. Bringing the time back to the saved value removes the correction (toast “Session time restored”); there is no Undo, since the live app reverses one correction with another. Not modelled: the streak (its sample days are fixed), an audit list of past corrections, and coins. Files: `screens/CorrectSession.tsx` (new), `data.ts` (`Correction`, `corrected()`), `App.tsx`, `screens/Stats.tsx` and `styles.css`.
+
+Checked at desktop and 375px: correct 25 → 15 min (day 38 → 28 min, Linear Algebra 1 h 08 → 58 min, tree unfinished sprout, tally 5 mature · 3 unfinished), an empty reason is blocked, 40 or 90 min shows “A correction can't add time…”, and restoring to 25 min is back to normal. Escape and Save return focus to the row's Correct button. No console errors; build passes; kit unchanged.
+
+**Plan refinements (Dec 10, Claude, committed on `atelier-prototype`; the user's three notes).**
+1. Focus ring: a page-wide `:focus-visible` rule drew the lapis ring on the bare input inside the kit's text fields, which is shorter and taller-looking than the pill. It now goes around the whole glass field (`:has(> input[data-slot="input"]:focus-visible)`). The kit is unchanged.
+2. Task titles in Today and Week open the task editor, as Needs review does. Hovering underlines the title, and only the box checks the task. New `screens/TaskCheck.tsx`; the kit Checkbox keeps its label for screen readers, hidden on screen.
+3. The Today / Week switch sits level with the date title in both views; in Week the week buttons (‹ This week ›) go under it. Wider than 640px only; the phone layout is unchanged.
+
+Checked: the switch is in the same place in Today and Week; clicking “Study for the Spanish quiz” opens Edit Task and leaves its box unchecked; the ring fits the Estimate field. No console errors; build passes; kit unchanged.
+
+Top projects now shows each project's rank (1, 2, 3…) in a column on the left, from a CSS counter on the ordered list (user's note, Dec 10).
+
+**Closed weeks (Dec 10, Claude, committed on `atelier-prototype`).** The user approved the earlier notes (“these looks good, you can move on to next step”). This is a simpler form of the live app's End Week, closed-week history, carryover and Stats “By closed week” (`frontend/src/WeekActions.tsx`, `WeeklyPlanner.tsx`, `Statistics.tsx`).
+- Sample data: every week from January 5 up to November 23 is already closed (generated). Last week (Nov 30 – Dec 6) has ended but is still open, with two new unfinished tasks: p4 “Reading response 3” and p5 “Conjugation drills, unit 4”. “Earlier this week, not done” in Today and Feed now counts only this week.
+- Week: this week shows “Last week is still open.” with Review Last Week. An ended open week shows “This week has ended. Close it to save its plan and completion as history.” with End Week, which opens “Review Before Closing” (range, X of Y complete, each task with its day and state, a note, then Cancel / Close Week). A closed week shows its saved plan read-only (no checkboxes), headed “Closed · 3 of 5 complete”, with the badge “Closed week · read-only history”. While unfinished work is still planned there, it shows “2 unfinished tasks can move to next week.” with Carry Over.
+- Carry Unfinished Work: each task, ticked by default, moves to the same weekday in the following week (“to Tue 8”). The button reads “Carry 2 Tasks”. The closed week keeps counting them as missed. There's no date choice (the live app has one).
+- Stats: a folded “By closed week” table (Week, Focus, Done, Missed, and an “All closed weeks” total), filtered by the time and project filters, with the caption “missed counts planned work still unfinished when its week closed, even if it was carried over and finished later”.
+- Files: `screens/WeekClose.tsx` (new), `data.ts` (`ClosedWeek`, `snapshotWeek`, `SAMPLE_CLOSED_WEEKS`, `LAST_WEEK_START`), `App.tsx`, `screens/Week.tsx`, `screens/Today.tsx`, `screens/Stats.tsx` and `styles.css`.
+
+Checked: Review Last Week → End Week → review → Close Week (toast “Week closed”) → read-only week → Carry Over with one task unticked → “1 task carried over”. Reading response 3 now shows on Tue 8, and the closed week still lists it as Unfinished. Stats This year: 48 closed weeks, with Nov 30 – Dec 6 at 3 of 5 and 2 missed. At 375px there's no sideways scroll, and numbers no longer wrap. No console errors; build passes; kit unchanged. Not checked: focus order inside the two dialogs with a keyboard, and the First use state.
+
+Committed and pushed as `2dd7fe2` (Forest, reordering, corrections, the Plan fixes, Top projects ranks and closed weeks).
+
+**Drag to reorder (Dec 11, committed).** The user said “everything good now, you can keep going”. With a mouse, an open task in Today or Week can be dragged: a lapis line shows where it lands within its day. In Week (seven columns) it can be dropped on another day, which lights up with a dashed outline and plans the task there. A move to another day shows the toast “Moved to {weekday}” with Undo, which puts the task back on its day and in its place. Done tasks don't drag, and closed weeks take no drops. On touch screens, Earlier / Later remain the way to reorder (native drag needs a mouse). Files: `reorder.ts` (`dragSource`, `dropOnTask`, `dropOnDay`), `App.tsx` (`moveTask`), `screens/Today.tsx`, `screens/Week.tsx` and `styles.css`.
+
+Checked with scripted drag events (the test tool's mouse drag doesn't start native drag): within Thursday, Email my lab partner moved to the top; Read the chapter 6 notes moved to Sunday; Draft the essay outline moved to Friday, then Undo put it back in its place with focus on it. No console errors; build passes; kit unchanged. Not checked by hand: a real mouse drag, which the user should try.
+
+**Closed-week fixes (Dec 11, committed, the user's notes).**
+1. The carryover checkboxes were clipped on the left. The list's scroll box cut off the glass boxes, which reach a little past their row. The list now has 8px of room on each side.
+2. Stats for last week showed “3 of 3 planned” after carryover, since it counted the tasks as they are now and two had moved out. Stats now counts a closed week from its saved history and open weeks from the live tasks, in the summary and Top projects, so last week stays “3 of 5 planned · 60%”. The review list in End Week is also sorted by day now.
+
+Checked: close last week → carry both → Stats › Last week shows 3 of 5 planned and a 60% completion rate; the checkboxes show in full. Build passes; kit unchanged.
+
+**Missed deadline rate (Dec 11, committed, the user's request).** Each Top projects row ends with “· Missed deadline rate 20%”, or “No deadlines passed”. It counts deadlines in the chosen days that have passed (before today) while the task was not done: closed weeks as saved at closing (snapshots now keep each task's deadline; about half the sample history has one), and open weeks from the live tasks. There's no completion date yet, so a task that's done now counts as on time. New caption: “the missed deadline rate counts deadlines in these days that passed while the task was still not done”. Checked: This year gives 16 / 25 / 14 / 20 / 20%; This week shows Intro Psychology at 100% (Reading response 4, due Wednesday). Build passes; kit unchanged.
+
+**Deadline-only rate and manual dates pop-up (Dec 11, committed, the user's notes).**
+- The user pointed out that missing a planned day is not missing a deadline. The rate (`deadlineWork` in `Stats.tsx`) now looks only at deadlines. Each task whose deadline fell in the chosen days and has passed counts once. It's missed if still open, or checked off after its deadline. Tasks now record `doneOn` when checked off; sample tasks have none and count as on time. Closed-week history counts only for items with no live task left, and only when the deadline fell inside that week, so the state saved at closing comes after the deadline. The planned day plays no part. A caption explaining it was removed at the user's note (“no need”).
+- Manual dates now open in a small pop-up (UI SDK Popover anchored to the Time box, with a GlassCard inside) instead of expanding the filters panel. The panel stays 109px tall. The pop-up starts on the range you were viewing. Escape, Cancel and Apply close it and return focus to the Time box. Once applied, the one-line “December 1 – 10, 2026 · Change dates” stays under the filters.
+
+Checked: Manual → pop-up over the page → Apply → summary; Change dates → Escape → focus on Time. Checking off Reading response 4 (due Wednesday) today keeps Intro Psychology at 100% missed. Build passes; kit unchanged; no console errors on a fresh load.
+
+**Assistant (Dec 11, committed).** A sixth tab, Assistant, modelled on the live app's local assistant but answered by a sample model (`src/assistant.ts`) that reads the prototype's own plan; no network, no model.
+- It understands: what's due this week, what to do next (offers to start a focus session), focus time this week, moving a task to a day, and marking a task done. Anything else gets a short note on what it can do.
+- Changes come as proposal cards with Dismiss / Apply; nothing changes until Apply. Applied moves and completions have Undo; a started timer points to Track instead. A card whose task changed since (done or gone) refuses: “This task changed since the suggestion, so nothing was applied. Ask again.”
+- A missing detail becomes a question with choices (for example which day, or which task). Stop (or Esc) ends an answer with “Stopped. Nothing was changed.” Every reply ends with “Read only” or “Changes wait for Apply”.
+- The chat lives in App, so it survives switching tabs; New Chat clears it. Loading and Error states have their own lines; the question box is disabled in both.
+- Files: `src/assistant.ts`, `src/screens/Assistant.tsx`, App wiring, `.ask-*` styles.
+
+Checked in the browser: the empty state with four examples; move to Friday → Apply → the task is on Friday in Week → Undo; “Move the lab report figures” → Which day? → Saturday → proposal; Stop; focus, due and fallback answers; What should I do next → Apply → the timer runs in Track; mark done → Apply, then the older Saturday card refuses; phone width (six tabs fit, no sideways scroll); Loading and Error. tsc and build pass; kit unchanged.
+
+**Chat history (Dec 11, committed).** The user approved the frontier sources and effort (“these looks good now, we can continue to next part”). The Assistant now has the live app's chat list: a 240px list beside the chat with New Chat, “Search chats” (GlassInput) and chats grouped Today / Previous 7 days / Previous 30 days / by month. Three sample chats come with the week (“What's due before the weekend?” today, “Spanish quiz week” two days ago, “What should I do next?” 19 days ago).
+- The first question in a new chat starts it at the top of Today; New Chat is disabled while a new chat is still empty. The open chat is highlighted and has a heading with Rename (Enter saves, Escape cancels, an empty name goes back to the first question).
+- Search looks at titles, questions and answers, shows “N results” with a snippet, or “No chats match “…”.”; Escape clears it.
+- Proposals in earlier chats show how they ended (“Applied on Tuesday.”, “Dismissed. Nothing was changed.”) with no buttons, and their line reads “Suggested a change”. Each answer now keeps the model that gave it, so switching models in Settings doesn't relabel old answers.
+- At 900px or less the list folds behind a Chats / Hide Chats button above the chat.
+- Not in the prototype: deleting chats (the live app has none either) and renaming from the list itself (only from the heading here).
+
+Checked: open a past chat; ask in it; New Chat → ask → it appears under Today with the question as its name; search with results, none and Escape; rename with Enter and Escape; phone width. tsc and build pass; kit unchanged.
+
+**Settings (Dec 11, committed).** The user said “ok next”; Settings was the one live-app screen left. A gear button (aria-label “Settings”) at the right of the top bar opens it; GlassTabs pick Connections / Assistant / Data / Shortcuts. Profile and Appearance are left out: the display name is still an open decision, and the prototype has no dark look.
+- Connections: bCourses (“Connected · following 5 courses”) and Google Calendar (“Connected · 2 calendars”), each with Connect / Disconnect through an Apple-style dialog (Cancel / verb). The connect text says the app would sign in or take a token there, and the concept connects a sample account. Toasts: “{Service} connected / disconnected”. Focus returns to the service's button.
+- It is wired: with Google Calendar off, Plan › Today's Events says “Google Calendar isn’t connected. Connect it in Settings to see your events here.”, and Feed's Sync says “Not connected. You can connect it in Settings.” (links open Connections). With bCourses off, Sync brings in nothing. Google now starts connected, which fixes the old mismatch where Today showed events while Sync said it wasn't connected.
+- Assistant: GlassSelect “Local model” (qwen3:8b, qwen3:4b); each Assistant reply now ends with the model, for example “qwen3:4b · Read only”.
+- Data: the sample folder path with Copy Path (“Path copied”).
+- Shortcuts: the list kept below, grouped Plan / Assistant / Stats › Forest / Everywhere, with keycaps.
+
+Checked: Sync → Settings link; disconnect and reconnect Google (dialog, focus, Today's line); model change shows in replies; Copy Path; the Shortcuts list; phone width (no sideways scroll). tsc and build pass; kit unchanged. Files: `screens/Settings.tsx` (new), `App.tsx`, `screens/Feed.tsx`, `screens/Today.tsx`, `screens/Assistant.tsx`, `styles.css`.
+
+**Prototype comparison (Dec 11, committed).** [Side by side with the Dec 8 Codex prototype](reviews/2026-12-11-prototype-comparison.md): Feed, Plan › Today, Track, Projects, and Dark, at 1280 × 800, with a table of differences and a recommendation (keep BearPlans' palette and Geist, bring over the atelier's glass, motion and screens, drop the sketch from behind content, larger headings). The palette decision is still the user's. The Codex prototype is served by a local `codex-dec8-prototype` entry in `.claude/launch.json` (port 5190; not committed).
+- Fixed while capturing: in Dark, kit glass on the transparent gray panels turned near-white (Earlier / Later, the chat search box), because the kit tints glass with the first background-color behind it and treats a translucent one as solid. Dark panels, the Ask box, the live bar, proposal cards and the correction preview now paint their fill as a background-image. Checked on Plan and the Assistant in Dark.
+
+**Read receipt in the Assistant (Dec 11, committed, the user's request).** Under the question waiting for its answer, a small right-aligned line reads “Sent”, then “Seen” after 250 ms (when the model picks it up), and disappears when the reply arrives, as in a messaging app (`Receipt` in `screens/Assistant.tsx`, `.ask-receipt`). Stop also removes it, since Stop writes a reply. Hidden from screen readers; “Reading your plan…” stays the spoken status. Checked by sampling every 100 ms: Sent → Seen (300 ms) → reply (700 ms).
+
+**Profile and Appearance (Dec 11, committed, the user's choice after the commit).** Settings now has six sections: Connections, Profile, Assistant, Appearance, Data, Shortcuts. On phones (≤760px) a “Section” GlassSelect replaces the tab row.
+- **Profile** follows the live app's JobProfile (`frontend/src/JobProfile.tsx`): “Used to fill job applications from the BearPlans browser extension. It stays on this laptop.” Small GlassTabs: Your details / Saved answers / Extension. Sample person “Maya Chen” (example.edu), fictional.
+  - Your details: Basics (Full name required, Preferred name, Pronouns), Contact and links (Email required and checked, Phone, LinkedIn / GitHub / Portfolio as https links), Work (Work authorization select, Earliest start date). Save Profile (lapis, enabled only with changes) and Discard Changes. The draft lives in App, so it survives switching sections and leaving Settings; other sections show “Your details have unsaved changes.” Toasts “Profile saved” / “Changes discarded”.
+  - Saved answers: three samples, Add Answer / Edit (dialog with Question and Answer; Save Answer / Save Changes), Delete with “Delete this saved answer?” (Cancel / Delete Answer). Focus returns to the row's Edit or to Add Answer.
+  - Extension: Not paired → Pair Extension shows a new token with Copy Token, Cancel / Done → “Paired · token saved on this laptop” with Replace Token and Unpair, each confirmed. A new token each time.
+- **Appearance**: GlassTabs System / Light / Dark (state only, like everything else here). Dark is `.dark` on `<html>`; System follows `prefers-color-scheme` live. The night look is “the atelier at night”: canvas #16140f, parchment ink #efe9dc, ink-soft #b8b0a0, lapis text #93adf0 (`.text-lapis` #a9bff5), main-action lapis #3d68d6 with white text, lapis-pale #222b45, sepia #c7a67f, a dim lamp upper left, darker sky, faint clouds, quieter sketch. Every hard-coded light colour in `styles.css` has a dark override (charts, forest, live bar, chats, week table, bottom nav fade). The kit's glass already follows `.dark`; the Today order group gets its own tint (kit groups default to white).
+- Phone fix found while checking: with six main sections the bottom tab bar was 448px wide on a 375px phone (since the Assistant tab). It now uses the small tab size with tighter padding (342px); under 420px the “Concept · nothing is saved” tag hides (the footer says the same).
+- Follow-up notes from the user: in Dark, panels, the Ask box, the live bar and your own chat bubbles are now transparent gray glass (white 6–10% with an 18px blur), not warm brown or blue. Stats got a 12px gap between the filters and “Focused this week” (the summary is a GlassCard, so the `.panel + .panel` spacing missed it).
+- Files: `screens/Profile.tsx` (new), `screens/Settings.tsx`, `App.tsx`, `screens/Today.tsx`, `screens/Stats.tsx`, `styles.css`.
+- Not built: the live app's “Always animate glass” switch; saving the appearance across reloads (the concept saves nothing).
+
+Checked: profile edit → unsaved note → leave Settings and back (draft kept) → bad email blocked → Save toast → Discard; answers add (empty blocked) / edit / delete; pairing, replace, unpair with focus back on Pair Extension; Dark on Settings, Plan, Stats, Assistant with the live bar; System following light and dark; phone width 375 with no sideways scroll on Settings and Profile in Dark. tsc and build pass; kit unchanged.
+
+**Live focus bar (Dec 11, committed, the user's request).** While a focus session runs, a slim frosted bar sits under the top bar on every page except Track. It reads “Focusing” (or “Paused”), the task and its course, and the time left, with Pause / Resume and Open Track, and it stays pinned at the top while you scroll. On a phone it shows the task, the time and the two buttons. If the time runs out while you're on another page, the bar goes and a notice says “Focus session complete” with Open Track. The page grid gained a row for it (`grid-template-rows: auto auto minmax(0, 1fr) auto auto`), empty when no session runs.
+- From the Assistant, Apply on “Start a … focus session” lifts the card off and flies it up into the bar's place, as a pale lapis pill that turns into the bar's shape while its words fade (720 ms, Web Animations). Then the bar fades in. With reduced motion there is no flight; the bar just appears. The card then reads “Applied. Your focus session is running in the bar at the top.”
+- Exit (the user's request): when the session ends while the bar shows (done or stopped from the Assistant, or time up), its words fade, both sides draw in toward the centre down to a 52px round pill (380 ms), then it pops: a quick swell to about 1.45× as it fades (220 ms). About 0.7 s in all. App keeps the bar's last look (`leavingBar`) so it can play this after the session is gone. Opening Track only hides the bar (the session is still running). Reduced motion: a 160 ms fade.
+- Celebration (the user's request): as the pill pops, a soft lapis ring spreads out and 22 confetti pieces (dots and short strips in lapis, pale lapis and sepia) fly out and drift down as they fade, about 1 s (`celebrate(x, y)` in `LiveBar.tsx`, `.celebrate*` styles). The layer sits on the page, so it outlasts the bar, and removes itself. It plays on every ending, stopping early included. None with reduced motion.
+- Files: `screens/LiveBar.tsx` (new: LiveSlot, LiveBar, Flight), `App.tsx`, `screens/Assistant.tsx`, `styles.css`.
+
+Checked: Apply from the Assistant (mid-flight and landed screenshots); the bar pinned at 8px when scrolling Stats; hidden on Track; Pause freezes the time, Resume continues; Open Track; time up on Feed (clock moved forward) → notice, bar gone; Today's Start → Track → Feed shows the bar; phone width. tsc and build pass; kit unchanged.
+
+**Assistant and running sessions, bug fix (Dec 11, committed, the user's report).** In the user's “What should I do next?” chat, “ok I finish it early than I thought” asked which task, and marking it done left the timer running. Then “stop the track of that task now” offered to start another task, because “now” matched the “what next” words. Fixes in `assistant.ts` and `App.tsx`:
+- The Assistant knows the running session's task: “it” / “this” in a done request means that task. The proposal reads “Mark “…” as done and end its focus session”. Apply ends the session early, as Track's Finish early does (time saved, unfinished tree), then marks the task done. Undo reopens the task: “Undone. The task is open again; its focus session stays saved.”
+- New “stop” intent, checked first: stop / end / cancel / quit, or finish with session / timer / track / focus. With a session running it proposes “End the focus session for “…” early” (no Undo; it refuses if that session already ended). With none it says “No focus session is running right now, so there's nothing to stop.” “Pause” points to the bar's pause button.
+- Applied text for both: “Applied. The focus session ended early, and its time is saved in Stats.”
+
+- Undo brings the session back (the user's request): when Apply ended a session (done, or stop, which now has Undo too), the proposal keeps `resume` (task, planned length, seconds, paused, saved record id). Undo takes the saved record and its time back out and starts the timer again where it stopped, paused if it was paused; the bar returns. Texts: “Undone. The task is open again, and its focus session is running again in the bar at the top.” / “Undone. Your focus session is running again in the bar at the top.” If a newer session is running, it keeps running: done Undo reopens the task only (“Undone. The task is open again. A newer focus session is running, so this one stays saved.”); stop Undo shows “A newer focus session is running now, so this one can't start again.” Undo during the exit motion drops the exit. Checked in the browser: time carries on (49:57 → 49:55 → ticking), paused stays paused, both newer-session cases. Not checked: the Stats total going back down.
+
+Checked by replaying the user's chat: done → bar gone, Track shows Finished early; whats next → start → stop → bar gone; stop with nothing running; Undo. Build passes; kit unchanged.
+
+**Frontier assistant sources (Dec 11, committed, the user's request, prototype only).** The user asked for Claude, ChatGPT and Gemini command-line tools as options for the Assistant. Settings › Assistant is now “Where answers come from”, with four rows: On this laptop (Ollama, with the Local model choice), Claude through Claude Code, ChatGPT through Codex CLI, and Gemini through Gemini CLI. The one in use has an “In use” badge.
+- Sample states: Claude Code “is installed and signed in” (Use); Codex CLI “is installed but not signed in. Run “codex login” in Terminal, then check again.” (Check Again signs it in); Gemini CLI “isn’t installed on this laptop. Install it, then check again.” (stays missing).
+- Choosing a frontier model asks first: “Use Claude for the Assistant?” “Your questions, and the parts of your plan they need, will go to Anthropic through Claude Code, using your own account. Changes still wait for you to apply them, and you can switch back to this laptop at any time.” Cancel / Use Claude. Switching back to the laptop needs no confirm. Toasts: “The Assistant now uses Claude” / “The Assistant uses this laptop again”.
+- The footer says where questions go. The Assistant's subtitle becomes “Claude, through Claude Code, answers from your plan. Changes wait for you to apply them.” and replies end with “Claude Code · …”.
+- Each source has its own model choice, shown under the row in use and remembered when you switch away and back: Local model (qwen3:8b, qwen3:4b); Claude model (Default (Claude Code picks), Claude Opus 5.5, Claude Sonnet 5.5, Claude Haiku 5.5); ChatGPT model (Default (Codex CLI picks), GPT-5.5, GPT-5.4, GPT-5.4 mini); Gemini model (Auto (Gemini CLI picks), Gemini 2.5 Pro, Gemini 2.5 Flash). Replies name it, for example “Claude Code · Claude Opus 5.5 · Read only”; a default shows the tool alone. After Use, focus moves to the new model box. The ChatGPT and Gemini names come from their official docs (Dec 11 search), which disagree across pages; the app should read each list from the installed tool, since what you can use depends on your account and the tool's version.
+- Each frontier source also has a “Reasoning effort” box beside its model, remembered per source: Claude (Default, Low, Medium, High, Extra high, Max), ChatGPT (Default, Low, Medium, High), Gemini (Default, Low, High, its thinking level). Under them: “More effort gives more careful answers, but they take longer and use more of your account’s usage limits. Default leaves it to {tool}.” Replies add it when chosen, for example “Claude Code · High effort · Read only”. The levels follow each tool's own setting and should also be read from the installed tool in the app. The laptop model has no effort setting.
+- **Decision for the user (live app):** AGENTS.md puts cloud models out of the current scope (“No hosting, public accounts, cloud models…”). This is a design only; building it in the live app needs the user to change that rule and to record it as a new build.
+
+Checked: Use Claude → confirm → badge, footer, subtitle and reply line; Cancel keeps the laptop; Codex Check Again; Gemini stays missing; focus returns to a sensible button each time. tsc and build pass; kit unchanged.
+
+**Settings › Shortcuts (user, Dec 10; built Dec 11):** list keyboard shortcuts there, never as captions under features. So far: Alt + ↑ / ↓ moves a task earlier or later (Today, Week); arrow keys, Home and End move between trees (Forest); F6 reaches the notifications (kit toaster); Assistant: Enter asks, Shift + Enter adds a line, Esc stops an answer. Add new shortcuts to `SHORTCUTS` in `screens/Settings.tsx`.
+
+The user approved the steps text (“looks good”).
+
+Next: the palette is decided (Atelier, see the top of this section). Every core live-app screen now has a prototype form (Settings without Profile and Appearance).
+
 ## Live whole-app UI refinement (Dec 9)
 
 Six user-owned gates block the trial or alpha. The user authorized this single coordinated live UI pass on December 9: “Override the gate limite for the whole-app UI refinemetn”. Scope: the shared app bar, appearance and reading surfaces across Feed, Plan, Track, Stats, Assistant and Settings. The shared navigation and appearance changes are implemented. [Live UI review and verification](reviews/2026-12-09-live-ui-refinement.md). Combined visual acceptance is listed under G-12.
@@ -14,7 +288,7 @@ The checkout is mid-merge with `origin/main` (job helper `ce78bde`, gilt accent 
 
 The post-merge review fixed the Profile tab selection, the Plan header at phone width, Feed's Sync action and alignment, and the design skill notes. It also synced the vendored kit to `476bd84` (`LIQUID_GLASS.md`). On the merged tree `python3 tools/check.py` passed all six steps: 408 frontend tests and 1,263 Python and browser tests passed, one skipped each. [Post-merge review](reviews/2026-12-09-post-merge-review.md) · [Earlier verification](reviews/2026-12-09-live-ui-refinement.md).
 
-Next: the user commits the merge, then the combined visual review under G-12. Open decision: whether to adopt the atelier skill's lapis, sepia and Inter look; BearPlans' own palette is kept until then.
+Next: the user commits the merge, then the combined visual review under G-12. Palette decided Dec 11: the atelier look (lapis, sepia, Inter) replaces BearPlans' own palette; the live app keeps its current palette until that change is authorized and built.
 
 ## Walkthrough navigation (Dec 9)
 
