@@ -19,7 +19,7 @@ import {
 import type { ScreenState, Session } from "../App";
 import { clock } from "./Track";
 import { Skeleton } from "./Skeleton";
-import { onReorderKey } from "../reorder";
+import { dragSource, dropOnDay, dropOnTask, onReorderKey, type Drop } from "../reorder";
 import { TaskCheck } from "./TaskCheck";
 
 export function Today({
@@ -35,7 +35,10 @@ export function Today({
   onComplete,
   onMoveToToday,
   onReorder,
+  onMove,
   onEdit,
+  calendarOn,
+  onOpenSettings,
 }: {
   state: ScreenState;
   tasks: Task[];
@@ -52,8 +55,13 @@ export function Today({
   onMoveToToday: (id: string) => void;
   /** Moves an open task one place earlier (-1) or later (1) today. */
   onReorder: (id: string, direction: -1 | 1) => void;
+  /** A task dropped in a new place by drag. */
+  onMove: (drop: Drop) => void;
   /** Opens a task in the editor. */
   onEdit: (task: Task) => void;
+  /** Google Calendar is connected in Settings. */
+  calendarOn: boolean;
+  onOpenSettings: () => void;
 }) {
   const [moved, setMoved] = useState<string | null>(null);
   const listRef = useRef<HTMLUListElement>(null);
@@ -103,6 +111,14 @@ export function Today({
               <Skeleton />
             ) : failed ? (
               <p className="muted">Events could not load.</p>
+            ) : !calendarOn ? (
+              <p className="muted">
+                Google Calendar isn’t connected. Connect it in{" "}
+                <button type="button" className="text-link" onClick={onOpenSettings}>
+                  Settings
+                </button>{" "}
+                to see your events here.
+              </p>
             ) : events.length ? (
               <ul className="list events" aria-label="Calendar events today">
                 {events.map((event) => (
@@ -129,7 +145,7 @@ export function Today({
                 </GlassButton>
               </div>
             ) : todays.length ? (
-              <ul ref={listRef} className="list" aria-label="Today's tasks">
+              <ul ref={listRef} className="list" aria-label="Today's tasks" {...dropOnDay(TODAY, onMove)}>
                 {todays.map((task) => {
                   const isActive = active?.taskId === task.id;
                   const main = isActive || (!active && task.id === firstOpen);
@@ -139,6 +155,8 @@ export function Today({
                       key={task.id}
                       data-task={task.id}
                       className={`row${task.done ? " is-done" : ""}`}
+                      {...(task.done ? {} : dragSource(task.id))}
+                      {...dropOnTask(task.id, TODAY, onMove)}
                       onKeyDown={task.done ? undefined : (event) => onReorderKey(event, task.id, onReorder)}
                     >
                       <div className="row-main">

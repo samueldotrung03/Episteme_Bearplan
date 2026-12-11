@@ -4,7 +4,7 @@ import { GlassToaster, toast as kitToast } from "@/components/liquid-glass/glass
 import "./toast-motion";
 import { Scene } from "@/components/scene/Scene";
 import { Sky } from "@/components/scene/Sky";
-import { LAST_WEEK_START, SAMPLE_CLOSED_WEEKS, SAMPLE_TASKS, TODAY, WEEK_START, HISTORY_SESSIONS, addDays, snapshotWeek, type ClosedWeek, corrected, duration, estimateOf, projectsOf, stepsOf, withParents, type Correction, type FocusSession, type Task } from "./data";
+import { LAST_WEEK_START, SAMPLE_CLOSED_WEEKS, SAMPLE_TASKS, TODAY, WEEK_START, HISTORY_SESSIONS, addDays, dayName, snapshotWeek, type ClosedWeek, corrected, duration, estimateOf, projectsOf, stepsOf, withParents, type Correction, type FocusSession, type Task } from "./data";
 import { Feed } from "./screens/Feed";
 import { Projects, type ProjectsView } from "./screens/Projects";
 import { DEFAULT_FILTER, Stats, type StatsFilter, type StatsView } from "./screens/Stats";
@@ -12,14 +12,21 @@ import { TaskEditor, draftFor, draftKey, type Draft } from "./screens/TaskEditor
 import { Today } from "./screens/Today";
 import { Track } from "./screens/Track";
 import { Week } from "./screens/Week";
+import type { Drop } from "./reorder";
 import { CarryoverDialog, EndWeekDialog } from "./screens/WeekClose";
+import { Assistant } from "./screens/Assistant";
+import { MODELS, Settings, type Connections, type SettingsSection } from "./screens/Settings";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { Settings01Icon } from "@hugeicons/core-free-icons";
+import { GlassButton } from "@/components/liquid-glass";
+import { answer, type Proposal, type Turn } from "./assistant";
 
 /** Every toast here stays 4 s (the kit's default is 5 s). */
 const TOAST_MS = 4000;
 const toast = (title: string, options: Parameters<typeof kitToast>[1] = {}) => kitToast(title, { duration: TOAST_MS, ...options });
 
 export type ScreenState = "sample" | "empty" | "loading" | "error";
-type View = "feed" | "plan" | "track" | "projects" | "stats";
+type View = "feed" | "plan" | "track" | "projects" | "stats" | "assistant" | "settings";
 type PlanView = "today" | "week";
 
 const NAV = [
@@ -28,6 +35,7 @@ const NAV = [
   { value: "track", label: "Track" },
   { value: "projects", label: "Projects" },
   { value: "stats", label: "Stats" },
+  { value: "assistant", label: "Assistant" },
 ];
 
 const PLAN_VIEWS = [
@@ -77,6 +85,15 @@ export function App() {
   const [savedSessions, setSavedSessions] = useState<FocusSession[]>([]);
   // Corrections sit over the saved sessions, which keep the time the timer saved.
   const [corrections, setCorrections] = useState<Record<string, Correction>>({});
+  // The assistant's chat stays while you move between sections.
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const [asking, setAsking] = useState(false);
+  const [applyErrors, setApplyErrors] = useState<Record<string, string>>({});
+  const askTimer = useRef<number | null>(null);
+  const [settingsSection, setSettingsSection] = useState<SettingsSection>("connections");
+  // Both start connected, so Today's events and Feed's Sync have something to show.
+  const [connections, setConnections] = useState<Connections>({ bcourses: true, google: true });
+  const [model, setModel] = useState(MODELS[0]);
   const [statsView, setStatsView] = useState<StatsView>("dashboard");
   const [projectsView, setProjectsView] = useState<ProjectsView>("active");
   // The task editor: what it opened on, and unsaved changes kept per task ("new" for a new one).
@@ -158,8 +175,47 @@ export function App() {
     window.setTimeout(() => document.querySelector<HTMLElement>("main h1")?.focus(), 300);
   }
 
+  /** A task dropped by drag: same day, a new place in its order; another day, planned there instead. */
+  function moveTask(drop: Drop) {
+    const task = tasks.find((item) => item.id === drop.id);
+    if (!task || task.done || task.hasSteps) return;
+    const fromDate = task.plannedDate;
+    const fromIndex = tasks.indexOf(task);
+    const place = (all: Task[], moved: Task, targetId: string | null, after: boolean, date: string) => {
+      const rest = all.filter((item) => item.id !== moved.id);
+      let at = targetId ? rest.findIndex((item) => item.id === targetId) + (after ? 1 : 0) : -1;
+      if (at < 0) {
+        const last = rest.map((item) => item.plannedDate).lastIndexOf(date);
+        at = last >= 0 ? last + 1 : rest.length;
+      }
+      rest.splice(at, 0, moved);
+      return rest;
+    };
+    setTasks((all) => place(all, { ...task, plannedDate: drop.date }, drop.targetId, drop.after, drop.date));
+    if (fromDate === drop.date) {
+      setOrderNote(`${task.title} moved`);
+      return;
+    }
+    toast(`Moved to ${dayName(drop.date)}`, {
+      description: task.title,
+      action: {
+        label: "Undo",
+        onAction: () => {
+          setTasks((all) => {
+            const rest = all.filter((item) => item.id !== task.id);
+            rest.splice(Math.min(fromIndex, rest.length), 0, { ...task, plannedDate: fromDate });
+            return rest;
+          });
+          refocus(task.id, '[role="checkbox"]');
+        },
+      },
+    });
+  }
+
   function updateTask(id: string, change: Partial<Task>) {
-    setTasks((all) => all.map((task) => (task.id === id ? { ...task, ...change } : task)));
+    // Checking a task off records the day; reopening it clears it.
+    const dated = change.done === undefined ? change : { ...change, doneOn: change.done ? TODAY : undefined };
+    setTasks((all) => all.map((task) => (task.id === id ? { ...task, ...dated } : task)));
   }
 
   function finish(early: boolean) {
@@ -259,13 +315,13 @@ export function App() {
     const parent = tasks.find((task) => task.id === parentId);
     const closed = stepsOf(tasks, parentId).filter((step) => !step.done).map((step) => step.id);
     if (active && closed.includes(active.taskId)) finish(true);
-    setTasks((all) => all.map((task) => (closed.includes(task.id) ? { ...task, done: true } : task)));
+    setTasks((all) => all.map((task) => (closed.includes(task.id) ? { ...task, done: true, doneOn: TODAY } : task)));
     toast(`${parent?.title ?? "Task"} is complete`, {
       description: closed.length === 1 ? "Its last open step was completed too." : `Its ${closed.length} open steps were completed too.`,
       action: {
         label: "Undo",
         onAction: () => {
-          setTasks((all) => all.map((task) => (closed.includes(task.id) ? { ...task, done: false } : task)));
+          setTasks((all) => all.map((task) => (closed.includes(task.id) ? { ...task, done: false, doneOn: undefined } : task)));
           refocus(parentId, '[role="checkbox"]');
         },
       },
@@ -317,6 +373,76 @@ export function App() {
   const planSwitcher = (
     <GlassTabs aria-label="Plan view" value={planView} onValueChange={(value) => setPlanView(value as PlanView)} options={PLAN_VIEWS} />
   );
+  const allSessions = (state === "empty" ? savedSessions : [...HISTORY_SESSIONS, ...savedSessions]).map((item) => corrected(item, corrections[item.id]));
+
+  function openConnections() {
+    setSettingsSection("connections");
+    go("settings");
+  }
+
+  /** Asks the sample assistant. A choice answers the question in the last reply. */
+  function ask(text: string, choice?: { value: string; label: string }) {
+    const lastTurn = turns[turns.length - 1];
+    const pending = lastTurn?.reply?.question && !lastTurn.reply.question.answered ? lastTurn.reply.question : null;
+    const id = `t${Date.now().toString(36)}`;
+    setTurns((all) => [
+      ...all.map((turn) => (choice && turn === lastTurn && turn.reply?.question ? { ...turn, reply: { ...turn.reply, question: { ...turn.reply.question, answered: choice.value } } } : turn)),
+      { id, question: choice ? choice.label : text, reply: null },
+    ]);
+    setAsking(true);
+    // A short pause stands in for reading saved records.
+    askTimer.current = window.setTimeout(() => {
+      const reply = answer(text, shownTasks, allSessions, choice ? pending : null, choice?.value);
+      setTurns((all) => all.map((turn) => (turn.id === id ? { ...turn, reply } : turn)));
+      setAsking(false);
+      askTimer.current = null;
+    }, 700);
+  }
+
+  function stopAsking() {
+    if (askTimer.current) window.clearTimeout(askTimer.current);
+    askTimer.current = null;
+    setTurns((all) => all.map((turn) => (turn.reply ? turn : { ...turn, reply: { lines: ["Stopped. Nothing was changed."], readOnly: true } })));
+    setAsking(false);
+  }
+
+  function setProposal(id: string, change: Partial<Proposal>) {
+    setTurns((all) =>
+      all.map((turn) =>
+        turn.reply?.proposals?.some((p) => p.id === id)
+          ? { ...turn, reply: { ...turn.reply, proposals: turn.reply.proposals.map((p) => (p.id === id ? { ...p, ...change } : p)) } }
+          : turn,
+      ),
+    );
+  }
+
+  function applyProposal(proposal: Proposal) {
+    const task = tasks.find((item) => item.id === proposal.taskId);
+    // The plan may have changed since the suggestion: never apply over it.
+    if (!task || task.done) {
+      setApplyErrors((all) => ({ ...all, [proposal.id]: "This task changed since the suggestion, so nothing was applied. Ask again." }));
+      return;
+    }
+    setApplyErrors(({ [proposal.id]: _, ...rest }) => rest);
+    if (proposal.kind === "move") {
+      setProposal(proposal.id, { state: "applied", before: { plannedDate: task.plannedDate } });
+      updateTask(task.id, { plannedDate: proposal.date });
+    } else if (proposal.kind === "complete") {
+      setProposal(proposal.id, { state: "applied", before: { done: false } });
+      updateTask(task.id, { done: true });
+    } else {
+      setProposal(proposal.id, { state: "applied" });
+      settle();
+      setNow(Date.now());
+      setSession({ taskId: task.id, estimate: estimateOf(task) * 60, banked: 0, since: Date.now(), finished: null });
+    }
+  }
+
+  function undoProposal(proposal: Proposal) {
+    if (proposal.before) updateTask(proposal.taskId, proposal.before);
+    setProposal(proposal.id, { state: "undone" });
+  }
+
   const sessionTask = session ? tasks.find((task) => task.id === session.taskId) ?? null : null;
 
   return (
@@ -329,6 +455,16 @@ export function App() {
           <div className="brand">BearPlans</div>
           <div className="topnav">{nav()}</div>
           <span className="concept-tag">Concept · nothing is saved</span>
+          <GlassButton
+            size="sm"
+            material="tinted"
+            className={view === "settings" ? "settings-open bg-lapis-pale text-lapis" : "settings-open bg-white/60 text-[var(--ink)]"}
+            aria-label="Settings"
+            aria-current={view === "settings" ? "page" : undefined}
+            onClick={() => go("settings")}
+          >
+            <HugeiconsIcon icon={Settings01Icon} />
+          </GlassButton>
         </header>
 
         <main ref={mainRef} key={view === "plan" ? `plan-${planView}` : view} className="screen">
@@ -339,13 +475,15 @@ export function App() {
               onRetry={() => changeState("sample")}
               onSynced={(task) => setTasks((all) => (all.some((t) => t.id === task.id) ? all : [...all, task]))}
               onOpen={openFromFeed}
+              connections={connections}
+              onOpenSettings={openConnections}
               onPlan={openEditor}
             />
           ) : view === "stats" ? (
             <Stats
               state={state}
               tasks={shownTasks}
-              sessions={(state === "empty" ? savedSessions : [...HISTORY_SESSIONS, ...savedSessions]).map((item) => corrected(item, corrections[item.id]))}
+              sessions={allSessions}
               closedWeeks={shownClosed}
               onCorrect={(id, fix) => {
                 const saved = [...HISTORY_SESSIONS, ...savedSessions].find((item) => item.id === id);
@@ -377,6 +515,39 @@ export function App() {
               onGoToday={() => {
                 setPlanView("today");
                 go("plan");
+              }}
+              onRetry={() => changeState("sample")}
+            />
+          ) : view === "settings" ? (
+            <Settings
+              section={settingsSection}
+              onSection={setSettingsSection}
+              connections={connections}
+              onConnection={(service, on) => {
+                setConnections((all) => ({ ...all, [service]: on }));
+                const name = service === "bcourses" ? "bCourses" : "Google Calendar";
+                toast(on ? `${name} connected` : `${name} disconnected`, {
+                  description: on ? "Sync will include it from now on." : "Tasks already in your plan stay.",
+                });
+              }}
+              model={model}
+              onModel={setModel}
+            />
+          ) : view === "assistant" ? (
+            <Assistant
+              state={state}
+              turns={turns}
+              model={model}
+              busy={asking}
+              errors={applyErrors}
+              onAsk={ask}
+              onStop={stopAsking}
+              onApply={applyProposal}
+              onUndo={undoProposal}
+              onDismiss={(proposal) => setProposal(proposal.id, { state: "dismissed" })}
+              onNewChat={() => {
+                setTurns([]);
+                setApplyErrors({});
               }}
               onRetry={() => changeState("sample")}
             />
@@ -437,6 +608,7 @@ export function App() {
               onSelectDay={setWeekDay}
               onComplete={complete}
               onReorder={reorder}
+              onMove={moveTask}
               onEdit={openEditor}
               closed={closedOf(weekStart)}
               canClose={!closedOf(weekStart) && addDays(weekStart, 6) < TODAY}
@@ -449,6 +621,8 @@ export function App() {
           ) : (
             <Today
               state={state}
+              calendarOn={connections.google}
+              onOpenSettings={openConnections}
               tasks={shownTasks}
               session={session}
               remaining={active ? Math.max(0, active.estimate - elapsed) : 0}
@@ -465,6 +639,7 @@ export function App() {
               onOpenTimer={() => go("track")}
               onComplete={complete}
               onReorder={reorder}
+              onMove={moveTask}
               onEdit={openEditor}
               onMoveToToday={(id) => {
                 const before = tasks.find((task) => task.id === id)?.plannedDate;

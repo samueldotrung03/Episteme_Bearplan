@@ -17,6 +17,8 @@ export type Task = {
   parentId?: string;
   /** A larger task made of steps: done when every step is done, never planned itself. */
   hasSteps?: boolean;
+  /** The day it was checked off, kept so a late finish still counts as a missed deadline. Sample tasks have none and count as on time. */
+  doneOn?: string;
 };
 
 export const DEFAULT_ESTIMATE_MIN = 25;
@@ -307,7 +309,7 @@ export function duration(seconds: number) {
 /** A closed week: its plan and completion as they stood when it closed. Later changes to the tasks leave it alone. */
 export type ClosedWeek = {
   start: string;
-  items: { taskId: string; title: string; course: string; planned: string; done: boolean }[];
+  items: { taskId: string; title: string; course: string; planned: string; done: boolean; deadline?: string }[];
 };
 
 export const LAST_WEEK_START = addDays(WEEK_START, -7);
@@ -317,7 +319,7 @@ export function snapshotWeek(tasks: Task[], start: string): ClosedWeek {
   const end = addDays(start, 6);
   const items = tasks
     .filter((task) => !task.hasSteps && task.plannedDate && task.plannedDate >= start && task.plannedDate <= end)
-    .map((task) => ({ taskId: task.id, title: task.title, course: task.course, planned: task.plannedDate!, done: task.done }))
+    .map((task) => ({ taskId: task.id, title: task.title, course: task.course, planned: task.plannedDate!, done: task.done, deadline: task.deadline }))
     .sort((a, b) => a.planned.localeCompare(b.planned));
   return { start, items };
 }
@@ -339,6 +341,10 @@ function earlierClosedWeeks(): ClosedWeek[] {
         planned: addDays(start, Math.floor(noise(w * 3 + k * 11 + 71) * 5)),
         done: noise(w * 13 + k * 17 + 81) < 0.82,
       };
+    });
+    // About half the work had a deadline, on its planned day or up to two days after.
+    items.forEach((item, k) => {
+      if (noise(w * 19 + k * 7 + 91) < 0.5) (item as { deadline?: string }).deadline = addDays(item.planned, Math.floor(noise(w + k * 23 + 97) * 3));
     });
     items.sort((a, b) => a.planned.localeCompare(b.planned));
     weeks.push({ start, items });

@@ -178,13 +178,51 @@ Top projects now shows each project's rank (1, 2, 3…) in a column on the left,
 
 Checked: Review Last Week → End Week → review → Close Week (toast “Week closed”) → read-only week → Carry Over with one task unticked → “1 task carried over”. Reading response 3 now shows on Tue 8, and the closed week still lists it as Unfinished. Stats This year: 48 closed weeks, with Nov 30 – Dec 6 at 3 of 5 and 2 missed. At 375px there's no sideways scroll, and numbers no longer wrap. No console errors; build passes; kit unchanged. Not checked: focus order inside the two dialogs with a keyboard, and the First use state.
 
-Not built: drag to reorder, and Assistant.
+Committed and pushed as `2dd7fe2` (Forest, reordering, corrections, the Plan fixes, Top projects ranks and closed weeks).
 
-**For the later Settings screen (user, Dec 10):** list keyboard shortcuts there, never as captions under features. So far: Alt + ↑ / ↓ moves a task earlier or later (Today, Week); arrow keys, Home and End move between trees (Forest); F6 reaches the notifications (kit toaster).
+**Drag to reorder (Dec 11, committed).** The user said “everything good now, you can keep going”. With a mouse, an open task in Today or Week can be dragged: a lapis line shows where it lands within its day. In Week (seven columns) it can be dropped on another day, which lights up with a dashed outline and plans the task there. A move to another day shows the toast “Moved to {weekday}” with Undo, which puts the task back on its day and in its place. Done tasks don't drag, and closed weeks take no drops. On touch screens, Earlier / Later remain the way to reorder (native drag needs a mouse). Files: `reorder.ts` (`dragSource`, `dropOnTask`, `dropOnDay`), `App.tsx` (`moveTask`), `screens/Today.tsx`, `screens/Week.tsx` and `styles.css`.
+
+Checked with scripted drag events (the test tool's mouse drag doesn't start native drag): within Thursday, Email my lab partner moved to the top; Read the chapter 6 notes moved to Sunday; Draft the essay outline moved to Friday, then Undo put it back in its place with focus on it. No console errors; build passes; kit unchanged. Not checked by hand: a real mouse drag, which the user should try.
+
+**Closed-week fixes (Dec 11, committed, the user's notes).**
+1. The carryover checkboxes were clipped on the left. The list's scroll box cut off the glass boxes, which reach a little past their row. The list now has 8px of room on each side.
+2. Stats for last week showed “3 of 3 planned” after carryover, since it counted the tasks as they are now and two had moved out. Stats now counts a closed week from its saved history and open weeks from the live tasks, in the summary and Top projects, so last week stays “3 of 5 planned · 60%”. The review list in End Week is also sorted by day now.
+
+Checked: close last week → carry both → Stats › Last week shows 3 of 5 planned and a 60% completion rate; the checkboxes show in full. Build passes; kit unchanged.
+
+**Missed deadline rate (Dec 11, committed, the user's request).** Each Top projects row ends with “· Missed deadline rate 20%”, or “No deadlines passed”. It counts deadlines in the chosen days that have passed (before today) while the task was not done: closed weeks as saved at closing (snapshots now keep each task's deadline; about half the sample history has one), and open weeks from the live tasks. There's no completion date yet, so a task that's done now counts as on time. New caption: “the missed deadline rate counts deadlines in these days that passed while the task was still not done”. Checked: This year gives 16 / 25 / 14 / 20 / 20%; This week shows Intro Psychology at 100% (Reading response 4, due Wednesday). Build passes; kit unchanged.
+
+**Deadline-only rate and manual dates pop-up (Dec 11, committed, the user's notes).**
+- The user pointed out that missing a planned day is not missing a deadline. The rate (`deadlineWork` in `Stats.tsx`) now looks only at deadlines. Each task whose deadline fell in the chosen days and has passed counts once. It's missed if still open, or checked off after its deadline. Tasks now record `doneOn` when checked off; sample tasks have none and count as on time. Closed-week history counts only for items with no live task left, and only when the deadline fell inside that week, so the state saved at closing comes after the deadline. The planned day plays no part. A caption explaining it was removed at the user's note (“no need”).
+- Manual dates now open in a small pop-up (UI SDK Popover anchored to the Time box, with a GlassCard inside) instead of expanding the filters panel. The panel stays 109px tall. The pop-up starts on the range you were viewing. Escape, Cancel and Apply close it and return focus to the Time box. Once applied, the one-line “December 1 – 10, 2026 · Change dates” stays under the filters.
+
+Checked: Manual → pop-up over the page → Apply → summary; Change dates → Escape → focus on Time. Checking off Reading response 4 (due Wednesday) today keeps Intro Psychology at 100% missed. Build passes; kit unchanged; no console errors on a fresh load.
+
+**Assistant (Dec 11, committed).** A sixth tab, Assistant, modelled on the live app's local assistant but answered by a sample model (`src/assistant.ts`) that reads the prototype's own plan; no network, no model.
+- It understands: what's due this week, what to do next (offers to start a focus session), focus time this week, moving a task to a day, and marking a task done. Anything else gets a short note on what it can do.
+- Changes come as proposal cards with Dismiss / Apply; nothing changes until Apply. Applied moves and completions have Undo; a started timer points to Track instead. A card whose task changed since (done or gone) refuses: “This task changed since the suggestion, so nothing was applied. Ask again.”
+- A missing detail becomes a question with choices (for example which day, or which task). Stop (or Esc) ends an answer with “Stopped. Nothing was changed.” Every reply ends with “Read only” or “Changes wait for Apply”.
+- The chat lives in App, so it survives switching tabs; New Chat clears it. Loading and Error states have their own lines; the question box is disabled in both.
+- Files: `src/assistant.ts`, `src/screens/Assistant.tsx`, App wiring, `.ask-*` styles.
+
+Checked in the browser: the empty state with four examples; move to Friday → Apply → the task is on Friday in Week → Undo; “Move the lab report figures” → Which day? → Saturday → proposal; Stop; focus, due and fallback answers; What should I do next → Apply → the timer runs in Track; mark done → Apply, then the older Saturday card refuses; phone width (six tabs fit, no sideways scroll); Loading and Error. tsc and build pass; kit unchanged.
+
+Open follow-ups: chat history from the live app is not in the prototype.
+
+**Settings (Dec 11, committed).** The user said “ok next”; Settings was the one live-app screen left. A gear button (aria-label “Settings”) at the right of the top bar opens it; GlassTabs pick Connections / Assistant / Data / Shortcuts. Profile and Appearance are left out: the display name is still an open decision, and the prototype has no dark look.
+- Connections: bCourses (“Connected · following 5 courses”) and Google Calendar (“Connected · 2 calendars”), each with Connect / Disconnect through an Apple-style dialog (Cancel / verb). The connect text says the app would sign in or take a token there, and the concept connects a sample account. Toasts: “{Service} connected / disconnected”. Focus returns to the service's button.
+- It is wired: with Google Calendar off, Plan › Today's Events says “Google Calendar isn’t connected. Connect it in Settings to see your events here.”, and Feed's Sync says “Not connected. You can connect it in Settings.” (links open Connections). With bCourses off, Sync brings in nothing. Google now starts connected, which fixes the old mismatch where Today showed events while Sync said it wasn't connected.
+- Assistant: GlassSelect “Local model” (qwen3:8b, qwen3:4b); each Assistant reply now ends with the model, for example “qwen3:4b · Read only”.
+- Data: the sample folder path with Copy Path (“Path copied”).
+- Shortcuts: the list kept below, grouped Plan / Assistant / Stats › Forest / Everywhere, with keycaps.
+
+Checked: Sync → Settings link; disconnect and reconnect Google (dialog, focus, Today's line); model change shows in replies; Copy Path; the Shortcuts list; phone width (no sideways scroll). tsc and build pass; kit unchanged. Files: `screens/Settings.tsx` (new), `App.tsx`, `screens/Feed.tsx`, `screens/Today.tsx`, `screens/Assistant.tsx`, `styles.css`.
+
+**Settings › Shortcuts (user, Dec 10; built Dec 11):** list keyboard shortcuts there, never as captions under features. So far: Alt + ↑ / ↓ moves a task earlier or later (Today, Week); arrow keys, Home and End move between trees (Forest); F6 reaches the notifications (kit toaster); Assistant: Enter asks, Shift + Enter adds a line, Esc stops an answer. Add new shortcuts to `SHORTCUTS` in `screens/Settings.tsx`.
 
 The user approved the steps text (“looks good”).
 
-Next: the user compares the two prototypes, then decides on the palette. Still left out (the live app has them, the Dec 8 prototype did not): reordering, Stats and Assistant.
+Next: the user compares the two prototypes, then decides on the palette. Every core live-app screen now has a prototype form (Settings without Profile and Appearance).
 
 ## Live whole-app UI refinement (Dec 9)
 

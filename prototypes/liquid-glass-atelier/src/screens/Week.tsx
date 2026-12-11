@@ -5,7 +5,7 @@ import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassTabs } from "
 import { LAST_WEEK_START, TODAY, WEEK_START, addDays, dayName, dayOfMonth, dayShort, weekDates, weekRange, type ClosedWeek, type Task } from "../data";
 import type { ScreenState } from "../App";
 import { Skeleton } from "./Skeleton";
-import { onReorderKey } from "../reorder";
+import { dragSource, dropOnDay, dropOnTask, onReorderKey, type Drop } from "../reorder";
 import { TaskCheck } from "./TaskCheck";
 
 
@@ -28,6 +28,7 @@ export function Week({
   onSelectDay,
   onComplete,
   onReorder,
+  onMove,
   onEdit,
   onRetry,
   closed,
@@ -46,6 +47,7 @@ export function Week({
   onSelectDay: (date: string) => void;
   onComplete: (id: string, done: boolean) => void;
   onReorder: (id: string, direction: -1 | 1) => void;
+  onMove: (drop: Drop) => void;
   onEdit: (task: Task) => void;
   onRetry: () => void;
   /** This week's saved history, when it is closed. */
@@ -160,12 +162,12 @@ export function Week({
                   options={days.map((date) => ({ value: date, label: dayShort(date), "aria-label": `${dayName(date)} ${dayOfMonth(date)}` }))}
                 />
               </div>
-              <DayColumn date={day} tasks={shown} readOnly={!!closed} onComplete={onComplete} onReorder={onReorder} onEdit={onEdit} />
+              <DayColumn date={day} tasks={shown} readOnly={!!closed} onComplete={onComplete} onReorder={onReorder} onMove={onMove} onEdit={onEdit} />
             </>
           ) : (
             <div className="week-grid">
               {days.map((date) => (
-                <DayColumn key={date} date={date} tasks={shown} readOnly={!!closed} onComplete={onComplete} onReorder={onReorder} onEdit={onEdit} />
+                <DayColumn key={date} date={date} tasks={shown} readOnly={!!closed} onComplete={onComplete} onReorder={onReorder} onMove={onMove} onEdit={onEdit} />
               ))}
             </div>
           )}
@@ -182,6 +184,7 @@ function DayColumn({
   readOnly,
   onComplete,
   onReorder,
+  onMove,
   onEdit,
 }: {
   date: string;
@@ -190,6 +193,7 @@ function DayColumn({
   readOnly: boolean;
   onComplete: (id: string, done: boolean) => void;
   onReorder: (id: string, direction: -1 | 1) => void;
+  onMove: (drop: Drop) => void;
   onEdit: (task: Task) => void;
 }) {
   const planned = tasks.filter((task) => task.plannedDate === date);
@@ -198,7 +202,11 @@ function DayColumn({
   const allDone = planned.length > 0 && planned.every((task) => task.done);
 
   return (
-    <section className={`day-col${isToday ? " is-today" : ""}`} aria-label={`${dayName(date)} ${dayOfMonth(date)}${isToday ? ", today" : ""}`}>
+    <section
+      className={`day-col${isToday ? " is-today" : ""}`}
+      aria-label={`${dayName(date)} ${dayOfMonth(date)}${isToday ? ", today" : ""}`}
+      {...(readOnly ? {} : dropOnDay(date, onMove))}
+    >
       <header className="day-col-head">
         <span>{dayShort(date)}</span>
         <span className="day-col-num">{dayOfMonth(date)}</span>
@@ -222,6 +230,8 @@ function DayColumn({
               key={task.id}
               data-task={task.id}
               className={`week-task${task.done ? " is-done" : ""}`}
+              {...(readOnly || task.done ? {} : dragSource(task.id))}
+              {...(readOnly ? {} : dropOnTask(task.id, date, onMove))}
               onKeyDown={task.done || readOnly ? undefined : (event) => onReorderKey(event, task.id, onReorder)}
             >
               {readOnly ? (

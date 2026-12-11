@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { GlassActionButton, GlassButton, GlassCard } from "@/components/liquid-glass";
+import type { Connections } from "./Settings";
 import { GROUP_LABEL, SYNCED_TASK, dayName, reviewItems, sampleSync, type ReviewItem, type Task } from "../data";
 import type { ScreenState } from "../App";
 import { Skeleton } from "./Skeleton";
 
-type SyncResult = { source: string; message: string };
+type SyncResult = { source: string; message: string; off?: boolean };
 
 export function Feed({
   state,
@@ -13,6 +14,8 @@ export function Feed({
   onSynced,
   onOpen,
   onPlan,
+  connections,
+  onOpenSettings,
 }: {
   state: ScreenState;
   tasks: Task[];
@@ -21,6 +24,9 @@ export function Feed({
   onOpen: (task: Task) => void;
   /** An unplanned item: open the task editor to pick a day. */
   onPlan: (task: Task) => void;
+  /** Which services Settings has connected; Sync only reads those. */
+  connections: Connections;
+  onOpenSettings: () => void;
 }) {
   const [results, setResults] = useState<SyncResult[] | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
@@ -36,10 +42,11 @@ export function Feed({
     setSyncError(null);
     await sampleSync(state === "error");
     const isNew = !tasks.some((task) => task.id === SYNCED_TASK.id);
-    if (state !== "empty") onSynced(SYNCED_TASK);
+    if (state !== "empty" && connections.bcourses) onSynced(SYNCED_TASK);
+    const off = { message: "Not connected. You can connect it in", off: true };
     setResults([
-      { source: "bCourses", message: isNew && state !== "empty" ? "1 new item" : "Up to date" },
-      { source: "Google Calendar", message: "Not connected. You can connect it in Settings." },
+      connections.bcourses ? { source: "bCourses", message: isNew && state !== "empty" ? "1 new item" : "Up to date" } : { source: "bCourses", ...off },
+      connections.google ? { source: "Google Calendar", message: "Up to date" } : { source: "Google Calendar", ...off },
     ]);
   }
 
@@ -121,6 +128,15 @@ export function Feed({
                 {results.map((result) => (
                   <li key={result.source}>
                     <strong>{result.source}:</strong> {result.message}
+                    {result.off ? (
+                      <>
+                        {" "}
+                        <button type="button" className="text-link" onClick={onOpenSettings}>
+                          Settings
+                        </button>
+                        .
+                      </>
+                    ) : null}
                   </li>
                 ))}
               </ul>

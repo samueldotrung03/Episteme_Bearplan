@@ -5,6 +5,7 @@ import { GlassDateReel } from "@/components/liquid-glass/glass-date-reel";
 import { GlassPopupAnchor, GlassPopupSurface, useGlassPopup } from "@/components/liquid-glass";
 import { GlassMenuCheckboxItem, GlassMenuSeparator } from "@/components/liquid-glass/glass-menu";
 import { Menu, MenuContent, MenuTrigger } from "@ui-sdk/react/menu";
+import { Popover, PopoverContent } from "@ui-sdk/react/popover";
 import { GlassSelect } from "@/components/liquid-glass/glass-select";
 import {
   FOCUS_GOAL_MIN,
@@ -18,6 +19,7 @@ import {
   datesBetween,
   duration,
   rangeLabel,
+  weekStartOf,
   type ClosedWeek,
   type Correction,
   type FocusSession,
@@ -123,7 +125,16 @@ export function Stats({
   const pastDays = days.filter((date) => date <= TODAY);
   const total = pastDays.reduce((sum, date) => sum + secondsOn(date), 0);
   const goalDays = pastDays.filter((date) => secondsOn(date) >= FOCUS_GOAL_MIN * 60).length;
-  const planned = tasks.filter((task) => !task.hasSteps && task.plannedDate && task.plannedDate >= from && task.plannedDate <= to && chosen(task.course));
+  // A closed week counts as it was saved when it closed, so carrying work out later doesn't change its history.
+  // Open weeks count the tasks as they are now.
+  const closedStarts = new Set(closedWeeks.map((week) => week.start));
+  const inSpan = (date: string) => date >= from && date <= to;
+  const planned: PlannedWork[] = [
+    ...closedWeeks.flatMap((week) => week.items.filter((item) => inSpan(item.planned) && chosen(item.course))),
+    ...tasks.filter(
+      (task) => !task.hasSteps && task.plannedDate && inSpan(task.plannedDate) && !closedStarts.has(weekStartOf(task.plannedDate)) && chosen(task.course),
+    ),
+  ];
   const done = planned.filter((task) => task.done).length;
   // The streak counts all projects up to today, so it shows only then.
   const showStreak = filter.projects === null && TODAY >= from && TODAY <= to;
@@ -157,11 +168,11 @@ export function Stats({
         <div className="filter-row">
           <GlassSelect
             label="Time"
-            className="filter-field"
+            className="filter-field time-field"
             value={draft ? "manual" : filter.time}
             onValueChange={(value) => {
               if (!value) return;
-              if (value === "manual") setDraft({ from: filter.from, to: filter.to });
+              if (value === "manual") setDraft({ from, to: to > TODAY ? TODAY : to });
               else {
                 setDraft(null);
                 onFilter({ ...filter, time: value as TimeRange });
@@ -172,67 +183,82 @@ export function Stats({
           />
           <ProjectFilter projects={projects} chosen={filter.projects} disabled={loading} onChange={(next) => onFilter({ ...filter, projects: next })} />
         </div>
-        {draft ? (
-          <div className="manual-edit" role="group" aria-label="Manual dates">
-            <div className="filter-row manual-range">
-              <div className="reel-field">
-                <span className="field-label" id="from-label">
-                  From
-                </span>
-                <GlassDateReel
-                  mode="date"
-                  aria-labelledby="from-label"
-                  min={YEAR_START}
-                  max={TODAY}
-                  value={draft.from}
-                  onValueChange={(value) => value && setDraft({ ...draft, from: String(value).slice(0, 10) })}
-                />
-              </div>
-              <div className="reel-field">
-                <span className="field-label" id="to-label">
-                  To
-                </span>
-                <GlassDateReel
-                  mode="date"
-                  aria-labelledby="to-label"
-                  min={YEAR_START}
-                  max={TODAY}
-                  value={draft.to}
-                  onValueChange={(value) => value && setDraft({ ...draft, to: String(value).slice(0, 10) })}
-                />
-              </div>
-            </div>
-            {draftBad ? (
-              <p className="form-error" role="alert">
-                The start date is after the end date. Move one of them.
-              </p>
+        {/* Manual dates open in a small pop-up under the Time box, so the page below stays where it is. */}
+        <Popover open={!!draft} onOpenChange={(open) => (open ? undefined : setDraft(null))} modal={false}>
+          <PopoverContent
+            anchor=".time-field"
+            side="bottom"
+            align="start"
+            sideOffset={8}
+            finalFocus={() => document.querySelector<HTMLElement>('.stats-filters [role="combobox"]')}
+            className="manual-pop"
+          >
+            {draft ? (
+              <GlassCard className="manual-card">
+                <div className="manual-edit" role="group" aria-label="Manual dates">
+                    <div className="filter-row manual-range">
+                      <div className="reel-field">
+                        <span className="field-label" id="from-label">
+                          From
+                        </span>
+                        <GlassDateReel
+                          mode="date"
+                          aria-labelledby="from-label"
+                          min={YEAR_START}
+                          max={TODAY}
+                          value={draft.from}
+                          onValueChange={(value) => value && setDraft({ ...draft, from: String(value).slice(0, 10) })}
+                        />
+                      </div>
+                      <div className="reel-field">
+                        <span className="field-label" id="to-label">
+                          To
+                        </span>
+                        <GlassDateReel
+                          mode="date"
+                          aria-labelledby="to-label"
+                          min={YEAR_START}
+                          max={TODAY}
+                          value={draft.to}
+                          onValueChange={(value) => value && setDraft({ ...draft, to: String(value).slice(0, 10) })}
+                        />
+                      </div>
+                    </div>
+                    {draftBad ? (
+                      <p className="form-error" role="alert">
+                        The start date is after the end date. Move one of them.
+                      </p>
+                    ) : null}
+                    <div className="manual-actions">
+                      <GlassButton
+                        material="tinted"
+                        className="bg-lapis-pale text-lapis"
+                        onClick={() => {
+                          setDraft(null);
+                          focusTime();
+                        }}
+                      >
+                        Cancel
+                      </GlassButton>
+                      <GlassButton
+                        material="tinted"
+                        className="bg-lapis text-white"
+                        disabled={draftBad}
+                        onClick={() => {
+                          onFilter({ ...filter, time: "manual", from: draft.from, to: draft.to });
+                          setDraft(null);
+                          focusTime();
+                        }}
+                      >
+                        Apply
+                      </GlassButton>
+                    </div>
+                  </div>
+              </GlassCard>
             ) : null}
-            <div className="manual-actions">
-              <GlassButton
-                material="tinted"
-                className="bg-lapis-pale text-lapis"
-                onClick={() => {
-                  setDraft(null);
-                  focusTime();
-                }}
-              >
-                Cancel
-              </GlassButton>
-              <GlassButton
-                material="tinted"
-                className="bg-lapis text-white"
-                disabled={draftBad}
-                onClick={() => {
-                  onFilter({ ...filter, time: "manual", from: draft.from, to: draft.to });
-                  setDraft(null);
-                  focusTime();
-                }}
-              >
-                Apply
-              </GlassButton>
-            </div>
-          </div>
-        ) : filter.time === "manual" ? (
+          </PopoverContent>
+        </Popover>
+        {filter.time === "manual" ? (
           <div className="manual-summary">
             <span>{rangeLabel(filter.from, filter.to)}</span>
             <GlassButton material="tinted" className="bg-lapis-pale text-lapis" onClick={() => setDraft({ from: filter.from, to: filter.to })}>
@@ -313,7 +339,13 @@ export function Stats({
 
           <FocusChart days={days} secondsOn={secondsOn} />
 
-          <TopProjects sessions={inRange} planned={planned} total={total} />
+          <TopProjects
+            sessions={inRange}
+            planned={planned}
+            // Deadlines in these days that have already passed: missed when the task is still not done.
+            dueWork={deadlineWork(tasks, closedWeeks, from, to, chosen)}
+            total={total}
+          />
 
           <ClosedWeekTable
             weeks={closedWeeks.filter((week) => addDays(week.start, 6) >= from && week.start <= to)}
@@ -475,14 +507,38 @@ function FocusChart({ days, secondsOn }: { days: string[]; secondsOn: (date: str
 
 const percent = (part: number, whole: number) => `${Math.round((part / whole) * 100)}%`;
 
+/**
+ * Work whose deadline fell in these days and has passed, each marked missed or not by its deadline alone.
+ * The planned day plays no part: a task planned Monday, done Wednesday, due Friday met its deadline.
+ * A live task is missed when it is still open, or was checked off after its deadline. Sample history with no
+ * live task left counts as it stood when its week closed, which was after its deadline.
+ */
+function deadlineWork(tasks: Task[], closedWeeks: ClosedWeek[], from: string, to: string, chosen: (course: string) => boolean): PlannedWork[] {
+  const passed = (deadline?: string): deadline is string => !!deadline && deadline >= from && deadline <= to && deadline < TODAY;
+  const live = tasks
+    .filter((task) => passed(task.deadline) && chosen(task.course))
+    .map((task) => ({ course: task.course, done: task.done && (!task.doneOn || task.doneOn <= task.deadline!) }));
+  const ids = new Set(tasks.map((task) => task.id));
+  const history = closedWeeks.flatMap((week) =>
+    week.items
+      .filter((item) => !ids.has(item.taskId) && passed(item.deadline) && item.deadline! <= addDays(week.start, 6) && chosen(item.course))
+      .map((item) => ({ course: item.course, done: item.done })),
+  );
+  return [...live, ...history];
+}
+
+/** Planned work for the counts: a live task, or an item saved in a closed week. */
+type PlannedWork = { course: string; done: boolean };
+
 /** Each project in the range: time spent, its share of all focus, and how much planned work got done. Most time first. */
-function TopProjects({ sessions, planned, total }: { sessions: FocusSession[]; planned: Task[]; total: number }) {
-  const names = [...new Set([...sessions.map((session) => session.course), ...planned.map((task) => task.course)])];
+function TopProjects({ sessions, planned, dueWork, total }: { sessions: FocusSession[]; planned: PlannedWork[]; dueWork: PlannedWork[]; total: number }) {
+  const names = [...new Set([...sessions.map((session) => session.course), ...planned.map((task) => task.course), ...dueWork.map((task) => task.course)])];
   const rows = names
     .map((name) => {
       const seconds = sessions.filter((session) => session.course === name).reduce((sum, session) => sum + session.seconds, 0);
       const tasks = planned.filter((task) => task.course === name);
-      return { name, seconds, done: tasks.filter((task) => task.done).length, planned: tasks.length };
+      const due = dueWork.filter((task) => task.course === name);
+      return { name, seconds, done: tasks.filter((task) => task.done).length, planned: tasks.length, due: due.length, missed: due.filter((task) => !task.done).length };
     })
     .sort((a, b) => b.seconds - a.seconds || a.name.localeCompare(b.name));
   return (
@@ -505,6 +561,8 @@ function TopProjects({ sessions, planned, total }: { sessions: FocusSession[]; p
               {total ? `${percent(row.seconds, total)} of focus` : "No focus yet"}
               {" · "}
               {row.planned ? `${row.done} of ${row.planned} tasks done · ${percent(row.done, row.planned)} complete` : "No tasks planned"}
+              {" · "}
+              {row.due ? `Missed deadline rate ${percent(row.missed, row.due)}` : "No deadlines passed"}
             </div>
           </li>
         ))}
