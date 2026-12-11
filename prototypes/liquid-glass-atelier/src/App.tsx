@@ -15,11 +15,12 @@ import { Week } from "./screens/Week";
 import type { Drop } from "./reorder";
 import { CarryoverDialog, EndWeekDialog } from "./screens/WeekClose";
 import { Assistant } from "./screens/Assistant";
-import { MODELS, Settings, type Connections, type SettingsSection } from "./screens/Settings";
+import { Flight, LiveBar, LiveSlot, type LiveBarState } from "./screens/LiveBar";
+import { FIRST_EFFORTS, FIRST_MODELS, SOURCES, Settings, sourceLabel, type AssistantSource, type Connections, type SettingsSection } from "./screens/Settings";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Settings01Icon } from "@hugeicons/core-free-icons";
 import { GlassButton } from "@/components/liquid-glass";
-import { answer, type Proposal, type Turn } from "./assistant";
+import { SAMPLE_CHATS, answer, type Chat, type Proposal, type Turn } from "./assistant";
 
 /** Every toast here stays 4 s (the kit's default is 5 s). */
 const TOAST_MS = 4000;
@@ -86,14 +87,24 @@ export function App() {
   // Corrections sit over the saved sessions, which keep the time the timer saved.
   const [corrections, setCorrections] = useState<Record<string, Correction>>({});
   // The assistant's chat stays while you move between sections.
-  const [turns, setTurns] = useState<Turn[]>([]);
+  const [chats, setChats] = useState<Chat[]>(SAMPLE_CHATS);
+  // The open chat; null is a new chat that starts with your first question.
+  const [chatId, setChatId] = useState<string | null>(null);
+  const turns = chats.find((chat) => chat.id === chatId)?.turns ?? [];
   const [asking, setAsking] = useState(false);
   const [applyErrors, setApplyErrors] = useState<Record<string, string>>({});
   const askTimer = useRef<number | null>(null);
+  // A started suggestion on its way from its card up to the live bar.
+  const [flight, setFlight] = useState<{ from: DOMRect; label: string } | null>(null);
+  // The bar as it last looked, kept for its exit when the session ends.
+  const [leavingBar, setLeavingBar] = useState<LiveBarState | null>(null);
+  const shownBar = useRef<LiveBarState | null>(null);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>("connections");
   // Both start connected, so Today's events and Feed's Sync have something to show.
   const [connections, setConnections] = useState<Connections>({ bcourses: true, google: true });
-  const [model, setModel] = useState(MODELS[0]);
+  const [models, setModels] = useState(FIRST_MODELS);
+  const [efforts, setEfforts] = useState(FIRST_EFFORTS);
+  const [assistantSource, setAssistantSource] = useState<AssistantSource>("local");
   const [statsView, setStatsView] = useState<StatsView>("dashboard");
   const [projectsView, setProjectsView] = useState<ProjectsView>("active");
   // The task editor: what it opened on, and unsaved changes kept per task ("new" for a new one).
@@ -117,7 +128,15 @@ export function App() {
 
   // When the estimate runs out, the session ends by itself.
   useEffect(() => {
-    if (active && elapsed >= active.estimate) finish(false);
+    if (active && elapsed >= active.estimate) {
+      finish(false);
+      // Away from Track, the bar goes, so say the session ended.
+      if (view !== "track")
+        toast("Focus session complete", {
+          description: tasks.find((task) => task.id === active.taskId)?.title,
+          action: { label: "Open Track", onAction: () => go("track") },
+        });
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [elapsed, active]);
 
@@ -218,22 +237,25 @@ export function App() {
     setTasks((all) => all.map((task) => (task.id === id ? { ...task, ...dated } : task)));
   }
 
-  function finish(early: boolean) {
-    if (!active) return;
+  /** Ends the running session; returns what Undo needs to start it again. */
+  function finish(early: boolean): Proposal["resume"] {
+    if (!active) return undefined;
     const seconds = Math.min(active.estimate, Math.round(elapsedOf(active, Date.now())));
     setSavedFocus((total) => total + seconds);
-    saveSession(active.taskId, seconds, active.estimate);
+    const savedId = saveSession(active.taskId, seconds, active.estimate);
     setSession({ ...active, banked: seconds, since: null, finished: { seconds, early } });
+    return { taskId: active.taskId, estimate: active.estimate, seconds, paused: active.since === null, savedId };
   }
 
   /** Saves a session and its tree: mature when it reached its planned time, otherwise unfinished. */
-  function saveSession(taskId: string, seconds: number, planned: number) {
-    if (seconds <= 0) return;
+  function saveSession(taskId: string, seconds: number, planned: number): string | null {
+    if (seconds <= 0) return null;
     const task = tasks.find((item) => item.id === taskId);
+    const id = `l${Date.now()}`;
     setSavedSessions((all) => [
       ...all,
       {
-        id: `l${Date.now()}`,
+        id,
         title: task?.title ?? "Task",
         course: task?.course ?? "",
         date: TODAY,
@@ -243,6 +265,7 @@ export function App() {
         treeKey: taskId,
       },
     ]);
+    return id;
   }
 
   /** Ends any open session quietly, keeping its time. */
@@ -385,15 +408,22 @@ export function App() {
     const lastTurn = turns[turns.length - 1];
     const pending = lastTurn?.reply?.question && !lastTurn.reply.question.answered ? lastTurn.reply.question : null;
     const id = `t${Date.now().toString(36)}`;
-    setTurns((all) => [
+    // The first question starts a chat at the top of the list.
+    const target = chatId ?? `c${Date.now().toString(36)}`;
+    if (!chatId) {
+      setChats((all) => [{ id: target, created: TODAY, turns: [] }, ...all]);
+      setChatId(target);
+    }
+    setTurns(target, (all) => [
       ...all.map((turn) => (choice && turn === lastTurn && turn.reply?.question ? { ...turn, reply: { ...turn.reply, question: { ...turn.reply.question, answered: choice.value } } } : turn)),
       { id, question: choice ? choice.label : text, reply: null },
     ]);
     setAsking(true);
     // A short pause stands in for reading saved records.
     askTimer.current = window.setTimeout(() => {
-      const reply = answer(text, shownTasks, allSessions, choice ? pending : null, choice?.value);
-      setTurns((all) => all.map((turn) => (turn.id === id ? { ...turn, reply } : turn)));
+      const runningTask = active ? shownTasks.find((task) => task.id === active.taskId) ?? null : null;
+      const reply = { ...answer(text, shownTasks, allSessions, choice ? pending : null, choice?.value, runningTask), model: sourceLabel(assistantSource, models, efforts) };
+      setTurns(target, (all) => all.map((turn) => (turn.id === id ? { ...turn, reply } : turn)));
       setAsking(false);
       askTimer.current = null;
     }, 700);
@@ -402,12 +432,17 @@ export function App() {
   function stopAsking() {
     if (askTimer.current) window.clearTimeout(askTimer.current);
     askTimer.current = null;
-    setTurns((all) => all.map((turn) => (turn.reply ? turn : { ...turn, reply: { lines: ["Stopped. Nothing was changed."], readOnly: true } })));
+    setTurns(null, (all) => all.map((turn) => (turn.reply ? turn : { ...turn, reply: { lines: ["Stopped. Nothing was changed."], readOnly: true, model: sourceLabel(assistantSource, models, efforts) } })));
     setAsking(false);
   }
 
+  /** Changes one chat's turns, or every chat's when `target` is null (turn and proposal ids are unique). */
+  function setTurns(target: string | null, change: (all: Turn[]) => Turn[]) {
+    setChats((all) => all.map((chat) => (target === null || chat.id === target ? { ...chat, turns: change(chat.turns) } : chat)));
+  }
+
   function setProposal(id: string, change: Partial<Proposal>) {
-    setTurns((all) =>
+    setTurns(null, (all) =>
       all.map((turn) =>
         turn.reply?.proposals?.some((p) => p.id === id)
           ? { ...turn, reply: { ...turn.reply, proposals: turn.reply.proposals.map((p) => (p.id === id ? { ...p, ...change } : p)) } }
@@ -418,6 +453,16 @@ export function App() {
 
   function applyProposal(proposal: Proposal) {
     const task = tasks.find((item) => item.id === proposal.taskId);
+    if (proposal.kind === "stop") {
+      // The session may have ended, or another started, since the suggestion.
+      if (active?.taskId !== proposal.taskId) {
+        setApplyErrors((all) => ({ ...all, [proposal.id]: "That focus session has already ended, so nothing was changed." }));
+        return;
+      }
+      setApplyErrors(({ [proposal.id]: _, ...rest }) => rest);
+      setProposal(proposal.id, { state: "applied", resume: finish(true) });
+      return;
+    }
     // The plan may have changed since the suggestion: never apply over it.
     if (!task || task.done) {
       setApplyErrors((all) => ({ ...all, [proposal.id]: "This task changed since the suggestion, so nothing was applied. Ask again." }));
@@ -428,9 +473,14 @@ export function App() {
       setProposal(proposal.id, { state: "applied", before: { plannedDate: task.plannedDate } });
       updateTask(task.id, { plannedDate: proposal.date });
     } else if (proposal.kind === "complete") {
-      setProposal(proposal.id, { state: "applied", before: { done: false } });
+      // Done with the task it's focusing on ends that session early, as Track does; its time is kept.
+      const resume = active?.taskId === task.id ? finish(true) : undefined;
+      setProposal(proposal.id, { state: "applied", before: { done: false }, resume });
       updateTask(task.id, { done: true });
     } else {
+      // The card lifts off and flies up into the live bar.
+      const card = document.querySelector(`[data-proposal="${proposal.id}"]`);
+      if (card) setFlight({ from: card.getBoundingClientRect(), label: task.title });
       setProposal(proposal.id, { state: "applied" });
       settle();
       setNow(Date.now());
@@ -440,8 +490,45 @@ export function App() {
 
   function undoProposal(proposal: Proposal) {
     if (proposal.before) updateTask(proposal.taskId, proposal.before);
-    setProposal(proposal.id, { state: "undone" });
+    const resume = proposal.resume;
+    if (!resume) {
+      setProposal(proposal.id, { state: "undone" });
+      return;
+    }
+    // A newer session started since: that one keeps running, and this one stays saved.
+    if (active) {
+      if (proposal.kind === "stop") {
+        setApplyErrors((all) => ({ ...all, [proposal.id]: "A newer focus session is running now, so this one can't start again." }));
+        return;
+      }
+      setProposal(proposal.id, { state: "undone", undoNote: "Undone. The task is open again. A newer focus session is running, so this one stays saved." });
+      return;
+    }
+    // Start it again where it stopped: its saved time and tree are taken back, and the timer carries on.
+    if (resume.savedId) {
+      setSavedSessions((all) => all.filter((item) => item.id !== resume.savedId));
+      setSavedFocus((total) => Math.max(0, total - resume.seconds));
+    }
+    setNow(Date.now());
+    setSession({ taskId: resume.taskId, estimate: resume.estimate, banked: resume.seconds, since: resume.paused ? null : Date.now(), finished: null });
+    setProposal(proposal.id, {
+      state: "undone",
+      undoNote: proposal.kind === "stop" ? "Undone. Your focus session is running again in the bar at the top." : "Undone. The task is open again, and its focus session is running again in the bar at the top.",
+    });
   }
+
+  const sessionTaskForBar = active ? tasks.find((task) => task.id === active.taskId) ?? null : null;
+  const barState: LiveBarState | null =
+    active && view !== "track" && sessionTaskForBar
+      ? { title: sessionTaskForBar.title, course: sessionTaskForBar.course, remaining: Math.max(0, active.estimate - elapsed), paused: active.since === null }
+      : null;
+  // When the session ends while its bar is showing (done, stopped, time up), the bar plays its exit.
+  useEffect(() => {
+    if (shownBar.current && !active && view !== "track") setLeavingBar(shownBar.current);
+    // Back again (Undo) before the exit finished: drop the exit.
+    else if (barState && leavingBar) setLeavingBar(null);
+    shownBar.current = barState;
+  });
 
   const sessionTask = session ? tasks.find((task) => task.id === session.taskId) ?? null : null;
 
@@ -466,6 +553,21 @@ export function App() {
             <HugeiconsIcon icon={Settings01Icon} />
           </GlassButton>
         </header>
+
+        <LiveSlot>
+          {barState && active ? (
+            <LiveBar
+              {...barState}
+              arriving={!!flight}
+              onPause={() => setSession({ ...active, banked: elapsedOf(active, Date.now()), since: null })}
+              onResume={() => setSession({ ...active, since: Date.now() })}
+              onOpen={() => go("track")}
+            />
+          ) : leavingBar ? (
+            <LiveBar {...leavingBar} arriving={false} leaving onLeft={() => setLeavingBar(null)} onPause={() => {}} onResume={() => {}} onOpen={() => {}} />
+          ) : null}
+        </LiveSlot>
+        {flight ? <Flight from={flight.from} label={flight.label} onDone={() => setFlight(null)} /> : null}
 
         <main ref={mainRef} key={view === "plan" ? `plan-${planView}` : view} className="screen">
           {view === "feed" ? (
@@ -530,14 +632,31 @@ export function App() {
                   description: on ? "Sync will include it from now on." : "Tasks already in your plan stay.",
                 });
               }}
-              model={model}
-              onModel={setModel}
+              models={models}
+              onModel={(source, next) => setModels((all) => ({ ...all, [source]: next }))}
+              efforts={efforts}
+              onEffort={(source, next) => setEfforts((all) => ({ ...all, [source]: next }))}
+              source={assistantSource}
+              onSource={(next) => {
+                setAssistantSource(next);
+                toast(next === "local" ? "The Assistant uses this laptop again" : `The Assistant now uses ${SOURCES[next].name}`, {
+                  description: next === "local" ? "Nothing you ask leaves this laptop." : `Through ${SOURCES[next].via}.`,
+                });
+              }}
             />
           ) : view === "assistant" ? (
             <Assistant
               state={state}
               turns={turns}
-              model={model}
+              chats={chats}
+              chatId={chatId}
+              onOpenChat={(id) => {
+                setChatId(id);
+                setApplyErrors({});
+              }}
+              onRename={(id, title) => setChats((all) => all.map((chat) => (chat.id === id ? { ...chat, title } : chat)))}
+              model={sourceLabel(assistantSource, models, efforts)}
+              via={assistantSource === "local" ? null : `${SOURCES[assistantSource].name}, through ${SOURCES[assistantSource].via},`}
               busy={asking}
               errors={applyErrors}
               onAsk={ask}
@@ -546,7 +665,7 @@ export function App() {
               onUndo={undoProposal}
               onDismiss={(proposal) => setProposal(proposal.id, { state: "dismissed" })}
               onNewChat={() => {
-                setTurns([]);
+                setChatId(null);
                 setApplyErrors({});
               }}
               onRetry={() => changeState("sample")}

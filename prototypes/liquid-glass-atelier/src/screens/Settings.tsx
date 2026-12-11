@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { GlassButton, GlassTabs } from "@/components/liquid-glass";
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from "@/components/liquid-glass/glass-dialog";
 import { GlassSelect } from "@/components/liquid-glass/glass-select";
@@ -7,7 +7,90 @@ export type SettingsSection = "connections" | "assistant" | "data" | "shortcuts"
 export type Service = "bcourses" | "google";
 export type Connections = Record<Service, boolean>;
 
-export const MODELS = ["qwen3:8b", "qwen3:4b"];
+
+/** Where the Assistant's answers come from: a model on this laptop, or a frontier model through its own CLI. */
+export type AssistantSource = "local" | "claude" | "codex" | "gemini";
+type CliState = "ready" | "signed-out" | "missing";
+export const SOURCES: Record<AssistantSource, { name: string; via: string; company: string }> = {
+  local: { name: "On this laptop", via: "Ollama", company: "" },
+  claude: { name: "Claude", via: "Claude Code", company: "Anthropic" },
+  codex: { name: "ChatGPT", via: "Codex CLI", company: "OpenAI" },
+  gemini: { name: "Gemini", via: "Gemini CLI", company: "Google" },
+};
+/**
+ * The models each source offers. The first is where it starts. A frontier tool starts on its own default.
+ * Sample lists: the app would read them from Ollama and from each installed tool, since what you can use
+ * depends on your account.
+ */
+export const MODELS: Record<AssistantSource, { value: string; label: string }[]> = {
+  local: [
+    { value: "qwen3:8b", label: "qwen3:8b" },
+    { value: "qwen3:4b", label: "qwen3:4b" },
+  ],
+  claude: [
+    { value: "default", label: "Default (Claude Code picks)" },
+    { value: "opus", label: "Claude Opus 5.5" },
+    { value: "sonnet", label: "Claude Sonnet 5.5" },
+    { value: "haiku", label: "Claude Haiku 5.5" },
+  ],
+  codex: [
+    { value: "default", label: "Default (Codex CLI picks)" },
+    { value: "gpt-5.5", label: "GPT-5.5" },
+    { value: "gpt-5.4", label: "GPT-5.4" },
+    { value: "gpt-5.4-mini", label: "GPT-5.4 mini" },
+  ],
+  gemini: [
+    { value: "auto", label: "Auto (Gemini CLI picks)" },
+    { value: "gemini-2.5-pro", label: "Gemini 2.5 Pro" },
+    { value: "gemini-2.5-flash", label: "Gemini 2.5 Flash" },
+  ],
+};
+export type ModelChoice = Record<AssistantSource, string>;
+
+type Frontier = Exclude<AssistantSource, "local">;
+/** How hard each tool thinks before answering, in each tool's own levels. More effort is slower and uses more of your account usage. */
+export const EFFORTS: Record<Frontier, { value: string; label: string }[]> = {
+  claude: [
+    { value: "default", label: "Default" },
+    { value: "low", label: "Low" },
+    { value: "medium", label: "Medium" },
+    { value: "high", label: "High" },
+    { value: "xhigh", label: "Extra high" },
+    { value: "max", label: "Max" },
+  ],
+  codex: [
+    { value: "default", label: "Default" },
+    { value: "low", label: "Low" },
+    { value: "medium", label: "Medium" },
+    { value: "high", label: "High" },
+  ],
+  gemini: [
+    { value: "default", label: "Default" },
+    { value: "low", label: "Low" },
+    { value: "high", label: "High" },
+  ],
+};
+export type EffortChoice = Record<Frontier, string>;
+export const FIRST_EFFORTS: EffortChoice = { claude: "default", codex: "default", gemini: "default" };
+export const FIRST_MODELS = Object.fromEntries(Object.entries(MODELS).map(([source, list]) => [source, list[0].value])) as ModelChoice;
+const modelName = (source: AssistantSource, value: string) => MODELS[source].find((item) => item.value === value)?.label ?? value;
+const isDefault = (value: string) => value === "default" || value === "auto";
+
+/** What the Assistant names under each answer: the laptop model, or the tool and, when chosen, its model. */
+export function sourceLabel(source: AssistantSource, models: ModelChoice, efforts: EffortChoice) {
+  if (source === "local") return models.local;
+  const parts = [SOURCES[source].via];
+  if (!isDefault(models[source])) parts.push(modelName(source, models[source]));
+  const effort = efforts[source];
+  if (effort !== "default") parts.push(`${EFFORTS[source].find((item) => item.value === effort)?.label} effort`);
+  return parts.join(" · ");
+}
+const CLI_NOTE: Record<CliState, (via: string, command: string) => string> = {
+  ready: (via) => `${via} is installed and signed in`,
+  "signed-out": (via, command) => `${via} is installed but not signed in. Run “${command}” in Terminal, then check again.`,
+  missing: (via) => `${via} isn’t installed on this laptop. Install it, then check again.`,
+};
+const LOGIN: Record<Exclude<AssistantSource, "local">, string> = { claude: "claude", codex: "codex login", gemini: "gemini" };
 const DATA_FOLDER = "~/Library/Application Support/BearPlans";
 
 const SECTIONS: { value: SettingsSection; label: string }[] = [
@@ -66,11 +149,15 @@ type Props = {
   onSection: (section: SettingsSection) => void;
   connections: Connections;
   onConnection: (service: Service, on: boolean) => void;
-  model: string;
-  onModel: (model: string) => void;
+  models: ModelChoice;
+  onModel: (source: AssistantSource, model: string) => void;
+  efforts: EffortChoice;
+  onEffort: (source: Frontier, effort: string) => void;
+  source: AssistantSource;
+  onSource: (source: AssistantSource) => void;
 };
 
-export function Settings({ section, onSection, connections, onConnection, model, onModel }: Props) {
+export function Settings({ section, onSection, connections, onConnection, models, onModel, efforts, onEffort, source, onSource }: Props) {
   return (
     <>
       <div className="screen-head">
@@ -84,11 +171,7 @@ export function Settings({ section, onSection, connections, onConnection, model,
       {section === "connections" ? (
         <ConnectionsPane connections={connections} onConnection={onConnection} />
       ) : section === "assistant" ? (
-        <section className="panel settings-pane" aria-labelledby="set-assistant">
-          <h2 id="set-assistant">Model</h2>
-          <GlassSelect label="Local model" className="settings-field" value={model} onValueChange={(value) => value && onModel(String(value))} options={MODELS.map((name) => ({ value: name, label: name }))} />
-          <p className="muted settings-foot">Answers come from a model on this laptop. Nothing you ask leaves it.</p>
-        </section>
+        <AssistantPane models={models} onModel={onModel} efforts={efforts} onEffort={onEffort} source={source} onSource={onSource} />
       ) : section === "data" ? (
         <DataPane />
       ) : (
@@ -205,6 +288,131 @@ function DataPane() {
       <p className="muted settings-foot" role="status">
         {copied || "BearPlans keeps your tasks, plans, focus history and connection credentials in this folder on this laptop."}
       </p>
+    </section>
+  );
+}
+
+function AssistantPane({ models, onModel, efforts, onEffort, source, onSource }: { models: ModelChoice; onModel: (source: AssistantSource, model: string) => void; efforts: EffortChoice; onEffort: (source: Frontier, effort: string) => void; source: AssistantSource; onSource: (source: AssistantSource) => void }) {
+  // Sample states: Claude Code is ready, Codex CLI needs a sign-in, Gemini CLI isn't installed.
+  const [cli, setCli] = useState<Record<Exclude<AssistantSource, "local">, CliState>>({ claude: "ready", codex: "signed-out", gemini: "missing" });
+  const [checking, setChecking] = useState<AssistantSource | null>(null);
+  const [asking, setAsking] = useState<Exclude<AssistantSource, "local"> | null>(null);
+  const cloud = source !== "local";
+  const confirmed = useRef(false);
+
+  function check(id: Exclude<AssistantSource, "local">) {
+    setChecking(id);
+    // In the concept, signing in fixes Codex; Gemini stays missing.
+    window.setTimeout(() => {
+      setCli((all) => ({ ...all, [id]: all[id] === "signed-out" ? "ready" : all[id] }));
+      setChecking(null);
+    }, 700);
+  }
+
+  function focusRow(id: AssistantSource) {
+    window.setTimeout(() => document.querySelector<HTMLElement>(`[data-source="${id}"]`)?.focus(), 50);
+  }
+
+  return (
+    <section className="panel settings-pane" aria-labelledby="set-assistant">
+      <h2 id="set-assistant">Where answers come from</h2>
+      <ul className="list" aria-label="Assistant sources">
+        <li className="settings-row source-row">
+          <div>
+            <p className="row-title">
+              On this laptop {source === "local" ? <span className="week-badge">In use</span> : null}
+            </p>
+            <p className="row-meta">A local model through Ollama. Nothing you ask leaves this laptop.</p>
+            {source === "local" ? (
+              <GlassSelect label="Local model" className="settings-field source-model" value={models.local} onValueChange={(value) => value && onModel("local", String(value))} options={MODELS.local} />
+            ) : null}
+          </div>
+          {source !== "local" ? (
+            <GlassButton material="tinted" className="bg-lapis-pale text-lapis" data-source="local"
+              onClick={() => {
+                onSource("local");
+                window.setTimeout(() => document.querySelector<HTMLElement>('.source-model [role="combobox"]')?.focus(), 50);
+              }}
+            >
+              Use
+            </GlassButton>
+          ) : null}
+        </li>
+        {(["claude", "codex", "gemini"] as const).map((id) => {
+          const info = SOURCES[id];
+          const state = cli[id];
+          return (
+            <li key={id} className="settings-row source-row">
+              <div>
+                <p className="row-title">
+                  {info.name} <span className="source-via">through {info.via}</span> {source === id ? <span className="week-badge">In use</span> : null}
+                </p>
+                <p className="row-meta" role={checking === id ? "status" : undefined}>
+                  {checking === id ? `Looking for ${info.via}…` : CLI_NOTE[state](info.via, LOGIN[id])}
+                </p>
+                {source === id ? (
+                  <>
+                    <div className="source-choices">
+                      <GlassSelect label={`${info.name} model`} className="settings-field source-model" value={models[id]} onValueChange={(value) => value && onModel(id, String(value))} options={MODELS[id]} />
+                      <GlassSelect label="Reasoning effort" className="settings-field source-effort" value={efforts[id]} onValueChange={(value) => value && onEffort(id, String(value))} options={EFFORTS[id]} />
+                    </div>
+                    <p className="muted settings-foot">More effort gives more careful answers, but they take longer and use more of your account’s usage limits. Default leaves it to {info.via}.</p>
+                  </>
+                ) : null}
+              </div>
+              {source === id ? null : state === "ready" ? (
+                <GlassButton material="tinted" className="bg-lapis-pale text-lapis" data-source={id} onClick={() => setAsking(id)}>
+                  Use
+                </GlassButton>
+              ) : (
+                <GlassButton material="tinted" className="bg-lapis-pale text-lapis" data-source={id} disabled={checking === id} onClick={() => check(id)}>
+                  Check Again
+                </GlassButton>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <p className="muted settings-foot">
+        {cloud
+          ? `Your questions, and the parts of your plan they need, go to ${SOURCES[source].company} through ${SOURCES[source].via}. Changes still wait for you to apply them.`
+          : "A frontier model can give stronger answers. It runs through its own command-line tool, signed in with your own account, and your questions leave this laptop."}
+      </p>
+
+      <GlassDialog
+        open={!!asking}
+        onOpenChange={(open) => {
+          if (open || !asking) return;
+          const id = asking;
+          setAsking(null);
+          // Cancel returns to this source's Use; after Use, its model choice is next.
+          if (confirmed.current) window.setTimeout(() => document.querySelector<HTMLElement>('.source-model [role="combobox"]')?.focus(), 50);
+          else focusRow(id);
+          confirmed.current = false;
+        }}
+      >
+        {asking ? (
+          <GlassDialogContent className="task-editor">
+            <GlassDialogTitle>Use {SOURCES[asking].name} for the Assistant?</GlassDialogTitle>
+            <GlassDialogDescription>
+              Your questions, and the parts of your plan they need, will go to {SOURCES[asking].company} through {SOURCES[asking].via}, using your own account. Changes still wait for you to apply them, and you can switch back to this laptop at any time.
+            </GlassDialogDescription>
+            <GlassDialogFooter>
+              <GlassDialogClose>Cancel</GlassDialogClose>
+              <GlassDialogClose
+                variant="solid"
+                className="!bg-lapis"
+                onClick={() => {
+                  confirmed.current = true;
+                  onSource(asking);
+                }}
+              >
+                Use {SOURCES[asking].name}
+              </GlassDialogClose>
+            </GlassDialogFooter>
+          </GlassDialogContent>
+        ) : null}
+      </GlassDialog>
     </section>
   );
 }
