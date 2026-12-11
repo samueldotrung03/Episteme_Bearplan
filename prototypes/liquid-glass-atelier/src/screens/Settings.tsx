@@ -2,8 +2,10 @@ import { useRef, useState } from "react";
 import { GlassButton, GlassTabs } from "@/components/liquid-glass";
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from "@/components/liquid-glass/glass-dialog";
 import { GlassSelect } from "@/components/liquid-glass/glass-select";
+import { ProfilePane, type Pairing, type ProfileDetails, type SavedAnswer } from "./Profile";
 
-export type SettingsSection = "connections" | "assistant" | "data" | "shortcuts";
+export type SettingsSection = "connections" | "profile" | "assistant" | "appearance" | "data" | "shortcuts";
+export type Appearance = "system" | "light" | "dark";
 export type Service = "bcourses" | "google";
 export type Connections = Record<Service, boolean>;
 
@@ -95,7 +97,9 @@ const DATA_FOLDER = "~/Library/Application Support/BearPlans";
 
 const SECTIONS: { value: SettingsSection; label: string }[] = [
   { value: "connections", label: "Connections" },
+  { value: "profile", label: "Profile" },
   { value: "assistant", label: "Assistant" },
+  { value: "appearance", label: "Appearance" },
   { value: "data", label: "Data" },
   { value: "shortcuts", label: "Shortcuts" },
 ];
@@ -155,23 +159,44 @@ type Props = {
   onEffort: (source: Frontier, effort: string) => void;
   source: AssistantSource;
   onSource: (source: AssistantSource) => void;
+  appearance: Appearance;
+  onAppearance: (appearance: Appearance) => void;
+  profile: {
+    saved: ProfileDetails;
+    draft: ProfileDetails;
+    onDraft: (draft: ProfileDetails) => void;
+    onSave: () => void;
+    onDiscard: () => void;
+    answers: SavedAnswer[];
+    onAnswers: (answers: SavedAnswer[], message: string) => void;
+    pairing: Pairing;
+    onPairing: (pairing: Pairing, message?: string) => void;
+  };
 };
 
-export function Settings({ section, onSection, connections, onConnection, models, onModel, efforts, onEffort, source, onSource }: Props) {
+export function Settings({ section, onSection, connections, onConnection, models, onModel, efforts, onEffort, source, onSource, appearance, onAppearance, profile }: Props) {
   return (
     <>
       <div className="screen-head">
         <div>
           <h1 tabIndex={-1}>Settings</h1>
         </div>
-        <div className="head-controls">
+        <div className="head-controls settings-tabs">
           <GlassTabs<SettingsSection> aria-label="Settings sections" value={section} onValueChange={onSection} options={SECTIONS} />
+        </div>
+        {/* Six sections don't fit across a phone, so it picks from a list there. */}
+        <div className="settings-picker">
+          <GlassSelect label="Section" value={section} onValueChange={(value) => value && onSection(value as SettingsSection)} options={SECTIONS} />
         </div>
       </div>
       {section === "connections" ? (
         <ConnectionsPane connections={connections} onConnection={onConnection} />
       ) : section === "assistant" ? (
         <AssistantPane models={models} onModel={onModel} efforts={efforts} onEffort={onEffort} source={source} onSource={onSource} />
+      ) : section === "profile" ? (
+        <ProfilePane {...profile} />
+      ) : section === "appearance" ? (
+        <AppearancePane appearance={appearance} onAppearance={onAppearance} />
       ) : section === "data" ? (
         <DataPane />
       ) : (
@@ -259,6 +284,30 @@ function ConnectionsPane({ connections, onConnection }: { connections: Connectio
           </GlassDialogContent>
         ) : null}
       </GlassDialog>
+    </section>
+  );
+}
+
+const LOOKS: { value: Appearance; label: string }[] = [
+  { value: "system", label: "System" },
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+];
+
+function AppearancePane({ appearance, onAppearance }: { appearance: Appearance; onAppearance: (appearance: Appearance) => void }) {
+  return (
+    <section className="panel settings-pane" aria-labelledby="set-appearance">
+      <h2 id="set-appearance">Appearance</h2>
+      <div className="appearance-row">
+        <GlassTabs<Appearance> aria-label="Appearance" value={appearance} onValueChange={onAppearance} options={LOOKS} />
+      </div>
+      <p className="muted settings-foot">
+        {appearance === "system"
+          ? "System follows this Mac: daylight by day, the night atelier when your Mac turns dark."
+          : appearance === "dark"
+            ? "The night atelier: warm lamplight, parchment text and a softer sky. It stays until you change it."
+            : "Daylight: the canvas, lapis and sepia. It stays until you change it."}
+      </p>
     </section>
   );
 }

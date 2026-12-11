@@ -16,7 +16,8 @@ import type { Drop } from "./reorder";
 import { CarryoverDialog, EndWeekDialog } from "./screens/WeekClose";
 import { Assistant } from "./screens/Assistant";
 import { Flight, LiveBar, LiveSlot, type LiveBarState } from "./screens/LiveBar";
-import { FIRST_EFFORTS, FIRST_MODELS, SOURCES, Settings, sourceLabel, type AssistantSource, type Connections, type SettingsSection } from "./screens/Settings";
+import { FIRST_EFFORTS, FIRST_MODELS, SOURCES, Settings, sourceLabel, type Appearance, type AssistantSource, type Connections, type SettingsSection } from "./screens/Settings";
+import { SAMPLE_ANSWERS, SAMPLE_PROFILE, type Pairing } from "./screens/Profile";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Settings01Icon } from "@hugeicons/core-free-icons";
 import { GlassButton } from "@/components/liquid-glass";
@@ -105,6 +106,21 @@ export function App() {
   const [models, setModels] = useState(FIRST_MODELS);
   const [efforts, setEfforts] = useState(FIRST_EFFORTS);
   const [assistantSource, setAssistantSource] = useState<AssistantSource>("local");
+  const [appearance, setAppearance] = useState<Appearance>("system");
+  // Profile: the saved details, the draft being edited (kept across sections and pages), answers, pairing.
+  const [profile, setProfile] = useState(SAMPLE_PROFILE);
+  const [profileDraft, setProfileDraft] = useState(SAMPLE_PROFILE);
+  const [answers, setAnswers] = useState(SAMPLE_ANSWERS);
+  const [pairing, setPairing] = useState<Pairing>("unpaired");
+
+  // Dark is the .dark class on <html>; System follows the Mac and changes with it.
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const apply = () => document.documentElement.classList.toggle("dark", appearance === "dark" || (appearance === "system" && media.matches));
+    apply();
+    media.addEventListener("change", apply);
+    return () => media.removeEventListener("change", apply);
+  }, [appearance]);
   const [statsView, setStatsView] = useState<StatsView>("dashboard");
   const [projectsView, setProjectsView] = useState<ProjectsView>("active");
   // The task editor: what it opened on, and unsaved changes kept per task ("new" for a new one).
@@ -545,7 +561,7 @@ export function App() {
           <GlassButton
             size="sm"
             material="tinted"
-            className={view === "settings" ? "settings-open bg-lapis-pale text-lapis" : "settings-open bg-white/60 text-[var(--ink)]"}
+            className={view === "settings" ? "settings-open bg-lapis-pale text-lapis" : "settings-open bg-white/60 dark:bg-white/10 text-[var(--ink)]"}
             aria-label="Settings"
             aria-current={view === "settings" ? "page" : undefined}
             onClick={() => go("settings")}
@@ -636,6 +652,31 @@ export function App() {
               onModel={(source, next) => setModels((all) => ({ ...all, [source]: next }))}
               efforts={efforts}
               onEffort={(source, next) => setEfforts((all) => ({ ...all, [source]: next }))}
+              appearance={appearance}
+              onAppearance={setAppearance}
+              profile={{
+                saved: profile,
+                draft: profileDraft,
+                onDraft: setProfileDraft,
+                onSave: () => {
+                  setProfile(profileDraft);
+                  toast("Profile saved", { description: "The extension uses your new details from now on." });
+                },
+                onDiscard: () => {
+                  setProfileDraft(profile);
+                  toast("Changes discarded", { description: "Your details are back to what you last saved." });
+                },
+                answers,
+                onAnswers: (next, message) => {
+                  setAnswers(next);
+                  toast(message);
+                },
+                pairing,
+                onPairing: (next, message) => {
+                  setPairing(next);
+                  if (message) toast(message);
+                },
+              }}
               source={assistantSource}
               onSource={(next) => {
                 setAssistantSource(next);
@@ -779,7 +820,8 @@ export function App() {
         </main>
 
         <nav className="bottomnav" aria-label="Sections">
-          {nav()}
+          {/* Six sections across a phone: the small size, a little tighter. */}
+          <GlassTabs aria-label="Sections" size="sm" className="[&_[role=radio]]:!px-2" value={view} onValueChange={(value) => go(value as View)} options={NAV} />
         </nav>
 
         <footer className="concept">

@@ -175,6 +175,7 @@ export function Assistant({ state, turns, chats, chatId, onOpenChat, onRename, m
             {turns.map((turn) => (
               <div key={turn.id} className="ask-turn">
                 <p className="ask-question">{turn.question}</p>
+                {turn.reply ? null : <Receipt />}
                 {turn.reply ? (
                   <div className="ask-reply">
                     {turn.reply.lines.map((line) => (
@@ -368,5 +369,22 @@ function ChatRow({ chat, current, snippet, onOpen }: { chat: Chat; current: bool
       <span className="ask-chat-title">{chatTitle(chat)}</span>
       {snippet ? <span className="ask-chat-snippet">{snippet}</span> : null}
     </button>
+  );
+}
+
+/**
+ * Under the question that's waiting: “Sent” as it goes, then “Seen” once the model has picked it up.
+ * It goes away when the reply arrives, as in a messaging app.
+ */
+function Receipt() {
+  const [seen, setSeen] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSeen(true), 250);
+    return () => window.clearTimeout(timer);
+  }, []);
+  return (
+    <p className={`ask-receipt${seen ? " is-seen" : ""}`} aria-hidden="true">
+      {seen ? "Seen" : "Sent"}
+    </p>
   );
 }

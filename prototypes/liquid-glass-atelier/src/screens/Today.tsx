@@ -171,7 +171,7 @@ export function Today({
                             </span>
                           ) : null}
                           {open.length > 1 ? (
-                            <GlassButtonGroup aria-label={`Order of ${task.title}`} className="order-group">
+                            <GlassButtonGroup aria-label={`Order of ${task.title}`} className="order-group bg-white/60 text-neutral-900 dark:bg-[rgb(239_233_220/0.1)] dark:text-[var(--ink)]">
                               <GlassButtonGroupItem
                                 data-order="earlier"
                                 reveal="Earlier"
