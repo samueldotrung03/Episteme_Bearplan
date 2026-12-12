@@ -156,13 +156,12 @@ def test_calendars_events_start_time_and_ticks_from_google(browser, evidence, se
         previous = page.request.get(url + "/api/google").json()["tasks"]["last_success_at"]
         google_task["status"] = "needsAction"
         calendar.fail_event_read = True
-        page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Projects", exact=True).click()
+        page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
         page.get_by_role("button", name="+ Add task", exact=True).click()
         draft = page.get_by_label("Title", exact=True)
         draft.fill("Draft kept during Google sync")
         page.get_by_role("button", name="Keep draft while this page is open").click()
-        # The Projects drawer covers the app bar. Close it before leaving for Settings.
-        page.get_by_role("button", name="Close projects").click()
+        expect(page.get_by_role("dialog")).to_have_count(0)
         page.get_by_role("link", name="Settings").click()
         settings = page.get_by_role("region", name="Settings")
         # Pause and Sync once live on the Google Calendar pane, not the connections list.
@@ -179,10 +178,12 @@ def test_calendars_events_start_time_and_ticks_from_google(browser, evidence, se
         expect(settings.get_by_text("Last synced", exact=False)).to_be_visible()
         page.screenshot(path=evidence / "google-partial-sync.png")
         page.get_by_role("button", name="Back to work").click()
-        page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Projects", exact=True).click()
+        page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
         page.get_by_role("button", name="Continue task draft").click()
         expect(draft).to_have_value("Draft kept during Google sync")
         page.get_by_role("button", name="Keep draft while this page is open").click()
+        expect(page.get_by_role("dialog")).to_have_count(0)
+        page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Plan", exact=True).click()
         page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Week", exact=True).click()
         expect(page.locator(".planned-card", has_text="Office hours").get_by_role("checkbox")).not_to_be_checked()
 

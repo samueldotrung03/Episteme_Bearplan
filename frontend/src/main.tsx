@@ -10,6 +10,10 @@ import "./styles.css";
 import "./glass.css";
 // The Atelier frame loads last: it restyles the shared page head and column.
 import "./atelier-frame.css";
+// Screens ported from the prototype load after the frame, so they win over the old screen CSS (deleted in slice 9).
+import "./atelier-today.css";
+import "./atelier-focus.css";
+import "./atelier-projects.css";
 
 installAppearance();
 

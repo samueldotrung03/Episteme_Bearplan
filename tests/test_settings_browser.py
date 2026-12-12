@@ -61,7 +61,9 @@ def test_settings_returns_to_work_and_preserves_countdown(browser, evidence, set
         bcourses_row = pane.get_by_role("link", name=re.compile(r"^bCourses"))
         expect(nav.get_by_role("link", name="Plan")).to_have_attribute("aria-current", "page")
         views = page.get_by_role("navigation", name="Plan views")
-        views.get_by_role("button", name="Projects").click()
+        to_projects = nav.get_by_role("link", name="Projects", exact=True)
+        to_plan = nav.get_by_role("link", name="Plan", exact=True)
+        to_projects.click()
         expect(page.get_by_role("heading", name="Projects", exact=True)).to_be_visible()
         selected_project = page.get_by_role("button", name="Seminar", exact=True)
         selected_project.click()
@@ -69,6 +71,8 @@ def test_settings_returns_to_work_and_preserves_countdown(browser, evidence, set
         page.get_by_role("button", name="+ Add task", exact=True).click()
         page.get_by_label("Title", exact=True).fill("Keep this task draft")
         page.get_by_role("button", name="Keep draft while this page is open").click()
+        expect(page.get_by_role("dialog")).to_have_count(0)
+        to_plan.click()
         views.get_by_role("radio", name="Week").click()
         page.get_by_role("button", name="Next week").click()
         expect(page.get_by_role("button", name="Next week")).to_be_enabled()
@@ -77,7 +81,7 @@ def test_settings_returns_to_work_and_preserves_countdown(browser, evidence, set
         day.click()
         expect(day).to_have_attribute("aria-selected", "true")
 
-        views.get_by_role("button", name="Projects").click()
+        to_projects.click()
         # The closed dialog no longer supplies page height; create scrollable
         # space to exercise returning to a scrolled work view.
         page.evaluate("document.body.style.minHeight = '1800px'")
@@ -97,10 +101,12 @@ def test_settings_returns_to_work_and_preserves_countdown(browser, evidence, set
         page.get_by_role("button", name="Continue task draft").click()
         expect(page.get_by_label("Title", exact=True)).to_have_value("Keep this task draft")
         page.get_by_role("button", name="Keep draft while this page is open").click()
+        expect(page.get_by_role("dialog")).to_have_count(0)
+        to_plan.click()
         views.get_by_role("radio", name="Week").click()
         expect(page.locator(".week-range")).to_have_text(week)
         expect(day).to_have_attribute("aria-selected", "true")
-        views.get_by_role("button", name="Projects").click()
+        to_projects.click()
 
         page.get_by_role("button", name="Start tracking", exact=True).click()
         page.get_by_label("Duration (minutes)").fill("20")

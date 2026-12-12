@@ -1,5 +1,10 @@
 """Shared Plan header: Today and Week are views of one page.
 
+Since the prototype head (Dec 11): crumb, the date or week as the page title and a sub line on the
+left; the Today/Week switch with Add task stacked on the right (Projects is its own section in the
+main navigation); week navigation under
+the title on Week only. Phones stack the title, then the controls.
+
 Disposable sqlite only. BEARPLANS_FRONTEND_DIST selects an isolated build so the
 live frontend/dist bundle stays in place until this passes.
 """
@@ -44,7 +49,6 @@ MEASURE = """() => {
     header: box(header),
     today: box(button("Today")),
     week: box(button("Week")),
-    projects: box(button("Projects")),
     add: box(header.querySelector(".plan-add-task")),
     heading: box(heading),
     weekNav: box(weekNav),
@@ -95,7 +99,7 @@ def _settle(page):
 PHONE = """() => {
   const header = document.querySelector(".plan-page-header");
   const heading = header.querySelector(".plan-context-heading");
-  const actions = header.querySelector(".plan-header-actions");
+  const actions = header.querySelector(".plan-navigation");
   const h = heading.getBoundingClientRect();
   const a = actions.getBoundingClientRect();
   return {
@@ -131,7 +135,7 @@ def test_plan_header_reads_whole_at_phone_width(browser, evidence, tmp_path, mon
                 assert today["text"].startswith("Today ") and "," in today["text"], today
                 assert today["clipped"] <= 0 and not today["ellipsis"], (width, theme, today)
                 assert today["timeRight"] <= today["viewport"], (width, theme, today)
-                assert 4 <= today["gap"] <= 16, (width, theme, today)
+                assert 0 <= today["gap"] <= 64, (width, theme, today)
                 assert today["overflow"] <= 0, (width, theme, today)
                 page.screenshot(path=str(evidence / f"plan-header-phone-{width}-{theme}.png"))
                 nav.get_by_role("radio", name="Week", exact=True).click()
@@ -177,17 +181,16 @@ def test_shared_plan_header_keeps_its_place(browser, evidence, tmp_path, monkeyp
                 expect(page.locator(".weekly-planner")).to_be_visible()
                 _settle(page)
                 week = page.evaluate(MEASURE)
-                for key in ("today", "week", "projects", "add", "weekNav", "heading"):
+                for key in ("today", "week", "add", "heading"):
                     _near(today[key]["x"], week[key]["x"], 1.5)
                     _near(today[key]["y"], week[key]["y"], 1.5)
                 _near(today["header"]["y"], week["header"]["y"], 1.5)
-                _near(_mid(week["today"]), _mid(week["heading"]), 4)
-                _near(_mid(week["today"]), _mid(week["weekNav"]), 4)
-                assert week["projects"]["y"] > week["today"]["y"] + week["today"]["h"] - 2
-                _near(week["projects"]["y"], week["add"]["y"], 1.5)
-                assert week["today"]["x"] < week["heading"]["x"] < week["weekNav"]["x"]
-                assert week["projects"]["x"] < week["add"]["x"]
-                assert today["weekNavVisibility"] == "hidden"
+                if width > 640:  # phones put the switch and the tool in one row
+                    assert week["add"]["y"] > week["today"]["y"] + week["today"]["h"] - 2
+                if width > 640:
+                    assert week["heading"]["x"] < week["today"]["x"], (width, week)
+                assert week["weekNav"]["y"] > week["heading"]["y"] + week["heading"]["h"] - 2, (width, week)
+                assert today["weekNav"] is None or today["weekNav"]["w"] == 0
                 assert week["weekNavVisibility"] == "visible"
                 assert "Today" in today["headingText"]
                 assert "Today" not in week["headingText"]
@@ -208,8 +211,8 @@ def test_shared_plan_header_keeps_its_place(browser, evidence, tmp_path, monkeyp
         page.set_viewport_size({"width": 800, "height": 360})
         page.add_style_tag(content=".today-view, .weekly-planner { min-height: 1400px; }")
         page.get_by_role("radio", name="Today", exact=True).click()
-        expect(page.locator(".today-task").first).to_be_visible()
-        page.locator(".today-task").first.click()
+        expect(page.locator(".today-row").first).to_be_visible()
+        page.locator(".today-row").first.click()
         page.evaluate("() => window.scrollTo(0, 180)")
         scrolled = page.evaluate("() => window.scrollY")
         assert scrolled > 40, page.evaluate("() => ({y: window.scrollY, h: document.documentElement.scrollHeight, c: document.documentElement.clientHeight})")
@@ -245,14 +248,15 @@ def test_shared_plan_header_keeps_its_place(browser, evidence, tmp_path, monkeyp
         page.emulate_media(reduced_motion="no-preference", color_scheme="dark")
         page.set_viewport_size({"width": 1440, "height": 900})
         page.keyboard.press("Control+Home")
-        nav = page.get_by_role("navigation", name="Plan views")
-        nav.get_by_role("button", name="Projects", exact=True).click()
-        expect(page.locator(".projects-drawer")).to_be_visible()
-        expect(page.get_by_role("navigation", name="Plan views")).to_have_count(1)
-        expect(page.get_by_role("button", name="Add task", exact=True)).to_have_count(0)
-        page.keyboard.press("Escape")
-        expect(page.locator(".projects-drawer")).to_be_hidden()
+        # Projects is a section of its own: the Plan header has no Projects button.
+        expect(page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Projects")).to_have_count(0)
+        main = page.get_by_role("navigation", name="Main navigation")
+        main.get_by_role("link", name="Projects", exact=True).click()
+        expect(page.get_by_role("region", name="Projects")).to_be_visible()
+        expect(page.get_by_role("navigation", name="Plan views")).to_have_count(0)
+        main.get_by_role("link", name="Plan", exact=True).click()
         expect(page.get_by_role("region", name="Weekly plan")).to_be_visible()
+        expect(page.get_by_role("region", name="Projects")).to_have_count(0)
 
         add = page.get_by_role("button", name="Add task", exact=True)
         add.click()

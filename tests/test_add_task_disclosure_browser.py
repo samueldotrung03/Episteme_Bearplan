@@ -11,7 +11,7 @@ def test_escape_does_not_hide_in_flight_save(browser, tmp_path):
     page = browser.new_page()
     try:
         page.goto(service.url + "/#plan")
-        page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Projects").click()
+        page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
         page.get_by_role("button", name="+ Add task", exact=True).click()
         page.get_by_label("Title", exact=True).fill("Save in progress")
         page.evaluate("""() => {
@@ -34,7 +34,7 @@ def test_task_dialog_keeps_draft_and_traps_keyboard(browser, evidence, tmp_path,
     page = browser.new_page(viewport={"width": width, "height": 900}, color_scheme=theme)
     try:
         page.goto(service.url + "/#plan")
-        page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Projects").click()
+        page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
         add = page.get_by_role("button", name="+ Add task", exact=True)
         add.click()
         dialog = page.get_by_role("dialog", name="New task")
@@ -45,7 +45,7 @@ def test_task_dialog_keeps_draft_and_traps_keyboard(browser, evidence, tmp_path,
         assert no_horizontal_overflow(page)
         for _ in range(18):
             page.keyboard.press("Tab")
-            assert page.evaluate("document.activeElement === document.body || !!document.activeElement.closest('dialog[open]')")
+            assert page.evaluate("document.activeElement === document.body || !!document.activeElement.closest('[role=dialog]')")
         page.keyboard.press("Escape")
         expect(dialog).not_to_be_visible()
         resume = page.get_by_role("button", name="Continue task draft")
@@ -74,7 +74,7 @@ def test_add_task_retry_cancel_and_focus(browser, evidence, tmp_path, width, the
     page.route("**/api/task-captures", handle)
     try:
         page.goto(service.url + "/#plan")
-        page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Projects").click()
+        page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
         add = page.get_by_role("button", name="+ Add task", exact=True)
         expect(page.get_by_label("Title", exact=True)).to_have_count(0)
         add.focus()
@@ -90,6 +90,7 @@ def test_add_task_retry_cancel_and_focus(browser, evidence, tmp_path, width, the
         assert no_horizontal_overflow(page)
         page.screenshot(path=str(evidence / f"add-task-error-{width}-{theme}.png"))
         page.keyboard.press("Escape")
+        expect(page.get_by_role("dialog")).to_have_count(0)
         page.get_by_role("button", name="Continue task draft").click()
         expect(page.get_by_label("Title", exact=True)).to_have_value("Read the source")
         page.get_by_role("button", name="Check save status", exact=True).click()

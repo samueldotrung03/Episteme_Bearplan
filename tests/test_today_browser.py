@@ -67,10 +67,10 @@ def test_today_completion_reopen_and_focus(browser, evidence, tmp_path, width, t
         expect(today.get_by_text("Seminar", exact=True)).to_be_visible()
         streak = today.get_by_role("region", name="Saved focus streak")
         expect(streak.get_by_text("0-day streak")).to_be_visible()
-        # Atelier quiet streak: no icon, seven 12 px day dots with today shown as a ring.
+        # Prototype streak card (Dec 11): seven 28 px day dots with today shown as a dashed ring.
         dots = streak.locator(".today-streak-dot")
         expect(dots).to_have_count(7)
-        assert all(round(dots.nth(i).bounding_box()["width"]) == 12 for i in range(7))
+        assert all(round(dots.nth(i).bounding_box()["width"]) == 28 for i in range(7))
         expect(streak.locator(".today-streak-dot.today")).to_have_count(1)
         assert no_horizontal_overflow(page)
         page.screenshot(path=str(evidence / f"today-{width}-{theme}.png"), full_page=True)
@@ -105,10 +105,10 @@ def test_today_many_tasks_remain_reachable_and_start_correct_task(browser, tmp_p
         page = context.new_page()
         page.goto(service.url + "/#plan")
         today = page.get_by_role("region", name="Today")
-        expect(today.get_by_text("7 unfinished · 0 complete · your order", exact=True)).to_be_visible()
+        # The counts sit under the Plan › Today heading since the prototype head (Dec 11).
+        expect(page.locator(".plan-heading-block .sub")).to_have_text("7 to do · 0 done")
         start = today.get_by_role("button", name="Start Sample task 7")
-        # Start is quiet on rows other than the focused one and appears on hover.
-        row = today.locator(".today-task", has_text="Sample task 7")
+        row = today.locator(".today-row", has_text="Sample task 7")
         row.scroll_into_view_if_needed()
         row.hover()
         expect(start).to_be_visible()
@@ -129,7 +129,9 @@ def test_plan_views_preserve_draft_and_week(browser, evidence, tmp_path, width, 
         nav = page.get_by_role("navigation", name="Plan views")
         today = nav.get_by_role("radio", name="Today")
         week = nav.get_by_role("radio", name="Week")
-        projects = nav.get_by_role("button", name="Projects")
+        main = page.get_by_role("navigation", name="Main navigation")
+        projects = main.get_by_role("link", name="Projects", exact=True)
+        plan = main.get_by_role("link", name="Plan", exact=True)
         expect(today).to_have_attribute("aria-checked", "true")
         expect(page.get_by_role("region", name="Today")).to_be_visible()
         expect(page.locator(".weekly-planner")).to_be_hidden()
@@ -139,6 +141,8 @@ def test_plan_views_preserve_draft_and_week(browser, evidence, tmp_path, width, 
         title = page.get_by_label("Title", exact=True)
         title.fill("Keep this draft")
         page.get_by_role("button", name="Keep draft while this page is open").click()
+        expect(page.get_by_role("dialog")).to_have_count(0)
+        plan.click()
         week.click()
         expect(page.get_by_role("region", name="Weekly plan")).to_be_visible()
         heading = page.locator(".week-range")
@@ -153,6 +157,8 @@ def test_plan_views_preserve_draft_and_week(browser, evidence, tmp_path, width, 
         page.get_by_role("button", name="Continue task draft").click()
         expect(title).to_have_value("Keep this draft")
         page.get_by_role("button", name="Keep draft while this page is open").click()
+        expect(page.get_by_role("dialog")).to_have_count(0)
+        plan.click()
         week.click()
         expect(heading).to_have_text(viewed_week)
         assert no_horizontal_overflow(page)
@@ -190,9 +196,9 @@ def test_today_earlier_unfinished_move_to_today(browser, evidence, tmp_path, wid
         page.screenshot(path=str(evidence / f"today-earlier-{width}-{theme}.png"), full_page=True)
         today_view.get_by_role("button", name="Move both to today").click()
         expect(toggle).to_have_count(0)
-        expect(today_view.locator(".today-tasks").first).to_contain_text("Finish the lab write-up")
-        expect(today_view.locator(".today-tasks").first).to_contain_text("Email the TA")
-        expect(today_view.get_by_text("2 unfinished · 0 complete · 1h planned · your order", exact=True)).to_be_visible()
+        expect(today_view.locator(".today-list").first).to_contain_text("Finish the lab write-up")
+        expect(today_view.locator(".today-list").first).to_contain_text("Email the TA")
+        expect(page.locator(".plan-heading-block .sub")).to_have_text("2 to do · 0 done · 1h planned")
     finally:
         page.close()
         service.stop()
@@ -227,7 +233,7 @@ def test_today_reorder_keeps_start_time_and_a_conflict_can_be_retried(browser, t
         assert by_id[first["id"]]["position"] == 1 and by_id[first["id"]]["start_time"] == "14:00"
         assert by_id[second["id"]]["position"] == 0 and by_id[second["id"]]["start_time"] == "09:30"
         grip = today.get_by_role("img", name="Reorder “Afternoon reading” in today", exact=True)
-        grip.drag_to(today.locator(".today-task", has_text="Morning reading"))
+        grip.drag_to(today.locator(".today-row", has_text="Morning reading"))
         dragged = http_json("GET", service.url + "/api/planning")[1]["placements"]
         by_id = {item["id"]: item for item in dragged}
         assert by_id[second["id"]]["position"] == 1 and by_id[second["id"]]["start_time"] == "09:30"

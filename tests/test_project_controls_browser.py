@@ -21,7 +21,7 @@ def test_project_controls_retry_and_focus(browser, evidence, tmp_path, width, th
     page.route("**/api/projects", handle)
     try:
         page.goto(service.url + "/#plan")
-        page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Projects").click()
+        page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
         section = page.get_by_role("region", name="Projects")
         add = section.get_by_role("button", name="+ Add project", exact=True)
         expect(section.get_by_label("New project")).to_have_count(0)

@@ -224,7 +224,7 @@ test("opening the app with no hash shows Feed first; #plan still opens Plan", as
   render(<App />);
   const nav = screen.getByRole("navigation", { name: "Main navigation" });
   const links = within(nav).getAllByRole("link").map((link) => link.getAttribute("href"));
-  expect(links).toEqual(["#feed", "#plan", "#track", "#stats", "#assistant", "#settings"]);
+  expect(links).toEqual(["#feed", "#plan", "#track", "#projects", "#stats", "#assistant", "#settings"]);
   expect(within(nav).getByRole("link", { name: "Feed" })).toHaveAttribute("aria-current", "page");
   expect(await screen.findByRole("heading", { name: "Feed" })).toBeVisible();
   expect(screen.getByText("1 task today")).toBeVisible();

@@ -69,7 +69,9 @@ This is the largest change since the Atelier redesign: about 16 prototype screen
 ## Approval and progress
 
 - **Approved Dec 11** by the user (“yes, commit and start the frame”), with the defaults above: every live feature is kept; the three prototype-only features wait for separate approval. The user asked for slices after the first screen to be built with Sonnet 5.5, each reviewed before commit.
-- **Slice 1 (frame): built Dec 11.** See PROGRESS for checks.
+- **Slice 1 (frame): built Dec 11, committed `660d3f7`.** See PROGRESS for checks.
+- **Slice 2 (Plan › Today and Track): built Dec 11.** See PROGRESS for checks.
+- **Slice 3 (Projects, Done, task editor): built Dec 11 by Sonnet 5.5, reviewed.** Paused here; slice 4 is next.
 
 ## How each slice is built (patterns set by slice 1)
 
@@ -81,12 +83,20 @@ Follow these in every slice so the screens stay consistent:
 4. **Colours are tokens, never prototype variables.** Map the prototype's `--lapis`, `--ink-soft`, `--sepia`, `bg-lapis`, `bg-lapis-pale text-lapis` to `--color-accent` / `GLASS_ACCENT`, `--color-ink-muted`, `--color-sepia`, `bg-[var(--color-accent-pale)] text-[var(--color-accent-ink)]`. Use `light-dark()` or both dark selectors, never `html.dark`.
 5. **See-through fills are images.** Any translucent surface that holds kit glass paints its fill as `linear-gradient(c, c)`, not `background-color` (the kit-tint lesson).
 6. **Icons:** the live app's CSS mask icons (`<span className="icon icon-…">`, assets in `src/assets/atelier/`), not Hugeicons. Add a missing icon as an SVG there.
-7. **Styles:** frame rules live in `atelier-frame.css`, imported last in `main.tsx`. Each new screen gets its own `atelier-<screen>.css`; old screen CSS is deleted in slice 9, not before.
+7. **Styles:** frame rules live in `atelier-frame.css`, imported last in `main.tsx`. Each ported screen gets its own stylesheet, imported in `main.tsx` right after the frame (`atelier-today.css`, `atelier-focus.css`), so it beats the old screen CSS without `!important`; old screen CSS is deleted in slice 9, not before. The shared prototype pieces (`.panel`, `.list`, `.row`, `.row-title`, `.row-meta`, `.row-actions`, `.crumb`, `.note`, `.text-link`, `.error-line`, `.screen-head`, `.columns`) live in `atelier-today.css`; reuse them. **Old class names carry old rules:** never reuse a class the old screens styled (`.today-task`, `.today-start`, `.today-streak`, `.track-timer`…); unlayered old rules override the kit's background on glass buttons. Pick a new name and update the tests that used the old one.
 8. **Motion** follows the prototype, with the same Reduce Motion fallbacks (a short fade, no confetti).
 9. **Checks per slice:** as listed under “Gates and tests”, plus a look at the screen with a real session running (the live bar must not cover content).
 
 ## Open after slice 1
 
 - The prototype's **Projects** section in the nav waits for slice 3; until then Projects stays inside Plan.
-- The old Today rows clip their Start button at 390 px inside the new 16 px phone margin; slice 2 replaces those rows.
+- ~~The old Today rows clip their Start button at 390 px~~: replaced in slice 2.
 - The page column is now 1080 px (prototype) instead of full width; old screens were checked at 1280 and 390 only.
+
+## Patterns added by slice 2
+
+- **Buttons:** `GlassButton material="tinted"` with `GLASS_ACCENT` (the one forward action), `GLASS_ACCENT_PALE` (other actions, Retry; the prototype's `bg-lapis-pale text-lapis`) or `GLASS_SURFACE`. Track's big buttons are `size="lg"`.
+- **Page heads:** crumb (`aria-hidden`, it repeats the nav), then the page title at 40 px (30 px at 640 px and below), then a `.sub` line. Keep the heading element that tests and focus use (`h2`, its id and ref); a word the old heading had for tests can sit in a `.visually-hidden` span (Plan's "Today ").
+- **Checkboxes stay native** (`.row-check`): the kit Checkbox takes no id, `aria-label` or focus target, and Today's focus return, X shortcut and tests rely on them.
+- **Keyboard hint lines are gone** from Today and Track (the user's rule: shortcuts are listed only in Settings › Shortcuts). Settings has no Shortcuts pane yet: slice 8 must list Today's (Enter, X, N, W, P, ↑/↓, J/K, Alt+↑/↓, Ctrl+N/T/W/P) and Track's (Enter start or save, Space pause/resume, Esc or T back to Today, N next task, Ctrl+Z undo).
+- **Visual-only text** like the dial's "left of 30 min" is `aria-hidden`; the accessible names stay ("Time remaining", "Saved focus").

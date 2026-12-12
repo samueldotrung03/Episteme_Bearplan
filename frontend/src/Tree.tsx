@@ -72,11 +72,12 @@ export function TreeArtwork({ tree, decorative = false, placement, control }: { 
   return <svg className={className} viewBox="0 0 160 180" role="img" aria-hidden={decorative || undefined} aria-label={label} data-variant={variant}>{artwork}</svg>;
 }
 
-export function SessionTree({ tree, state }: { tree: TreeProgress; state: "running" | "paused" | "needs_review" | "finished" }) {
+/** `art={false}` leaves the picture out where it is drawn elsewhere (Track's dial). */
+export function SessionTree({ tree, state, art = true }: { tree: TreeProgress; state: "running" | "paused" | "needs_review" | "finished"; art?: boolean }) {
   const percent = Math.floor(Math.min(1, Math.max(0, tree.progress)) * 100);
   const name = speciesName(tree.species);
   return <section className="session-tree" aria-label="Session tree">
-    <TreeArtwork tree={tree} />
+    {art ? <TreeArtwork tree={tree} /> : null}
     <div>
       <h4>{tree.outcome === "mature" ? `Mature ${name}` : tree.outcome === "unfinished" ? `Unfinished ${name}` : `${name} · ${tree.stage}`}</h4>
       <p>{percent}% of your countdown confirmed</p>

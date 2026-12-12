@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { vi } from "vitest";
-import { Today, positionBeside, positionForTarget } from "./Today";
+import { Today, positionBeside, positionForTarget, todaySummary } from "./Today";
 import type { Placement, Planning, Project, Task } from "./api";
 
 const stamp = "2026-11-11T12:00:00Z";
@@ -22,7 +22,8 @@ test("shows service-today leaf work with project and parent, start and compact r
   const { onTrack } = renderToday();
   const section = screen.getByRole("region", { name: "Today" });
   expect(within(section).getByText("Seminar / Discussion")).toBeVisible();
-  expect(within(section).getByText("1 unfinished · 1 complete · your order")).toBeVisible();
+  // The counts moved to the Plan › Today heading (App); todaySummary builds them.
+  expect(todaySummary(plan)).toBe("1 to do · 1 done");
   expect(within(section).queryByRole("button", { name: /earlier today|later today/ })).not.toBeInTheDocument();
   expect(within(section).queryByRole("img", { name: /Reorder/ })).not.toBeInTheDocument();
   expect(within(section).queryByText("Outline")).not.toBeInTheDocument();
@@ -31,7 +32,7 @@ test("shows service-today leaf work with project and parent, start and compact r
   await user.click(within(section).getByRole("button", { name: "Completed · 1" }));
   const checkbox = within(section).getByRole("checkbox", { name: "Outline — Seminar / Discussion" });
   expect(checkbox).toBeChecked();
-  expect(within(section).getByText("Outline")).toHaveClass("today-task-title");
+  expect(within(section).getByText("Outline")).toHaveClass("row-title");
 });
 
 test("failed completion keeps the task and offers an actionable error", async () => {
@@ -58,7 +59,7 @@ test("summarises planned time and shows start times, estimates and today's calen
   const timedPlan: Planning = { ...plan, tasks: [parent, timed, second], calendar_events: [event, other, allDay],
     placements: [{ ...plan.placements[0], start_time: "14:00" }, { ...plan.placements[0], id: "placement-second", task_id: "second" }] };
   render(<Today visible={false} lastSessionId={null} plan={timedPlan} projects={[project]} loading={false} error={null} locked={false} onRun={vi.fn()} onTrack={vi.fn()} onRetry={vi.fn()} />);
-  expect(screen.getByText("2 unfinished · 0 complete · 1h 20m planned · your order")).toBeVisible();
+  expect(todaySummary(timedPlan)).toBe("2 to do · 0 done · 1h 20m planned");
   expect(screen.getByText("14:00")).toBeVisible();
   expect(screen.getByText("30 min")).toBeVisible();
   const events = screen.getByRole("list", { name: "Calendar events today" });
@@ -76,10 +77,10 @@ test("keyboard shortcuts move, start and complete the focused task and open othe
   const twoPlan: Planning = { ...plan, tasks: [parent, child, second], placements: [plan.placements[0], { ...plan.placements[0], id: "placement-second", task_id: "second" }] };
   render(<Today visible lastSessionId={null} plan={twoPlan} projects={[project]} loading={false} error={null} locked={false} onRun={onRun} onTrack={onTrack} onRetry={vi.fn()}
     onAddTask={onAddTask} onShowWeek={onShowWeek} onShowProjects={onShowProjects} />);
-  const rows = () => screen.getAllByRole("listitem").filter((item) => item.classList.contains("today-task"));
-  expect(rows()[0]).toHaveClass("today-task-focused");
+  const rows = () => screen.getAllByRole("listitem").filter((item) => item.classList.contains("today-row"));
+  expect(rows()[0]).toHaveClass("is-focused");
   await user.keyboard("{ArrowDown}");
-  expect(rows()[1]).toHaveClass("today-task-focused");
+  expect(rows()[1]).toHaveClass("is-focused");
   await user.keyboard("{Enter}");
   expect(onTrack).toHaveBeenCalledWith("second");
   await user.keyboard("x");
@@ -205,7 +206,7 @@ test("dropping one today task on another reorders that day", async () => {
   const second = { ...child, id: "second", title: "Write notes" };
   twoToday([parent, child, second], [placed("placement-child", "child"), placed("placement-second", "second", 4)]);
   const grip = screen.getByRole("img", { name: "Reorder “Read source” in today" });
-  const rows = screen.getAllByRole("listitem").filter((item) => item.classList.contains("today-task"));
+  const rows = screen.getAllByRole("listitem").filter((item) => item.classList.contains("today-row"));
   const data = transfer();
   drag(grip, "dragstart", data);
   drag(rows[1], "drop", data);
@@ -221,7 +222,7 @@ test("cancel, outside and unchanged drops do not reorder today", () => {
   const second = { ...child, id: "second", title: "Write notes" };
   twoToday([parent, child, second], [placed("placement-child", "child"), placed("placement-second", "second")]);
   const grip = screen.getByRole("img", { name: "Reorder “Read source” in today" });
-  const rows = () => screen.getAllByRole("listitem").filter((item) => item.classList.contains("today-task"));
+  const rows = () => screen.getAllByRole("listitem").filter((item) => item.classList.contains("today-row"));
   let data = transfer();
   drag(grip, "dragstart", data);
   drag(rows()[0], "drop", data);

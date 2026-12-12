@@ -119,10 +119,10 @@ def _read(page):
             scrollWidth: document.documentElement.scrollWidth,
             wide, wider, widest, weekSingle, settingsStack, settingsTight, pagePad,
             page: box(q(".page")), head: box(q(".page-head")),
-            today: box(q(".today-view")), tasks: box(q(".today-view .today-tasks")),
-            days: shownDays, drawer: box(q(".projects-drawer")), done: box(q(".done-view")),
-            track: box(q(".track-screen")), timer: box(q(".track-timer")),
-            upNext: box(q(".track-up-next")),
+            today: box(q(".today-view")), tasks: box(q(".today-view .today-list")),
+            days: shownDays, projects: box(q(".projects-screen")), done: box(q(".done-view")),
+            track: box(q(".track-screen")), timer: box(q(".track-card")),
+            upNext: box(q(".track-next-list")),
             forest: box(q(".forest-scene")), shop: box(q(".shop-grid")),
             forestArt: art(".forest-scene .tree-art"), shopArt: art(".shop-species .tree-art"),
             stats: box(q(".atelier-stats")),
@@ -202,17 +202,13 @@ def _screen_today(page, expect, samples, scheme, width) -> None:
     _nav(page, "Plan").click()
     page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Today", exact=True).click()
     expect(page.locator(".today-view")).to_be_visible()
-    expect(page.locator(".today-view .today-tasks")).to_be_visible()
+    expect(page.locator(".today-view .today-list")).to_be_visible()
     geo = _read(page)
     _shell(page, {"geo": geo})
-    if geo["wider"]:
-        assert geo["tasks"]["columns"] == 3, geo
-    elif geo["wide"]:
-        assert geo["tasks"]["columns"] == 2, geo
-    else:
-        assert geo["tasks"]["display"] != "grid", geo
+    # Prototype Today (Dec 11): one task list in the main column, the streak card beside it.
+    assert geo["tasks"]["display"] != "grid", geo
     if geo["wide"]:
-        assert geo["today"]["width"] > 880, geo
+        assert geo["today"]["width"] > 1000, geo
     samples.append({"screen": "today", "scheme": scheme, "width": width, "client": geo["clientWidth"],
                     "page": round(geo["page"]["width"], 1), "pad": round(geo["page"]["padLeft"], 1),
                     "today": round(geo["today"]["width"], 1), "taskColumns": geo["tasks"]["columns"]})
@@ -228,61 +224,39 @@ def _screen_week(page, expect, samples, scheme, width) -> None:
 
 
 def _screen_done(page, expect, samples, scheme, width) -> None:
-    page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Projects", exact=True).click()
-    expect(page.locator(".projects-drawer")).to_be_visible()
+    # Projects is a section of the page column now, not a drawer (slice 3).
+    page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
+    expect(page.locator(".projects-screen")).to_be_visible()
     page.get_by_role("button", name="Layout lab", exact=True).click()
     page.get_by_role("radiogroup", name="Tasks to show").get_by_role("radio", name="Done", exact=True).click()
     expect(page.get_by_role("heading", name="Done", exact=True)).to_be_visible()
     geo = _read(page)
-    _overflow(page)
-    rem = geo["rem"]
-    if geo["widest"]:
-        expected = min(64 * rem, geo["clientWidth"] - 4 * rem)
-    elif geo["wider"]:
-        expected = min(52 * rem, geo["clientWidth"] - 4 * rem)
-    elif geo["wide"]:
-        expected = min(40 * rem, geo["clientWidth"] - 3 * rem)
-    else:
-        expected = min(440, geo["clientWidth"] - 1.5 * rem)
-    _near(geo["drawer"]["width"], expected)
+    _shell(page, {"geo": geo})
     assert geo["done"]["width"] > 200, geo
-    if geo["wide"]:
-        assert geo["drawer"]["width"] > 440 and geo["done"]["width"] > 390, geo
-    else:
-        _near(geo["drawer"]["width"], 440)
-    page.keyboard.press("Escape")
-    expect(page.locator(".projects-drawer")).to_be_hidden()
+    _near(geo["projects"]["width"], geo["page"]["width"] - 2 * (16 if geo["clientWidth"] <= 640 else 24))
     samples.append({"screen": "done", "scheme": scheme, "width": width,
-                    "drawer": round(geo["drawer"]["width"], 1), "done": round(geo["done"]["width"], 1)})
+                    "projects": round(geo["projects"]["width"], 1), "done": round(geo["done"]["width"], 1)})
 
 
 def _screen_track(page, expect, samples, scheme, width) -> None:
     _nav(page, "Track").click()
     expect(page.locator(".track-screen")).to_be_visible()
-    if page.locator(".track-up-next").count() == 0:
+    if page.locator(".track-next-list").count() == 0:
         again = page.get_by_role("button", name="Focus again")
         if again.count():
             again.click()
         page.get_by_role("combobox", name="Task to track", exact=True).click()
         page.get_by_role("option", name="Choose a task or subtask", exact=True).click()
-    expect(page.locator(".track-up-next")).to_be_visible()
+    expect(page.locator(".track-next-list")).to_be_visible()
     open_track_panel(page, "Tree shop")
     expect(page.locator(".shop-species .tree-art").first).to_be_visible()
     geo = _read(page)
     _shell(page, {"geo": geo})
     rem = geo["rem"]
-    assert geo["timer"]["width"] <= 42 * rem + 1, geo
-    if geo["track"]["width"] > 42 * rem + 80:
-        assert geo["timer"]["width"] < geo["track"]["width"] - 40, geo
-        _near((geo["timer"]["left"] - geo["track"]["left"]), (geo["track"]["right"] - geo["timer"]["right"]), tol=3)
-    if geo["wide"]:
-        assert geo["track"]["width"] > 704, geo
-    if geo["wider"]:
-        assert geo["upNext"]["columns"] == 3, geo
-    elif geo["wide"]:
-        assert geo["upNext"]["columns"] == 2, geo
-    else:
-        assert geo["upNext"]["display"] != "grid", geo
+    # Prototype Track (Dec 11): a centred card at most 440 px wide; Up next is one list.
+    assert geo["timer"]["width"] <= 440 + 1, geo
+    _near((geo["timer"]["left"] - geo["track"]["left"]), (geo["track"]["right"] - geo["timer"]["right"]), tol=3)
+    assert geo["upNext"]["display"] != "grid", geo
     assert geo["shopArt"], geo
     _near(geo["shopArt"]["width"], 6.5 * rem)
     assert 6.5 * rem - 1 <= geo["shopArt"]["height"] <= 7.25 * rem + 1, geo["shopArt"]
