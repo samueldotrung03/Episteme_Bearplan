@@ -125,7 +125,7 @@ function AppearancePane({ headingRef }: { headingRef: React.Ref<HTMLHeadingEleme
       : "The glass slides and swells as you use it. Turning on Reduce Motion in your Mac's settings stills it unless this is on."}>
       <div className="appearance-motion">
         <Switch label="Always animate glass" description="Selections slide between tabs and buttons swell when pressed."
-          checked={motion === "always"} onChange={chooseMotion} theme={resolvedAppearance()} color="#2f6b4f" />
+          checked={motion === "always"} onChange={chooseMotion} theme={resolvedAppearance()} color="#1f4fb8" />
       </div>
     </SettingsGroup>
   </div>;

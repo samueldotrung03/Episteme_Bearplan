@@ -60,11 +60,11 @@
 .atelier-stats .atelier-stats-projects-search,
 .track-screen.track-screen .track-duration,
 .track-screen.track-screen .track-species {
-  border: 1px solid rgba(42, 36, 32, 0.1);
+  border: 1px solid rgba(27, 26, 23, 0.1);
   background-color: color-mix(in srgb, var(--color-surface-raised) 62%, transparent);
   -webkit-backdrop-filter: blur(12px) saturate(160%);
   backdrop-filter: blur(12px) saturate(160%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 1px 2px rgba(42, 36, 32, 0.08), 0 6px 16px -8px rgba(42, 36, 32, 0.18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 1px 2px rgba(27, 26, 23, 0.08), 0 6px 16px -8px rgba(27, 26, 23, 0.18);
   transition: background-color 200ms, box-shadow 200ms;
 }
 
@@ -72,7 +72,7 @@
 .track-screen.track-screen .track-duration:hover,
 .track-screen.track-screen .track-species:hover {
   background-color: var(--color-surface-raised);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 1px 2px rgba(42, 36, 32, 0.1), 0 8px 20px -8px rgba(42, 36, 32, 0.22);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 1px 2px rgba(27, 26, 23, 0.1), 0 8px 20px -8px rgba(27, 26, 23, 0.22);
 }
 :root[data-theme="dark"] :is(.atelier-stats .atelier-stats-projects-button:not([data-slot]), .atelier-stats .atelier-stats-projects-search, .track-screen .track-duration, .track-screen .track-species) {
   border-color: rgba(255, 255, 255, 0.15);
@@ -88,16 +88,13 @@
 }
 
 /* Assistant: answer choices can wrap, so they stay pills, in the frosted material. */
-.assistant-pill { border-color: rgba(42, 36, 32, 0.1); background-color: color-mix(in srgb, var(--color-surface-raised) 62%, transparent); -webkit-backdrop-filter: blur(12px) saturate(160%); backdrop-filter: blur(12px) saturate(160%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 1px 2px rgba(42, 36, 32, 0.08), 0 6px 16px -8px rgba(42, 36, 32, 0.18); }
+.assistant-pill { border-color: rgba(27, 26, 23, 0.1); background-color: color-mix(in srgb, var(--color-surface-raised) 62%, transparent); -webkit-backdrop-filter: blur(12px) saturate(160%); backdrop-filter: blur(12px) saturate(160%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 1px 2px rgba(27, 26, 23, 0.08), 0 6px 16px -8px rgba(27, 26, 23, 0.18); }
 .assistant-new-chat-glass { width: 100%; }
 
 /* One backdrop for every destination, with the device or selected app appearance. */
 body {
   background-color: var(--bg);
-  background-image:
-    radial-gradient(ellipse at 5% 18%, light-dark(#809b772c, #57967547), transparent 60%),
-    radial-gradient(ellipse at 94% 62%, light-dark(#ba98582b, #ba905538), transparent 62%);
-  background-attachment: fixed;
+  /* The sky, light and grain live in AtelierScene (atelier-scene.css). */
 }
 
 /* The app bar frosts what scrolls under it. */
@@ -129,7 +126,9 @@ body {
   .settings-shell .settings-rows
 ) {
   border: 1px solid light-dark(rgb(255 255 255 / .65), rgb(255 255 255 / .14));
-  background: light-dark(rgb(255 253 248 / .72), rgb(55 54 49 / .48));
+  /* Painted as an image, not a background-color: kit glass takes its tint from the first
+     background-color behind it and ignores alpha, so a see-through fill would read as solid. */
+  background: linear-gradient(light-dark(rgb(253 251 246 / .72), rgb(255 255 255 / .07)), light-dark(rgb(253 251 246 / .72), rgb(255 255 255 / .07)));
   -webkit-backdrop-filter: blur(24px) saturate(155%);
   backdrop-filter: blur(24px) saturate(155%);
   box-shadow: inset 0 1px 0 light-dark(#ffffff80, #ffffff0f), 0 8px 24px -18px #18171160;
@@ -140,7 +139,7 @@ body {
 }
 /* An empty chart sits inside its card: no second pane of glass. */
 :root:root:root:root:root .atelier-stats-chart .atelier-stats-chart-empty { background: transparent; }
-/* The Stats hero tile carries a faint sage wash so the headline number leads. */
+/* The Stats hero tile carries a faint lapis wash so the headline number leads. */
 :root:root:root:root:root .atelier-stats-card.is-hero {
   background: linear-gradient(135deg, color-mix(in srgb, var(--color-accent) 12%, transparent), transparent 60%), color-mix(in srgb, var(--color-surface-raised) 58%, transparent);
 }
@@ -165,10 +164,10 @@ body {
   backdrop-filter: blur(10px) saturate(180%);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.95),
-    inset 0 -1px 0 rgba(42, 36, 32, 0.06),
+    inset 0 -1px 0 rgba(27, 26, 23, 0.06),
     inset 0 0 0 0.5px rgba(255, 255, 255, 0.6),
-    0 1px 2px rgba(42, 36, 32, 0.1),
-    0 4px 12px -4px rgba(42, 36, 32, 0.22);
+    0 1px 2px rgba(27, 26, 23, 0.1),
+    0 4px 12px -4px rgba(27, 26, 23, 0.22);
 }
 :root[data-theme="dark"] [data-glass-highlight]:not(.day-choice-pill) {
   background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.02) 60%, rgba(255, 255, 255, 0.06));
@@ -182,7 +181,7 @@ body {
 }
 /* Tab tracks: a faint frosted groove so the glass pill has something to sit in. */
 [data-slot="segmented-control"], .main-navigation-track {
-  box-shadow: inset 0 1px 2px rgba(42, 36, 32, 0.08), inset 0 0 0 0.5px rgba(42, 36, 32, 0.05);
+  box-shadow: inset 0 1px 2px rgba(27, 26, 23, 0.08), inset 0 0 0 0.5px rgba(27, 26, 23, 0.05);
 }
 
 /* ---- Week: the whole week when there is room -------------------------------------
@@ -216,7 +215,7 @@ body {
   background: color-mix(in srgb, var(--color-surface-raised) 55%, transparent);
   -webkit-backdrop-filter: blur(16px) saturate(170%);
   backdrop-filter: blur(16px) saturate(170%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 1px 2px rgba(42, 36, 32, 0.06), 0 6px 16px -10px rgba(42, 36, 32, 0.25);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 1px 2px rgba(27, 26, 23, 0.06), 0 6px 16px -10px rgba(27, 26, 23, 0.25);
   color: var(--color-ink);
   cursor: pointer;
   transition: background-color 160ms, box-shadow 160ms, transform 160ms;
@@ -226,10 +225,10 @@ body {
 .weekly-planner .day-choice-weekday { color: var(--color-ink-muted); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
 .weekly-planner .day-choice-date { font-size: 20px; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .weekly-planner .day-choice-month { color: var(--color-ink-muted); font-size: 11px; }
-.weekly-planner .day-choice .day-count { min-width: 20px; margin-top: 2px; padding: 0 6px; border-radius: 999px; background: rgba(42, 36, 32, 0.07); color: var(--color-ink-muted); font-size: 11px; font-weight: 600; line-height: 18px; }
+.weekly-planner .day-choice .day-count { min-width: 20px; margin-top: 2px; padding: 0 6px; border-radius: 999px; background: rgba(27, 26, 23, 0.07); color: var(--color-ink-muted); font-size: 11px; font-weight: 600; line-height: 18px; }
 .weekly-planner .day-choice .day-count-zero { background: transparent; opacity: 0.6; }
 .weekly-planner .day-choice .today-mark { position: absolute; top: -2px; right: 8px; width: 6px; height: 6px; overflow: hidden; border-radius: 50%; background: var(--color-accent); color: transparent; font-size: 0; }
-.weekly-planner .day-choice-on { border-color: transparent; color: var(--color-ink-inverse); box-shadow: 0 8px 20px -10px rgba(42, 36, 32, 0.6); }
+.weekly-planner .day-choice-on { border-color: transparent; color: var(--color-ink-inverse); box-shadow: 0 8px 20px -10px rgba(27, 26, 23, 0.6); }
 .weekly-planner .day-choice-pill { border-radius: 16px; background: var(--color-ink); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18); }
 .weekly-planner .day-choice-on :is(.day-choice-weekday, .day-choice-month) { color: color-mix(in srgb, var(--color-ink-inverse) 70%, transparent); }
 .weekly-planner .day-choice-on .day-count { background: rgba(255, 255, 255, 0.16); color: var(--color-ink-inverse); }
@@ -313,3 +312,25 @@ body {
 }
 
 .appearance-tabs { accent-color: var(--accent); }
+
+/* Page titles (Atelier, Dec 11): large enough to anchor each screen; 30 px on phones.
+   The project drawer's title is a panel heading, not a page title, so it keeps its size. */
+:root:root :is(.atelier-feed-title, .plan-title:not(.projects-drawer .plan-title), .track-screen .track-title, .settings-heading h2) {
+  font-size: 40px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+}
+@media (max-width: 640px) {
+  :root:root :is(.atelier-feed-title, .plan-title:not(.projects-drawer .plan-title), .track-screen .track-title, .settings-heading h2) { font-size: 30px; }
+}
+
+/* Buttons the kit draws inside its own glass (GlassInput's clear droplet) carry no data-slot, so the
+   app's base button rule painted them as a solid accent disc. Hand them back to the kit. */
+[data-glass-host] button:not([data-slot]) {
+  padding: 0;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: inherit;
+}

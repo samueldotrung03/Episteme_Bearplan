@@ -32,14 +32,14 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .track-screen.track-screen {
-    --track-glass-strong: rgba(36, 28, 20, 0.86);
-    --track-glass-edge: rgba(255, 245, 212, 0.14);
+    --track-glass-strong: rgba(39, 35, 28, 0.86);
+    --track-glass-edge: rgba(239, 233, 220, 0.14);
   }
 }
 
 :root[data-theme="dark"] .track-screen.track-screen {
-  --track-glass-strong: rgba(36, 28, 20, 0.86);
-  --track-glass-edge: rgba(255, 245, 212, 0.14);
+  --track-glass-strong: rgba(39, 35, 28, 0.86);
+  --track-glass-edge: rgba(239, 233, 220, 0.14);
 }
 
 .track-screen.track-screen[hidden] { display: none; }
@@ -125,7 +125,7 @@
 }
 
 .track-screen.track-screen .track-status .icon { width: 16px; height: 16px; }
-.track-screen.track-screen .is-running .track-status { color: var(--color-accent); }
+.track-screen.track-screen .is-running .track-status { color: var(--color-accent-ink); }
 .track-screen.track-screen .is-failed .track-status { color: var(--error); }
 
 .track-screen.track-screen .track-time {
@@ -483,7 +483,7 @@
   border: 1px solid var(--track-glass-edge);
   border-radius: var(--radius-pill);
   background: var(--track-glass-strong);
-  box-shadow: 0 8px 32px rgba(42, 36, 32, 0.08);
+  box-shadow: 0 8px 32px rgba(27, 26, 23, 0.08);
   -webkit-backdrop-filter: blur(calc(var(--blur-glass) / 2));
   backdrop-filter: blur(calc(var(--blur-glass) / 2));
   color: var(--color-ink);

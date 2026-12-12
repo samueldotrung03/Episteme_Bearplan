@@ -654,7 +654,7 @@ section.bcourses:not([hidden]) { max-width: none; }
 }
 
 .settings-shell a:not(.settings-row-link):not(.settings-nav-item):not(.settings-action-link) {
-  color: var(--color-accent);
+  color: var(--color-accent-ink);
 }
 
 /* ---------- Inline token form (Figma 124:19453) ---------- */

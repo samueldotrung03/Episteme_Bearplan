@@ -2,17 +2,17 @@
    The panel is 440px below 1440px and grows on a maximized window.
    Narrow viewports use the same right inset and stay inside the screen. */
 :root {
-  --color-glass-strong: rgba(251, 249, 246, 0.88);
+  --color-glass-strong: rgba(251, 248, 241, 0.88);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --color-glass-strong: rgba(26, 22, 19, 0.88);
+    --color-glass-strong: rgba(31, 28, 22, 0.88);
   }
 }
 
 :root[data-theme="dark"] {
-  --color-glass-strong: rgba(26, 22, 19, 0.88);
+  --color-glass-strong: rgba(31, 28, 22, 0.88);
 }
 
 .projects-drawer-root {
@@ -29,7 +29,7 @@
 .projects-drawer-scrim {
   position: absolute;
   inset: 0;
-  background: rgba(42, 36, 32, 0.28);
+  background: rgba(27, 26, 23, 0.28);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .projects-drawer-scrim { background: rgb(13 11 10 / 55%); }
@@ -55,7 +55,7 @@
   color: var(--color-ink);
   -webkit-backdrop-filter: blur(var(--blur-glass));
   backdrop-filter: blur(var(--blur-glass));
-  box-shadow: 0 12px 40px rgba(42, 36, 32, 0.12);
+  box-shadow: 0 12px 40px rgba(27, 26, 23, 0.12);
   overflow: hidden;
   animation: projects-drawer-in 160ms ease-out;
 }

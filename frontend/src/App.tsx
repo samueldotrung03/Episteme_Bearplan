@@ -34,6 +34,7 @@ import { guardProfileLeave, isProfileDirty } from "./profileLeave";
 import { useResolvedAppearance } from "./appearance";
 import { PRIMARY_BRAND_LOGOS } from "./assets/logos";
 import "./atelier-projects-drawer.css";
+import { AtelierScene } from "./AtelierScene";
 import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassTabs } from "@/components/liquid-glass";
 import { GLASS_HIGHLIGHT, GLASS_INK, GLASS_SURFACE } from "./glassTheme";
 import { NavigationTrack } from "./NavigationTrack";
@@ -593,6 +594,7 @@ export default function App() {
 
   return (
     <main className="page">
+      <AtelierScene />
       <header className="page-head">
         <div className="app-brand"><BrandMark /><h1>BearPlans</h1></div>
         <nav className="main-navigation" aria-label="Main navigation">

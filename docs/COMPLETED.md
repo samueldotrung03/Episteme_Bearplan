@@ -1,5 +1,9 @@
 # BearPlans — completed work log
 
+## 2026-12-11 — The Atelier look in the live app (phases 1–5, uncommitted)
+
+On branch `atelier-live`: records, tokens and fonts (lapis, sepia, warm night, Inter, IM Fell English), the sky scene, frosted panels painted as images, 40 px page titles, and a fix for the kit's Clear button drawn as an accent disc. `tsc` clean, `vitest` 410 passed / 1 skipped, build passes, kit diff only `LICENSE`; `tools/check.py`: 1,262 backend tests passed; the one failure (a browser test pinned to gilt) was updated and passes alone. Details, screens seen and not seen in [PROGRESS](PROGRESS.md). Acceptance under G-12.
+
 ## 2026-12-09 — Post-merge review, kit sync and four UI fixes
 
 Reviewed the live UI redesign on the tree merged with the job helper and gilt accent. Synced five vendored Liquid Glass files to kit `476bd84` and added `LIQUID_GLASS.md`. Fixed the Profile tab selection regression, the Plan header at phone width, Feed's Sync action and alignment, and the design skill notes. `python3 tools/check.py` passed all six steps (408 frontend, 1,263 Python and browser tests). Uncommitted; the merge is the user's to finish. [Review](reviews/2026-12-09-post-merge-review.md).

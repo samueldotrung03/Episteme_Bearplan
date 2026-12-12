@@ -4,6 +4,21 @@ Updated December 9, 2026. Read [AGENTS.md](../AGENTS.md) before resuming.
 Finished work and evidence are in [COMPLETED.md](COMPLETED.md); this file is the
 single current handoff.
 
+## Live app: the Atelier look, phases 1–5 (Dec 11, Claude, uncommitted)
+
+Branch `atelier-live` from `main` (`6ac6c42`), in the worktree `../Episteme_Bearplan-atelier-live`. The user chose the atelier look on Dec 11 (“I want the Atelier — the one that we have been working on since yesterday”) after the [prototype comparison](reviews/2026-12-11-prototype-comparison.md), and approved phases 1–5 of the [plan](plans/2026-12-11-atelier-live-app.md) (“Approve 1–5”). Restyle-only: no API, schema or saved-data change; acceptance appended to G-12.
+- **Tests:** `tests/test_dark_palette_browser.py` now checks the atelier canvas, ink, lapis and wood in the running app.
+- **Records:** AGENTS.md (decision; Inter and IM Fell English bundled), the `bearplans-product-design` skill and its token reference.
+- **Tokens and fonts:** `styles.css` light and both dark blocks moved to canvas, ink, lapis, sepia and the warm night; new `--color-accent-ink`, `--color-accent-pale`, `--color-sepia`, `--font-note`. Accent-as-text uses moved to `--color-accent-ink` (17 rules). About 90 old ink, ivory and gilt literals replaced across the CSS. Trees keep their own pine. Geist replaced by `@fontsource-variable/inter` 5.3.1 and `@fontsource/im-fell-english` 5.3.1 (exact pins). `darkPalette.test.ts` now pins the atelier values and adds light AA contrast and a trees-not-accent test.
+- **Scene:** new `AtelierScene.tsx` + `atelier-scene.css` (sky, haze, clouds, warm light, grain, masked sketch; night variant). The body's sage/ochre light is gone. The sketch only shows beside the page column, and live pages are full width (up to 160rem), so in practice it appears only on very wide displays.
+- **Surfaces:** frosted cards paint their fill as a background-image (kit-tint lesson); Dark panels are white 7 %.
+- **Type:** page titles 40 px, 30 px under 640 px (Feed, Plan, Projects, Track, Settings; Stats has no page title). No live text was moved to the IM Fell italic yet: there is no short-note line like the prototype's.
+- **Found and fixed:** the kit's GlassInput Clear button has no `data-slot`, so the base `button` rule painted it as a solid accent disc in the Assistant's chat search (pre-existing, formerly pine/gilt). Buttons inside `[data-glass-host]` now keep the kit's look.
+- **Checks:** `npx tsc --noEmit` clean; `npx vitest run` 410 passed, 1 skipped; `npm run build` passes; kit diff only `LICENSE`. `python3 tools/check.py`: frontend steps passed; backend tests 1,262 passed, 1 failed (`test_dark_palette_browser.py` still pinned the gilt values), updated to the atelier values and re-run alone: passed. The full check was not re-run after that fix. Seen in the browser pane on disposable data (`BEARPLANS_DATA_DIR` in the scratchpad): Feed, Plan Today, Track, Stats Dashboard and Forest (empty), Assistant, Settings, light and dark at 1280; every destination at 640 (no sideways scroll, titles 30 px). Not seen: Week, Projects drawer, Done, a forest with trees, Reduce Motion with my own eyes, 1440+.
+- **Known, not changed:** if the system switches light/dark while a screen is open, kit glass keeps its old tint until the screen remounts (seen when emulating the switch on Plan).
+
+Next: on Dec 11, after seeing the live app on port 8793, the user clarified the goal: “I want the 5180 to be the app and the UI/UX design as the whole thing.” The [plan for making the prototype the app](plans/2026-12-11-prototype-becomes-app.md) (uncommitted) waits for approval. It builds on these phases and replaces phase 6.
+
 ## Live whole-app UI refinement (Dec 9)
 
 Six user-owned gates block the trial or alpha. The user authorized this single coordinated live UI pass on December 9: “Override the gate limite for the whole-app UI refinemetn”. Scope: the shared app bar, appearance and reading surfaces across Feed, Plan, Track, Stats, Assistant and Settings. The shared navigation and appearance changes are implemented. [Live UI review and verification](reviews/2026-12-09-live-ui-refinement.md). Combined visual acceptance is listed under G-12.
@@ -14,7 +29,7 @@ The checkout is mid-merge with `origin/main` (job helper `ce78bde`, gilt accent 
 
 The post-merge review fixed the Profile tab selection, the Plan header at phone width, Feed's Sync action and alignment, and the design skill notes. It also synced the vendored kit to `476bd84` (`LIQUID_GLASS.md`). On the merged tree `python3 tools/check.py` passed all six steps: 408 frontend tests and 1,263 Python and browser tests passed, one skipped each. [Post-merge review](reviews/2026-12-09-post-merge-review.md) · [Earlier verification](reviews/2026-12-09-live-ui-refinement.md).
 
-Next: the user commits the merge, then the combined visual review under G-12. Open decision: whether to adopt the atelier skill's lapis, sepia and Inter look; BearPlans' own palette is kept until then.
+Next: the user commits the merge, then the combined visual review under G-12. Palette decided Dec 11: the atelier look; phases 1–5 are built on `atelier-live` (entry above).
 
 ## Walkthrough navigation (Dec 9)
 

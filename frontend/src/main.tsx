@@ -4,7 +4,8 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import { installAppearance } from "./appearance";
-import "@fontsource-variable/geist/wght.css";
+import "@fontsource-variable/inter/wght.css";
+import "@fontsource/im-fell-english/400-italic.css";
 import "./styles.css";
 import "./glass.css";
 

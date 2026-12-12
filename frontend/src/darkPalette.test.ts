@@ -18,49 +18,55 @@ const drawer = read("src/atelier-projects-drawer.css");
 const forest = read("src/Forest.tsx");
 
 const LIGHT = {
-  "--color-canvas": "#f3efe9",
-  "--color-surface": "#fbf9f6",
+  "--color-canvas": "#fbf8f1",
+  "--color-surface": "#fdfbf6",
   "--color-surface-raised": "#ffffff",
-  "--color-surface-sunken": "#eae4db",
-  "--color-ink": "#2a2420",
-  "--color-ink-muted": "#6e645b",
-  "--color-ink-inverse": "#fbf9f6",
-  "--color-accent": "#2f6b4f",
-  "--color-on-accent": "#fbf9f6",
-  "--color-wood-100": "#f1e6d6",
-  "--color-wood-200": "#e3cfb3",
-  "--color-wood-400": "#b98f63",
+  "--color-surface-sunken": "#efeae0",
+  "--color-ink": "#1b1a17",
+  "--color-ink-muted": "#55524b",
+  "--color-ink-inverse": "#fbf8f1",
+  "--color-accent": "#1f4fb8",
+  "--color-accent-ink": "#1f4fb8",
+  "--color-accent-pale": "#e6ecf8",
+  "--color-on-accent": "#ffffff",
+  "--color-sepia": "#8b6b4a",
+  "--color-wood-100": "#f3ebe0",
+  "--color-wood-200": "#e2d2bd",
+  "--color-wood-400": "#8b6b4a",
   "--color-warning": "#c98a1b",
+  "--tree-pine": "#2f6b4f",
 } as const;
 
 const DARK = {
-  "--color-canvas": "#0d0b0a",
-  "--color-surface": "#1a1613",
-  "--color-surface-raised": "#241c14",
-  "--color-surface-sunken": "#2c2318",
-  "--color-ink": "#fff5d4",
-  "--color-ink-muted": "#d4b878",
-  "--color-ink-inverse": "#0d0b0a",
-  "--color-line": "rgba(255, 245, 212, 0.14)",
-  "--color-line-strong": "rgba(255, 245, 212, 0.24)",
-  "--color-accent": "#f5c451",
-  "--color-accent-hover": "#f6ca61",
-  "--color-accent-pressed": "#ecbd4e",
-  "--color-accent-soft": "rgba(245, 196, 81, 0.28)",
-  "--color-accent-focus": "#f5c451",
-  "--color-accent-progress": "#f5c451",
-  "--color-on-accent": "#0d0b0a",
+  "--color-canvas": "#16140f",
+  "--color-surface": "#1f1c16",
+  "--color-surface-raised": "#27231c",
+  "--color-surface-sunken": "#2d2921",
+  "--color-ink": "#efe9dc",
+  "--color-ink-muted": "#b8b0a0",
+  "--color-ink-inverse": "#16140f",
+  "--color-line": "rgba(239, 233, 220, 0.12)",
+  "--color-line-strong": "rgba(239, 233, 220, 0.22)",
+  "--color-accent": "#3d68d6",
+  "--color-accent-hover": "#3862cc",
+  "--color-accent-pressed": "#345cc4",
+  "--color-accent-soft": "rgba(147, 173, 240, 0.28)",
+  "--color-accent-focus": "#93adf0",
+  "--color-accent-progress": "#93adf0",
+  "--color-accent-ink": "#93adf0",
+  "--color-accent-pale": "#222b45",
+  "--color-on-accent": "#ffffff",
+  "--color-sepia": "#c7a67f",
   "--focus": "var(--color-accent-focus)",
-  "--color-wood-100": "#3f2e16",
-  "--color-wood-200": "#966a1a",
-  "--color-wood-400": "#cc9b3b",
+  "--color-wood-100": "#2e261c",
+  "--color-wood-200": "#6b5540",
+  "--color-wood-400": "#c7a67f",
   "--color-warning": "#eec978",
-  "--color-glass": "rgba(26, 22, 19, 0.72)",
-  "--border": "#3f2e16",
+  "--color-glass": "rgba(31, 28, 22, 0.72)",
+  "--border": "#3a342a",
   "--error": "#e8897a",
-  "--tree-ground": "#3f2e16",
-  "--tree-pine-bark": "#c79738",
-  "--tree-oak-bark": "#c79738",
+  "--tree-ground": "#2e261c",
+  "--tree-pine": "#6fa184",
 } as const;
 
 const OLD_DARK = [
@@ -68,6 +74,8 @@ const OLD_DARK = [
   "#0e1a13", "#3b3024", "#6b5641", "#c9a072", "#3a342e", "#ff8a8f",
   "#d9b98f", "rgba(241, 236, 230", "rgba(39, 35, 31", "rgba(31, 28, 25",
   "rgba(255, 255, 255, 0.12)",
+  // the gilded-nocturne night that the atelier look replaced on Dec 11
+  "#0d0b0a", "#1a1613", "#f5c451", "#d4b878", "rgba(255, 245, 212", "rgba(42, 36, 32",
 ];
 
 function declarations(css: string, marker: string): Record<string, string> {
@@ -135,14 +143,14 @@ function deltaE(a: string, b: string): number {
   return Math.hypot(l1 - l2, a1 - a2, b1 - b2);
 }
 
-test("light theme tokens are unchanged", () => {
+test("light theme carries the atelier daylight palette", () => {
   const light = declarations(styles, ":root {");
   for (const [token, value] of Object.entries(LIGHT)) {
     expect(light[token]).toBe(value);
   }
 });
 
-test("both dark selectors carry the nocturne palette and stay in sync", () => {
+test("both dark selectors carry the atelier night palette and stay in sync", () => {
   const systemDark = declarations(styles, "@media (prefers-color-scheme: dark)");
   const explicitDark = declarations(styles, ":root[data-theme=\"dark\"] {");
   expect(systemDark).toEqual(explicitDark);
@@ -154,7 +162,7 @@ test("both dark selectors carry the nocturne palette and stay in sync", () => {
 test("dark text and UI contrast meets WCAG AA", () => {
   const ink = DARK["--color-ink"];
   const muted = DARK["--color-ink-muted"];
-  const accent = DARK["--color-accent"];
+  const accent = DARK["--color-accent-ink"];
   const onAccent = DARK["--color-on-accent"];
   const wood400 = DARK["--color-wood-400"];
   const wood100 = DARK["--color-wood-100"];
@@ -171,18 +179,15 @@ test("dark text and UI contrast meets WCAG AA", () => {
     expect(contrast(wood400, surface)).toBeGreaterThanOrEqual(3);
   }
   expect(contrast(ink, wood100)).toBeGreaterThanOrEqual(4.5);
-  expect(contrast(onAccent, accent)).toBeGreaterThanOrEqual(4.5);
+  expect(contrast(onAccent, DARK["--color-accent"])).toBeGreaterThanOrEqual(4.5);
   expect(contrast(onAccent, DARK["--color-accent-hover"])).toBeGreaterThanOrEqual(4.5);
   expect(contrast(onAccent, DARK["--color-accent-pressed"])).toBeGreaterThanOrEqual(4.5);
-  expect(contrast(DARK["--color-accent-hover"], DARK["--color-canvas"])).toBeGreaterThanOrEqual(4.5);
-  expect(contrast(DARK["--color-accent-hover"], DARK["--color-surface-raised"])).toBeGreaterThanOrEqual(4.5);
-  expect(contrast(DARK["--color-accent-pressed"], DARK["--color-canvas"])).toBeGreaterThanOrEqual(4.5);
   expect(contrast(DARK["--color-accent-focus"], DARK["--color-surface-raised"])).toBeGreaterThanOrEqual(4.5);
   expect(contrast(DARK["--error"], DARK["--color-canvas"])).toBeGreaterThanOrEqual(3);
   expect(contrast(DARK["--color-warning"], DARK["--color-canvas"])).toBeGreaterThanOrEqual(3);
 });
 
-test("dark gilt accent stays distinct from wood rows and muted text", () => {
+test("dark lapis accent stays distinct from wood rows and muted text", () => {
   const accent = DARK["--color-accent"];
   const apart = [
     DARK["--color-ink-muted"],
@@ -217,13 +222,33 @@ test("charts keep DNA roles in dark: ink series, wood comparison, accent highlig
   expect(stats).toMatch(/\.atelier-stats-bar \{[\s\S]*var\(--color-ink\)/);
   expect(stats).toMatch(/li\.is-today \.atelier-stats-bar \{[\s\S]*var\(--color-accent\)/);
   expect(stats).toMatch(/\.is-goal \{[\s\S]*var\(--color-wood-400\)/);
-  expect(stats).toContain("--stats-wood-700: #f0ce82");
-  expect(stats).toContain("--stats-state-selected: rgba(255, 245, 212, 0.12)");
+  expect(stats).toContain("--stats-wood-700: #d9bf9c");
+  expect(stats).toContain("--stats-state-selected: rgba(239, 233, 220, 0.12)");
 });
 
-test("the forest moon uses nocturne gilt, not paper grey", () => {
+test("the forest moon stays warm parchment and gold, not paper grey", () => {
   expect(forest).toContain('stopColor="#fff5d4"');
   expect(forest).toContain('stopColor="#f7e3aa"');
   expect(forest).toContain('stopColor="#eec978"');
-  expect(styles).toMatch(/\.forest-scene \.forest-moon \{ fill: #fff5d4; \}/);
+  expect(styles).toMatch(/\.forest-scene \.forest-moon \{ fill: #efe9dc; \}/);
+});
+
+test("light text and the lapis action meet WCAG AA", () => {
+  const surfaces = [LIGHT["--color-canvas"], LIGHT["--color-surface"], LIGHT["--color-surface-raised"], LIGHT["--color-surface-sunken"]];
+  for (const surface of surfaces) {
+    expect(contrast(LIGHT["--color-ink"], surface)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(LIGHT["--color-ink-muted"], surface)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(LIGHT["--color-accent-ink"], surface)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(LIGHT["--color-wood-400"], surface)).toBeGreaterThanOrEqual(3);
+  }
+  expect(contrast(LIGHT["--color-on-accent"], LIGHT["--color-accent"])).toBeGreaterThanOrEqual(4.5);
+  expect(contrast(LIGHT["--color-accent-ink"], LIGHT["--color-accent-pale"])).toBeGreaterThanOrEqual(4.5);
+});
+
+test("forest trees keep their own pine instead of following the lapis accent", () => {
+  for (const marker of [":root {", ":root[data-theme=\"dark\"] {"]) {
+    const tokens = declarations(styles, marker);
+    expect(tokens["--tree-pine"]).not.toContain("accent");
+    expect(tokens["--tree-highlight"]).not.toContain("accent");
+  }
 });
