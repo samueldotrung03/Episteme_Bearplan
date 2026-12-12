@@ -52,8 +52,16 @@ function placePopup(popup: HTMLElement, anchor: Element | null) {
   }
   const maxLeft = Math.max(margin, viewportWidth - width - margin);
   const maxTop = Math.max(margin, viewportHeight - height - margin);
-  popup.style.left = `${Math.min(Math.max(left, margin), maxLeft)}px`;
-  popup.style.top = `${Math.min(Math.max(top, margin), maxTop)}px`;
+  const wantLeft = Math.min(Math.max(left, margin), maxLeft);
+  const wantTop = Math.min(Math.max(top, margin), maxTop);
+  popup.style.left = `${wantLeft}px`;
+  popup.style.top = `${wantTop}px`;
+  // A frosted ancestor (backdrop-filter) becomes the box `position: fixed` is measured from, so the
+  // popup can land offset from the window. Measure where it went and take the offset back out.
+  const placed = popup.getBoundingClientRect();
+  const laidOut = placed.width > 0 && placed.height > 0;
+  if (laidOut && Math.abs(placed.left - wantLeft) > 0.5) popup.style.left = `${wantLeft - (placed.left - wantLeft)}px`;
+  if (laidOut && Math.abs(placed.top - wantTop) > 0.5) popup.style.top = `${wantTop - (placed.top - wantTop)}px`;
   popup.dataset.placed = "true";
 }
 

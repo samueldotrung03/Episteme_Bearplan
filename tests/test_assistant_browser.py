@@ -10,7 +10,8 @@ pytestmark = pytest.mark.e2e
 
 
 def assert_assistant_layout(page) -> None:
-    """Rail + chat pane (Figma 20:961): full-bleed under the app bar, a 280px rail above
+    """Rail + chat pane: edge to edge across the page column (1080px since the Atelier frame,
+    Dec 11; it filled the window before), a 280px rail above
     1024px (floating and hidden by default at 1024 and below), and a centered chat
     column capped at 72rem whose composer spans the column. Re-checked after a
     narrow-to-wide resize (G-14). The conversation header stays aligned with its column."""
@@ -22,6 +23,7 @@ def assert_assistant_layout(page) -> None:
           return {
             section: read(q(".atelier-assistant")), rail: read(q(".assistant-rail")), pane: read(q(".assistant-pane")),
             column: read(q(".assistant-column")), composer: read(q(".atelier-assistant-composer")), head: read(q(".page-head")),
+            page: read(q(".page")),
             chatHead: read(q(".assistant-pane-head")),
             toggle: read(q(".assistant-rail-toggle")),
             paneStyle: (() => { const s = getComputedStyle(q(".assistant-pane")); return {l: parseFloat(s.paddingLeft), r: parseFloat(s.paddingRight)}; })(),
@@ -32,9 +34,10 @@ def assert_assistant_layout(page) -> None:
     )
     assert box["section"] and box["column"] and box["composer"], box
     width = box["clientWidth"]
-    assert abs(box["section"]["left"]) <= 1 and abs(box["section"]["right"] - width) <= 1, box
+    assert abs(box["section"]["left"] - box["page"]["left"]) <= 1 and abs(box["section"]["right"] - box["page"]["right"]) <= 1, box
+    assert box["page"]["width"] <= 1080 + 1 and abs(box["page"]["left"] - (width - box["page"]["width"]) / 2) <= 1, box
     if width > 1024:
-        assert box["rail"]["shown"] and abs(box["rail"]["width"] - 280) <= 1 and abs(box["rail"]["left"]) <= 1, box
+        assert box["rail"]["shown"] and abs(box["rail"]["width"] - 280) <= 1 and abs(box["rail"]["left"] - box["section"]["left"]) <= 1, box
         assert not box["toggle"]["shown"], box
     else:
         assert not box["rail"]["shown"] and box["toggle"]["shown"], box

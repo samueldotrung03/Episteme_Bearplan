@@ -8,6 +8,8 @@ import "@fontsource-variable/inter/wght.css";
 import "@fontsource/im-fell-english/400-italic.css";
 import "./styles.css";
 import "./glass.css";
+// The Atelier frame loads last: it restyles the shared page head and column.
+import "./atelier-frame.css";
 
 installAppearance();
 

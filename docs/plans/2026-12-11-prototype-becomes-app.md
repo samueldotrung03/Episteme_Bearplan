@@ -65,3 +65,28 @@ This is the largest change since the Atelier redesign: about 16 prototype screen
 1. Approve this plan and the slice order, starting with slice 1 on `atelier-live`.
 2. The three prototype-only features: build them later with their own approval (my suggestion), or drop them.
 3. Confirm that every live feature the prototype lacks is kept, drawn in the prototype's style.
+
+## Approval and progress
+
+- **Approved Dec 11** by the user (“yes, commit and start the frame”), with the defaults above: every live feature is kept; the three prototype-only features wait for separate approval. The user asked for slices after the first screen to be built with Sonnet 5.5, each reviewed before commit.
+- **Slice 1 (frame): built Dec 11.** See PROGRESS for checks.
+
+## How each slice is built (patterns set by slice 1)
+
+Follow these in every slice so the screens stay consistent:
+
+1. **Port, don't link.** Copy a prototype component into `frontend/src/` as its own file (for example `LiveBar.tsx`). Never import from `prototypes/`, and never edit the prototype.
+2. **Real state comes from the live app's existing hooks and `api.ts`.** The live bar takes the `useCountdown()` object (`timer.active`, `timer.remaining`, `timer.control()`, `timer.busy`) instead of the prototype's local session. Don't add new fetches when a hook already exists; don't change the backend.
+3. **Keep accessible names that tests and users rely on.** The live bar keeps the old compact timer's landmark, `complementary` “Active countdown”, and its “Open Track” button. Page navigation stays real links (`navigation` “Main navigation”, `aria-current="page"`) even though the prototype drew GlassTabs; the look matches, the roles stay honest. Never hide a landmark with `display: contents`.
+4. **Colours are tokens, never prototype variables.** Map the prototype's `--lapis`, `--ink-soft`, `--sepia`, `bg-lapis`, `bg-lapis-pale text-lapis` to `--color-accent` / `GLASS_ACCENT`, `--color-ink-muted`, `--color-sepia`, `bg-[var(--color-accent-pale)] text-[var(--color-accent-ink)]`. Use `light-dark()` or both dark selectors, never `html.dark`.
+5. **See-through fills are images.** Any translucent surface that holds kit glass paints its fill as `linear-gradient(c, c)`, not `background-color` (the kit-tint lesson).
+6. **Icons:** the live app's CSS mask icons (`<span className="icon icon-…">`, assets in `src/assets/atelier/`), not Hugeicons. Add a missing icon as an SVG there.
+7. **Styles:** frame rules live in `atelier-frame.css`, imported last in `main.tsx`. Each new screen gets its own `atelier-<screen>.css`; old screen CSS is deleted in slice 9, not before.
+8. **Motion** follows the prototype, with the same Reduce Motion fallbacks (a short fade, no confetti).
+9. **Checks per slice:** as listed under “Gates and tests”, plus a look at the screen with a real session running (the live bar must not cover content).
+
+## Open after slice 1
+
+- The prototype's **Projects** section in the nav waits for slice 3; until then Projects stays inside Plan.
+- The old Today rows clip their Start button at 390 px inside the new 16 px phone margin; slice 2 replaces those rows.
+- The page column is now 1080 px (prototype) instead of full width; old screens were checked at 1280 and 390 only.

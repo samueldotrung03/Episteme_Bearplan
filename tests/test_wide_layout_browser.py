@@ -1,4 +1,8 @@
-"""Maximized Atelier layout: usable width, readable prose, intact narrow screens.
+"""Atelier layout at every width: readable prose, intact narrow screens.
+
+Since the Atelier frame (Dec 11, the prototype becomes the app) pages sit in a centred 1080px
+column with 24px sides (16px at 640px and below) under a top bar that scrolls away; before that
+they used the whole window.
 
 Disposable sqlite only. BEARPLANS_FRONTEND_DIST can point at an isolated build so
 the live frontend/dist bundle stays in place until this passes.
@@ -185,10 +189,13 @@ def _overflow(page) -> None:
 def _shell(page, sample) -> None:
     geo = sample["geo"]
     _overflow(page)
-    assert geo["head"]["position"] == "sticky", geo
-    _near(geo["page"]["width"], geo["clientWidth"])
-    _near(geo["page"]["padLeft"], geo["pagePad"])
-    _near(geo["head"]["marginLeft"], -geo["pagePad"])
+    assert geo["head"]["position"] == "static", geo
+    column = min(1080, geo["clientWidth"])
+    pad = 16 if geo["clientWidth"] <= 640 else 24
+    _near(geo["page"]["width"], column)
+    _near(geo["page"]["left"], (geo["clientWidth"] - column) / 2)
+    _near(geo["page"]["padLeft"], pad)
+    _near(geo["head"]["marginLeft"], -pad)
 
 
 def _screen_today(page, expect, samples, scheme, width) -> None:

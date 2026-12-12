@@ -256,6 +256,12 @@ function PlannedCard({ task, placement, context, onRun, locked, onTrack, drag, o
   const id = useId();
   const checkboxRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
+  const refocusAfterSave = useRef(false);
+  useEffect(() => {
+    if (busy || !refocusAfterSave.current) return;
+    refocusAfterSave.current = false;
+    if (document.activeElement === document.body) checkboxRef.current?.focus();
+  }, [busy]);
   const [error, setError] = useState<string | null>(null);
   return (
     <li className={`planned-card${task.completed ? " planned-card-done" : ""}${reorderOver ? " reorder-over" : ""}`} data-task-id={task.id} data-planned-date={placement.planned_date} tabIndex={-1} onKeyDown={(event) => onNeighborReorderKey(event, order)} onDragStart={(event) => {
@@ -277,10 +283,10 @@ function PlannedCard({ task, placement, context, onRun, locked, onTrack, drag, o
           try { await onRun(() => setTaskCompletion(task.id, complete), complete ? "Task marked complete." : "Task reopened."); }
           catch (caught) { setError(message(caught)); }
           finally {
+            // Disabled while saving, the checkbox lost focus. Give it back once it is enabled again
+            // (an effect below): refocusing in the next frame raced React's re-render.
+            refocusAfterSave.current = restoreFocus;
             setBusy(false);
-            if (restoreFocus) requestAnimationFrame(() => {
-              if (document.activeElement === document.body) checkboxRef.current?.focus();
-            });
           }
         }} />
         <label htmlFor={id}>{task.title}</label>

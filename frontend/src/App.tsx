@@ -18,7 +18,7 @@ import {
   type TaskEdit,
 } from "./api";
 import { TaskPlanning, WeeklyPlanner, addDays, usePlanning, weekRange } from "./WeeklyPlanner";
-import { CompactTimer, StartTrackingButton, TrackScreen, useCountdown } from "./Countdown";
+import { StartTrackingButton, TrackScreen, useCountdown } from "./Countdown";
 import { Statistics } from "./Statistics";
 import { Today } from "./Today";
 import { Assistant } from "./Assistant";
@@ -35,6 +35,7 @@ import { useResolvedAppearance } from "./appearance";
 import { PRIMARY_BRAND_LOGOS } from "./assets/logos";
 import "./atelier-projects-drawer.css";
 import { AtelierScene } from "./AtelierScene";
+import { LiveSlot } from "./LiveBar";
 import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassTabs } from "@/components/liquid-glass";
 import { GLASS_HIGHLIGHT, GLASS_INK, GLASS_SURFACE } from "./glassTheme";
 import { NavigationTrack } from "./NavigationTrack";
@@ -618,7 +619,7 @@ export default function App() {
       </header>
 
       {timer.error ? <p role="alert" className="error timer-error">{timer.error}{" "}<button type="button" className="link" onClick={timer.refresh}>Refresh timer</button></p> : null}
-      {screen !== "track" ? <CompactTimer timer={timer} onOpen={() => openTrack()} /> : null}
+      <LiveSlot timer={timer} hidden={screen === "track"} onOpen={() => openTrack()} />
       {screen === "feed" ? <Feed visible plan={planning.plan} projects={projects ?? []} loading={planning.loading} error={planning.error} onRetry={() => planning.refresh()} onOpenTask={openTaskFromFeed} /> : null}
       <TrackScreen timer={timer} plan={planning.plan} projects={projects ?? []} requestedTaskId={trackingTaskId} requestToken={trackingRequest} visible={screen === "track"} planError={planning.error} onRefreshTasks={() => void planning.refresh()}
         onTaskChanged={() => { void planning.refresh(); if (selectedId) void refreshTasks(selectedId); }}

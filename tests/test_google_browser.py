@@ -95,7 +95,8 @@ def test_calendars_events_start_time_and_ticks_from_google(browser, evidence, se
             client = page.evaluate("document.documentElement.clientWidth")
             assert section <= client + 1
             if width >= 1440:
-                assert section > 880
+                # Inside the 1080px page column since the Atelier frame (Dec 11), beside the Settings list.
+                assert section > 700
         page.set_viewport_size({"width": 1440, "height": 1000})
         page.emulate_media(color_scheme="light")
         tab.get_by_role("checkbox", name=re.compile(r"^Me ")).check()

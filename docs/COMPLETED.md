@@ -1,5 +1,9 @@
 # BearPlans — completed work log
 
+## 2026-12-11 — Prototype becomes the app, slice 1: the frame (uncommitted)
+
+The live screens sit in the prototype's frame: top bar, 1080 px column, phone bottom bar, and the live focus bar wired to the real timer with its exit and celebration. `tsc` clean, `vitest` 410 passed / 1 skipped, build passes, kit diff only `LICENSE`. Full check green (1,263 backend tests; extension unit 16 and e2e 9 run separately). Fixed along the way: the forest popup off-screen under a frosted card, a Week checkbox losing keyboard focus after a failed reopen, and three timing-sensitive tests. Details in [PROGRESS](PROGRESS.md). Acceptance under G-12.
+
 ## 2026-12-11 — The Atelier look in the live app (phases 1–5, uncommitted)
 
 On branch `atelier-live`: records, tokens and fonts (lapis, sepia, warm night, Inter, IM Fell English), the sky scene, frosted panels painted as images, 40 px page titles, and a fix for the kit's Clear button drawn as an accent disc. `tsc` clean, `vitest` 410 passed / 1 skipped, build passes, kit diff only `LICENSE`; `tools/check.py`: 1,262 backend tests passed; the one failure (a browser test pinned to gilt) was updated and passes alone. Details, screens seen and not seen in [PROGRESS](PROGRESS.md). Acceptance under G-12.

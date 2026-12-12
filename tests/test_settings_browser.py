@@ -442,7 +442,10 @@ def test_credential_error_exposes_name_and_description_in_accessibility_tree(bro
     try:
         page.goto(settings_url + "/#settings/bcourses")
         field = page.get_by_label("Access token", exact=True)
+        # The kit's glass field drops input that arrives before it has set itself up, so wait for it.
+        playwright_sync.expect(page.locator(".settings-setup-inline [data-glass-ready]").first).to_be_attached()
         field.fill("synthetic-token")
+        playwright_sync.expect(field).to_have_value("synthetic-token")
         page.get_by_role("button", name="Connect", exact=True).click()
         playwright_sync.expect(field).to_have_accessible_description(re.compile("The previous token was kept."))
         playwright_sync.expect(field).to_be_focused()

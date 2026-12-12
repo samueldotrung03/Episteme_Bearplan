@@ -1,0 +1,116 @@
+/* The Atelier prototype's frame (slice 1 of docs/plans/2026-12-11-prototype-becomes-app.md):
+   a quiet top bar (brand, centred sections, settings), a 1080px page column, the live focus bar
+   pinned under it, and the sections as a bottom bar on phones. */
+
+/* Page column */
+.page {
+  --page-inline: 24px;
+  max-width: 1080px;
+  padding: 0 var(--page-inline) 32px;
+}
+
+/* Top bar: no band of its own, the scene shows through, and it scrolls away with the page (the
+   live bar is what stays). Brand left, sections centred, gear right. */
+:root .page-head {
+  position: static;
+  z-index: auto;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 16px;
+  min-height: 0;
+  margin: 0 calc(-1 * var(--page-inline)) 8px;
+  padding: 12px var(--page-inline);
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-bottom: 0;
+  box-shadow: none;
+}
+.page-head .app-brand { justify-self: start; }
+.page-head .app-brand h1 { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
+/* The nav landmark spans the middle and right columns on a subgrid: sections centred on the
+   whole bar, the gear at the end. (display: contents would drop the landmark's role.) */
+.page-head .main-navigation { grid-column: 2 / 4; display: grid; grid-template-columns: subgrid; align-items: center; gap: 16px; }
+.page-head .main-navigation-track { justify-self: center; }
+.page-head .main-navigation .settings-entry { justify-self: end; margin-left: 0; }
+
+/* Phones: the sections move to a bar at the bottom of the screen; the gear stays at the top. */
+@media (max-width: 640px) {
+  .page { --page-inline: 16px; padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+  :root .page-head { grid-template-columns: 1fr auto; padding-block: 10px; }
+  .page-head .main-navigation { grid-column: 2; grid-template-columns: auto; }
+  .page-head .main-navigation-track {
+    position: fixed;
+    z-index: 40;
+    left: 0;
+    right: 0;
+    bottom: calc(10px + env(safe-area-inset-bottom));
+    width: fit-content;
+    max-width: calc(100vw - 24px);
+    margin-inline: auto;
+  }
+  .page::after {
+    content: "";
+    position: fixed;
+    z-index: 39;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: calc(76px + env(safe-area-inset-bottom));
+    pointer-events: none;
+    background: linear-gradient(to top, var(--color-canvas) 55%, transparent);
+  }
+  .main-navigation-track a { padding-inline: 10px; }
+}
+
+/* The live focus bar, pinned just under the top of the window while you scroll */
+.live-wrap { position: sticky; top: 8px; z-index: 30; display: flex; justify-content: center; padding: 0 0 8px; pointer-events: none; }
+.live-wrap:empty { padding: 0; }
+.live-bar {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(100%, 640px);
+  min-height: 52px;
+  padding: 6px 8px 6px 16px;
+  border: 1px solid color-mix(in srgb, var(--color-accent-ink) 18%, transparent);
+  border-radius: 999px;
+  /* An image, not a background-color, so the kit glass on it tints from the page (see glass.css). */
+  background: linear-gradient(light-dark(rgb(251 248 241 / .9), rgb(32 29 23 / .9)), light-dark(rgb(251 248 241 / .9), rgb(32 29 23 / .9)));
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  backdrop-filter: blur(14px) saturate(1.2);
+  box-shadow: 0 12px 32px color-mix(in srgb, var(--color-accent) 12%, transparent), 0 2px 6px rgb(27 26 23 / 0.06);
+  animation: live-in 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes live-in { from { opacity: 0; transform: translateY(-6px); } }
+.live-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--color-accent-ink); animation: live-breathe 2.4s ease-in-out infinite; }
+.live-bar.is-paused .live-dot, .live-bar.is-review .live-dot { background: var(--color-sepia); animation: none; }
+@keyframes live-breathe { 50% { opacity: 0.35; transform: scale(0.8); } }
+.live-state { flex: none; font-size: 12px; font-weight: 600; color: var(--color-accent-ink); }
+.live-bar.is-paused .live-state, .live-bar.is-review .live-state { color: var(--color-sepia); }
+.live-task { display: grid; flex: 1; min-width: 0; line-height: 1.25; }
+.live-title { overflow: hidden; font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.live-course { overflow: hidden; font-size: 12px; color: var(--color-ink-muted); text-overflow: ellipsis; white-space: nowrap; }
+.live-time { flex: none; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.live-bar .icon-pause { --icon: url("./assets/atelier/pause.svg"); }
+.live-bar .icon-play { --icon: url("./assets/atelier/play.svg"); }
+.live-bar.is-leaving { overflow: hidden; animation: none; }
+@media (max-width: 640px) {
+  .live-state, .live-course { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .live-bar, .live-dot { animation: none; }
+}
+
+/* The celebration when the bar pops */
+.celebrate { position: fixed; z-index: 70; width: 0; height: 0; pointer-events: none; }
+.celebrate-ring { position: absolute; left: 0; top: 0; width: 56px; height: 56px; border: 2px solid color-mix(in srgb, var(--color-accent-ink) 58%, transparent); border-radius: 50%; }
+.celebrate-bit { position: absolute; left: 0; top: 0; width: 7px; height: 7px; border-radius: 50%; }
+.celebrate-bit.is-strip { width: 4px; height: 10px; border-radius: 2px; }
+@media (prefers-reduced-motion: reduce) { .celebrate { display: none; } }
+
+/* Until slice 7 replaces it, the old Assistant fills the page column edge to edge (it used to fill
+   the window). Its own margins were written for the old page padding. */
+.page > .assistant.atelier-assistant { margin: 0 calc(-1 * var(--page-inline)); }
