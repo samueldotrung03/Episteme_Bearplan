@@ -50,7 +50,7 @@ def test_weekly_assignment_movement_completion_and_recovery(browser, evidence, t
         assign = child_row.locator(".planning-form").first
         assign.get_by_label('Planned date for “Draft proof”').fill(monday.isoformat())
         assign.get_by_role("button", name="Add to day", exact=True).click()
-        expect(page.locator(".week-board .planned-card")).to_have_count(1)
+        expect(page.locator(".wk-board .wk-task")).to_have_count(1)
         expect(child_row.get_by_text("Move or remove plan", exact=True)).to_be_visible()
         expect(child_row.get_by_role("button", name="Add to day", exact=True)).to_have_count(0)
         other_row = page.locator(".steps-list > .project-task").filter(has=page.get_by_label("Review proof", exact=True))
@@ -58,15 +58,15 @@ def test_weekly_assignment_movement_completion_and_recovery(browser, evidence, t
         other_assign = other_row.locator(".planning-form").first
         other_assign.get_by_label('Planned date for “Review proof”').fill(tuesday.isoformat())
         other_assign.get_by_role("button", name="Add to day", exact=True).click()
-        expect(page.locator(".week-board .planned-card")).to_have_count(2)
+        expect(page.locator(".wk-board .wk-task")).to_have_count(2)
         # The referenced task is not copied; deadline and planned dates are distinct.
         _, state = http_json("GET", service.url + "/api/planning")
         assert len(state["tasks"]) == len(initial["tasks"]) == 4
         assert next(task for task in state["tasks"] if task["id"] == child["id"]) == child
         page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Plan", exact=True).click()
         page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Week", exact=True).click()
-        expect(page.locator(".week-board").get_by_text("Due Nov 20, 2099")).to_be_visible()
-        expect(page.locator(".week-board").get_by_text("Inbox / Homework")).to_have_count(2)
+        expect(page.locator(".wk-board").get_by_text("Due Nov 20, 2099")).to_be_visible()
+        expect(page.locator(".wk-board").get_by_text("Inbox / Homework")).to_have_count(2)
         assert no_horizontal_overflow(page)
         page.screenshot(path=evidence / "single-day-01-wide.png", full_page=True)
 
@@ -90,7 +90,7 @@ def test_weekly_assignment_movement_completion_and_recovery(browser, evidence, t
         # Each day is separate child work; the parent waits for both children.
         page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Plan", exact=True).click()
         page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Week", exact=True).click()
-        boxes = page.locator(".week-board").get_by_role("checkbox")
+        boxes = page.locator(".wk-board").get_by_role("checkbox")
         boxes.first.click()
         expect(boxes.first).to_be_checked()
         expect(boxes.last).not_to_be_checked()
@@ -108,36 +108,36 @@ def test_weekly_assignment_movement_completion_and_recovery(browser, evidence, t
         # Move only one child's placement across weeks; the other stays unchanged.
         page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Plan", exact=True).click()
         page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Week", exact=True).click()
-        monday_card = page.locator(".week-board .planned-card").filter(has=page.get_by_role("checkbox", name=f"Draft proof, planned {display(monday)}", exact=True))
+        monday_card = page.locator(".wk-board .wk-task").filter(has=page.get_by_role("checkbox", name=f"Draft proof, planned {display(monday)}", exact=True))
         monday_card.get_by_role("checkbox").click()
         expect(monday_card.get_by_role("checkbox")).not_to_be_checked()
         monday_card.get_by_text("Move or remove", exact=True).click()
         monday_card.get_by_label(f'Move “Draft proof” from {display(monday)} to').fill(next_monday.isoformat())
         monday_card.get_by_role("button", name="Move placement", exact=True).click()
-        expect(page.locator(".week-board .planned-card")).to_have_count(1)
+        expect(page.locator(".wk-board .wk-task")).to_have_count(1)
         page.get_by_role("button", name="Next week", exact=True).click()
         # The previous week also has one checked card while navigation is in
         # flight. Wait for the destination before opening its date controls.
-        expect(page.locator(f'.day-column[aria-label$="{display(next_monday)}"]')).to_have_count(1)
-        moved_card = page.locator(".week-board .planned-card")
+        expect(page.locator(f'.wk-day[aria-label$="{display(next_monday)}"]')).to_have_count(1)
+        moved_card = page.locator(".wk-board .wk-task")
         expect(moved_card).to_have_count(1)
         expect(moved_card.get_by_role("checkbox")).not_to_be_checked()
         moved_card.get_by_text("Move or remove", exact=True).click()
         move_input = moved_card.get_by_label(f'Move “Draft proof” from {display(next_monday)} to')
         move_input.fill(tuesday.isoformat())
         moved_card.get_by_role("button", name="Move placement", exact=True).click()
-        expect(page.locator(".week-board .planned-card")).to_have_count(0)
+        expect(page.locator(".wk-board .wk-task")).to_have_count(0)
         # Different tasks may share a date; moving never clones or completes work.
         _, after_move = http_json("GET", service.url + "/api/planning")
         assert len(after_move["placements"]) == 2
         assert all(p["planned_date"] == tuesday.isoformat() for p in after_move["placements"])
         assert len({p["task_id"] for p in after_move["placements"]}) == 2
         page.get_by_role("button", name="Previous week", exact=True).click()
-        moved_card = page.locator(".week-board .planned-card").filter(has=page.get_by_role("checkbox", name=f"Draft proof, planned {display(tuesday)}", exact=True))
+        moved_card = page.locator(".wk-board .wk-task").filter(has=page.get_by_role("checkbox", name=f"Draft proof, planned {display(tuesday)}", exact=True))
         expect(moved_card.get_by_role("checkbox")).not_to_be_checked()
         moved_card.get_by_text("Move or remove", exact=True).click()
         moved_card.get_by_role("button", name="Remove from plan", exact=True).click()
-        expect(page.locator(".week-board .planned-card")).to_have_count(1)
+        expect(page.locator(".wk-board .wk-task")).to_have_count(1)
         _, after_remove = http_json("GET", service.url + "/api/planning")
         assert len(after_remove["placements"]) == 1
         assert after_remove["placements"][0]["planned_date"] == tuesday.isoformat()
@@ -156,16 +156,16 @@ def test_weekly_assignment_movement_completion_and_recovery(browser, evidence, t
         page.reload()
         page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Plan", exact=True).click()
         page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Week", exact=True).click()
-        page.locator(".week-board button.week-day-label").filter(has_text=re.compile(r"^Tue\b")).click()
-        expect(page.locator(".week-board .planned-card:visible")).to_have_count(1)
-        expect(page.locator(".week-board .day-column:visible")).to_have_count(7)
-        expect(page.locator(".week-board .day-column.day-selected")).to_have_count(1)
+        page.locator(".wk-board button.wk-day-label").filter(has_text=re.compile(r"^Tue\b")).click()
+        expect(page.locator(".wk-board .wk-task:visible")).to_have_count(1)
+        expect(page.locator(".wk-board .wk-day:visible")).to_have_count(7)
+        expect(page.locator(".wk-board .wk-day.is-selected")).to_have_count(1)
         assert no_horizontal_overflow(page)
         page.screenshot(path=evidence / "single-day-03-laptop.png", full_page=True)
         page.get_by_role("button", name="Previous week", exact=True).click()
         page.get_by_role("button", name="Back to this week", exact=True).click()
-        expect(page.locator(f'.day-column[aria-label$="{display(monday)}"]')).to_have_count(1)
-        expect(page.locator(".week-board .day-column.day-today")).to_have_class(re.compile(r"\bday-selected\b"))
+        expect(page.locator(f'.wk-day[aria-label$="{display(monday)}"]')).to_have_count(1)
+        expect(page.locator(".wk-board .wk-day.is-today")).to_have_class(re.compile(r"\bis-selected\b"))
 
         # A stopped service must retain the intended date; retry succeeds after restart.
         page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
@@ -201,14 +201,14 @@ def test_weekly_assignment_movement_completion_and_recovery(browser, evidence, t
         page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Week", exact=True).click()
         page.get_by_role("tablist", name="Selected day").get_by_role("tab", name=re.compile("Tue")).click()
         assert no_horizontal_overflow(page)
-        expect(page.locator(".week-board .planned-card:visible")).to_have_count(1)
+        expect(page.locator(".wk-board .wk-task:visible")).to_have_count(1)
         page.screenshot(path=evidence / "single-day-05-narrow.png", full_page=True)
         page.set_viewport_size({"width": 1600, "height": 1000})
         page.emulate_media(color_scheme="dark")
         page.reload()
         page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Plan", exact=True).click()
         page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Week", exact=True).click()
-        expect(page.locator(".week-board .planned-card:visible")).to_have_count(2)
+        expect(page.locator(".wk-board .wk-task:visible")).to_have_count(2)
         assert no_horizontal_overflow(page)
         page.screenshot(path=evidence / "single-day-06-dark-wide.png", full_page=True)
         assert errors == []
@@ -244,7 +244,7 @@ def test_within_day_keyboard_order_preserves_start_time(browser, tmp_path):
         assert ordered[morning["id"]]["position"] == 1 and ordered[morning["id"]]["start_time"] == "09:15"
         assert ordered[afternoon["id"]]["position"] == 0 and ordered[afternoon["id"]]["start_time"] == "14:30"
         column = page.get_by_role("region", name=f"{monday:%A}, {shown}", exact=True)
-        card = column.locator(".planned-card").filter(has_text="Morning reading")
+        card = column.locator(".wk-task").filter(has_text="Morning reading")
         card.get_by_text("Move or remove", exact=True).click()
         date_input = card.get_by_label(f"Move “Morning reading” from {shown} to")
         date_input.fill(tuesday.isoformat())

@@ -5,7 +5,6 @@ import { TreeShop, useShop } from "./Shop";
 import { DailyStreak } from "./DailyStreak";
 import "./atelier-track.css";
 import { GlassSelect } from "@/components/liquid-glass/glass-select";
-import { TintedButton } from "./TintedButton";
 import { OPEN_DIALOG } from "./openDialog";
 import { GlassButton } from "@/components/liquid-glass";
 import { GLASS_ACCENT, GLASS_ACCENT_PALE, GLASS_SURFACE } from "./glassTheme";
@@ -172,42 +171,6 @@ export function formatRemaining(seconds: number): string {
   const rest = String(total % 60).padStart(2, "0");
   return hours ? `${hours}:${String(minutes).padStart(2, "0")}:${rest}` : `${String(minutes).padStart(2, "0")}:${rest}`;
 }
-
-function TimerControls({ timer, compact = false }: { timer: Countdown; compact?: boolean }) {
-  const active = timer.active;
-  if (!active) return null;
-  if (active.state === "needs_review") return compact ? null : <>
-    <div className="timer-recovery" role="status" aria-label="Session recovery">
-      <p className="track-recovery-title"><span className="icon icon-alert" aria-hidden="true" />{active.recovery?.reason ?? active.review_reason ?? "This session was interrupted."}</p>
-      <p>Confirmed active time: <strong>{formatActive(active.active_seconds)}</strong></p>
-      <p className="muted">Time since the last saved checkpoint is excluded. Continue this countdown with the confirmed time, or save it and finish.</p>
-      <p className="muted">Last confirmed: {formatStamp(active.recovery?.checkpoint_at ?? active.checkpoint_at)}</p>
-    </div>
-    <div className="form-actions">
-      <TintedButton tone="accent" disabled={timer.busy} onClick={() => void timer.recover("resume")}>Continue with confirmed time</TintedButton>
-      <TintedButton tone="surface" disabled={timer.busy} onClick={() => void timer.recover("finish")}>Save confirmed time and finish</TintedButton>
-    </div>
-  </>;
-  return <div className="form-actions">
-    <TintedButton tone="accent" disabled={timer.busy || active.state === "running" && timer.remaining <= 0} onClick={() => void timer.control(active.state === "running" ? "pause" : "resume")}>
-      {active.state === "running" ? "Pause" : "Resume"}
-    </TintedButton>
-    <TintedButton tone="surface" disabled={timer.busy} onClick={() => void timer.control("finish")}>Finish early</TintedButton>
-  </div>;
-}
-
-export function CompactTimer({ timer, onOpen }: { timer: Countdown; onOpen: () => void }) {
-  if (!timer.active) return null;
-  return <aside className={`compact-timer${timer.active.state === "needs_review" ? " is-review" : ""}`} aria-label="Active countdown">
-    <div className="compact-summary">
-      <strong>{timer.active.task_title}</strong>
-      <span>{timer.active.state === "needs_review" ? "Needs review" : `${formatRemaining(timer.remaining)} · ${timer.active.state === "paused" ? "Paused" : "Running"}`}</span>
-    </div>
-    <TimerControls timer={timer} compact />
-    <TintedButton tone="surface" onClick={onOpen}>Open Track</TintedButton>
-  </aside>;
-}
-
 
 const clockTime = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 const clamp01 = (value: number) => Math.min(1, Math.max(0, Number.isFinite(value) ? value : 0));

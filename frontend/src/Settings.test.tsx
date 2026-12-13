@@ -81,6 +81,7 @@ describe("Settings shell", () => {
     expect(within(nav).getByRole("link", { name: "Assistant" })).toHaveAttribute("href", "#settings/assistant");
     expect(within(nav).getByRole("link", { name: "Data" })).toHaveAttribute("href", "#settings/data");
     expect(within(nav).getByRole("link", { name: "Appearance" })).toHaveAttribute("href", "#settings/appearance");
+    expect(within(nav).getByRole("link", { name: "Shortcuts" })).toHaveAttribute("href", "#settings/shortcuts");
     expect(screen.getByText("BearPlans only talks to the services you connect here. Everything else stays on this laptop.")).toBeVisible();
 
     const pane = screen.getByRole("heading", { name: "Connections", level: 3 }).closest(".settings-pane-body") as HTMLElement;

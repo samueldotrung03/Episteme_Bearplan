@@ -16,7 +16,7 @@
 /* Notices (load error, a task save that needs confirming) sit above the panels */
 .panel.project-notice { margin-bottom: 12px; }
 .panel.project-notice .error-line > p { margin: 0; }
-.pending-review { margin-top: 12px; padding-top: 12px; border-top: 1px solid light-dark(var(--color-border), rgb(255 255 255 / 0.12)); }
+.pending-review { margin-top: 12px; padding-top: 12px; border-top: 1px solid light-dark(var(--color-line), rgb(255 255 255 / 0.12)); }
 .pending-review h3 { margin: 0 0 4px; font-size: 15px; font-weight: 600; }
 .pending-review .task-form { margin: 8px 0 0; padding: 0; border: 0; background: none; }
 
@@ -26,7 +26,7 @@
 .project-pill {
   min-height: 36px;
   padding: 0 14px;
-  border: 1px solid light-dark(var(--color-border), rgb(255 255 255 / 0.16));
+  border: 1px solid light-dark(var(--color-line), rgb(255 255 255 / 0.16));
   border-radius: 999px;
   background: none;
   color: var(--color-ink);
@@ -60,8 +60,8 @@
 .project-row .task-planning details { font-size: 13px; }
 .project-row .task-planning summary { color: var(--color-accent-ink); font-size: 13px; }
 .project-row .row-actions .tracking-entry { display: contents; }
-.steps-list { margin: 0 0 4px 34px; padding-left: 12px; border-left: 2px solid light-dark(var(--color-border), rgb(255 255 255 / 0.12)); }
-.steps-list > li + li { border-top: 1px solid light-dark(var(--color-border), rgb(255 255 255 / 0.12)); }
+.steps-list { margin: 0 0 4px 34px; padding-left: 12px; border-left: 2px solid light-dark(var(--color-line), rgb(255 255 255 / 0.12)); }
+.steps-list > li + li { border-top: 1px solid light-dark(var(--color-line), rgb(255 255 255 / 0.12)); }
 .project-task > .row { padding-block: 10px; }
 .steps-bar { height: 4px; margin-top: 8px; overflow: hidden; border-radius: 999px; background: light-dark(rgb(27 26 23 / 0.1), rgb(255 255 255 / 0.12)); }
 .steps-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--color-accent); transition: width 500ms ease-out; }
@@ -90,7 +90,7 @@
 .project-dialog .project-form select {
   box-sizing: border-box;
   width: 100%;
-  border: 1px solid light-dark(var(--color-border), rgb(255 255 255 / 0.2));
+  border: 1px solid light-dark(var(--color-line), rgb(255 255 255 / 0.2));
   border-radius: 12px;
   background: linear-gradient(light-dark(rgb(255 255 255 / 0.7), rgb(255 255 255 / 0.08)), light-dark(rgb(255 255 255 / 0.7), rgb(255 255 255 / 0.08)));
   color: var(--color-ink);
@@ -111,3 +111,67 @@
    outside press on a pane that is already closing, which leaves the page covered. Clicks go through. */
 [data-slot="dialog-backdrop"][data-closed],
 [data-slot="dialog-content"][data-closed] { pointer-events: none; }
+
+/* Shared form pieces (task, project and connection forms), moved here from the Projects drawer stylesheet in slice 9. */
+/* Task title, project name and bCourses token are the kit's GlassInput. The project name
+   field shares its row with the buttons, as the old input did. */
+.text-form .field-row .text-form-glass {
+  flex: 1 1 12rem;
+  width: auto;
+  min-width: 0;
+}
+
+/* The old field rules (.task-form input, .text-form input, .capture-form input,
+   .connection-field input in styles.css and atelier-settings.css) are unlayered, so they
+   would beat the kit's utilities on the input inside the glass. Take them off it here: the
+   glass draws the field, its focus and its border; the input is bare text. Doubled
+   [data-glass-host] keeps this above the settings rule's specificity. */
+:is(.task-form, .text-form, .connection-field) [data-glass-host][data-glass-host] > input[data-slot="input"] {
+  box-sizing: border-box;
+  flex: 1 1 0%;
+  width: auto;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  box-shadow: none;
+  background: transparent;
+  color: inherit;
+  font-size: inherit;
+  font-weight: 500;
+}
+
+:is(.task-form, .text-form, .connection-field) [data-glass-host][data-glass-host] > input[data-slot="input"]:focus-visible {
+  border: 0;
+  outline: none;
+}
+
+:is(.task-form, .text-form, .connection-field) [data-glass-host][data-glass-host] > input[data-slot="input"]::placeholder {
+  color: currentColor;
+  opacity: 0.5;
+  font-weight: 400;
+}
+
+/* S4: project choice inside the 560px New task dialog. */
+.capture-form select {
+  width: 100%;
+  height: var(--size-control);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-raised);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: 14px;
+}
+
+.capture-form select:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 0;
+  border-color: var(--color-ink);
+}

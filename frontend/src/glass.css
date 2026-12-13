@@ -56,8 +56,6 @@
    look: a thin rim, a white wash, blur and a soft lift), so a row reads as one family.
    They stay native for keyboard, forms and typeahead. */
 
-.atelier-stats .atelier-stats-projects-button:not([data-slot]),
-.atelier-stats .atelier-stats-projects-search,
 .track-screen.track-screen .track-duration,
 .track-screen.track-screen .track-species {
   border: 1px solid rgba(27, 26, 23, 0.1);
@@ -68,28 +66,23 @@
   transition: background-color 200ms, box-shadow 200ms;
 }
 
-.atelier-stats .atelier-stats-projects-button:not([data-slot]):hover,
 .track-screen.track-screen .track-duration:hover,
 .track-screen.track-screen .track-species:hover {
   background-color: var(--color-surface-raised);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 1px 2px rgba(27, 26, 23, 0.1), 0 8px 20px -8px rgba(27, 26, 23, 0.22);
 }
-:root[data-theme="dark"] :is(.atelier-stats .atelier-stats-projects-button:not([data-slot]), .atelier-stats .atelier-stats-projects-search, .track-screen .track-duration, .track-screen .track-species) {
+:root[data-theme="dark"] :is(.track-screen .track-duration, .track-screen .track-species) {
   border-color: rgba(255, 255, 255, 0.15);
   background-color: rgba(255, 255, 255, 0.08);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 6px 16px -8px rgba(0, 0, 0, 0.5);
 }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme]) :is(.atelier-stats .atelier-stats-projects-button:not([data-slot]), .atelier-stats .atelier-stats-projects-search, .track-screen .track-duration, .track-screen .track-species) {
+  :root:not([data-theme]) :is(.track-screen .track-duration, .track-screen .track-species) {
     border-color: rgba(255, 255, 255, 0.15);
     background-color: rgba(255, 255, 255, 0.08);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 6px 16px -8px rgba(0, 0, 0, 0.5);
   }
 }
-
-/* Assistant: answer choices can wrap, so they stay pills, in the frosted material. */
-.assistant-pill { border-color: rgba(27, 26, 23, 0.1); background-color: color-mix(in srgb, var(--color-surface-raised) 62%, transparent); -webkit-backdrop-filter: blur(12px) saturate(160%); backdrop-filter: blur(12px) saturate(160%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 1px 2px rgba(27, 26, 23, 0.08), 0 6px 16px -8px rgba(27, 26, 23, 0.18); }
-.assistant-new-chat-glass { width: 100%; }
 
 /* One backdrop for every destination, with the device or selected app appearance. */
 body {
@@ -111,18 +104,8 @@ body {
    rim and a soft lift. `:is()` takes its strongest selector's weight so this wins over
    each screen's own card colour; drag and drop states are left alone. */
 :root :is(
-  .atelier-feed-review,
-  .atelier-week-actions .atelier-review-card,
-  .assistant-suggestions,
-  .atelier-stats-card,
-  .atelier-stats .empty-state:not(.atelier-stats-chart-empty),
   .forest-scene-frame,
   .forest-tree-popup,
-  .today-tasks,
-  .planned-card:not(.reorder-over):not(.drop-valid):not(.drop-conflict),
-  .track-screen.track-screen .track-timer,
-  .track-screen.track-screen .track-up-next,
-  .assistant-form.atelier-assistant-composer,
   .settings-shell .settings-rows
 ) {
   border: 1px solid light-dark(rgb(255 255 255 / .65), rgb(255 255 255 / .14));
@@ -133,16 +116,6 @@ body {
   backdrop-filter: blur(24px) saturate(155%);
   box-shadow: inset 0 1px 0 light-dark(#ffffff80, #ffffff0f), 0 8px 24px -18px #18171160;
 }
-.atelier-feed-review, .assistant-suggestions {
-  border-radius: var(--radius-md);
-  padding: clamp(14px, 2vw, 24px);
-}
-/* An empty chart sits inside its card: no second pane of glass. */
-:root:root:root:root:root .atelier-stats-chart .atelier-stats-chart-empty { background: transparent; }
-/* The Stats hero tile carries a faint lapis wash so the headline number leads. */
-:root:root:root:root:root .atelier-stats-card.is-hero {
-  background: linear-gradient(135deg, color-mix(in srgb, var(--color-accent) 12%, transparent), transparent 60%), color-mix(in srgb, var(--color-surface-raised) 58%, transparent);
-}
 /* Forest: the scene sits on frosted glass with a sky wash, inner rows of the frame clear. */
 :root:root:root:root:root .forest-scene-frame {
   border-radius: var(--radius-md);
@@ -151,7 +124,6 @@ body {
 
 /* Settings > Appearance: the theme tabs and the motion switch sit on the group's leading edge. */
 .appearance-tabs { margin: var(--space-2) 0; }
-.appearance-motion { padding: var(--space-3) var(--space-4); }
 
 /* ---- Resting tab pill as glass --------------------------------------------------
    The kit's selected-tab pill is a flat fill that the lens replaces while it moves.
@@ -189,60 +161,10 @@ body {
    planner itself had room for seven columns. It now follows its own width: from
    52rem it shows all seven days side by side and hides the day picker. */
 .weekly-planner { container: week-planner / inline-size; }
-@container week-planner (min-width: 52rem) {
-  .weekly-planner .day-selector { display: none; }
-  .weekly-planner .week-board {
-    display: grid;
-    grid-template-columns: repeat(7, minmax(7rem, 1fr));
-    gap: var(--space-2);
-    margin-top: var(--space-2);
-  }
-  .weekly-planner .week-board .day-column { display: block; padding: var(--space-2); }
-  .weekly-planner .day-column .week-day-head { height: auto; min-height: 32px; flex-wrap: wrap; gap: var(--space-1); }
-  .weekly-planner .day-column .week-day-load { flex-basis: 100%; text-align: left; padding-left: var(--space-3); }
-}
-
-/* ---- Week: day picker cards (one day at a time) ---------------------------------
-   Frosted tiles: the weekday small and muted, the date large, the task count a small
-   badge, Today an accent dot. The selected day is the ink pill the lens travels with. */
-.weekly-planner .day-selector { gap: var(--space-2); }
-.weekly-planner .day-choice {
-  display: flex;
-  min-height: 84px;
-  padding: var(--space-2) var(--space-1);
-  border: 1px solid rgba(255, 255, 255, 0.7);
-  border-radius: 16px;
-  background: color-mix(in srgb, var(--color-surface-raised) 55%, transparent);
-  -webkit-backdrop-filter: blur(16px) saturate(170%);
-  backdrop-filter: blur(16px) saturate(170%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 1px 2px rgba(27, 26, 23, 0.06), 0 6px 16px -10px rgba(27, 26, 23, 0.25);
-  color: var(--color-ink);
-  cursor: pointer;
-  transition: background-color 160ms, box-shadow 160ms, transform 160ms;
-}
-.weekly-planner .day-choice:hover:not(.day-choice-on) { background: color-mix(in srgb, var(--color-surface-raised) 85%, transparent); transform: translateY(-1px); }
-.weekly-planner .day-choice > .relative { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 100%; }
-.weekly-planner .day-choice-weekday { color: var(--color-ink-muted); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
-.weekly-planner .day-choice-date { font-size: 20px; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
-.weekly-planner .day-choice-month { color: var(--color-ink-muted); font-size: 11px; }
-.weekly-planner .day-choice .day-count { min-width: 20px; margin-top: 2px; padding: 0 6px; border-radius: 999px; background: rgba(27, 26, 23, 0.07); color: var(--color-ink-muted); font-size: 11px; font-weight: 600; line-height: 18px; }
-.weekly-planner .day-choice .day-count-zero { background: transparent; opacity: 0.6; }
-.weekly-planner .day-choice .today-mark { position: absolute; top: -2px; right: 8px; width: 6px; height: 6px; overflow: hidden; border-radius: 50%; background: var(--color-accent); color: transparent; font-size: 0; }
-.weekly-planner .day-choice-on { border-color: transparent; color: var(--color-ink-inverse); box-shadow: 0 8px 20px -10px rgba(27, 26, 23, 0.6); }
-.weekly-planner .day-choice-pill { border-radius: 16px; background: var(--color-ink); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18); }
-.weekly-planner .day-choice-on :is(.day-choice-weekday, .day-choice-month) { color: color-mix(in srgb, var(--color-ink-inverse) 70%, transparent); }
-.weekly-planner .day-choice-on .day-count { background: rgba(255, 255, 255, 0.16); color: var(--color-ink-inverse); }
-.weekly-planner .day-choice-on .today-mark { background: var(--color-ink-inverse); }
-.weekly-planner .day-selector[data-glass-traveling] .day-choice-on, .weekly-planner .day-selector[data-glass-traveling] .day-choice-on :is(.day-choice-weekday, .day-choice-month, .day-count) { color: var(--color-ink); }
-:root[data-theme="dark"] .weekly-planner .day-choice { border-color: rgba(255, 255, 255, 0.1); background: rgba(255, 255, 255, 0.06); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08); }
 
 /* Nav links: no native link drag or text selection, so a press can drag the glass pill
    between pages as the Day range tabs do (a link drag would cancel the pointer). */
 .main-navigation-tab { -webkit-user-drag: none; user-select: none; -webkit-user-select: none; }
-
-/* Plan: closed-week history is a GlassSelect (a value from a list), as wide as the old field. */
-.closed-history { margin: var(--space-3) 0; }
-.closed-history .closed-history-select { width: min(30rem, 100%); }
 
 /* A single clear lens stays mounted as the destination changes. */
 .main-navigation-track {
@@ -315,14 +237,14 @@ body {
 
 /* Page titles (Atelier, Dec 11): large enough to anchor each screen; 30 px on phones.
    The project drawer's title is a panel heading, not a page title, so it keeps its size. */
-:root:root :is(.atelier-feed-title, .plan-title:not(.projects-drawer .plan-title), .track-screen .track-title, .settings-heading h2) {
+:root:root :is(.plan-title:not(.projects-drawer .plan-title), .settings-heading h2) {
   font-size: 40px;
   font-weight: 600;
   line-height: 1.1;
   letter-spacing: -0.025em;
 }
 @media (max-width: 640px) {
-  :root:root :is(.atelier-feed-title, .plan-title:not(.projects-drawer .plan-title), .track-screen .track-title, .settings-heading h2) { font-size: 30px; }
+  :root:root :is(.plan-title:not(.projects-drawer .plan-title), .settings-heading h2) { font-size: 30px; }
 }
 
 /* Buttons the kit draws inside its own glass (GlassInput's clear droplet) carry no data-slot, so the

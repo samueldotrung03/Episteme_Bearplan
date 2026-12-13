@@ -70,7 +70,7 @@
   gap: 6px;
   height: 40px;
   padding: 0 12px;
-  border: 1px solid light-dark(var(--color-border), rgb(255 255 255 / 0.12));
+  border: 1px solid light-dark(var(--color-line), rgb(255 255 255 / 0.12));
   border-radius: 999px;
   background: light-dark(rgb(255 255 255 / 0.62), rgb(255 255 255 / 0.06));
   -webkit-backdrop-filter: blur(12px);
@@ -87,7 +87,7 @@
 .track-page .track-hint.is-error { color: var(--color-danger, #b3261e); }
 
 /* The session tree's words under the card's buttons; its picture is in the dial. */
-.track-tree-note { margin-top: 16px; padding-top: 12px; border-top: 1px solid light-dark(var(--color-border), rgb(255 255 255 / 0.12)); text-align: center; font-size: 13px; }
+.track-tree-note { margin-top: 16px; padding-top: 12px; border-top: 1px solid light-dark(var(--color-line), rgb(255 255 255 / 0.12)); text-align: center; font-size: 13px; }
 .track-tree-note .session-tree { display: block; }
 .track-tree-note .session-tree > svg { display: none; }
 .track-tree-note .session-tree h4 { margin: 0; font-size: 14px; font-weight: 600; }

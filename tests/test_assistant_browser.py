@@ -10,45 +10,35 @@ pytestmark = pytest.mark.e2e
 
 
 def assert_assistant_layout(page) -> None:
-    """Rail + chat pane: edge to edge across the page column (1080px since the Atelier frame,
-    Dec 11; it filled the window before), a 280px rail above
-    1024px (floating and hidden by default at 1024 and below), and a centered chat
-    column capped at 72rem whose composer spans the column. Re-checked after a
-    narrow-to-wide resize (G-14). The conversation header stays aligned with its column."""
+    """Page head, then rail + chat inside the 1080px page column (Atelier frame): a 240px rail
+    above 900px (hidden behind the Chats button at 900px and below), and a composer that spans
+    the chat column. Re-checked after a narrow-to-wide resize (G-14)."""
     box = page.evaluate(
         """() => {
           const read = (el) => { if (!el) return null; const r = el.getBoundingClientRect();
             return {left: r.left, right: r.right, top: r.top, width: r.width, shown: getComputedStyle(el).display !== "none"}; };
           const q = (s) => document.querySelector(s);
           return {
-            section: read(q(".atelier-assistant")), rail: read(q(".assistant-rail")), pane: read(q(".assistant-pane")),
-            column: read(q(".assistant-column")), composer: read(q(".atelier-assistant-composer")), head: read(q(".page-head")),
-            page: read(q(".page")),
-            chatHead: read(q(".assistant-pane-head")),
-            toggle: read(q(".assistant-rail-toggle")),
-            paneStyle: (() => { const s = getComputedStyle(q(".assistant-pane")); return {l: parseFloat(s.paddingLeft), r: parseFloat(s.paddingRight)}; })(),
-            rem: parseFloat(getComputedStyle(document.documentElement).fontSize),
+            section: read(q(".ask-screen")), rail: read(q(".ask-rail")), main: read(q(".ask-main")),
+            panel: read(q(".ask-panel")), composer: read(q(".ask-form")), head: read(q(".ask-head")),
+            page: read(q(".page")), toggle: read(q(".ask-rail-toggle")),
+            title: q(".ask-title") ? parseFloat(getComputedStyle(q(".ask-title")).fontSize) : null,
             scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth,
           };
         }"""
     )
-    assert box["section"] and box["column"] and box["composer"], box
+    assert box["section"] and box["main"] and box["composer"] and box["panel"], box
     width = box["clientWidth"]
-    assert abs(box["section"]["left"] - box["page"]["left"]) <= 1 and abs(box["section"]["right"] - box["page"]["right"]) <= 1, box
     assert box["page"]["width"] <= 1080 + 1 and abs(box["page"]["left"] - (width - box["page"]["width"]) / 2) <= 1, box
-    if width > 1024:
-        assert box["rail"]["shown"] and abs(box["rail"]["width"] - 280) <= 1 and abs(box["rail"]["left"] - box["section"]["left"]) <= 1, box
+    assert box["section"]["left"] >= box["page"]["left"] - 1 and box["section"]["right"] <= box["page"]["right"] + 1, box
+    assert box["title"] == (30 if width <= 640 else 40), box
+    if width > 900:
+        assert box["rail"]["shown"] and abs(box["rail"]["width"] - 240) <= 1, box
         assert not box["toggle"]["shown"], box
     else:
         assert not box["rail"]["shown"] and box["toggle"]["shown"], box
-    inner = box["pane"]["width"] - box["paneStyle"]["l"] - box["paneStyle"]["r"]
-    assert abs(box["column"]["width"] - min(72 * box["rem"], inner)) <= 1, box
-    if box["chatHead"]["shown"]:
-        assert abs(box["chatHead"]["left"] - box["column"]["left"]) <= 2, box
-    left_gap = box["column"]["left"] - box["pane"]["left"]
-    right_gap = box["pane"]["right"] - box["column"]["right"]
-    assert abs(left_gap - right_gap) <= 2, box
-    assert abs(box["composer"]["left"] - box["column"]["left"]) <= 1 and abs(box["composer"]["right"] - box["column"]["right"]) <= 1, box
+    assert abs(box["composer"]["left"] - box["main"]["left"]) <= 1 and abs(box["composer"]["right"] - box["main"]["right"]) <= 1, box
+    assert abs(box["panel"]["left"] - box["main"]["left"]) <= 1 and abs(box["panel"]["right"] - box["main"]["right"]) <= 1, box
     assert box["scrollWidth"] <= width + 1, box
 
 

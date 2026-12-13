@@ -111,6 +111,3 @@
 .celebrate-bit.is-strip { width: 4px; height: 10px; border-radius: 2px; }
 @media (prefers-reduced-motion: reduce) { .celebrate { display: none; } }
 
-/* Until slice 7 replaces it, the old Assistant fills the page column edge to edge (it used to fill
-   the window). Its own margins were written for the old page padding. */
-.page > .assistant.atelier-assistant { margin: 0 calc(-1 * var(--page-inline)); }

@@ -43,9 +43,9 @@ def test_statistics_known_totals_navigation_layout_retry_and_restart(browser, ev
         expect(nav.get_by_role("link", name="Stats", exact=True)).to_have_attribute("aria-current", "page")
         views = stats.get_by_role("radiogroup", name="Stats view")
         expect(views.get_by_role("radio", name="Dashboard", exact=True)).to_have_attribute("aria-checked", "true")
-        focused = stats.locator(".atelier-stats-tile", has_text="Focused").locator(".atelier-stats-tile-value")
-        done = stats.locator(".atelier-stats-tile", has_text="Tasks done")
-        missed = stats.locator(".atelier-stats-tile", has_text="Missed tasks")
+        focused = stats.locator(".ins-tile", has_text="Focused").locator(".ins-tile-value")
+        done = stats.locator(".ins-tile", has_text="Tasks done")
+        missed = stats.locator(".ins-tile", has_text="Missed tasks")
         history = stats.get_by_role("list", name="Saved sessions").get_by_role("listitem")
         chart = stats.get_by_role("region", name="Focus per day")
         # The fixture is historical, so the open week is empty while all-time totals stay exact.
@@ -58,7 +58,7 @@ def test_statistics_known_totals_navigation_layout_retry_and_restart(browser, ev
         stats.get_by_role("radiogroup", name="Day range").get_by_role("radio", name="All time", exact=True).click()
         expect(focused).to_have_attribute("title", "60 min 0 s")
         # Tasks done counts planned work only; the fixture places no task on a day.
-        expect(done.locator(".atelier-stats-tile-value")).to_have_text("0")
+        expect(done.locator(".ins-tile-value")).to_have_text("0")
         expect(done).to_contain_text("of 0 planned")
         expect(chart.get_by_text("No data recorded", exact=True)).to_have_count(0)
         expect(stats.get_by_role("list", name="Focus per day")).to_be_visible()

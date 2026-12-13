@@ -67,10 +67,10 @@ def _expect_selected_board_day(page, expect, weekday: str) -> None:
 
     Works with the compact Selected-day chips and with the week-overview day-header button.
     """
-    selected = page.locator(".week-board .day-column.day-selected")
+    selected = page.locator(".wk-board .wk-day.is-selected")
     expect(selected).to_be_visible()
     expect(selected).to_have_attribute("aria-label", re.compile(rf"^{re.escape(weekday)},"))
-    header = selected.locator("button.week-day-label")
+    header = selected.locator("button.wk-day-label")
     if header.count():
         expect(header).to_have_attribute("aria-pressed", "true")
 
@@ -129,11 +129,12 @@ def test_feed_is_the_landing_screen_with_review_order_and_manual_run(browser, ev
         expect(page.get_by_text("Next week essay")).to_have_count(0)
         expect(page.get_by_text("No due date")).to_have_count(0)
         expect(page.get_by_text("Last week leftover")).to_have_count(0)
-        today, monday, _sunday = _week_bounds()
+        today, monday, sunday = _week_bounds()
         if today > monday:
             earlier = page.get_by_role("list", name="Earlier this week, not done")
             expect(earlier.get_by_role("button", name="Monday lab", exact=False)).to_contain_text("Earlier this week, not done")
-            expect(earlier.get_by_role("button", name="Lab and essay", exact=False)).to_have_count(1)
+            # "Lab and essay" exists only when the week ends after today (not on Sundays).
+            expect(earlier.get_by_role("button", name="Lab and essay", exact=False)).to_have_count(1 if sunday > today else 0)
             expect(page.get_by_role("list", name="Needs review").get_by_text("Lab and essay")).to_have_count(0)
 
         run = page.get_by_role("button", name="Sync")
@@ -212,7 +213,7 @@ def test_feed_earlier_this_week_opens_week_and_clears_when_done(browser, evidenc
         earlier = feed.get_by_role("list", name="Earlier this week, not done")
         item = earlier.get_by_role("button", name="Monday lab", exact=False)
         expect(item).to_be_visible()
-        assert "atelier-feed-item-earlier" in (item.get_attribute("class") or "")
+        assert "is-earlier" in (item.get_attribute("class") or "")
         expect(feed.get_by_text("Last week leftover")).to_have_count(0)
 
         nav = page.get_by_role("navigation", name="Main navigation")

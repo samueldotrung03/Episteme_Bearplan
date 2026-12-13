@@ -5,7 +5,7 @@ import {
   type Project,
   type Task,
 } from "./api";
-import { WeeklyPlanner, addDays, usePlanning, weekRange } from "./WeeklyPlanner";
+import { WeeklyPlanner, addDays, usePlanning, weekRange, weekSummary } from "./WeeklyPlanner";
 import { TrackScreen, formatRemaining, useCountdown } from "./Countdown";
 import { Statistics } from "./Statistics";
 import { Today, todaySummary } from "./Today";
@@ -21,7 +21,6 @@ import { readPendingCapture } from "./taskCaptureRecovery";
 import { guardProfileLeave, isProfileDirty } from "./profileLeave";
 import { useResolvedAppearance } from "./appearance";
 import { PRIMARY_BRAND_LOGOS } from "./assets/logos";
-import "./atelier-projects-drawer.css";
 import { AtelierScene } from "./AtelierScene";
 import { LiveSlot } from "./LiveBar";
 import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassTabs } from "@/components/liquid-glass";
@@ -393,8 +392,8 @@ export default function App() {
       if (document.querySelector(OPEN_DIALOG)) return;
       const target = event.target;
       if (!(target instanceof Element) || isTextEntry(target)) return;
-      const card = target.closest(".today-task, .planned-card");
-      if (!card || card.classList.contains("historical-card") || card.closest(".weekly-planner-closed, [hidden], [inert]")) return;
+      const card = target.closest(".today-task, .wk-task");
+      if (!card || card.classList.contains("wk-history-task") || card.closest(".weekly-planner-closed, [hidden], [inert]")) return;
       const earlier = event.key === "ArrowUp";
       const button = [...card.querySelectorAll<HTMLButtonElement>("button.order-step")].find((item) => {
         const label = item.getAttribute("aria-label") ?? "";
@@ -431,6 +430,7 @@ export default function App() {
         <h2 id="planning-heading" className="plan-title plan-context-heading">
           {plan ? <span className="week-range">{weekRange(plan.week_start, plan.week_end)}</span> : "Loading week…"}
         </h2>
+        {plan ? <p className="sub plan-week-sub">{weekSummary(plan)}</p> : null}
       </div>;
     }
     return <div className="plan-heading-block">

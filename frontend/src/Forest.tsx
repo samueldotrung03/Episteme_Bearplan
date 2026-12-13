@@ -91,8 +91,12 @@ function TreePopup({ tree, onClose }: { tree: ForestTree; onClose: () => void })
     scene?.addEventListener("scroll", place, { passive: true });
     window.addEventListener("resize", place);
     window.addEventListener("scroll", place, true);
+    // Panels are frosted in the dark look only, which changes what `position: fixed` is measured from.
+    const scheme = window.matchMedia?.("(prefers-color-scheme: dark)");
+    scheme?.addEventListener?.("change", place);
     return () => {
       cancelAnimationFrame(frame);
+      scheme?.removeEventListener?.("change", place);
       scene?.removeEventListener("scroll", place);
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", place, true);
@@ -150,7 +154,7 @@ function TreePopup({ tree, onClose }: { tree: ForestTree; onClose: () => void })
     data-placed="false"
     data-session-id={tree.session_id}
   >
-    <button ref={closeRef} type="button" className="link forest-popup-close" onClick={onClose}>Close</button>
+    <button ref={closeRef} type="button" className="text-link forest-popup-close" onClick={onClose}>Close</button>
     <p className="tree-outcome">{tree.outcome === "mature" ? "Mature" : "Unfinished"} {speciesName(tree.species)}</p>
     <h4 id="forest-tree-details-title">{tree.task_title}</h4>
     <p className="muted">{context}</p>
@@ -283,7 +287,7 @@ export function ForestCollection({ visible, lastSessionId, include }: {
     restoreFocusTo.current = null;
     const anchor = target === "refresh" ? null : anchorFor(target);
     const saved = captureScroll(anchor);
-    const fallback = document.querySelector<HTMLElement>(".forest-heading button");
+    const fallback = document.querySelector<HTMLElement>(".ins-forest .panel-head button");
     (anchor ?? fallback)?.focus({ preventScroll: true });
     restoreScroll(saved);
     const frame = requestAnimationFrame(() => restoreScroll(saved));
@@ -297,18 +301,24 @@ export function ForestCollection({ visible, lastSessionId, include }: {
   }, [selectedId, shownKey]);
   const selected = shown?.find((tree) => tree.id === selectedId) ?? null;
 
-  return <section className="forest-collection" aria-label="Forest collection" aria-busy={loading}>
-    <div className="forest-heading">
-      <h3>Your forest</h3>
-      <button type="button" className="link" disabled={loading} onClick={() => setRefresh((value) => value + 1)}>Refresh forest</button>
+  const mature = shown?.filter((tree) => tree.outcome === "mature").length ?? 0;
+  const unfinished = (shown?.length ?? 0) - mature;
+  return <section className="panel ins-forest" aria-label="Forest collection" aria-busy={loading}>
+    <div className="panel-head">
+      <h2>Your forest</h2>
+      <span className="ins-forest-actions">
+        {shown && shown.length > 0 ? <span className="count">{shown.length} {shown.length === 1 ? "tree" : "trees"}</span> : null}
+        <button type="button" className="text-link" disabled={loading} onClick={() => setRefresh((value) => value + 1)}>Refresh forest</button>
+      </span>
     </div>
+    {shown && shown.length > 0 ? <p className="ins-tally">{mature} mature · {unfinished} unfinished</p> : null}
     <p className="muted">Pine is your free species. Trees begin with new countdowns started after this feature was installed; earlier sessions stay unchanged.</p>
     {loading ? <p className="muted" role="status">Loading forest…</p> : null}
-    {error ? <p className="error" role="alert">{error} Use Refresh forest to try again.</p> : null}
+    {error ? <p className="ins-error" role="alert">{error} Use Refresh forest to try again.</p> : null}
     {trees?.length === 0 && !loading && !error ? <EmptyState hint="Finish a focus session to grow your first tree." /> : null}
     {shown && shown.length === 0 && trees && trees.length > 0 && !loading && !error ? <ForestScene trees={[]} selectedId={null} onSelect={() => undefined} /> : null}
     {shown && shown.length > 0 ? <>
-      <p className="muted forest-scene-note">One rectangular plot. Older trees stand farther back. A newly saved tree takes the next open square, and its stage is its height. Select a tree for its session.</p>
+      <p className="note ins-caption">One rectangular plot. Older trees stand farther back. A newly saved tree takes the next open square, and its stage is its height. Select a tree for its session.</p>
       <ForestScene trees={shown} selectedId={selected?.id ?? null} onSelect={selectTree} />
       {selected ? <TreePopup tree={selected} onClose={closePopup} /> : null}
     </> : null}

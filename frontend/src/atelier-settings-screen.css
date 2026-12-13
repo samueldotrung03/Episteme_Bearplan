@@ -1,0 +1,74 @@
+/* Settings from the Atelier prototype (slice 8 of docs/plans/2026-12-11-prototype-becomes-app.md).
+   Imported in main.tsx after atelier-ask-screen.css. The page head, the section list and the new
+   Shortcuts pane use new names (set-*); the old settings-nav-* / settings-shell-head / appearance-*
+   rules are no longer used by the screen and are deleted in slice 9. The pane contents (rows, groups,
+   connection forms, Profile) keep their settings-* names: those rules only set layout, tokens and
+   text, never a background behind kit glass, and `.settings-shell` stays as the scope they hang from.
+   Shared pieces (.panel, .crumb, .sub, .screen-head, .muted) come from earlier slices. */
+
+section.settings-shell:not([hidden]) { padding-top: 0; gap: 0; margin: 0 0 24px; }
+.settings-shell .icon.settings-icon-keyboard { --icon: url("./assets/atelier/keyboard.svg"); --icon-size: 16px; }
+
+/* ---- Head ---- */
+.set-head { margin: 0 0 16px; padding-top: 12px; align-items: flex-end; }
+.settings-shell .set-title { margin: 2px 0 0; font-size: 40px; font-weight: 600; line-height: 1.1; letter-spacing: -0.025em; }
+.settings-shell .set-head .sub { margin: 4px 0 0; font-size: 14px; color: var(--color-ink-muted); }
+
+/* ---- Section list and pane ---- */
+.set-body { display: grid; grid-template-columns: 224px minmax(0, 1fr); align-items: start; gap: 24px; min-width: 0; }
+.set-nav { display: flex; flex-direction: column; gap: 2px; min-width: 0; position: sticky; top: 12px; }
+.set-nav-item {
+  display: flex; align-items: center; gap: 12px; box-sizing: border-box; min-width: 0;
+  min-height: 40px; padding: 0 12px; border-radius: 12px;
+  color: var(--color-ink); font-size: 14px; font-weight: 500; line-height: 1.3; text-decoration: none;
+}
+.set-nav-sub { min-height: 48px; padding-block: 6px; font-weight: 400; }
+.set-nav-indent { flex: none; width: 20px; }
+.set-nav-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; }
+.set-nav-text .set-nav-label { font-size: 13px; }
+.set-nav-label, .set-nav-status { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
+.set-nav-status { font-size: 12px; color: var(--color-ink-muted); }
+.set-nav-item:hover:not([aria-current="page"]) { background: color-mix(in srgb, var(--color-ink) 6%, transparent); }
+.set-nav-item[aria-current="page"] { background: var(--color-accent-pale); color: var(--color-accent-ink); }
+.set-nav-item[aria-current="page"] .set-nav-status { color: var(--color-accent-ink); }
+.set-nav-item:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+.settings-shell .settings-pane { gap: 0; }
+.set-appearance-motion { padding: 12px 16px; }
+
+/* ---- Shortcuts ---- */
+.set-shortcuts { gap: 12px; }
+.set-lead { margin: 0; font-size: 14px; color: var(--color-ink-muted); }
+.set-keys { margin: 0; }
+.set-keys + .set-keys { margin-top: 0; }
+.set-keys-area { margin: 0 0 8px; font-size: 15px; font-weight: 600; }
+.set-key-list { margin: 0; padding: 0; }
+.set-key-row { display: grid; grid-template-columns: minmax(8rem, 14rem) minmax(0, 1fr); gap: 16px; align-items: baseline; padding: 8px 0; }
+.set-key-row + .set-key-row { border-top: 1px solid light-dark(var(--color-line), rgb(255 255 255 / 0.12)); }
+.set-key-row dt { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; }
+.set-key-row dd { margin: 0; font-size: 14px; color: var(--color-ink); }
+.set-key-combo { display: inline-flex; align-items: center; gap: 4px; }
+.set-key-or { margin-right: 4px; font-size: 12px; color: var(--color-ink-muted); }
+.set-key-plus { margin: 0 3px; font-size: 12px; color: var(--color-ink-muted); }
+.set-keys kbd {
+  display: inline-block; min-width: 24px; padding: 2px 7px; box-sizing: border-box; text-align: center;
+  font: inherit; font-size: 12px; font-weight: 500; line-height: 1.4; color: var(--color-ink);
+  border: 1px solid light-dark(var(--color-line), rgb(255 255 255 / 0.2)); border-radius: 6px;
+  background: linear-gradient(light-dark(var(--color-surface-raised), rgb(255 255 255 / 0.08)), light-dark(var(--color-surface-raised), rgb(255 255 255 / 0.08)));
+  box-shadow: 0 1px 0 light-dark(var(--color-line), rgb(255 255 255 / 0.12));
+}
+.set-keys .muted { margin-top: 8px; font-size: 13px; }
+
+/* ---- Reflow ---- */
+@media (max-width: 960px) { .set-body { grid-template-columns: 200px minmax(0, 1fr); gap: 16px; } }
+@media (max-width: 720px) {
+  .set-body { grid-template-columns: minmax(0, 1fr); }
+  .set-nav { position: static; flex-flow: row wrap; gap: 8px; }
+  .set-nav-item { flex: 1 1 calc(50% - 8px); border: 1px solid light-dark(var(--color-line), rgb(255 255 255 / 0.12)); }
+  .set-nav-item[aria-current="page"] { border-color: var(--color-accent); }
+  .set-key-row { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+}
+@media (max-width: 640px) {
+  .settings-shell .set-title { font-size: 30px; }
+}
+@media (max-width: 384px) { .set-nav-item { flex-basis: 100%; } }

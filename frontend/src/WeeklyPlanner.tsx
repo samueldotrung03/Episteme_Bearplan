@@ -4,11 +4,10 @@ import { WeekActions, WeekTaskDetails, historicalContext } from "./WeekActions";
 import { StartTrackingButton } from "./Countdown";
 import { ORDER_CONFLICT_MESSAGE, formatPlanned, onNeighborReorderKey, orderedDay, placementOrder, positionBeside, positionForTarget } from "./Today";
 import { openBCoursesReview, TaskSourceBadges } from "./BCoursesBadges";
-import "./atelier-plan-order.css";
-import { GlassButtonGroup, GlassButtonGroupItem, GlassLens } from "@/components/liquid-glass";
+import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassLens } from "@/components/liquid-glass";
 import { GlassDateReel } from "@/components/liquid-glass/glass-date-reel";
 import { GlassSelect } from "@/components/liquid-glass/glass-select";
-import { GLASS_SURFACE } from "./glassTheme";
+import { GLASS_ACCENT_PALE, GLASS_SURFACE } from "./glassTheme";
 
 const fullDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeZone: "UTC" });
 const dayName = new Intl.DateTimeFormat(undefined, { weekday: "long", timeZone: "UTC" });
@@ -17,7 +16,6 @@ const shortDate = new Intl.DateTimeFormat(undefined, { month: "short", day: "num
 const shortDateYear = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 const plainDate = (date: string) => new Date(`${date}T00:00:00Z`);
 const dayOfMonth = (date: string) => String(plainDate(date).getUTCDate());
-const monthShort = new Intl.DateTimeFormat(undefined, { month: "short", timeZone: "UTC" });
 
 /** Atelier week title: "Nov 2 – 8", "Oct 26 – Nov 1", or with years across a year boundary. */
 export function weekRange(start: string, end: string): string {
@@ -219,17 +217,17 @@ export function CalendarEvents({ events, date, onRun, locked }: { events: Google
   if (!events.length) return null;
   // Closed by default: a busy week has about 28 events (user decision, 2026-11-03).
   // Events use the wood bar, never the calendar's own colour (Atelier event row).
-  return <details className="day-events">
+  return <details className="wk-events">
     <summary>From your calendar ({events.length})</summary>
     <ul aria-label={`Calendar events, ${showDate(date)}`}>
       {events.map((event) => {
         const when = event.all_day ? "All day" : `${eventClock.format(new Date(event.start_at ?? ""))} – ${eventClock.format(new Date(event.end_at ?? event.start_at ?? ""))}`;
         const key = `${event.calendar_id}/${event.event_id}`;
-        return <li key={key} className="day-event">
-          <p className="day-event-title">{event.summary}</p>
-          <p className="planned-meta muted">{when} · {event.calendar_summary}{event.location ? ` · ${event.location}` : ""}</p>
-          {event.task_id ? <p className="planned-meta">Added as a task</p>
-            : <button type="button" className="link" disabled={locked || busy !== null} onClick={async () => {
+        return <li key={key} className="wk-event">
+          <p className="wk-event-title">{event.summary}</p>
+          <p className="wk-meta">{when} · {event.calendar_summary}{event.location ? ` · ${event.location}` : ""}</p>
+          {event.task_id ? <p className="wk-meta">Added as a task</p>
+            : <button type="button" className="text-link" disabled={locked || busy !== null} onClick={async () => {
               setBusy(key);
               setError(null);
               try { await onRun(() => addGoogleEvent(event.account_key, event.calendar_id, event.event_id), `Added “${event.summary}” as a task${event.first_day >= date ? ` planned ${showDate(event.first_day)}` : ""}.`); }
@@ -263,19 +261,14 @@ function PlannedCard({ task, placement, context, onRun, locked, onTrack, drag, o
     if (document.activeElement === document.body) checkboxRef.current?.focus();
   }, [busy]);
   const [error, setError] = useState<string | null>(null);
+  // Prototype week task: the box and title first, then a quiet meta line (grip, time, project),
+  // then the task's details and its controls. A completed task keeps only the box and title.
   return (
-    <li className={`planned-card${task.completed ? " planned-card-done" : ""}${reorderOver ? " reorder-over" : ""}`} data-task-id={task.id} data-planned-date={placement.planned_date} tabIndex={-1} onKeyDown={(event) => onNeighborReorderKey(event, order)} onDragStart={(event) => {
+    <li className={`wk-task${task.completed ? " is-done" : ""}${reorderOver ? " reorder-over" : ""}`} data-task-id={task.id} data-planned-date={placement.planned_date} tabIndex={-1} onKeyDown={(event) => onNeighborReorderKey(event, order)} onDragStart={(event) => {
       if (!(event.target instanceof Element) || !event.target.closest(".placement-drag-handle")) event.preventDefault();
     }} onDragOver={(event) => drag.overCard(event, placement)} onDrop={(event) => drag.dropCard(event, placement)}>
-      <div className="planned-card-heading" hidden={task.completed}>
-        <span className="placement-drag-handle" draggable={!busy && !locked} role="img" aria-label={`Move “${task.title}” from ${showDate(placement.planned_date)}`} title="Move planned task. Date controls are available below." onDragStart={(event) => drag.start(event, placement, task)} onDragEnd={drag.end}>
-          <svg width="12" height="18" viewBox="0 0 12 18" fill="currentColor" aria-hidden="true"><circle cx="3" cy="3" r="1.5" /><circle cx="9" cy="3" r="1.5" /><circle cx="3" cy="9" r="1.5" /><circle cx="9" cy="9" r="1.5" /><circle cx="3" cy="15" r="1.5" /><circle cx="9" cy="15" r="1.5" /></svg>
-        </span>
-        {placement.start_time ? <span className="planned-start">{showTime(placement.start_time)}</span> : null}
-        <p id={`${id}-context`} className="planned-context muted">{context}</p>
-      </div>
-      <div className="planned-title">
-        <input id={id} ref={checkboxRef} type="checkbox" checked={task.completed} disabled={busy || locked} aria-describedby={task.completed ? `${id}-context` : undefined} aria-label={`${task.title}, planned ${showDate(placement.planned_date)}`} onChange={async (event) => {
+      <div className="wk-task-title task-check">
+        <input id={id} ref={checkboxRef} className="row-check" type="checkbox" checked={task.completed} disabled={busy || locked} aria-describedby={task.completed ? `${id}-context` : undefined} aria-label={`${task.title}, planned ${showDate(placement.planned_date)}`} onChange={async (event) => {
           const restoreFocus = document.activeElement === event.currentTarget;
           const complete = event.target.checked;
           setBusy(true);
@@ -284,35 +277,57 @@ function PlannedCard({ task, placement, context, onRun, locked, onTrack, drag, o
           catch (caught) { setError(message(caught)); }
           finally {
             // Disabled while saving, the checkbox lost focus. Give it back once it is enabled again
-            // (an effect below): refocusing in the next frame raced React's re-render.
+            // (an effect above): refocusing in the next frame raced React's re-render.
             refocusAfterSave.current = restoreFocus;
             setBusy(false);
           }
         }} />
         <label htmlFor={id}>{task.title}</label>
       </div>
+      <div className="wk-task-head" hidden={task.completed}>
+        <span className="placement-drag-handle" draggable={!busy && !locked} role="img" aria-label={`Move “${task.title}” from ${showDate(placement.planned_date)}`} title="Move planned task. Date controls are available below." onDragStart={(event) => drag.start(event, placement, task)} onDragEnd={drag.end}>
+          <svg width="10" height="16" viewBox="0 0 12 18" fill="currentColor" aria-hidden="true"><circle cx="3" cy="3" r="1.5" /><circle cx="9" cy="3" r="1.5" /><circle cx="3" cy="9" r="1.5" /><circle cx="9" cy="9" r="1.5" /><circle cx="3" cy="15" r="1.5" /><circle cx="9" cy="15" r="1.5" /></svg>
+        </span>
+        {placement.start_time ? <span className="wk-task-time">{showTime(placement.start_time)}</span> : null}
+        <p id={`${id}-context`} className="wk-task-context">{context}</p>
+      </div>
       {marker ? <TaskSourceBadges marker={marker} taskTitle={task.title} onReviewChanges={openBCoursesReview} /> : null}
-      <div hidden={task.completed}>
-      {task.deadline || task.estimate_minutes ? <p className="planned-details planned-meta muted">
+      <div className="wk-task-body" hidden={task.completed}>
+      {task.deadline || task.estimate_minutes ? <p className="wk-task-details wk-meta">
         {task.estimate_minutes ? <span>{task.estimate_minutes} min estimated</span> : null}
         {task.estimate_minutes && task.deadline ? <span aria-hidden="true"> · </span> : null}
         {task.deadline ? <span>Due {showDate(task.deadline)}</span> : null}
       </p> : null}
-      <div className="planned-actions">
-        {order ? <GlassButtonGroup size="sm" aria-label={`Reorder “${task.title}”`} className={GLASS_SURFACE}>
-          <GlassButtonGroupItem className="order-step" aria-label={`Move “${task.title}” earlier on ${showDate(placement.planned_date)}`} disabled={busy || locked || !order.earlier} onClick={order.onEarlier}>Earlier</GlassButtonGroupItem>
-          <GlassButtonGroupItem className="order-step" aria-label={`Move “${task.title}” later on ${showDate(placement.planned_date)}`} disabled={busy || locked || !order.later} onClick={order.onLater}>Later</GlassButtonGroupItem>
+      <div className="wk-task-actions">
+        {order ? <GlassButtonGroup size="sm" aria-label={`Reorder “${task.title}”`} className={`wk-order ${GLASS_SURFACE}`}>
+          <GlassButtonGroupItem className="order-step" aria-label={`Move “${task.title}” earlier on ${showDate(placement.planned_date)}`} title="Earlier" disabled={busy || locked || !order.earlier} onClick={order.onEarlier}><span className="icon icon-arrow-up" aria-hidden="true" /></GlassButtonGroupItem>
+          <GlassButtonGroupItem className="order-step" aria-label={`Move “${task.title}” later on ${showDate(placement.planned_date)}`} title="Later" disabled={busy || locked || !order.later} onClick={order.onLater}><span className="icon icon-arrow-down" aria-hidden="true" /></GlassButtonGroupItem>
         </GlassButtonGroup> : null}
         {onTrack ? <StartTrackingButton task={task} onTrack={() => onTrack(task.id)} disabled={busy || locked} /> : null}
-        <details className="planned-move">
-          <summary>Move or remove</summary>
-          <PlacementActions key={`${placement.id}-${placement.planned_date}-${placement.start_time ?? ""}`} task={task} placement={placement} onRun={onRun} />
-        </details>
       </div>
+      <details className="wk-move">
+        <summary>Move or remove</summary>
+        <PlacementActions key={`${placement.id}-${placement.planned_date}-${placement.start_time ?? ""}`} task={task} placement={placement} onRun={onRun} />
+      </details>
       </div>
       {error ? <p role="alert" className="error">{error}</p> : null}
     </li>
   );
+}
+
+/** The prototype's head counts for the week: "3 to do · 2 done", or "Closed · 2 of 5 complete". */
+export function weekSummary(plan: Planning): string {
+  const { completed, total } = weekCounts(plan);
+  return plan.closed_week ? `Closed · ${completed} of ${total} complete` : `${total - completed} to do · ${completed} done`;
+}
+
+function weekCounts(plan: Planning) {
+  const closed = plan.closed_week;
+  if (closed) return { completed: closed.completed, total: closed.total };
+  const tasksById = new Map(plan.tasks.map((task) => [task.id, task]));
+  const ids = new Set(plan.placements.filter((placement) => placement.planned_date >= plan.week_start && placement.planned_date <= plan.week_end).map((placement) => placement.task_id));
+  const leaves = [...ids].map((id) => tasksById.get(id)).filter((task): task is Task => !!task && !task.subtask_count);
+  return { completed: leaves.filter((task) => task.completed).length, total: leaves.length };
 }
 
 export function WeeklyPlanner({ state, projects, onRun, locked, onTrack, focusFromFeed = null }: { state: ReturnType<typeof usePlanning>; projects: Project[]; onRun: Run; locked: boolean; onTrack?: (taskId: string) => void; focusFromFeed?: { taskId: string; date: string; nonce: number } | null }) {
@@ -343,14 +358,14 @@ export function WeeklyPlanner({ state, projects, onRun, locked, onTrack, focusFr
     if (!root) return;
     const card = root.querySelector<HTMLElement>(`[data-task-id="${focusFromFeed.taskId}"][data-planned-date="${focusFromFeed.date}"]`)
       ?? root.querySelector<HTMLElement>(`[data-task-id="${focusFromFeed.taskId}"]`);
-    const column = root.querySelector<HTMLElement>(`.day-column[data-day="${focusFromFeed.date}"]`);
+    const column = root.querySelector<HTMLElement>(`.wk-day[data-day="${focusFromFeed.date}"]`);
     const target = card ?? column;
     target?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
     if (card) {
-      card.classList.add("planned-card-feed-focus");
+      card.classList.add("is-feed-focus");
       const focusable = card.querySelector<HTMLElement>('input[type="checkbox"]') ?? card;
       focusable.focus({ preventScroll: true });
-      const timer = window.setTimeout(() => card.classList.remove("planned-card-feed-focus"), 1600);
+      const timer = window.setTimeout(() => card.classList.remove("is-feed-focus"), 1600);
       return () => window.clearTimeout(timer);
     }
     column?.focus({ preventScroll: true });
@@ -363,13 +378,10 @@ export function WeeklyPlanner({ state, projects, onRun, locked, onTrack, focusFr
   const closed = plan?.closed_week;
   const historicalTasks = new Map(closed?.tasks.map((task) => [task.id, task]) ?? []);
   const visiblePlacements = closed?.placements ?? plan?.placements ?? [];
-  const uniqueTasks = new Set(visiblePlacements.filter((placement) => plan && placement.planned_date >= plan.week_start && placement.planned_date <= plan.week_end).map((placement) => placement.task_id));
-  const leafTasks = [...uniqueTasks].map((id) => tasksById.get(id)).filter((task): task is Task => !!task && !task.subtask_count);
-  const completed = closed?.completed ?? leafTasks.filter((task) => task.completed).length;
-  const total = closed?.total ?? leafTasks.length;
+  const { completed, total } = plan ? weekCounts(plan) : { completed: 0, total: 0 };
   const dragLocked = locked || loading || dragBusy || !!closed;
   const duplicateDay = (date: string, item = draggedRef.current) => !!item && !!plan?.placements.some((placement) => placement.task_id === item.placement.task_id && placement.planned_date === date && placement.id !== item.placement.id);
-  const destinationClass = (date: string) => !dragged || dragLocked ? "" : date === dragged.placement.planned_date ? " drop-source" : duplicateDay(date) ? ` drop-conflict${overDay === date ? " drop-over" : ""}` : ` drop-valid${overDay === date ? " drop-over" : ""}`;
+  const destinationClass = (date: string) => !dragged || dragLocked ? "" : date === dragged.placement.planned_date ? " is-drop-source" : duplicateDay(date) ? ` is-drop-conflict${overDay === date ? " is-drop-over" : ""}` : ` is-drop-ok${overDay === date ? " is-drop-over" : ""}`;
   function dragOver(event: DragEvent<HTMLElement>, date: string) {
     if (!draggedRef.current || dragLocked) return;
     event.preventDefault();
@@ -471,65 +483,71 @@ export function WeeklyPlanner({ state, projects, onRun, locked, onTrack, focusFr
     },
   };
   const reordering = Boolean(overPlacement && dragged && overPlacement !== dragged.placement.id && overDay === dragged.placement.planned_date);
+  const percent = total ? Math.round(completed / total * 100) : 0;
   return (
-    <section className={`weekly-planner${closed ? " weekly-planner-closed" : ""}`} aria-label="Weekly plan" aria-busy={loading}>
-      {plan ? <p className="timezone-note muted">Today is {showDate(plan.today)} · {plan.timezone}</p> : null}
-      {plan ? <>
-        <div className="week-state">
-          <strong className={`week-badge${closed ? " week-badge-closed" : ""}`}>{closed ? "Closed week · read-only history" : "Open week"}</strong>
-          <p className="week-progress-label">{closed ? "At closure: " : "Weekly completion: "}{completed} of {total} work items complete ({total ? Math.round(completed / total * 100) : 0}%).</p>
-          <progress className="week-progress" aria-label={closed ? "Completion at week closure" : "Weekly completion"} value={total ? Math.round(completed / total * 100) : 0} max={100} />
-        </div>
-        {closed ? <p className="planning-hint muted">Saved {closed.closed_at ? new Date(closed.closed_at).toLocaleString() : "at closure"} · {closed.timezone}. Historical details and completion stay fixed. Current task status is shown separately. The project list edits current tasks.</p> : null}
-        {plan.closed_weeks?.length ? <div className="closed-history">
-          <GlassSelect label="Closed-week history" className="closed-history-select" placeholder="Choose a closed week"
-            value={closed ? plan.week_start : null} disabled={loading || locked}
-            onValueChange={(value) => { if (value) void navigate(value); }}
-            options={plan.closed_weeks.map((week) => ({ value: week.week_start, label: `${showDate(week.week_start)} – ${showDate(week.week_end)} · ${week.completed}/${week.total} complete` }))} />
-        </div> : null}
-      </> : null}
-      {dragged ? <p className="drag-indicator" role="status"><strong>{reordering ? "Reorder" : "Move"}</strong> “{dragged.title}”{reordering ? ` · ${showDate(dragged.placement.planned_date)} · new position` : overDay ? ` · ${showDate(overDay)}` : " · drop on a highlighted day"}{!reordering && overDay === dragged.placement.planned_date ? " · same day: no change" : !reordering && overDay && duplicateDay(overDay) ? " · already planned here; choose another day" : ""}</p> : null}
-      {dragBusy ? <p className="planning-hint muted" role="status">{savingOrder ? "Saving order…" : "Saving planned date…"}</p> : null}
-      {dragError ? <p role="alert" className="error">{dragError} <button type="button" className="link" disabled={loading || dragBusy} onClick={() => void refresh()}>Refresh weekly plan</button></p> : null}
-      {error ? <p role="alert" className="error">{error} <button type="button" className="link" onClick={() => void refresh()}>Retry weekly plan</button></p> : null}
+    <section className={`weekly-planner wk${closed ? " weekly-planner-closed" : ""}`} aria-label="Weekly plan" aria-busy={loading}>
+      {plan ? <div className="wk-status" role="note">
+        <strong className={`wk-badge${closed ? " is-closed" : ""}`}>{closed ? "Closed week · read-only history" : "Open week"}</strong>
+        <p className="wk-progress-label">{closed ? "At closure: " : "Weekly completion: "}{completed} of {total} work items complete ({percent}%).</p>
+        <progress className="wk-progress" aria-label={closed ? "Completion at week closure" : "Weekly completion"} value={percent} max={100} />
+        {closed ? <p className="wk-status-note">Saved {closed.closed_at ? new Date(closed.closed_at).toLocaleString() : "at closure"} · {closed.timezone}. Historical details and completion stay fixed. Current task status is shown separately. The project list edits current tasks.</p> : null}
+      </div> : null}
+      {plan?.closed_weeks?.length ? <div className="wk-history">
+        <GlassSelect label="Closed-week history" className="wk-history-select" placeholder="Choose a closed week"
+          value={closed ? plan.week_start : null} disabled={loading || locked}
+          onValueChange={(value) => { if (value) void navigate(value); }}
+          options={plan.closed_weeks.map((week) => ({ value: week.week_start, label: `${showDate(week.week_start)} – ${showDate(week.week_end)} · ${week.completed}/${week.total} complete` }))} />
+      </div> : null}
+      {dragged ? <p className="drag-indicator wk-drag-note" role="status"><strong>{reordering ? "Reorder" : "Move"}</strong> “{dragged.title}”{reordering ? ` · ${showDate(dragged.placement.planned_date)} · new position` : overDay ? ` · ${showDate(overDay)}` : " · drop on a highlighted day"}{!reordering && overDay === dragged.placement.planned_date ? " · same day: no change" : !reordering && overDay && duplicateDay(overDay) ? " · already planned here; choose another day" : ""}</p> : null}
+      {dragBusy ? <p className="wk-saving" role="status">{savingOrder ? "Saving order…" : "Saving planned date…"}</p> : null}
+      {dragError ? <p role="alert" className="error-line panel wk-alert"><span>{dragError}</span> <button type="button" className="text-link" disabled={loading || dragBusy} onClick={() => void refresh()}>Refresh weekly plan</button></p> : null}
+      {error ? <p role="alert" className="error-line panel wk-alert"><span>{error}</span> <GlassButton material="tinted" className={GLASS_ACCENT_PALE} onClick={() => void refresh()}>Retry weekly plan</GlassButton></p> : null}
       {plan ? (
         <>
-          {/* Day cards in the role of tabs so the kit's GlassLens travels between them. */}
-          <div className="day-selector relative isolate" role="tablist" aria-label="Selected day" data-glass-host="">
+          {/* Narrow planner: one day at a time. Day tiles in the role of tabs so the kit's GlassLens travels between them. */}
+          <div className="wk-picker relative isolate" role="tablist" aria-label="Selected day" data-glass-host="">
             <GlassLens value={selectedDay} />
             {days.map((date) => {
               const count = visiblePlacements.filter((placement) => placement.planned_date === date && (closed ? historicalTasks.has(placement.task_id) : tasksById.has(placement.task_id))).length;
-              return <button key={date} type="button" role="tab" className={`${selectedDay === date ? "day-choice day-choice-on" : "day-choice"} relative${destinationClass(date)}`} onDragOver={(event) => dragOver(event, date)} onDrop={(event) => void drop(event, date)} aria-selected={selectedDay === date} aria-label={`${dayName.format(plainDate(date))}, ${showDate(date)}${date === plan.today ? ", Today" : ""}, ${count} planned ${count === 1 ? "task" : "tasks"}`} onClick={() => setSelectedDay(date)}>
-                {selectedDay === date ? <span aria-hidden="true" data-glass-highlight="" className="day-choice-pill absolute inset-0 [[data-glass-moving]_&]:opacity-0" /> : null}
-                <span className="relative z-20"><span className="day-choice-weekday">{dayName.format(plainDate(date)).slice(0, 3)}</span><span className="day-choice-date">{dayOfMonth(date)}</span><span className="day-choice-month">{monthShort.format(plainDate(date))}</span><span className={`day-count${count ? "" : " day-count-zero"}`}>{count}</span>{date === plan.today ? <span className="today-mark">Today</span> : null}</span>
+              return <button key={date} type="button" role="tab" className={`wk-pick${selectedDay === date ? " is-on" : ""} relative${destinationClass(date)}`} onDragOver={(event) => dragOver(event, date)} onDrop={(event) => void drop(event, date)} aria-selected={selectedDay === date} aria-label={`${dayName.format(plainDate(date))}, ${showDate(date)}${date === plan.today ? ", Today" : ""}, ${count} planned ${count === 1 ? "task" : "tasks"}`} onClick={() => setSelectedDay(date)}>
+                {selectedDay === date ? <span aria-hidden="true" data-glass-highlight="" className="wk-pick-pill absolute inset-0 [[data-glass-moving]_&]:opacity-0" /> : null}
+                <span className="wk-pick-face relative z-20"><span className="wk-pick-weekday">{weekdayShort.format(plainDate(date))}</span><span className="wk-pick-date">{dayOfMonth(date)}</span><span className={`wk-pick-count${count ? "" : " is-zero"}`}>{count}</span>{date === plan.today ? <span className="wk-pick-today">Today</span> : null}</span>
               </button>;
             })}
           </div>
-          <div className="week-board">
+          <div className="wk-board">
             {days.map((date) => {
               const placements = visiblePlacements.filter((placement) => placement.planned_date === date);
               const dayTasks = placements.map((placement) => closed ? historicalTasks.get(placement.task_id) : tasksById.get(placement.task_id)).filter((task): task is Task => !!task);
               const dayMinutes = dayTasks.reduce((sum, task) => sum + (task.estimate_minutes ?? 0), 0);
+              // Deadlines first, kept apart from the work planned for the day (prototype "Due" list).
+              const due = closed ? [] : plan.tasks.filter((task) => task.deadline === date && !task.completed);
+              const allDone = !closed && dayTasks.length > 0 && dayTasks.every((task) => task.completed);
+              const isToday = date === plan.today;
               return (
-                <section key={date} className={`day-column${selectedDay === date ? " day-selected" : ""}${date === plan.today ? " day-today" : ""}${destinationClass(date)}`} data-day={date} tabIndex={-1} onDragOver={(event) => dragOver(event, date)} onDrop={(event) => void drop(event, date)} aria-label={`${dayName.format(plainDate(date))}, ${showDate(date)}`}>
-                  <h3 className="week-day-head">
-                    <button type="button" className="week-day-label" aria-pressed={selectedDay === date} aria-label={`${dayName.format(plainDate(date))}, ${showDate(date)}${date === plan.today ? ", Today" : ""}`} onClick={() => setSelectedDay(date)}>
-                      {weekdayShort.format(plainDate(date))} {dayOfMonth(date)}
+                <section key={date} className={`wk-day${selectedDay === date ? " is-selected" : ""}${isToday ? " is-today" : ""}${destinationClass(date)}`} data-day={date} tabIndex={-1} onDragOver={(event) => dragOver(event, date)} onDrop={(event) => void drop(event, date)} aria-label={`${dayName.format(plainDate(date))}, ${showDate(date)}`}>
+                  <h3 className="wk-day-head">
+                    <button type="button" className="wk-day-label" aria-pressed={selectedDay === date} aria-label={`${dayName.format(plainDate(date))}, ${showDate(date)}${isToday ? ", Today" : ""}`} onClick={() => setSelectedDay(date)}>
+                      {weekdayShort.format(plainDate(date))} <span className="wk-day-num">{dayOfMonth(date)}</span>
                     </button>
-                    <span className="week-day-load">{dayTasks.length ? `${dayTasks.length} · ${formatPlanned(dayMinutes)}` : "0"}</span>
+                    {isToday ? <span className="wk-today-pill" aria-hidden="true">Today</span> : null}
                   </h3>
+                  {dayTasks.length ? <p className="wk-day-load">{dayTasks.length} · {formatPlanned(dayMinutes)}</p> : null}
+                  {due.length ? <ul className="wk-due" aria-label="Due this day">
+                    {due.map((task) => <li key={task.id}><span className="wk-due-label">Due</span> {task.title}</li>)}
+                  </ul> : null}
                   <CalendarEvents events={events.filter((event) => event.first_day <= date && event.last_day >= date)} date={date} onRun={onRun} locked={locked || loading} />
                   {placements.length ? (
-                    <ul className="day-placements">
+                    <ul className="list wk-list">
                       {placements.map((placement) => {
                         if (closed) {
                           const historical = historicalTasks.get(placement.task_id);
                           const current = tasksById.get(placement.task_id);
                           if (!historical) return null;
-                          return <li key={placement.id} className={`planned-card historical-card${historical.completed ? " planned-card-done" : ""}`}>
+                          return <li key={placement.id} className={`wk-task wk-history-task${historical.completed ? " is-done" : ""}`}>
                             <WeekTaskDetails task={historical} context={historicalContext(historical)} />
-                            <p className="historical-status">At closure: {historical.completed ? "Complete" : "Unfinished"}</p>
-                            <p className="planned-meta muted">Current task: {current ? current.completed ? "Complete" : "Unfinished" : "No longer available"}</p>
+                            <p className="wk-history-status">At closure: {historical.completed ? "Complete" : "Unfinished"}</p>
+                            <p className="wk-meta">Current task: {current ? current.completed ? "Complete" : "Unfinished" : "No longer available"}</p>
                           </li>;
                         }
                         const task = tasksById.get(placement.task_id);
@@ -554,14 +572,16 @@ export function WeeklyPlanner({ state, projects, onRun, locked, onTrack, focusFr
                         return <PlannedCard key={placement.id} task={task} placement={placement} context={context} onRun={onRun} locked={locked || loading || dragBusy} onTrack={onTrack} drag={dragControls} order={cardOrder} reorderOver={overPlacement === placement.id && dragged?.placement.id !== placement.id} marker={plan.source_markers?.[task.id] ?? null} />;
                       })}
                     </ul>
-                  ) : <p className="empty-day muted"><span aria-hidden="true">—</span><span className="visually-hidden">Nothing planned</span></p>}
+                  ) : <p className="wk-empty">Nothing planned</p>}
+                  {allDone ? <p className="note wk-day-note">all done</p> : null}
                 </section>
               );
             })}
           </div>
         </>
       ) : null}
-      {plan ? <div className="week-footer"><WeekActions key={plan.week_start} plan={plan} onRun={onRun} locked={locked || loading} /></div> : null}
+      {plan ? <div className="wk-footer"><WeekActions key={plan.week_start} plan={plan} onRun={onRun} locked={locked || loading} /></div> : null}
+      {plan ? <p className="wk-zone">Today is {showDate(plan.today)} · {plan.timezone}</p> : null}
     </section>
   );
 }

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { ApiError, getStatistics, getStreaks, type SavedSession, type StatisticsState, type StreakState } from "./api";
 import { Corrections } from "./Corrections";
-import { CompactStreak } from "./DailyStreak";
+import { StreakCard } from "./DailyStreak";
 import { ForestCollection } from "./Forest";
 import { savedDuration } from "./savedTime";
 import {
@@ -10,9 +10,8 @@ import {
 } from "./statsModel";
 import { DayCalendar } from "./DayCalendar";
 import { EmptyState } from "./EmptyState";
-import "./atelier-stats.css";
-import { GlassTabs } from "@/components/liquid-glass";
-import { GLASS_HIGHLIGHT } from "./glassTheme";
+import { GlassButton, GlassTabs } from "@/components/liquid-glass";
+import { GLASS_ACCENT_PALE, GLASS_HIGHLIGHT } from "./glassTheme";
 import { TintedButton } from "./TintedButton";
 
 const STATS_VIEW_OPTIONS = [{ value: "dashboard", label: "Dashboard" }, { value: "forest", label: "Forest" }] as const;
@@ -202,22 +201,30 @@ export function Statistics({ visible }: { visible: boolean }) {
     return chosenNames === null || chosenNames.has(projectName);
   };
 
-  return <section hidden={!visible} className="atelier-stats" aria-label="Statistics" aria-busy={loading}>
-    <GlassTabs
-      aria-label="Stats view"
-      className="atelier-stats-switch"
-      highlightClassName={GLASS_HIGHLIGHT}
-      value={view}
-      onValueChange={setView}
-      options={STATS_VIEW_OPTIONS}
-    />
-    <div className="atelier-stats-lower">
-      <div className="atelier-stats-streak">
-        <CompactStreak state={streak} loading={loading && !streak} error={streakError} onRefresh={() => void refresh()} />
+  const subLine = liveRange ? (liveRange.start === liveRange.end ? formatDay(liveRange.start) : formatRange(liveRange.start, liveRange.end)) : null;
+
+  return <section hidden={!visible} className="ins-stats" aria-label="Statistics" aria-busy={loading}>
+    <div className="screen-head ins-head">
+      <div>
+        <p className="crumb" aria-hidden="true">Stats › {view === "forest" ? "Forest" : "Dashboard"}</p>
+        <h2 id="stats-heading" className="ins-title">Stats</h2>
+        {subLine ? <p className="sub">{subLine}</p> : null}
       </div>
-      {base && liveRange ? <div className="atelier-stats-filters">
-        <div ref={rangeTabs} className="atelier-stats-filter">
-          <span aria-hidden="true">Day range</span>
+      <div className="head-controls">
+        <GlassTabs
+          aria-label="Stats view"
+          className="ins-switch"
+          highlightClassName={GLASS_HIGHLIGHT}
+          value={view}
+          onValueChange={setView}
+          options={STATS_VIEW_OPTIONS}
+        />
+      </div>
+    </div>
+    <div className="ins-top">
+      {base && liveRange ? <section className="panel ins-filters" aria-label="Filters">
+        <div ref={rangeTabs} className="ins-filter">
+          <span className="ins-filter-label" aria-hidden="true">Day range</span>
           <GlassTabs
             aria-label="Day range"
             size="sm"
@@ -230,27 +237,28 @@ export function Statistics({ visible }: { visible: boolean }) {
             options={RANGE_OPTIONS}
           />
         </div>
-        {preset === "manual" && manual ? <TintedButton tone="surface" className="atelier-stats-dates" onClick={(event) => openCalendar(event.currentTarget)}>
+        {preset === "manual" && manual ? <TintedButton tone="surface" className="ins-dates" onClick={(event) => openCalendar(event.currentTarget)}>
           {manual.start === manual.end ? formatDay(manual.start) : formatRange(manual.start, manual.end)}
         </TintedButton> : null}
         <ProjectMenu projects={projects} projectIds={projectIds} label={scopeText} onToggle={toggleProject} onAll={() => setProjectIds(null)} />
-      </div> : null}
+        <p className="note ins-scope">{scopeText}</p>
+      </section> : null}
+      <StreakCard state={streak} loading={loading && !streak} error={streakError} onRefresh={() => void refresh()} />
     </div>
 
-    {loading && !shown ? <p role="status" className="atelier-stats-note">Loading statistics…</p> : null}
-    {error && !shown ? <div className="atelier-stats-card atelier-stats-failure" role="alert">
+    {loading && !shown ? <section className="panel" aria-busy="true"><p role="status" className="muted">Loading statistics…</p></section> : null}
+    {error && !shown ? <section className="panel ins-failure" role="alert">
       <h3>Stats can’t be read right now</h3>
-      <p>{error}</p>
-      <TintedButton tone="surface" disabled={loading} onClick={() => void refresh()}>Retry</TintedButton>
-    </div> : null}
-    {error && shown ? <div className="atelier-stats-banner" role="alert">
-      <p>{error} Showing the last loaded statistics.</p>
-      <TintedButton tone="surface" disabled={loading} onClick={() => void refresh()}>Retry</TintedButton>
-    </div> : null}
+      <p className="muted">{error}</p>
+      <GlassButton material="tinted" className={GLASS_ACCENT_PALE} disabled={loading} onClick={() => void refresh()}>Retry</GlassButton>
+    </section> : null}
+    {error && shown ? <section className="panel" role="alert">
+      <p className="error-line"><span>{error} Showing the last loaded statistics.</span>
+        <GlassButton material="tinted" className={GLASS_ACCENT_PALE} disabled={loading} onClick={() => void refresh()}>Retry</GlassButton></p>
+    </section> : null}
 
-    {base ? <div className="atelier-stats-stage">
-      <p className="atelier-stats-scope">{scopeText}</p>
-      {(view === "dashboard" && shown) || (view === "forest" && liveRange) ? <div className="atelier-stats-stage-body">
+    {base ? <div className="ins-stage">
+      {(view === "dashboard" && shown) || (view === "forest" && liveRange) ? <div className="ins-stage-body">
         {view === "dashboard" && shown ? <Dashboard base={base} shown={shown} streak={streak} visible={visible}
           includeSession={(session) => inScope(session.project_name, serviceDay(session.finished_at, base.timezone))}
           onApplied={() => void refresh()} /> : null}
@@ -332,15 +340,15 @@ function ProjectMenu({ projects, projectIds, label, onToggle, onAll }: {
     setOpen(true);
   };
 
-  return <div className="atelier-stats-filter">Projects
-    <div className="atelier-stats-projects" ref={root}>
-      {open ? <input ref={search} className="atelier-stats-projects-search" type="search" aria-label="Find a project"
+  return <div className="ins-filter"><span className="ins-filter-label" aria-hidden="true">Projects</span>
+    <div className="ins-projects" ref={root}>
+      {open ? <input ref={search} className="ins-projects-search" type="search" aria-label="Find a project"
         aria-controls={listId} value={query} style={slotWidth.current ? { width: slotWidth.current } : undefined}
         onChange={(event) => setQuery(event.target.value)} onKeyDown={onArrows} />
-        : <TintedButton ref={button} tone="surface" size="sm" type="button" className="atelier-stats-projects-button" aria-haspopup="listbox" aria-expanded={false}
+        : <TintedButton ref={button} tone="surface" size="sm" type="button" className="ins-projects-button" aria-haspopup="listbox" aria-expanded={false}
           aria-controls={listId} aria-label={`Projects, ${label}`} onClick={openMenu}
-          icon={<span className="icon icon-chevron atelier-stats-projects-chevron" aria-hidden="true" />} iconPosition="end">{label}</TintedButton>}
-      {open ? <ul id={listId} className="atelier-stats-projects-menu" role="listbox" aria-label="Projects" aria-multiselectable="true">
+          icon={<span className="icon icon-chevron ins-projects-chevron" aria-hidden="true" />} iconPosition="end">{label}</TintedButton>}
+      {open ? <ul id={listId} className="ins-projects-menu" role="listbox" aria-label="Projects" aria-multiselectable="true">
         <li role="none">
           <button type="button" role="option" aria-selected={projectIds === null}
             onPointerDown={(event) => event.stopPropagation()} onClick={onAll} onKeyDown={onArrows}>All projects</button>
@@ -370,12 +378,12 @@ function Dashboard({ base, shown, streak, visible, includeSession, onApplied }: 
   const week = weekOf(base.today);
   const weekChart = shown.range.start === week.start && shown.range.end === week.end;
   return <>
-    <div className="atelier-stats-figures">
+    <section className="ins-summary" aria-label="Summary">
       <Tile hero label="Focused" value={compactDuration(focused)} exact={savedDuration(focused)} />
       <Tile label="Tasks done" value={String(shown.report.completion.completed)} caption={`of ${shown.report.completion.total} planned`} />
       <Tile label="Missed tasks" value={weeks.length ? String(shown.report.missed ?? 0) : "—"}
         caption={weeks.length ? undefined : "No closed week in this range."} />
-    </div>
+    </section>
     <FocusChart dates={eachDay(shown.range.start, shown.range.end)} saved={saved} today={base.today}
       goal={streak ? wholeMinutes(streak.threshold_microseconds) : null}
       average={weekChart ? previousMonthAverage(savedOn(base), week.start) : null}
@@ -387,10 +395,10 @@ function Dashboard({ base, shown, streak, visible, includeSession, onApplied }: 
 }
 
 function Tile({ label, value, exact, caption, hero = false }: { label: string; value: string; exact?: string; caption?: string; hero?: boolean }) {
-  return <div className={`atelier-stats-card atelier-stats-tile${hero ? " is-hero" : ""}`}>
-    <p className="atelier-stats-tile-label">{label}</p>
-    <p className="atelier-stats-tile-value" title={exact}>{value}</p>
-    {caption ? <p className="atelier-stats-tile-caption">{caption}</p> : null}
+  return <div className={`ins-tile${hero ? " is-hero" : ""}`}>
+    <p className="ins-tile-label">{label}</p>
+    <p className="ins-tile-value" title={exact}>{value}</p>
+    {caption ? <p className="ins-tile-caption">{caption}</p> : null}
   </div>;
 }
 
@@ -425,30 +433,30 @@ function FocusChart({ dates, saved, today, goal, average, emptyHint }: {
     : `Today ${compactMinutes(todayMinutes)}`;
   const wide = dates.length > 14;
 
-  return <section className="atelier-stats-card atelier-stats-chart" aria-labelledby={titleId}>
-    <div className="atelier-stats-chart-head">
-      <h3 id={titleId}>Focus per day</h3>
-      {empty ? null : <p>{headline}</p>}
+  return <section className="panel ins-chart" aria-labelledby={titleId}>
+    <div className="panel-head">
+      <h2 id={titleId}>Focus per day</h2>
+      {empty ? null : <span className="count">{headline}</span>}
     </div>
-    {empty ? <EmptyState className="atelier-stats-chart-empty" hint={emptyHint} /> : <div className={`atelier-stats-chart-scroll${wide ? " is-wide" : ""}`}>
-      <div className="atelier-stats-plot" style={{ "--bar-count": String(dates.length) } as CSSProperties}>
-        <div className="atelier-stats-plot-area" aria-hidden="true">
-          {ticks.filter((tick) => tick > 0).map((tick) => <span key={tick} className="atelier-stats-gridline" style={{ top: y(tick) }} />)}
-          {refs.map((ref) => <span key={ref.kind} className={`atelier-stats-refline is-${ref.kind}`} style={{ top: y(ref.minutes) }} />)}
+    {empty ? <EmptyState className="ins-chart-empty" hint={emptyHint} /> : <div className={`ins-chart-scroll${wide ? " is-wide" : ""}`}>
+      <div className="ins-plot" style={{ "--bar-count": String(dates.length) } as CSSProperties}>
+        <div className="ins-plot-area" aria-hidden="true">
+          {ticks.filter((tick) => tick > 0).map((tick) => <span key={tick} className="ins-gridline" style={{ top: y(tick) }} />)}
+          {refs.map((ref) => <span key={ref.kind} className={`ins-refline is-${ref.kind}`} style={{ top: y(ref.minutes) }} />)}
         </div>
-        <div className="atelier-stats-axis" aria-hidden="true">
+        <div className="ins-axis" aria-hidden="true">
           {tickLabels.map(({ tick, text }) => <span key={tick} style={{ top: y(tick) }}>{text}</span>)}
           {refs.map((ref) => <span key={ref.kind} className={`is-${ref.kind}`} style={{ top: ref.at }}>{ref.text}</span>)}
         </div>
-        <ol className="atelier-stats-bars" aria-label="Focus per day">
+        <ol className="ins-bars" aria-label="Focus per day">
           {days.map((day) => <li key={day.date} className={`${day.date === today ? "is-today" : ""}${day.future ? " is-future" : ""}`}
             tabIndex={day.future ? undefined : 0} title={day.future ? undefined : savedDuration(day.exact)}
             aria-label={`${dayLabel(day.date)}: ${day.future ? "not yet" : compactMinutes(day.minutes)}${day.date === today ? ", today" : ""}`}>
-            <span className="atelier-stats-bar-slot" aria-hidden="true">
-              {!day.future && day.minutes > 0 ? <span className="atelier-stats-bar" style={{ height: (Math.min(day.minutes, top) / top) * PLOT }} /> : null}
-              {!day.future ? <span className="atelier-stats-tooltip" style={{ bottom: (Math.min(day.minutes, top) / top) * PLOT + 8 }}>{compactMinutes(day.minutes)}</span> : null}
+            <span className="ins-bar-slot" aria-hidden="true">
+              {!day.future && day.minutes > 0 ? <span className="ins-bar" style={{ height: (Math.min(day.minutes, top) / top) * PLOT }} /> : null}
+              {!day.future ? <span className="ins-tooltip" style={{ bottom: (Math.min(day.minutes, top) / top) * PLOT + 8 }}>{compactMinutes(day.minutes)}</span> : null}
             </span>
-            <span className="atelier-stats-day" aria-hidden="true">{dayLabel(day.date)}</span>
+            <span className="ins-day" aria-hidden="true">{dayLabel(day.date)}</span>
           </li>)}
         </ol>
       </div>
@@ -459,17 +467,17 @@ function FocusChart({ dates, saved, today, goal, average, emptyHint }: {
 function Breakdown({ label, children }: { label: string; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const id = useId();
-  return <section className="atelier-stats-breakdown">
-    <button type="button" className="disclosure" aria-expanded={open} aria-controls={id} onClick={() => setOpen((value) => !value)}>
+  return <section className="panel ins-breakdown">
+    <button type="button" className="panel-disclosure" aria-expanded={open} aria-controls={id} onClick={() => setOpen((value) => !value)}>
       <span className="icon icon-chevron" aria-hidden="true" />{label}</button>
-    <div id={id} className="atelier-stats-breakdown-body" hidden={!open}>{children}</div>
+    <div id={id} className="ins-breakdown-body" hidden={!open}>{children}</div>
   </section>;
 }
 
 function ByClosedWeek({ state, saved }: { state: StatisticsState; saved: Map<string, number> }) {
   const weeks = state.weeks ?? [];
   return <Breakdown label={`By closed week · ${weeks.length}`}>
-    <table className="atelier-stats-table" aria-label="Weekly statistics">
+    <table className="ins-table" aria-label="Weekly statistics">
       <thead><tr><th scope="col">Week</th><th scope="col">Focus</th><th scope="col">Done</th><th scope="col">Missed</th></tr></thead>
       <tbody>{weeks.map((week) => {
         const focus = sumBetween(saved, week.week_start, week.week_end);
@@ -481,7 +489,7 @@ function ByClosedWeek({ state, saved }: { state: StatisticsState; saved: Map<str
       })}</tbody>
       <tfoot><tr><th scope="row">All closed weeks</th><td /><td /><td>{state.missed ?? 0}</td></tr></tfoot>
     </table>
-    <p className="atelier-stats-note">Missed counts planned work still unfinished when its week closed, once per week, even if it was carried over and finished later. Open weeks are not counted.</p>
+    <p className="note ins-caption">Missed counts planned work still unfinished when its week closed, once per week, even if it was carried over and finished later. Open weeks are not counted.</p>
   </Breakdown>;
 }
 

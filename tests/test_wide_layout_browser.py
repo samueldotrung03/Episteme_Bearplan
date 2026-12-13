@@ -95,7 +95,7 @@ def _read(page):
               maxWidth: parseFloat(s.maxWidth), padLeft: parseFloat(s.paddingLeft), marginLeft: parseFloat(s.marginLeft),
             };
           };
-          const shownDays = [...document.querySelectorAll(".week-board .day-column")]
+          const shownDays = [...document.querySelectorAll(".wk-board .wk-day")]
             .filter((el) => getComputedStyle(el).display !== "none").length;
           const narrow = matchMedia("(max-width: 47.5rem)").matches;
           const wide = matchMedia("(min-width: 90rem)").matches;
@@ -125,11 +125,11 @@ def _read(page):
             upNext: box(q(".track-next-list")),
             forest: box(q(".forest-scene")), shop: box(q(".shop-grid")),
             forestArt: art(".forest-scene .tree-art"), shopArt: art(".shop-species .tree-art"),
-            stats: box(q(".atelier-stats")),
+            stats: box(q(".ins-stats")),
             shell: box(q("section.settings-shell")),
-            nav: box(q(".settings-nav")), pane: box(q(".settings-pane")),
+            nav: box(q(".set-nav")), pane: box(q(".settings-pane")),
             note: box(q(".settings-group-footer")),
-            prose: box(q(".assistant-suggestions > p")),
+            prose: box(q(".ask-start > p")),
           };
         }"""
     )
@@ -162,7 +162,7 @@ def test_wide_layout_uses_the_window_and_keeps_narrow_screens(browser, evidence,
                 _screen_assistant(page, samples, scheme, width)
                 _screen_settings(page, expect, samples, scheme, width)
             _nav(page, "Assistant").click()
-            expect(page.locator(".assistant-column")).to_be_visible()
+            expect(page.locator(".ask-main")).to_be_visible()
             page.set_viewport_size({"width": 640, "height": 900})
             assert_assistant_layout(page)
             page.set_viewport_size({"width": 2560, "height": 1100})
@@ -216,7 +216,7 @@ def _screen_today(page, expect, samples, scheme, width) -> None:
 
 def _screen_week(page, expect, samples, scheme, width) -> None:
     page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Week", exact=True).click()
-    expect(page.locator(".week-board")).to_be_visible()
+    expect(page.locator(".wk-board")).to_be_visible()
     geo = _read(page)
     _shell(page, {"geo": geo})
     assert geo["days"] == (1 if geo["weekSingle"] else 7), geo
@@ -269,7 +269,7 @@ def _screen_track(page, expect, samples, scheme, width) -> None:
 
 def _screen_stats(page, expect, samples, scheme, width) -> None:
     _nav(page, "Stats").click()
-    stats = page.locator(".atelier-stats")
+    stats = page.locator(".ins-stats")
     expect(stats).to_be_visible()
     views = page.get_by_role("radiogroup", name="Stats view")
     views.get_by_role("radio", name="Dashboard", exact=True).click()
@@ -305,7 +305,7 @@ def _screen_assistant(page, samples, scheme, width) -> None:
     geo = _read(page)
     _shell(page, {"geo": geo})
     if geo["wide"]:
-        assert geo["prose"] and geo["prose"]["width"] + 40 < page.locator(".assistant-column").evaluate(
+        assert geo["prose"] and geo["prose"]["width"] + 40 < page.locator(".ask-main").evaluate(
             "el => el.getBoundingClientRect().width"
         ), geo
     samples.append({"screen": "assistant", "scheme": scheme, "width": width,

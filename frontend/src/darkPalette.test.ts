@@ -9,12 +9,11 @@ const cwd = (globalThis as unknown as { process: { cwd: () => string } }).proces
 const read = (name: string) => readFileSync(join(cwd, name), "utf8");
 
 const styles = read("src/styles.css");
-const stats = read("src/atelier-stats.css");
+const insights = read("src/atelier-insights.css");
 const track = read("src/atelier-track.css");
 const calendar = read("src/atelier-calendar.css");
-const assistant = read("src/atelier-assistant.css");
 const settings = read("src/atelier-settings.css");
-const drawer = read("src/atelier-projects-drawer.css");
+const projects = read("src/atelier-projects.css");
 const forest = read("src/Forest.tsx");
 
 const LIGHT = {
@@ -204,13 +203,10 @@ test("dark lapis accent stays distinct from wood rows and muted text", () => {
   expect(styles).not.toContain("#5fae86");
   expect(styles).not.toContain("#3d8a66");
   expect(styles).toMatch(/input\[type="radio"\][\s\S]*accent-color:\s*var\(--accent\)/);
-  expect(styles).toMatch(/\.day-choice-on\s*\{[^}]*color: var\(--color-ink-inverse\)/);
-  expect(styles).toMatch(/\.day-choice-pill\s*\{[^}]*background: var\(--color-ink\)/);
-  expect(styles).toContain(".chip-on { background: var(--color-ink); color: var(--color-ink-inverse); }");
 });
 
 test("dark CSS no longer uses the previous cool or grey night values", () => {
-  const darkCss = [styles, stats, track, calendar, assistant, settings, drawer].join("\n");
+  const darkCss = [styles, insights, track, calendar, settings, projects].join("\n");
   for (const leftover of OLD_DARK) {
     expect(darkCss.toLowerCase()).not.toContain(leftover.toLowerCase());
   }
@@ -219,11 +215,9 @@ test("dark CSS no longer uses the previous cool or grey night values", () => {
 });
 
 test("charts keep DNA roles in dark: ink series, wood comparison, accent highlight", () => {
-  expect(stats).toMatch(/\.atelier-stats-bar \{[\s\S]*var\(--color-ink\)/);
-  expect(stats).toMatch(/li\.is-today \.atelier-stats-bar \{[\s\S]*var\(--color-accent\)/);
-  expect(stats).toMatch(/\.is-goal \{[\s\S]*var\(--color-wood-400\)/);
-  expect(stats).toContain("--stats-wood-700: #d9bf9c");
-  expect(stats).toContain("--stats-state-selected: rgba(239, 233, 220, 0.12)");
+  expect(insights).toMatch(/\.ins-bar \{[\s\S]*var\(--color-ink\)/);
+  expect(insights).toMatch(/\.ins-bars li\.is-today \.ins-bar \{[\s\S]*var\(--color-accent\)/);
+  expect(insights).toMatch(/\.is-goal \{[^}]*var\(--color-sepia\)/);
 });
 
 test("the forest moon stays warm parchment and gold, not paper grey", () => {

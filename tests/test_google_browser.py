@@ -106,7 +106,7 @@ def test_calendars_events_start_time_and_ticks_from_google(browser, evidence, se
 
         page.get_by_role("link", name="Plan", exact=True).click()
         page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Week", exact=True).click()
-        events = page.locator(".day-events")
+        events = page.locator(".wk-events")
         expect(events).to_have_count(1)
         expect(events.get_by_text("Office hours")).not_to_be_visible()  # closed until opened
         events.get_by_text("From your calendar (1)").click()
@@ -116,7 +116,7 @@ def test_calendars_events_start_time_and_ticks_from_google(browser, evidence, se
         page.screenshot(path=str(evidence / "google-02-day-event.png"), full_page=True)
         events.get_by_role("button", name="Add as task").click()
         expect(events).to_contain_text("Added as a task")
-        card = page.locator(".planned-card", has_text="Office hours")
+        card = page.locator(".wk-task", has_text="Office hours")
         expect(card).to_have_count(1)
         [task] = [t for t in list_tasks(db) if t.title == "Office hours"]
         assert task.estimate_minutes == 45 and "Where: Soda 283" in task.notes
@@ -129,7 +129,7 @@ def test_calendars_events_start_time_and_ticks_from_google(browser, evidence, se
             minute.press("ArrowUp")
         reel.get_by_role("spinbutton", name="AM/PM").press("p")
         card.get_by_role("button", name="Save time").click()
-        expect(page.locator(".planned-card", has_text="Office hours")).to_contain_text("11:15 PM")
+        expect(page.locator(".wk-task", has_text="Office hours")).to_contain_text("11:15 PM")
 
         page.evaluate("window.location.hash = '#google'")  # Google moved into Settings (Atelier app bar)
         tab.get_by_role("button", name="Sync now").click()
@@ -150,7 +150,7 @@ def test_calendars_events_start_time_and_ticks_from_google(browser, evidence, se
         google_task["status"] = "completed"
         assert page.request.post(url + "/api/google/tasks/sync").ok
         page.evaluate("window.dispatchEvent(new Event('focus'))")
-        expect(page.locator(".planned-card", has_text="Office hours").get_by_role("checkbox")).to_be_checked()
+        expect(page.locator(".wk-task", has_text="Office hours").get_by_role("checkbox")).to_be_checked()
 
         # A later failure still leaves the completion imported by Google Tasks.
         previous = page.request.get(url + "/api/google").json()["tasks"]["last_success_at"]
@@ -185,7 +185,7 @@ def test_calendars_events_start_time_and_ticks_from_google(browser, evidence, se
         expect(page.get_by_role("dialog")).to_have_count(0)
         page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Plan", exact=True).click()
         page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Week", exact=True).click()
-        expect(page.locator(".planned-card", has_text="Office hours").get_by_role("checkbox")).not_to_be_checked()
+        expect(page.locator(".wk-task", has_text="Office hours").get_by_role("checkbox")).not_to_be_checked()
 
         calendar.fail_event_read = False
         page.get_by_role("link", name="Settings").click()

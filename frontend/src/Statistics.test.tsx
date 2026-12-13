@@ -56,7 +56,7 @@ function serve(routes: Routes = {}) {
   });
 }
 const statsCalls = (fetcher: ReturnType<typeof serve>) => fetcher.mock.calls.filter(([path]) => String(path).startsWith("/api/statistics"));
-const scopeLine = () => document.querySelector(".atelier-stats-scope");
+const scopeLine = () => document.querySelector(".ins-scope");
 const tile = (label: string) => within(screen.getByText(label).parentElement!);
 const open = (user: ReturnType<typeof userEvent.setup>, name: RegExp) => user.click(screen.getByRole("button", { name }));
 const projectButton = () => screen.getByRole("button", { name: /^Projects,/ });
@@ -98,13 +98,12 @@ test("header, figures and chart show the open week from saved time, the streak a
   })) });
   render(<Statistics visible />);
   const stats = await screen.findByRole("region", { name: "Statistics" });
-  expect(within(stats).queryByRole("heading", { level: 2 })).not.toBeInTheDocument();
+  expect(within(stats).getByRole("heading", { level: 2, name: "Stats" })).toBeVisible();
   expect(within(stats).getByRole("radio", { name: "Dashboard" })).toHaveAttribute("aria-checked", "true");
-  expect(await screen.findByText("3-day streak")).toBeVisible();
+  expect(await within(screen.getByRole("region", { name: "Saved focus streak" })).findByText("3")).toBeVisible();
   expect(screen.getByText("60 of 60 min focused today")).toBeVisible();
   expect(scopeLine()).toHaveTextContent(/^All$/);
-  expect(scopeLine()?.closest(".atelier-stats-lower")).toBeNull();
-  expect(scopeLine()?.closest(".atelier-stats-stage")).not.toBeNull();
+  expect(scopeLine()?.closest(".ins-filters")).not.toBeNull();
   const focused = screen.getByText("Focused").parentElement!;
   expect(within(focused).getByText("2h 40m")).toHaveAttribute("title", "160 min 0.000001 s");
   expect(within(screen.getByText("Tasks done").parentElement!).getByText("1")).toBeVisible();
@@ -118,7 +117,7 @@ test("header, figures and chart show the open week from saved time, the streak a
   expect(bars.map((bar) => bar.getAttribute("aria-label"))).toEqual([
     "Mon 19: 30 min", "Tue 20: 0 min", "Wed 21: 0 min", "Thu 22: 1h 25m", "Fri 23: 45 min, today", "Sat 24: not yet", "Sun 25: not yet"]);
   expect(bars[4]).toHaveClass("is-today");
-  expect(bars[5].querySelector(".atelier-stats-bar")).toBeNull();
+  expect(bars[5].querySelector(".ins-bar")).toBeNull();
   expect(screen.getByText("goal 60")).toBeVisible();
   expect(screen.getByText("avg 52")).toBeVisible();
   expect(screen.getByText("90 min")).toBeVisible();
@@ -202,8 +201,8 @@ test("the project menu searches by name and closes on Escape or an outside click
   await user.click(projects);
   expect(screen.queryByRole("button", { name: /^Projects,/ })).not.toBeInTheDocument();
   const search = screen.getByRole("searchbox", { name: "Find a project" });
-  expect(search.closest(".atelier-stats-projects-menu")).toBeNull();
-  expect(search.closest(".atelier-stats-projects")).toBe(screen.getByRole("listbox", { name: "Projects" }).parentElement);
+  expect(search.closest(".ins-projects-menu")).toBeNull();
+  expect(search.closest(".ins-projects")).toBe(screen.getByRole("listbox", { name: "Projects" }).parentElement);
   expect(search).toHaveFocus();
   expect(screen.getByRole("option", { name: "All projects" })).toBeVisible();
   expect(screen.getByRole("option", { name: "Math" })).toBeVisible();

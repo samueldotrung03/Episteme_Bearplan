@@ -241,7 +241,7 @@ def test_shared_plan_header_keeps_its_place(browser, evidence, tmp_path, monkeyp
         assert page.locator(".today-view").evaluate("el => getComputedStyle(el).animationName") == "none"
         assert page.locator(".today-view").evaluate("el => getComputedStyle(el).animationDuration") == "0s"
         page.get_by_role("radio", name="Week", exact=True).click()
-        note = page.locator(".weekly-planner > .timezone-note")
+        note = page.locator(".weekly-planner > .wk-zone")
         expect(note).to_be_visible()
         assert note.evaluate("el => getComputedStyle(el).animationName") == "none"
 

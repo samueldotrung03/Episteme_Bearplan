@@ -19,12 +19,12 @@ def test_week_footer_and_cancel(browser, evidence, tmp_path, width, theme):
         expect(progress).to_be_visible()
         assert progress.get_attribute("value") == "0"
         page.screenshot(path=str(evidence / f"week-progress-{width}-{theme}.png"))
-        board = page.locator(".week-board")
+        board = page.locator(".wk-board")
         button = page.get_by_role("button", name="End Week", exact=True)
         expect(button).to_be_visible()
         assert board.evaluate("(board, button) => Boolean(board.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING)", button.element_handle())
         assert no_horizontal_overflow(page)
-        visible_day = page.locator(".day-column:visible").first
+        visible_day = page.locator(".wk-day:visible").first
         assert 80 <= visible_day.bounding_box()["height"] <= 160
         button.scroll_into_view_if_needed()
         page.screenshot(path=str(evidence / f"week-footer-{width}-{theme}.png"))
@@ -32,7 +32,7 @@ def test_week_footer_and_cancel(browser, evidence, tmp_path, width, theme):
         page.keyboard.press("Enter")
         preview = page.get_by_role("region", name="End week preview")
         expect(preview).to_be_visible()
-        expect(preview).to_have_class(re.compile(r"\batelier-review-card\b"))
+        expect(preview).to_have_class(re.compile(r"\bwk-review\b"))
         assert no_horizontal_overflow(page)
         preview.get_by_role("button", name="Cancel", exact=True).click()
         expect(preview).to_have_count(0)

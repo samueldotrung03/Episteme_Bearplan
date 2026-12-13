@@ -50,11 +50,6 @@ section.bcourses:not([hidden]) { max-width: none; }
   overflow-wrap: anywhere;
 }
 
-.settings-shell-head {
-  min-height: 36px;
-}
-
-.settings-shell-head,
 .bcourses .forest-heading {
   display: flex;
   flex-wrap: wrap;
@@ -64,7 +59,6 @@ section.bcourses:not([hidden]) { max-width: none; }
   min-width: 0;
 }
 
-.settings-shell-head h2,
 .bcourses .forest-heading h2 {
   margin: 0;
   min-width: 0;
@@ -74,86 +68,14 @@ section.bcourses:not([hidden]) { max-width: none; }
   letter-spacing: -0.02em;
 }
 
-.settings-body {
-  display: grid;
-  grid-template-columns: 224px minmax(0, 1fr);
-  align-items: start;
-  gap: var(--space-8);
-  min-width: 0;
-}
-
 /* ---------- Pane list (Figma "Settings pane list" 92:1544) ---------- */
 
-.settings-nav {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  min-width: 0;
-}
-
-.settings-shell .settings-nav-item {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  box-sizing: border-box;
-  min-height: var(--size-control);
-  padding: 0 var(--space-3);
-  border-radius: var(--radius-pill);
-  color: var(--color-ink);
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 1.3;
-  text-decoration: none;
-  min-width: 0;
-}
-
-.settings-shell .settings-nav-sub {
-  min-height: 48px;
-  padding: 6px var(--space-3);
-  font-weight: 400;
-}
-
-.settings-nav-indent {
-  flex: none;
-  width: 20px;
-}
-
-.settings-nav-text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  line-height: 1.35;
-}
-
-.settings-nav-text .settings-nav-label {
-  font-size: 13px;
-}
-
-.settings-nav-label,
-.settings-nav-status {
+.settings-nav-label {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   overflow-wrap: normal;
-}
-
-.settings-nav-status {
-  color: var(--color-ink-muted);
-  font-size: 12px;
-}
-
-.settings-shell .settings-nav-item:hover:not([aria-current="page"]) {
-  background: color-mix(in srgb, var(--color-ink) 6%, transparent);
-}
-
-.settings-shell .settings-nav-item[aria-current="page"] {
-  background: var(--color-ink);
-  color: var(--color-ink-inverse);
-}
-
-.settings-shell .settings-nav-item[aria-current="page"] .settings-nav-status {
-  color: var(--settings-on-ink-muted);
 }
 
 /* ---------- Pane ---------- */
@@ -459,35 +381,6 @@ section.bcourses:not([hidden]) { max-width: none; }
 .settings-icon-folder { --icon: url("./assets/atelier/folder.svg"); }
 .settings-icon-link { --icon: url("./assets/atelier/link-md.svg"); }
 .settings-icon-appearance { --icon: url("./assets/atelier/settings.svg"); }
-
-.appearance-choices {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-4);
-  margin: 0;
-  padding: var(--space-3) var(--space-4);
-  border: 0;
-}
-
-.appearance-choice {
-  display: inline-flex;
-  align-items: center;
-  flex: none;
-  gap: var(--space-2);
-  min-height: var(--size-control);
-  color: var(--color-ink);
-  font-size: 14px;
-  white-space: nowrap;
-}
-
-.appearance-choice input {
-  flex: none;
-  width: 1.15rem;
-  height: 1.15rem;
-  min-width: 1.15rem;
-  margin: 0;
-  padding: 0;
-}
 .settings-icon-check { --icon: url("./assets/atelier/check-assistant.svg"); }
 
 /* ---------- Notices and callouts ---------- */
@@ -594,11 +487,6 @@ section.bcourses:not([hidden]) { max-width: none; }
   color: var(--color-ink);
   font-size: 13px;
   text-decoration: none;
-}
-
-.settings-shell .settings-shell-head > button.link {
-  min-height: 36px;
-  font-size: 14px;
 }
 
 /* Disabled primary: sunken fill with muted label (Figma Button 4:130 Disabled). */
@@ -906,33 +794,8 @@ section.bcourses:not([hidden]) { max-width: none; }
 
 /* ---------- Reflow ---------- */
 
-/* 800: constrain the 960 pattern; the pane list narrows before the pane does. */
-@media (max-width: 60rem) {
-  .settings-body {
-    grid-template-columns: 200px minmax(0, 1fr);
-    gap: var(--space-6);
-  }
-}
-
 /* 640: the pane list stacks above the pane and wraps; rows wrap their accessories. */
 @media (max-width: 45rem) {
-  .settings-body {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .settings-nav {
-    flex-flow: row wrap;
-    gap: var(--space-2);
-  }
-
-  .settings-shell .settings-nav-item {
-    flex: 1 1 calc(50% - var(--space-2));
-    border: 1px solid var(--color-line);
-  }
-
-  .settings-shell .settings-nav-item[aria-current="page"] {
-    border-color: var(--color-ink);
-  }
 
   .settings-shell .settings-row {
     flex-wrap: wrap;
@@ -959,9 +822,5 @@ section.bcourses:not([hidden]) { max-width: none; }
 
   .connection-dialog.atelier-dialog .form-actions > button {
     width: 100%;
-  }
-
-  .settings-shell .settings-nav-item {
-    flex-basis: 100%;
   }
 }

@@ -377,7 +377,7 @@ export function Today({ plan, projects, loading, error, onRun, onTrack, locked, 
     const onKey = (event: KeyboardEvent) => {
       if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
         if (event.defaultPrevented || event.repeat || document.querySelector(OPEN_DIALOG) || isTyping(event.target, event.key)) return;
-        if (event.target instanceof Element && event.target.closest(".today-task, .planned-card")) return;
+        if (event.target instanceof Element && event.target.closest(".today-task, .wk-task")) return;
         event.preventDefault();
         latest.current.reorderSelection(event.key === "ArrowUp" ? -1 : 1);
         return;

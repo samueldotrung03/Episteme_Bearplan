@@ -38,13 +38,13 @@ def handle(page, title, day):
 
 
 def check_context_grip(page, day):
-    row = day_column(page, day).locator(".planned-card-heading")
+    row = day_column(page, day).locator(".wk-task-head")
     grip = row.locator(".placement-drag-handle")
     expect(grip).to_have_text("")
-    expect(day_column(page, day).locator(".planned-title .placement-drag-handle")).to_have_count(0)
+    expect(day_column(page, day).locator(".wk-task-title .placement-drag-handle")).to_have_count(0)
     geometry = row.evaluate("""row => {
         const grip = row.querySelector('.placement-drag-handle').getBoundingClientRect();
-        const context = row.querySelector('.planned-context');
+        const context = row.querySelector('.wk-task-context');
         const range = document.createRange();
         range.selectNodeContents(context);
         const firstLine = range.getClientRects()[0];
@@ -58,8 +58,8 @@ def check_context_grip(page, day):
 
 
 def check_board_dates(page, *, placements):
-    board = page.locator(".week-board")
-    expect(board.locator(".planned-meta").filter(has_text=re.compile(r"^Planned "))).to_have_count(0)
+    board = page.locator(".wk-board")
+    expect(board.locator(".wk-meta").filter(has_text=re.compile(r"^Planned "))).to_have_count(0)
     expect(board.get_by_text("Due Nov 20, 2099", exact=True)).to_have_count(placements)
 
 
@@ -86,8 +86,8 @@ def hover_destination(page, target):
     x, y = box["x"] + box["width"] / 2, box["y"] + min(box["height"] / 2, 45)
     page.mouse.move(x, y, steps=12)
     page.mouse.move(x + 1, y, steps=2)
-    if "drop-source" not in (target.get_attribute("class") or ""):
-        expect(target).to_have_class(re.compile(r"\bdrop-over\b"))
+    if "is-drop-source" not in (target.get_attribute("class") or ""):
+        expect(target).to_have_class(re.compile(r"\bis-drop-over\b"))
 
 
 def finish_drop(page, *, alt=False):
@@ -139,7 +139,7 @@ def test_native_move_alt_move_cancel_controls_keyboard_and_narrow_days(browser, 
         page.goto(service.url + "/#plan")
         page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Week").click()
         expect(handle(page, task["title"], monday)).to_be_visible()
-        expect(day_column(page, monday).locator(".planned-context")).to_have_text("Inbox / Seminar paper")
+        expect(day_column(page, monday).locator(".wk-task-context")).to_have_text("Inbox / Seminar paper")
         check_context_grip(page, monday)
         check_board_dates(page, placements=1)
         page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
@@ -151,7 +151,7 @@ def test_native_move_alt_move_cancel_controls_keyboard_and_narrow_days(browser, 
         expect(page.locator(".weekly-planner").get_by_text("Drag a card’s handle", exact=False)).to_have_count(0)
 
         begin_drag(page, handle(page, task["title"], monday))
-        expect(day_column(page, tuesday)).to_have_class(re.compile(r"\bdrop-valid\b"))
+        expect(day_column(page, tuesday)).to_have_class(re.compile(r"\bis-drop-ok\b"))
         hover_destination(page, day_column(page, tuesday))
         page.screenshot(path=evidence / "drag-01-move-wide.png", full_page=True, timeout=5000)
         finish_drop(page)
@@ -207,14 +207,14 @@ def test_native_move_alt_move_cancel_controls_keyboard_and_narrow_days(browser, 
 
         for alt in (False, True):
             begin_drag(page, handle(page, task["title"], wednesday), alt=alt)
-            expect(day_column(page, thursday)).to_have_class(re.compile(r"\bdrop-conflict\b"))
+            expect(day_column(page, thursday)).to_have_class(re.compile(r"\bis-drop-conflict\b"))
             hover_destination(page, day_column(page, thursday))
             expect(page.locator(".drag-indicator")).to_contain_text("already planned here")
             finish_drop(page, alt=alt)
             expect(page.get_by_role("alert")).to_contain_text("Both existing placements are kept")
             assert plan(service)["placements"] == both
 
-        card = day_column(page, wednesday).locator(".planned-card")
+        card = day_column(page, wednesday).locator(".wk-task")
         # Native attempts from controls never initiate board dragging.
         for control in (card.get_by_role("checkbox"), card.get_by_role("button", name="Start tracking"), card.get_by_text("Move or remove", exact=True)):
             control.scroll_into_view_if_needed()
@@ -266,13 +266,13 @@ def test_native_move_alt_move_cancel_controls_keyboard_and_narrow_days(browser, 
         narrow_target = selector.get_by_role("tab", name=re.compile("Fri"))
         begin_drag(page, handle(page, task["title"], tuesday))
         hover_destination(page, narrow_target)
-        expect(narrow_target).to_have_class(re.compile(r"\bdrop-valid\b"))
+        expect(narrow_target).to_have_class(re.compile(r"\bis-drop-ok\b"))
         page.screenshot(path=evidence / "drag-03-move-narrow.png", full_page=True, timeout=5000)
         finish_drop(page)
-        expect(page.locator(".week-board .planned-card:visible")).to_have_count(0)
+        expect(page.locator(".wk-board .wk-task:visible")).to_have_count(0)
         expect(selected_day).to_have_attribute("aria-selected", "true")
-        expect(selected_day.locator(".day-count")).to_have_text("0")
-        expect(narrow_target.locator(".day-count")).to_have_text("1")
+        expect(selected_day.locator(".wk-pick-count")).to_have_text("0")
+        expect(narrow_target.locator(".wk-pick-count")).to_have_text("1")
         assert plan(service)["week_start"] == initial["week_start"]
         final = plan(service)
         assert len(final["placements"]) == 2 and other_placement in final["placements"]
@@ -298,7 +298,7 @@ def test_native_move_alt_move_cancel_controls_keyboard_and_narrow_days(browser, 
         page.reload()
         page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Week").click()
         page.get_by_role("tablist", name="Selected day").get_by_role("tab", name=re.compile("Fri")).click()
-        expect(page.locator(".week-board .planned-card:visible")).to_have_count(1)
+        expect(page.locator(".wk-board .wk-task:visible")).to_have_count(1)
         assert errors == []
     finally:
         context.close()
@@ -370,8 +370,8 @@ def test_native_drag_failures_stale_conflicts_and_closed_source(browser, evidenc
         page.get_by_role("button", name="Refresh weekly plan", exact=True).click()
         expect(page.get_by_text("Closed week · read-only history", exact=True)).to_be_visible()
         expect(page.locator(".placement-drag-handle")).to_have_count(0)
-        expect(page.locator(".week-board").get_by_role("checkbox")).to_have_count(0)
-        expect(page.locator(".week-board").get_by_text("Add another planned day", exact=True)).to_have_count(0)
+        expect(page.locator(".wk-board").get_by_role("checkbox")).to_have_count(0)
+        expect(page.locator(".wk-board").get_by_text("Add another planned day", exact=True)).to_have_count(0)
         check_board_dates(page, placements=2)
         page.screenshot(path=evidence / "drag-06-closed-wide.png", full_page=True, timeout=5000)
         page.set_viewport_size({"width": 375, "height": 900})
@@ -414,7 +414,7 @@ def test_within_day_reorder_keeps_time_conflict_retries_and_closed_week_is_read_
         page.set_viewport_size({"width": 1440, "height": 1000})
         column = day_column(page, monday)
         begin_drag(page, handle(page, "Morning reading", monday))
-        card = column.locator(".planned-card").filter(has_text="Afternoon reading")
+        card = column.locator(".wk-task").filter(has_text="Afternoon reading")
         box = card.bounding_box()
         assert box
         page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2, steps=12)
