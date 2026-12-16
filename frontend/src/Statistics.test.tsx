@@ -109,8 +109,8 @@ test("header, figures and chart show the open week from saved time, the streak a
   const stats = await screen.findByRole("region", { name: "Statistics" });
   expect(within(stats).getByRole("heading", { level: 2, name: "Stats" })).toBeVisible();
   expect(within(stats).getByRole("radio", { name: "Dashboard" })).toHaveAttribute("aria-checked", "true");
-  expect(await within(screen.getByRole("region", { name: "Saved focus streak" })).findByText("3")).toBeVisible();
-  expect(screen.getByText("60 of 60 min focused today")).toBeVisible();
+  expect(await tile("Streak").findByText("3 days")).toBeVisible();
+  expect(screen.queryByRole("region", { name: "Saved focus streak" })).not.toBeInTheDocument();
   expect(scopeLine()).toHaveTextContent(/^All$/);
   expect(scopeLine()?.closest(".ins-filters")).not.toBeNull();
   const focused = screen.getByText("Focused this week").parentElement!;
@@ -308,7 +308,8 @@ test("plan or streak failures leave the saved figures readable", async () => {
   serve({ planning: () => json({ error: { message: "Plan locked." } }, 503), streaks: () => json({ error: { message: "No." } }, 503) });
   render(<Statistics visible />);
   expect(screen.queryByText("Planned tasks unavailable")).not.toBeInTheDocument();
-  expect(await screen.findByText("Streak unavailable")).toBeVisible();
+  expect(await screen.findByText("Unavailable")).toBeVisible();
+  expect(tile("Streak").getByText("Unavailable")).toBeVisible();
   expect(screen.queryByText("the line marks the 60 min daily goal")).not.toBeInTheDocument();
   expect(tile("Focused this week").getByText("1h 00m")).toBeVisible();
 });

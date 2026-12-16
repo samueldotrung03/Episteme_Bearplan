@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { ApiError, getStatistics, getStreaks, type SavedSession, type StatisticsState, type StreakState } from "./api";
 import { Corrections } from "./Corrections";
-import { StreakCard } from "./DailyStreak";
 import { ForestCollection } from "./Forest";
 import { savedDuration } from "./savedTime";
 import {
@@ -258,7 +257,7 @@ export function Statistics({ visible }: { visible: boolean }) {
     {base ? <div className="ins-stage">
       {(view === "dashboard" && shown) || (view === "forest" && liveRange) ? <div className="ins-stage-body">
         {view === "dashboard" && shown ? <Dashboard base={base} shown={shown} streak={streak} visible={visible} preset={preset} allProjects={projectIds === null}
-          streakCard={<StreakCard state={streak} loading={loading && !streak} error={streakError} onRefresh={() => void refresh()} />}
+          streakFailed={streakError !== null && !streak}
           includeSession={(session) => inScope(session.project_name, serviceDay(session.finished_at, base.timezone))}
           onApplied={() => void refresh()} /> : null}
         {view === "forest" && liveRange ? <ForestCollection visible={visible} lastSessionId={null}
@@ -371,8 +370,8 @@ const FOCUS_LABEL: Record<Preset, string> = {
   week: "Focused this week", month: "Focused this month", year: "Focused this year", all: "Focused all time", manual: "Focused in these days",
 };
 
-function Dashboard({ base, shown, streak, streakCard, visible, preset, allProjects, includeSession, onApplied }: {
-  base: StatisticsState; shown: Shown; streak: StreakState | null; streakCard: ReactNode; visible: boolean;
+function Dashboard({ base, shown, streak, streakFailed, visible, preset, allProjects, includeSession, onApplied }: {
+  base: StatisticsState; shown: Shown; streak: StreakState | null; streakFailed: boolean; visible: boolean;
   preset: Preset; allProjects: boolean;
   includeSession: (session: SavedSession) => boolean; onApplied: () => void;
 }) {
@@ -394,9 +393,9 @@ function Dashboard({ base, shown, streak, streakCard, visible, preset, allProjec
       <Tile label="Tasks done" value={total > 0 ? `${completed} of ${total} planned` : "None planned"} />
       {total > 0 ? <Tile label="Completion rate" value={`${Math.round((completed / total) * 100)}%`} /> : null}
       {showStreak ? <Tile label="Streak" value={`${streak.current_streak} ${streak.current_streak === 1 ? "day" : "days"}`} /> : null}
+      {streakFailed && allProjects ? <Tile label="Streak" value="Unavailable" /> : null}
       {weeks.length ? <Tile label="Missed tasks" value={String(shown.report.missed ?? 0)} /> : null}
     </GlassCard>
-    {streakCard}
     <FocusChart dates={eachDay(shown.range.start, shown.range.end)} saved={saved} today={base.today}
       goal={goal}
       average={weekChart ? previousMonthAverage(savedOn(base), week.start) : null}
