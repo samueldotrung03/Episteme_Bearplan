@@ -234,10 +234,10 @@ export function Statistics({ visible }: { visible: boolean }) {
             }}
             options={[...RANGE_OPTIONS]}
           />
-        </div>
         {preset === "manual" && manual ? <TintedButton tone="surface" className="ins-dates" onClick={(event) => openCalendar(event.currentTarget)}>
           {manual.start === manual.end ? formatLongDay(manual.start) : formatLongRange(manual.start, manual.end)}
         </TintedButton> : null}
+        </div>
         <ProjectMenu projects={projects} projectIds={projectIds} label={scopeText} onToggle={toggleProject} onAll={() => setProjectIds(null)} />
         <p className={`note ins-scope${projectIds ? "" : " is-all"}`}>{scopeText}</p>
       </section> : null}

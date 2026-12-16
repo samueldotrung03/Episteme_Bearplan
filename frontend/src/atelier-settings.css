@@ -62,7 +62,7 @@ section.bcourses:not([hidden]) { max-width: none; }
 .bcourses .forest-heading h2 {
   margin: 0;
   min-width: 0;
-  font-size: 28px;
+  font-size: 1.75rem;
   font-weight: 500;
   line-height: 1.3;
   letter-spacing: -0.02em;
@@ -90,7 +90,7 @@ section.bcourses:not([hidden]) { max-width: none; }
 
 .settings-shell .settings-pane-title {
   margin: 0;
-  font-size: 20px;
+  font-size: 1.25rem;
   font-weight: 500;
   line-height: 1.3;
   letter-spacing: -0.01em;
@@ -119,7 +119,7 @@ section.bcourses:not([hidden]) { max-width: none; }
 .settings-shell .settings-group-label {
   margin: 0;
   color: var(--color-ink-muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 500;
   line-height: 1.3;
 }
@@ -130,13 +130,13 @@ section.bcourses:not([hidden]) { max-width: none; }
   max-width: 68ch;
   min-width: 0;
   color: var(--color-ink-muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1.5;
 }
 
 .settings-dialog-lead {
   color: var(--color-ink);
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 
 .settings-fieldset {
@@ -223,14 +223,14 @@ section.bcourses:not([hidden]) { max-width: none; }
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  font-size: 14px;
+  font-size: 0.875rem;
   min-width: 0;
 }
 
 .settings-row-detail {
   color: var(--color-ink-muted);
-  font-size: 13px;
-  line-height: 19px;
+  font-size: 0.8125rem;
+  line-height: 1.1875rem;
   min-width: 0;
 }
 
@@ -341,7 +341,7 @@ section.bcourses:not([hidden]) { max-width: none; }
   border-radius: 0;
   background: transparent;
   color: var(--settings-danger);
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 400;
   line-height: 1.5;
   text-align: left;
@@ -394,7 +394,7 @@ section.bcourses:not([hidden]) { max-width: none; }
   border-radius: var(--radius-sm);
   background: var(--color-wood-100);
   color: var(--color-ink);
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1.5;
 }
 
@@ -404,7 +404,7 @@ section.bcourses:not([hidden]) { max-width: none; }
   border-left: 3px solid var(--color-warning);
   border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--color-warning) 12%, var(--color-surface));
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1.5;
 }
 
@@ -443,7 +443,7 @@ section.bcourses:not([hidden]) { max-width: none; }
   border-radius: var(--radius-pill);
   background: var(--color-wood-100);
   color: var(--color-ink);
-  font-size: 12px;
+  font-size: 0.8125rem;
   font-weight: 500;
   line-height: 1.5;
 }
@@ -464,7 +464,7 @@ section.bcourses:not([hidden]) { max-width: none; }
   border-radius: var(--radius-pill);
   background: var(--color-accent);
   color: var(--color-on-accent);
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 500;
   line-height: 1.3;
   text-align: center;
@@ -485,7 +485,7 @@ section.bcourses:not([hidden]) { max-width: none; }
   border-color: transparent;
   background: transparent;
   color: var(--color-ink);
-  font-size: 13px;
+  font-size: 0.8125rem;
   text-decoration: none;
 }
 
@@ -564,7 +564,7 @@ section.bcourses:not([hidden]) { max-width: none; }
   margin: 0;
   min-width: 0;
   color: var(--color-ink);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 500;
   line-height: 1.3;
 }
@@ -581,7 +581,7 @@ section.bcourses:not([hidden]) { max-width: none; }
   background: var(--color-surface-raised);
   color: var(--color-ink);
   font: inherit;
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 400;
 }
 
@@ -609,7 +609,7 @@ section.bcourses:not([hidden]) { max-width: none; }
 .bcourses h3 {
   margin: 0;
   min-width: 0;
-  font-size: 16px;
+  font-size: 1rem;
   font-weight: 500;
   line-height: 1.4;
   letter-spacing: -0.01em;
@@ -665,7 +665,7 @@ section.bcourses:not([hidden]) { max-width: none; }
 }
 
 .bcourses .bcourses-item-text strong {
-  font-size: 16px;
+  font-size: 1rem;
   font-weight: 500;
   line-height: 1.4;
 }
@@ -689,7 +689,7 @@ section.bcourses:not([hidden]) { max-width: none; }
   padding: 0 var(--space-3);
   border-radius: var(--radius-pill);
   color: var(--color-ink);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 500;
   cursor: pointer;
 }
@@ -735,7 +735,7 @@ section.bcourses:not([hidden]) { max-width: none; }
 
 .connection-dialog.atelier-dialog h3 {
   margin: 0;
-  font-size: 20px;
+  font-size: 1.25rem;
   font-weight: 500;
   line-height: 1.3;
   letter-spacing: -0.01em;
@@ -747,7 +747,7 @@ section.bcourses:not([hidden]) { max-width: none; }
   gap: var(--space-2);
   margin: 0;
   color: var(--color-ink-muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1.5;
 }
 
@@ -768,28 +768,28 @@ section.bcourses:not([hidden]) { max-width: none; }
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-sm);
   background: var(--color-surface-sunken);
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1.5;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .connection-dialog.atelier-dialog {
     border-color: var(--color-line);
-    box-shadow: 0 8px 32px rgb(13 11 10 / 45%);
+    box-shadow: 0 8px 32px rgb(0 0 0 / 55%);
   }
 
   :root:not([data-theme="light"]) .connection-dialog.atelier-dialog::backdrop {
-    background: rgb(13 11 10 / 55%);
+    background: rgb(0 0 0 / 60%);
   }
 }
 
 :root[data-theme="dark"] .connection-dialog.atelier-dialog {
   border-color: var(--color-line);
-  box-shadow: 0 8px 32px rgb(13 11 10 / 45%);
+  box-shadow: 0 8px 32px rgb(0 0 0 / 55%);
 }
 
 :root[data-theme="dark"] .connection-dialog.atelier-dialog::backdrop {
-  background: rgb(13 11 10 / 55%);
+  background: rgb(0 0 0 / 60%);
 }
 
 /* ---------- Reflow ---------- */

@@ -551,8 +551,8 @@ export function TrackScreen({ timer, plan, projects, requestedTaskId, requestTok
   return <section className="track-screen track-page" aria-label="Track">
     <div className="screen-head track-head">
       <div>
-        <p className="crumb" aria-hidden="true">Track</p>
-        <h2 id="track-heading" className="track-heading" ref={heading} tabIndex={-1}>{session || selectedTask ? title : "Focus"}</h2>
+        <h2 id="track-heading" className="track-heading" ref={heading} tabIndex={-1}>Track</h2>
+        {session || selectedTask ? <p className="track-task">{title}</p> : null}
         {(session || selectedTask) && context ? <p className="sub">{context}</p> : null}
       </div>
     </div>

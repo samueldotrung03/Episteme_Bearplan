@@ -28,7 +28,7 @@ const LIGHT = {
   "--color-accent-ink": "#1f4fb8",
   "--color-accent-pale": "#e6ecf8",
   "--color-on-accent": "#ffffff",
-  "--color-sepia": "#8b6b4a",
+  "--color-sepia": "#6f5237",
   "--color-wood-100": "#f3ebe0",
   "--color-wood-200": "#e2d2bd",
   "--color-wood-400": "#8b6b4a",
@@ -37,34 +37,35 @@ const LIGHT = {
 } as const;
 
 const DARK = {
-  "--color-canvas": "#16140f",
-  "--color-surface": "#1f1c16",
-  "--color-surface-raised": "#27231c",
-  "--color-surface-sunken": "#2d2921",
-  "--color-ink": "#efe9dc",
-  "--color-ink-muted": "#b8b0a0",
-  "--color-ink-inverse": "#16140f",
-  "--color-line": "rgba(239, 233, 220, 0.12)",
-  "--color-line-strong": "rgba(239, 233, 220, 0.22)",
-  "--color-accent": "#3d68d6",
-  "--color-accent-hover": "#3862cc",
-  "--color-accent-pressed": "#345cc4",
-  "--color-accent-soft": "rgba(147, 173, 240, 0.28)",
-  "--color-accent-focus": "#93adf0",
-  "--color-accent-progress": "#93adf0",
-  "--color-accent-ink": "#93adf0",
-  "--color-accent-pale": "#222b45",
+  "--color-canvas": "#121214",
+  "--color-surface": "#1c1c1f",
+  "--color-surface-raised": "#2a2a2e",
+  "--color-surface-sunken": "#0d0d0f",
+  "--color-ink": "#f2f1ee",
+  "--color-ink-muted": "#c9c8c4",
+  "--color-ink-tertiary": "#a9a8a4",
+  "--color-ink-inverse": "#121214",
+  "--color-line": "rgba(255, 255, 255, 0.12)",
+  "--color-line-strong": "rgba(255, 255, 255, 0.22)",
+  "--color-accent": "#3c66d4",
+  "--color-accent-hover": "#3860cc",
+  "--color-accent-pressed": "#3359c3",
+  "--color-accent-soft": "rgba(157, 184, 245, 0.28)",
+  "--color-accent-focus": "#9db8f5",
+  "--color-accent-progress": "#9db8f5",
+  "--color-accent-ink": "#9db8f5",
+  "--color-accent-pale": "#1f2638",
   "--color-on-accent": "#ffffff",
-  "--color-sepia": "#c7a67f",
+  "--color-sepia": "#d9bc94",
   "--focus": "var(--color-accent-focus)",
-  "--color-wood-100": "#2e261c",
-  "--color-wood-200": "#6b5540",
-  "--color-wood-400": "#c7a67f",
-  "--color-warning": "#eec978",
-  "--color-glass": "rgba(31, 28, 22, 0.72)",
-  "--border": "#3a342a",
-  "--error": "#e8897a",
-  "--tree-ground": "#2e261c",
+  "--color-wood-100": "#262522",
+  "--color-wood-200": "#5c5750",
+  "--color-wood-400": "#d9bc94",
+  "--color-warning": "#f0cf85",
+  "--color-glass": "rgba(28, 28, 31, 0.72)",
+  "--border": "#38383c",
+  "--error": "#f2998d",
+  "--tree-ground": "#26262a",
   "--tree-pine": "#6fa184",
 } as const;
 
@@ -72,7 +73,6 @@ const OLD_DARK = [
   "#171513", "#1f1c19", "#27231f", "#2f2a25", "#f1ece6", "#ab9f94",
   "#0e1a13", "#3b3024", "#6b5641", "#c9a072", "#3a342e", "#ff8a8f",
   "#d9b98f", "rgba(241, 236, 230", "rgba(39, 35, 31", "rgba(31, 28, 25",
-  "rgba(255, 255, 255, 0.12)",
   // the gilded-nocturne night that the atelier look replaced on Dec 11
   "#0d0b0a", "#1a1613", "#f5c451", "#d4b878", "rgba(255, 245, 212", "rgba(42, 36, 32",
 ];
@@ -178,6 +178,20 @@ test("dark text and UI contrast meets WCAG AA", () => {
     expect(contrast(wood400, surface)).toBeGreaterThanOrEqual(3);
   }
   expect(contrast(ink, wood100)).toBeGreaterThanOrEqual(4.5);
+  // Two background levels: elevated surfaces sit lighter than the base, raised controls lighter again.
+  expect(hexLum(DARK["--color-surface"])).toBeGreaterThan(hexLum(DARK["--color-canvas"]));
+  expect(hexLum(DARK["--color-surface-raised"])).toBeGreaterThan(hexLum(DARK["--color-surface"]));
+  // Three text levels, all readable on the base and the elevated level; the page is neutral, not olive.
+  for (const surface of [DARK["--color-canvas"], DARK["--color-surface"], DARK["--color-surface-raised"]]) {
+    expect(contrast(DARK["--color-ink-tertiary"], surface)).toBeGreaterThanOrEqual(4.5);
+  }
+  expect(contrast(DARK["--color-ink-tertiary"], DARK["--color-canvas"])).toBeLessThan(contrast(muted, DARK["--color-canvas"]));
+  for (const base of [DARK["--color-canvas"], DARK["--color-surface"], DARK["--color-surface-raised"]]) {
+    const channels = [1, 3, 5].map((i) => Number.parseInt(base.slice(i, i + 2), 16));
+    expect(Math.max(...channels) - Math.min(...channels)).toBeLessThanOrEqual(6);
+  }
+  // Lapis fill keeps white text readable and stands off the elevated surface (non-text 3:1).
+  expect(contrast(DARK["--color-accent"], DARK["--color-surface"])).toBeGreaterThanOrEqual(3);
   expect(contrast(onAccent, DARK["--color-accent"])).toBeGreaterThanOrEqual(4.5);
   expect(contrast(onAccent, DARK["--color-accent-hover"])).toBeGreaterThanOrEqual(4.5);
   expect(contrast(onAccent, DARK["--color-accent-pressed"])).toBeGreaterThanOrEqual(4.5);

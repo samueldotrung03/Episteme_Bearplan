@@ -158,7 +158,7 @@ def test_weekly_assignment_movement_completion_and_recovery(browser, evidence, t
         page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Week", exact=True).click()
         page.locator(".wk-board button.wk-day-label").filter(has_text=re.compile(r"^Tue\b")).click()
         expect(page.locator(".wk-board .wk-task:visible")).to_have_count(1)
-        expect(page.locator(".wk-board .wk-day:visible")).to_have_count(7)
+        expect(page.locator(".wk-board .wk-day:visible")).to_have_count(5)  # 1024px: five days around the selected one
         expect(page.locator(".wk-board .wk-day.is-selected")).to_have_count(1)
         assert no_horizontal_overflow(page)
         page.screenshot(path=evidence / "single-day-03-laptop.png", full_page=True)

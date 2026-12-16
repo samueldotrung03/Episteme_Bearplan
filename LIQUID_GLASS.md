@@ -10,10 +10,12 @@
 - **Packages:** `@ui-sdk/core` and `@ui-sdk/react` pinned exactly at
   `0.1.0-beta.13`. `@hugeicons/*` is not installed: no kit component imports it and
   BearPlans uses its own icons.
-- **Tokens and fonts:** BearPlans keeps its own token system in
-  `frontend/src/styles.css` (`:root`, Atelier warm paper, ink, pine accent, gilt dark
-  accent, Geist Variable) and shared glass rules in `frontend/src/glass.css`. The
-  setup skill's lapis/sepia palette and Inter/IM Fell fonts were not added, because
-  BearPlans already defines its canvas, ink, accent and type. Design rules:
-  `.claude/skills/bearplans-product-design`.
+- **Tokens and fonts:** the Atelier tokens (from the 5180 prototype, merged to `main`
+  on 2026-12-15) live in `frontend/src/styles.css` (`:root`): daylight canvas
+  `#fbf8f1`, ink `#1b1a17`, lapis accent `#1f4fb8` with `--color-accent-pale`, sepia
+  `#8b6b4a`, Inter (`@fontsource-variable/inter`) and IM Fell English for notes
+  (`--font-note`). Shared glass rules are in `frontend/src/glass.css`. Product design
+  rules: `.claude/skills/bearplans-product-design`.
+- **Scene:** `frontend/src/AtelierScene.tsx` with `frontend/src/atelier-scene.css`.
+- **Design rules checklist:** `DESIGN_RULES.md` (added 2026-12-15).
 - **Set up:** 2026-12-09.

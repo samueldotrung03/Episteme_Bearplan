@@ -4,6 +4,22 @@ Updated December 15, 2026. Read [AGENTS.md](../AGENTS.md) before resuming.
 Finished work and evidence are in [COMPLETED.md](COMPLETED.md); this file is the
 single current handoff.
 
+## Design rules (Apple HIG) and the user's notes (Dec 15, branch `design-rules`, in progress)
+
+`DESIGN_RULES.md` added (setup skill checklist plus BearPlans rules; the kit's own dialogs are an allowed glass-on-glass exception). Audit: [2026-12-15-design-rules-audit](reviews/2026-12-15-design-rules-audit.md). The user approved all fixes, including visible ones. Done by Sonnet 5.5 agents:
+
+- **Text and contrast:** all font sizes in rem; body text and titles 16 px, meta 13–14 px, nothing under 12 px; darker sepia and muted greys; a `--color-control-edge` for checkbox and field edges.
+- **Touch and focus:** 44 px hit areas on every control (visibly 44 px on phones), 8 px between glass buttons, a focus ring on every control including kit glass buttons.
+- **Phone tab bar:** Feed, Plan, Track, Projects, More (`#more` lists Stats, Assistant, Settings); `viewport-fit=cover` and safe-area padding; Escape closes New task from anywhere; Feed Sync card is a CSS panel (no glass on glass).
+- **User's notes:** "Plan" and "Track" are the big titles (date / task name smaller below); the Stats manual date sits inside the Time box; Forest land is an n×n square (n = max(2, ceil(√trees))) that fits its frame; Week breaks out of the 1080 px column (up to 1680 px) and shows 7 / 5 / 3 / 1 days by width, with Earlier/Later days buttons, and the Plan header aligns with it.
+- **Dark mode to Apple's guidance:** neutral base `#121214`, elevated `#1c1c1f`, raised `#2a2a2e`; three text levels (≥ 7:1); accent `#3c66d4` with accent-ink `#9db8f5`; sepia `#d9bc94`; Forest and sky adjusted; `prefers-contrast: more` and `prefers-reduced-transparency` supported. The in-app System/Light/Dark setting is kept although Apple advises against it.
+- **Checks:** tsc clean, vitest 420 passed / 1 skipped, build passes, kit diff only LICENSE. Browser tests: the first-round run had 10 failures (old sizes, new bottom bar); a full run on the final state is in progress and its failures still need fixing. Not yet re-audited.
+
+### Resume here
+1. Read the latest `tools/check.py` result, fix the browser tests that pin old sizes/layouts (fix the app where behaviour was lost).
+2. Re-run the design-rules audit; look at the dim reorder arrows in dark and the kit glass buttons' contrast.
+3. Local only, never commit: `frontend/vite.swarm.config.ts`.
+
 ## Swarm refinement to match the 5180 prototype (Dec 13–15, Claude + Sonnet 5.5 agents, uncommitted)
 
 The user asked to keep refining the live app until it matches the prototype on port 5180, using many agents and asking only on true obstacles. Five rounds of Sonnet 5.5 agents, each owning separate files in this worktree, with two screenshot audits (1280 and 390, light and dark) between rounds. All on top of `a46e932`, uncommitted.

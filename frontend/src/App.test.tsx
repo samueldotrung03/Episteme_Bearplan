@@ -1250,3 +1250,17 @@ test("reviewing a pending save does not offer the project picker", async () => {
   expect(within(review).queryByRole("combobox", { name: "Project" })).not.toBeInTheDocument();
   expect(within(review).getByText("Math 55")).toBeInTheDocument();
 });
+
+test("Escape closes the New task dialog and keeps the draft", async () => {
+  fakeService([project(MATH, "Math 55", true)], []);
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "Projects" }));
+  const opener = await screen.findByRole("button", { name: "+ Add task" });
+  await user.click(opener);
+  await user.type(screen.getByLabelText("Title"), "Draft by keyboard");
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "New task" })).not.toBeInTheDocument());
+  await user.click(screen.getByRole("button", { name: "Continue task draft" }));
+  expect(await screen.findByLabelText("Title")).toHaveValue("Draft by keyboard");
+});

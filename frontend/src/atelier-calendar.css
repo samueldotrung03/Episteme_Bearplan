@@ -31,21 +31,21 @@ dialog.atelier-calendar {
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .atelier-calendar {
-    --stats-state-selected: rgba(239, 233, 220, 0.12);
+    --stats-state-selected: rgba(255, 255, 255, 0.12);
   }
 }
 
 :root[data-theme="dark"] .atelier-calendar {
-  --stats-state-selected: rgba(239, 233, 220, 0.12);
+  --stats-state-selected: rgba(255, 255, 255, 0.12);
 }
 
 .atelier-calendar::backdrop {
   background: rgba(27, 26, 23, 0.28);
 }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .atelier-calendar::backdrop { background: rgb(13 11 10 / 55%); }
+  :root:not([data-theme="light"]) .atelier-calendar::backdrop { background: rgb(0 0 0 / 60%); }
 }
-:root[data-theme="dark"] .atelier-calendar::backdrop { background: rgb(13 11 10 / 55%); }
+:root[data-theme="dark"] .atelier-calendar::backdrop { background: rgb(0 0 0 / 60%); }
 
 .atelier-calendar-head {
   display: flex;
@@ -57,7 +57,7 @@ dialog.atelier-calendar {
 .atelier-calendar-head h3 {
   margin: 0;
   min-width: 0;
-  font-size: 16px;
+  font-size: 1rem;
   font-weight: 500;
   text-align: center;
 }
@@ -68,7 +68,7 @@ dialog.atelier-calendar {
   gap: var(--space-1);
   margin-top: var(--space-3);
   color: var(--color-ink);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 500;
 }
 
@@ -80,14 +80,14 @@ dialog.atelier-calendar {
   background: var(--color-surface-raised);
   color: var(--color-ink);
   font: inherit;
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 400;
 }
 
 .atelier-calendar-error {
   margin: 0;
   color: var(--error, #a4262c);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 400;
 }
 
@@ -114,7 +114,7 @@ dialog.atelier-calendar {
 
 .atelier-calendar-table th {
   color: var(--color-ink-muted);
-  font-size: 12px;
+  font-size: 0.8125rem;
   font-weight: 500;
   line-height: 1.2;
 }
@@ -131,7 +131,7 @@ dialog.atelier-calendar {
   background: transparent;
   color: var(--color-ink);
   font: inherit;
-  font-size: 12px;
+  font-size: 0.8125rem;
   line-height: 1.2;
 }
 

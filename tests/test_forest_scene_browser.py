@@ -4,6 +4,7 @@ Disposable sqlite only. BEARPLANS_FRONTEND_DIST can point at an isolated build.
 """
 from __future__ import annotations
 
+import math
 import re
 import threading
 import time
@@ -26,8 +27,6 @@ pytestmark = [
     pytest.mark.e2e,
     pytest.mark.skipif(not (frontend_dist() / "index.html").is_file(), reason="frontend not built"),
 ]
-
-COLUMNS = 4
 
 
 def _plant(timer, clock, task, stamp, species, minutes, seconds, early) -> None:
@@ -120,24 +119,32 @@ def _scroll_state(page):
 def _assert_ground(page, plots, count: int) -> None:
     assert len(plots) == count
     ordered = sorted(plots, key=lambda plot: plot["slot"])
+    # The land is a square n x n grid sized to the trees: n = max(2, ceil(sqrt(trees))).
+    grid = max(2, math.ceil(math.sqrt(count)))
     assert [plot["slot"] for plot in ordered] == list(range(count))
     for plot in ordered:
-        assert plot["x"] == plot["slot"] % COLUMNS
-        assert plot["z"] == plot["slot"] // COLUMNS
+        assert plot["x"] == plot["slot"] % grid
+        assert plot["z"] == plot["slot"] // grid
         assert plot["y"] == {"seedling": 1, "sapling": 2, "mature": 3}[plot["label"].rsplit(" ", 1)[-1]]
-        assert plot["width"] >= 72 and plot["height"] >= 72, plot
+        assert plot["width"] >= 48 and plot["height"] >= 48, plot
     depths = [plot["x"] + plot["z"] for plot in plots]
     assert depths == sorted(depths)
-    # The plot scrolls inside its frame. It does not shrink trees to fit the page.
-    scale = page.evaluate(
+    # The land fits its frame without scrolling. Only when a tree would draw under ~48px wide
+    # (a big forest) does the frame scroll instead of shrinking further.
+    fit = page.evaluate(
         """() => {
           const scene = document.querySelector(".forest-scene");
           const frame = document.querySelector(".forest-scene-frame");
-          const min = parseFloat(getComputedStyle(frame).getPropertyValue("--forest-scene-width"));
-          return { width: scene.getBoundingClientRect().width, min };
+          const units = parseFloat(getComputedStyle(frame).getPropertyValue("--forest-scene-width"));
+          return {
+            width: scene.getBoundingClientRect().width, units,
+            scrolls: frame.scrollWidth > frame.clientWidth + 1 || frame.scrollHeight > frame.clientHeight + 1,
+          };
         }"""
     )
-    assert scale["width"] + 1 >= scale["min"], scale
+    assert fit["width"] + 1 >= fit["units"] * 0.25, fit
+    if fit["width"] > fit["units"] * 0.25 + 1:
+        assert not fit["scrolls"], fit
 
 
 def test_six_trees_share_one_plot_and_a_new_session_appends(browser, evidence, tmp_path):
@@ -275,7 +282,7 @@ def test_six_trees_share_one_plot_and_a_new_session_appends(browser, evidence, t
         kept = next(plot for plot in after if plot["slot"] == 0)
         added = next(plot for plot in after if plot["slot"] == 6)
         assert (kept["x"], kept["z"]) == (first["x"], first["z"]) == (0, 0)
-        assert (added["x"], added["z"]) == (2, 1)
+        assert (added["x"], added["z"]) == (0, 2)  # 3 x 3 land, row-major
         expect(forest.get_by_role("button", name=re.compile(r"^New clearing, Pine"))).to_be_visible()
         expect(forest.locator(".forest-ledger")).to_have_count(0)
 

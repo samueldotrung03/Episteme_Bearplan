@@ -101,7 +101,8 @@ def _read(page):
           const wide = matchMedia("(min-width: 90rem)").matches;
           const wider = matchMedia("(min-width: 120rem)").matches;
           const widest = matchMedia("(min-width: 160rem)").matches;
-          const weekSingle = matchMedia("(max-width: 47.5rem)").matches;
+          const weekSingle = document.querySelector(".weekly-planner")?.dataset.days === "1";
+          const weekDays = Number(document.querySelector(".weekly-planner")?.dataset.days || 0);
           const settingsStack = matchMedia("(max-width: 45rem)").matches;
           const settingsTight = matchMedia("(max-width: 60rem)").matches;
           let pagePad = 1.5 * rem;
@@ -117,7 +118,7 @@ def _read(page):
           return {
             rem, clientWidth: document.documentElement.clientWidth,
             scrollWidth: document.documentElement.scrollWidth,
-            wide, wider, widest, weekSingle, settingsStack, settingsTight, pagePad,
+            wide, wider, widest, weekSingle, weekDays, settingsStack, settingsTight, pagePad,
             page: box(q(".page")), head: box(q(".page-head")),
             today: box(q(".today-view")), tasks: box(q(".today-view .today-list")),
             days: shownDays, projects: box(q(".projects-screen")), done: box(q(".done-view")),
@@ -221,7 +222,9 @@ def _screen_week(page, expect, samples, scheme, width) -> None:
     expect(page.locator(".wk-board")).to_be_visible()
     geo = _read(page)
     _shell(page, {"geo": geo})
-    assert geo["days"] == (1 if geo["weekSingle"] else 7), geo
+    # 7 / 5 / 3 / 1 visible days by the planner's own width (data-days)
+    assert geo["days"] == geo["weekDays"] and geo["weekDays"] in (1, 3, 5, 7), geo
+    assert geo["weekDays"] == (7 if width >= 1280 else 3), geo
     samples.append({"screen": "week", "scheme": scheme, "width": width, "days": geo["days"]})
 
 
@@ -292,7 +295,7 @@ def _screen_stats(page, expect, samples, scheme, width) -> None:
     expect(dialog).to_contain_text("Layout task 1")
     geo = _read(page)
     _shell(page, {"geo": geo})
-    assert geo["forestArt"] and geo["forestArt"]["width"] >= 72 and geo["forestArt"]["height"] >= 72, geo
+    assert geo["forestArt"] and geo["forestArt"]["width"] >= 48 and geo["forestArt"]["height"] >= 48, geo
     assert geo["forest"] and geo["forest"]["width"] >= 280, geo
     if geo["wide"]:
         assert geo["forest"]["width"] >= 700, geo

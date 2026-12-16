@@ -8,10 +8,10 @@ from tests.test_e2e_browser import browser, playwright_sync
 pytestmark = pytest.mark.e2e
 
 DARK = {
-    "canvas": "#16140f",
-    "ink": "#efe9dc",
-    "accent": "#3d68d6",
-    "wood": "#c7a67f",
+    "canvas": "#121214",
+    "ink": "#f2f1ee",
+    "accent": "#3c66d4",
+    "wood": "#d9bc94",
 }
 LIGHT = {
     "canvas": "#fbf8f1",
@@ -55,7 +55,7 @@ def test_appearance_dark_and_system_dark_use_atelier_tokens(browser, tmp_path):
         assert found["theme"] == "dark"
         for key, value in DARK.items():
             assert found[key] == value, key
-        expect(page.locator("body")).to_have_css("background-color", "rgb(22, 20, 15)")
+        expect(page.locator("body")).to_have_css("background-color", "rgb(18, 18, 20)")
         page.goto(service.url + "/#settings/appearance")
         dark_radio = page.get_by_role("radio", name="Dark")
         expect(dark_radio).to_be_checked()

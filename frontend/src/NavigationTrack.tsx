@@ -18,8 +18,14 @@ export function NavigationTrack({ current, children }: { current: string | null;
     lens.current.style.left = left + "px";
     lens.current.style.width = width + "px";
   }
+  // Tabs hidden by the layout (the phone bar drops Stats and Assistant for More; wide screens drop More).
+  const shown = (tab: HTMLAnchorElement) => getComputedStyle(tab).display !== "none";
+  function tabs(root: ParentNode | null) {
+    return Array.from(root?.querySelectorAll<HTMLAnchorElement>('a[href]') ?? []).filter(shown);
+  }
   function align() {
-    const tab = track.current?.querySelector<HTMLAnchorElement>('[aria-current="page"]');
+    const tab = tabs(track.current).find(link => link.getAttribute("aria-current") === "page");
+    if (lens.current) lens.current.hidden = !tab;
     if (tab) position(tab.offsetLeft, tab.offsetWidth);
   }
   useLayoutEffect(() => {
@@ -44,10 +50,10 @@ export function NavigationTrack({ current, children }: { current: string | null;
     drag.moved = true;
     const bar = e.currentTarget;
     bar.dataset.dragging = "";
-    const tabs = bar.querySelectorAll<HTMLAnchorElement>('a[href]');
-    const last = tabs[tabs.length - 1];
+    const visible = tabs(bar);
+    const last = visible[visible.length - 1];
     const left = e.clientX - bar.getBoundingClientRect().left - bar.clientLeft - drag.offset;
-    position(Math.max(tabs[0].offsetLeft, Math.min(left, last.offsetLeft + last.offsetWidth - drag.width)), drag.width);
+    position(Math.max(visible[0].offsetLeft, Math.min(left, last.offsetLeft + last.offsetWidth - drag.width)), drag.width);
   }
   function finish(e: PointerEvent<HTMLDivElement>, cancelled = false) {
     const drag = gesture.current;
@@ -64,18 +70,18 @@ export function NavigationTrack({ current, children }: { current: string | null;
     } else align();
   }
   function keyboard(e: KeyboardEvent<HTMLDivElement>) {
-    const tabs = Array.from(e.currentTarget.querySelectorAll<HTMLAnchorElement>('a[href]'));
-    const index = tabs.indexOf(e.target as HTMLAnchorElement);
+    const links = tabs(e.currentTarget);
+    const index = links.indexOf(e.target as HTMLAnchorElement);
     if (index < 0) return;
     const destinations: Record<string, number> = {
-      ArrowRight: (index + 1) % tabs.length, ArrowLeft: (index + tabs.length - 1) % tabs.length,
-      Home: 0, End: tabs.length - 1,
+      ArrowRight: (index + 1) % links.length, ArrowLeft: (index + links.length - 1) % links.length,
+      Home: 0, End: links.length - 1,
     };
     const next = destinations[e.key];
     if (next === undefined) return;
     e.preventDefault();
-    tabs[next].focus();
-    tabs[next].click();
+    links[next].focus();
+    links[next].click();
   }
   return <div ref={track} className="main-navigation-track"
     onPointerDown={begin} onPointerMove={move} onPointerUp={finish}

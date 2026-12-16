@@ -6,7 +6,8 @@
 .page {
   --page-inline: 24px;
   max-width: 1080px;
-  padding: 0 var(--page-inline) 32px;
+  /* viewport-fit=cover: keep the page out of the notch and the home indicator. */
+  padding: env(safe-area-inset-top) max(var(--page-inline), env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) max(var(--page-inline), env(safe-area-inset-left));
 }
 
 /* Top bar: edge to edge like the prototype's (brand at the left edge, gear at the right), no band of
@@ -30,7 +31,7 @@
   box-shadow: none;
 }
 .page-head .app-brand { justify-self: start; }
-.page-head .app-brand h1 { font-size: 17px; font-weight: 600; line-height: 1.5; letter-spacing: -0.01em; }
+.page-head .app-brand h1 { font-size: 1.0625rem; font-weight: 600; line-height: 1.5; letter-spacing: -0.01em; }
 /* The prototype's brand is the word alone. */
 .page-head .app-brand-mark { display: none; }
 /* The nav landmark spans the middle and right columns on a subgrid: sections centred on the
@@ -38,14 +39,16 @@
 .page-head .main-navigation { grid-column: 2 / 4; display: grid; grid-template-columns: subgrid; align-items: center; gap: 16px; }
 .page-head .main-navigation-track { justify-self: center; }
 .page-head .main-navigation .settings-entry { justify-self: end; margin-left: 0; }
-.page-head .main-navigation-tab { min-width: 0; padding: 0 14px; color: light-dark(#737373, #a3a3a3); }
-.page-head .main-navigation-tab:hover, .page-head .main-navigation-tab[aria-current="page"] { color: light-dark(#171717, #fff); }
+.page-head .main-navigation-tab { min-width: 0; padding: 0 14px; color: var(--color-ink-muted); }
+.page-head .main-navigation-tab:hover, .page-head .main-navigation-tab[aria-current="page"] { color: var(--color-ink); }
+/* Desktop tabs are drawn 32 px tall; a transparent strip above and below makes each one a 44 px target. */
+.page-head .main-navigation-tab::after { content: ""; position: absolute; inset-inline: 0; inset-block: min(0px, calc((100% - 44px) / 2)); }
 /* The gear: the prototype's 14px gear, not the sliders. */
 .settings-entry .icon-settings { --icon: url("./assets/atelier/gear.svg"); width: 14px; height: 14px; --icon-size: 14px; }
 
 /* Phones: the sections move to a bar at the bottom of the screen; the gear stays at the top. */
 @media (max-width: 640px) {
-  .page { --page-inline: 16px; padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+  .page { --page-inline: 16px; padding-bottom: calc(112px + env(safe-area-inset-bottom)); }
   :root .page-head { grid-template-columns: 1fr auto; padding: 10px 16px; margin-bottom: 4px; }
   .page-head .main-navigation { grid-column: 2; grid-template-columns: auto; }
   .page-head .main-navigation-track {
@@ -55,7 +58,7 @@
     right: 0;
     bottom: calc(10px + env(safe-area-inset-bottom));
     width: fit-content;
-    max-width: calc(100vw - 24px);
+    max-width: calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right));
     margin-inline: auto;
   }
   .page::after {
@@ -65,13 +68,44 @@
     left: 0;
     right: 0;
     bottom: 0;
-    height: calc(66px + env(safe-area-inset-bottom));
+    height: calc(82px + env(safe-area-inset-bottom));
     pointer-events: none;
     background: linear-gradient(to top, var(--color-canvas) 55%, transparent);
   }
-  /* The kit's small tabs: 28px pills, 12px type. */
-  .page-head .main-navigation-tab { height: 28px; min-height: 28px; padding: 0 8px; font-size: 12px; }
+  /* Five tabs, each at least 44px tall: Stats and Assistant live under More. */
+  .page-head .main-navigation-tab { height: 44px; min-height: 44px; padding: 0 12px; font-size: 0.875rem; }
+  .page-head .main-navigation-tab.nav-wide-only { display: none; }
 }
+/* Wide screens list every section, so the phone bar's More tab is not shown. */
+@media (min-width: 641px) {
+  .page-head .main-navigation-tab.nav-phone-only { display: none; }
+}
+
+/* More: the sections that do not fit the phone bar, as a list of links. */
+.more-screen { max-width: 560px; }
+.more-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.more-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 0 16px;
+  border: 1px solid color-mix(in srgb, var(--color-ink) 14%, transparent);
+  border-radius: 16px;
+  background: light-dark(rgb(251 248 241 / .82), rgb(255 255 255 / .07));
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  backdrop-filter: blur(14px) saturate(1.2);
+  color: var(--color-ink);
+  font-size: 1rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+.more-link:hover { border-color: color-mix(in srgb, var(--color-accent-ink) 35%, transparent); }
+.more-link .more-label { flex: 1; }
+.more-link .icon-stats { --icon: url("./assets/atelier/tree.svg"); }
+.more-link .icon-assistant { --icon: url("./assets/atelier/sparkle-assistant.svg"); }
+.more-link .icon-gear { --icon: url("./assets/atelier/gear.svg"); }
+.more-link .icon-more-chevron { --icon: url("./assets/atelier/chevron-right.svg"); --icon-size: 8px; width: 12px; height: 12px; color: var(--color-ink-muted); }
 
 /* The live focus bar, pinned just under the top of the window while you scroll */
 .live-wrap { position: sticky; top: 8px; z-index: 30; display: flex; justify-content: center; padding: 0 0 8px; pointer-events: none; }
@@ -97,12 +131,12 @@
 .live-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--color-accent-ink); animation: live-breathe 2.4s ease-in-out infinite; }
 .live-bar.is-paused .live-dot, .live-bar.is-review .live-dot { background: var(--color-sepia); animation: none; }
 @keyframes live-breathe { 50% { opacity: 0.35; transform: scale(0.8); } }
-.live-state { flex: none; font-size: 12px; font-weight: 600; color: var(--color-accent-ink); }
+.live-state { flex: none; font-size: 0.8125rem; font-weight: 600; color: var(--color-accent-ink); }
 .live-bar.is-paused .live-state, .live-bar.is-review .live-state { color: var(--color-sepia); }
 .live-task { display: grid; flex: 1; min-width: 0; line-height: 1.25; }
-.live-title { overflow: hidden; font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.live-course { overflow: hidden; font-size: 12px; color: var(--color-ink-muted); text-overflow: ellipsis; white-space: nowrap; }
-.live-time { flex: none; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.live-title { overflow: hidden; font-size: 0.875rem; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.live-course { overflow: hidden; font-size: 0.8125rem; color: var(--color-ink-muted); text-overflow: ellipsis; white-space: nowrap; }
+.live-time { flex: none; font-size: 1rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .live-bar .icon-pause { --icon: url("./assets/atelier/pause.svg"); }
 .live-bar .icon-play { --icon: url("./assets/atelier/play.svg"); }
 .live-bar.is-leaving { overflow: hidden; animation: none; }
@@ -126,3 +160,21 @@
    never reached by Tab, so they never show a ring. */
 :root :is(h1, h2, h3, h4, h5, h6)[tabindex="-1"]:focus,
 :root :is(h1, h2, h3, h4, h5, h6)[tabindex="-1"]:focus-visible { outline: none; }
+
+/* Plan › Week breaks out of the page column on wide windows: up to 1680px, 32px from the window's
+   edges. The header above stays in the column. The planner measures its own width to pick 7, 5, 3 or
+   1 day (WeeklyPlanner). 100vw includes a classic scrollbar, so the margin is symmetric either way. */
+@media (min-width: 1200px) {
+  .plan-workspace {
+    width: min(calc(100vw - 64px), 1680px);
+    margin-inline: calc(50% - min(calc(50vw - 32px), 840px));
+  }
+}
+
+/* The Plan header takes the Week board's edges when Week is shown (same width and centring as .plan-workspace). */
+@media (min-width: 1200px) {
+  :root .plan-page-header[data-board="week"] {
+    width: min(calc(100vw - 64px), 1680px);
+    margin-inline: calc(50% - min(calc(50vw - 32px), 840px));
+  }
+}

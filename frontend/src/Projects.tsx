@@ -631,6 +631,19 @@ function TextForm({
  */
 export function TaskCaptureDialog({ projectId, open, onKeep, children }: { projectId: string; open: boolean; onKeep: () => void; children: ReactNode }) {
   const body = useRef<HTMLDivElement>(null);
+  // The dialog closes on Escape itself while focus is inside it; when focus has slipped to the page
+  // behind (after a click on the backdrop edge, say) Escape still closes it and keeps the draft.
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (event.target instanceof Node && body.current?.closest("[role=dialog]")?.contains(event.target)) return;
+      if (body.current?.querySelector('[data-busy="true"]')) return;
+      onKeep();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onKeep]);
   return <GlassDialog open={open} onOpenChange={(next) => {
     if (next) return;
     if (body.current?.querySelector('[data-busy="true"]')) return;

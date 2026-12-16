@@ -42,7 +42,7 @@ def _visible_days(page):
     )
 
 
-@pytest.mark.parametrize("width,theme,days", [(640, "light", 1), (800, "light", 7), (1440, "dark", 7)])
+@pytest.mark.parametrize("width,theme,days", [(390, "light", 1), (640, "light", 3), (800, "light", 3), (1024, "light", 5), (1440, "dark", 7)])
 def test_week_overview_shows_all_days_when_expanded(browser, evidence, tmp_path, width, theme, days):
     service = Service(tmp_path / f"week-overview-{width}-{theme}", free_port()).start()
     page = browser.new_page(viewport={"width": width, "height": 1000}, color_scheme=theme, locale="en-US")
@@ -56,6 +56,17 @@ def test_week_overview_shows_all_days_when_expanded(browser, evidence, tmp_path,
             page.get_by_role("tablist", name="Selected day").get_by_role("tab", name=re.compile("Wed")).click()
             expect(page.locator(".wk-board .wk-task:visible")).to_have_count(1)
             expect(page.locator(".wk-board .wk-task:visible")).to_contain_text("Wednesday draft")
+        elif days < 7:
+            # Five or three days: a span around today, stepped with Earlier / Later days.
+            expect(page.get_by_role("tablist", name="Selected day")).to_be_hidden()
+            expect(page.get_by_role("button", name="Earlier days", exact=True)).to_be_visible()
+            later = page.get_by_role("button", name="Later days", exact=True)
+            for _ in range(3):
+                if later.is_enabled():
+                    later.click()
+            expect(later).to_be_disabled()
+            assert _visible_days(page) == days
+            expect(day_column(page, friday)).to_be_visible()
         else:
             expect(page.get_by_role("tablist", name="Selected day")).to_be_hidden()
             board = page.locator(".wk-board")
@@ -79,7 +90,7 @@ def test_week_overview_shows_all_days_when_expanded(browser, evidence, tmp_path,
 
 def test_expanded_week_drag_move_and_reorder(browser, evidence, tmp_path):
     service = Service(tmp_path / "week-overview-drag", free_port()).start()
-    page = browser.new_page(viewport={"width": 800, "height": 1100}, locale="en-US")
+    page = browser.new_page(viewport={"width": 1440, "height": 1100}, locale="en-US")
     try:
         monday, wednesday, friday = _seed(service)
         _open_week(page, service.url)
@@ -93,7 +104,7 @@ def test_expanded_week_drag_move_and_reorder(browser, evidence, tmp_path):
         expect(handle(page, "Wednesday draft", monday)).to_be_visible()
         expect(day_column(page, wednesday).get_by_text("Wednesday draft", exact=True)).to_have_count(0)
         assert no_horizontal_overflow(page)
-        page.screenshot(path=str(evidence / "week-overview-drag-800.png"), full_page=True)
+        page.screenshot(path=str(evidence / "week-overview-drag-1440.png"), full_page=True)
 
         page.set_viewport_size({"width": 1440, "height": 1000})
         column = day_column(page, friday)

@@ -4,7 +4,7 @@
    later slices reuse them. */
 
 /* ---- Shared prototype pieces ---- */
-.crumb { margin: 0; font-size: 13px; color: var(--color-ink-muted); }
+.crumb { margin: 0; font-size: 0.8125rem; color: var(--color-ink-muted); }
 .panel {
   padding: 16px;
   border: 1px solid light-dark(var(--color-line), rgb(255 255 255 / 0.12));
@@ -16,12 +16,12 @@
 :root[data-theme="light"] .panel { -webkit-backdrop-filter: none; backdrop-filter: none; }
 @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) .panel { -webkit-backdrop-filter: none; backdrop-filter: none; } }
 .panel + .panel { margin-top: 12px; }
-.panel h2 { margin: 0 0 8px; font-size: 15px; font-weight: 600; letter-spacing: 0; }
+.panel h2 { margin: 0 0 8px; font-size: 1rem; font-weight: 600; letter-spacing: 0; }
 .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
 .panel-head h2 { margin: 0; }
-.panel .muted { margin: 0; font-size: 14px; color: var(--color-ink-muted); }
-.note { margin: 0; font-family: var(--font-note); font-style: italic; font-size: 15px; color: var(--color-sepia); }
-.error-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 0; font-size: 14px; }
+.panel .muted { margin: 0; font-size: 0.875rem; color: var(--color-ink-muted); }
+.note { margin: 0; font-family: var(--font-note); font-style: italic; font-size: 1rem; color: var(--color-sepia); }
+.error-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 0; font-size: 0.875rem; }
 .text-link { padding: 0; border: 0; background: none; color: var(--color-accent-ink); font: inherit; font-weight: 500; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 2px; cursor: pointer; }
 .text-link:hover:not(:disabled) { text-decoration-color: currentColor; }
 .text-link:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; border-radius: 4px; }
@@ -30,8 +30,8 @@
 
 .row { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 8px 0; }
 .row-main { flex: 1; min-width: 0; }
-.row-title { font-size: 15px; font-weight: 500; overflow-wrap: anywhere; }
-.row-meta { margin-top: 2px; font-size: 13px; color: var(--color-ink-muted); }
+.row-title { font-size: 1rem; font-weight: 500; overflow-wrap: anywhere; }
+.row-meta { margin-top: 2px; font-size: 0.8125rem; color: var(--color-ink-muted); }
 .row.is-done .row-title { font-weight: 400; color: var(--color-ink-muted); text-decoration: line-through; }
 .row-actions { display: flex; flex-shrink: 0; align-items: center; gap: 8px; }
 
@@ -43,7 +43,7 @@
   width: 22px;
   height: 22px;
   margin: 1px 0 0;
-  border: 1.5px solid light-dark(rgb(27 26 23 / 0.28), rgb(239 233 220 / 0.32));
+  border: 1.5px solid light-dark(rgb(27 26 23 / 0.28), rgb(255 255 255 / 0.5));
   border-radius: 7px;
   background: light-dark(rgb(255 255 255 / 0.7), rgb(255 255 255 / 0.06));
   appearance: none;
@@ -73,7 +73,7 @@
 :root .plan-page-header .plan-context-heading {
   margin: 2px 0 0;
   overflow: visible;
-  font-size: 40px;
+  font-size: 2.5rem;
   font-weight: 600;
   line-height: 1.1;
   letter-spacing: -0.025em;
@@ -81,12 +81,14 @@
   text-overflow: clip;
   overflow-wrap: break-word;
 }
-:root .plan-page-header .plan-context-heading time { margin: 0; font: inherit; color: inherit; }
-.plan-heading-block .sub { margin: 4px 0 0; font-size: 14px; color: var(--color-ink-muted); }
+:root .plan-page-header .plan-context-heading:focus { outline: none; }
+:root .plan-page-header .plan-context { margin: 6px 0 0; font-size: 1.125rem; font-weight: 600; color: var(--color-ink); }
+:root .plan-page-header .plan-context time, :root .plan-page-header .plan-context .week-range { margin: 0; font: inherit; color: inherit; }
+.plan-heading-block .sub { margin: 2px 0 0; font-size: 0.875rem; color: var(--color-ink-muted); }
 :root .plan-page-header .plan-navigation {
   grid-area: nav;
   display: flex;
-  flex-direction: row-reverse;
+  flex-direction: row;
   align-items: center;
   gap: 8px;
   padding-top: 21px;
@@ -99,8 +101,8 @@
   /* One row under the title, as in the prototype: the view switch and the week navigation side by side. Add task, which the
      prototype lacks, is a round icon button (its label stays for screen readers) so the row still fits. */
   :root .plan-page-header .plan-header-grid { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "heading heading" "nav week"; gap: 8px; }
-  :root .plan-page-header .plan-context-heading { font-size: 30px; }
-  :root .plan-page-header .plan-navigation { flex-direction: row-reverse; flex-wrap: nowrap; align-items: center; justify-content: flex-start; gap: 8px; padding-top: 4px; }
+  :root .plan-page-header .plan-context-heading { font-size: 1.875rem; }
+  :root .plan-page-header .plan-navigation { flex-direction: row; flex-wrap: nowrap; align-items: center; justify-content: flex-start; gap: 8px; padding-top: 4px; }
   :root .plan-page-header .week-navigation { justify-self: end; min-width: 0; }
   :root .plan-page-header .week-navigation button { padding: 0 8px; min-width: 32px; }
   :root .plan-page-header .week-navigation .icon { width: 16px; height: 16px; }
@@ -124,7 +126,7 @@
 
 .events { display: grid; gap: 4px; }
 .events > li + li { border-top: 0; }
-.event { display: flex; gap: 12px; padding: 6px 0; font-size: 14px; }
+.event { display: flex; gap: 12px; padding: 6px 0; font-size: 0.875rem; }
 .event-time { flex-shrink: 0; width: 112px; color: var(--color-ink-muted); font-variant-numeric: tabular-nums; }
 
 /* The prototype's glass checkbox (kit Checkbox): its label stays for screen readers, hidden on screen,
@@ -134,8 +136,8 @@
 .today-row .plan-check { margin-top: 1px; }
 
 /* The prototype's Today row: a 13 px title over a 12 px meta line (its task-open-title / task-open-meta). */
-.today-row .row-title { padding-top: 1px; font-size: 13px; line-height: 20px; }
-.today-row .row-meta { font-size: 12px; line-height: 18px; margin-top: 0; }
+.today-row .row-title { padding-top: 1px; font-size: 1rem; line-height: 1.5rem; }
+.today-row .row-meta { font-size: 0.8125rem; line-height: 1.125rem; margin-top: 0; }
 .today-row.is-focused .row-title { color: var(--color-ink); }
 .today-row .placement-drag-handle { align-self: center; margin-right: -4px; color: var(--color-ink-muted); cursor: grab; opacity: 0.55; }
 .today-row:hover .placement-drag-handle, .today-row:focus-within .placement-drag-handle { opacity: 1; }
@@ -150,11 +152,11 @@
   background: none;
   color: var(--color-ink-muted);
   font: inherit;
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 500;
   cursor: pointer;
 }
-.panel h2 .panel-disclosure { color: var(--color-ink); font-size: 15px; font-weight: 600; }
+.panel h2 .panel-disclosure { color: var(--color-ink); font-size: 1rem; font-weight: 600; }
 .panel-disclosure .icon { width: 14px; height: 14px; transition: transform var(--dur-control, 200ms) ease-out; }
 .panel-disclosure[aria-expanded="true"] .icon { transform: rotate(90deg); }
 .today-list-completed { margin-top: 4px; }
@@ -169,23 +171,23 @@
 /* The kit's GlassCard draws the material (as in the prototype); only the size and padding are ours. */
 :root .streak-card { padding: 20px; }
 .streak-headline { display: grid; gap: 4px; margin: 0; }
-.streak-number { font-size: 34px; font-weight: 600; line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-.streak-label { font-size: 14px; color: var(--color-ink-muted); }
-.streak-card .muted { margin: 0; font-size: 14px; color: var(--color-ink-muted); }
+.streak-number { font-size: 2.125rem; font-weight: 600; line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.streak-label { font-size: 0.875rem; color: var(--color-ink-muted); }
+.streak-card .muted { margin: 0; font-size: 0.875rem; color: var(--color-ink-muted); }
 .meter { height: 6px; margin: 14px 0 6px; overflow: hidden; border-radius: 999px; background: light-dark(rgb(31 79 184 / 0.14), rgb(147 173 240 / 0.16)); }
 .meter > span { display: block; height: 100%; border-radius: inherit; background: var(--color-accent); transition: width 500ms ease-out; }
 .days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin: 16px 0 0; padding: 0; list-style: none; text-align: center; }
-.day-name { display: block; font-size: 12px; color: var(--color-ink-muted); }
+.day-name { display: block; font-size: 0.8125rem; color: var(--color-ink-muted); }
 .days .day-dot {
   display: grid;
   place-items: center;
   width: 28px;
   height: 28px;
   margin: 4px auto 0;
-  border: 1px solid light-dark(rgb(27 26 23 / 0.18), rgb(239 233 220 / 0.22));
+  border: 1px solid light-dark(rgb(27 26 23 / 0.18), rgb(255 255 255 / 0.24));
   border-radius: 50%;
   background: transparent;
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--color-ink-muted);
 }
 .days .day-dot.qualified { border-color: transparent; background: var(--color-accent-pale); color: var(--color-accent-ink); font-weight: 600; }
@@ -195,7 +197,7 @@
 @media (prefers-reduced-motion: reduce) {
   .meter > span, .row-check, .panel-disclosure .icon { transition: none; }
 }
-.row-timer { min-width: 3.5em; font-size: 14px; font-variant-numeric: tabular-nums; text-align: right; color: var(--color-accent-ink); }
+.row-timer { min-width: 3.5em; font-size: 0.875rem; font-variant-numeric: tabular-nums; text-align: right; color: var(--color-accent-ink); }
 
 /* The prototype's Start button is 97 px wide: its play icon is the kit's 16 px, not the 20 px .icon default. */
 .today-row .row-start .icon { width: 16px; height: 16px; }
