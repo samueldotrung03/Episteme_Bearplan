@@ -61,14 +61,18 @@ def test_settings_returns_to_work_and_preserves_countdown(browser, evidence, set
         bcourses_row = pane.get_by_role("link", name=re.compile(r"^bCourses"))
         expect(nav.get_by_role("link", name="Plan")).to_have_attribute("aria-current", "page")
         views = page.get_by_role("navigation", name="Plan views")
-        views.get_by_role("button", name="Projects").click()
+        to_projects = nav.get_by_role("link", name="Projects", exact=True)
+        to_plan = nav.get_by_role("link", name="Plan", exact=True)
+        to_projects.click()
         expect(page.get_by_role("heading", name="Projects", exact=True)).to_be_visible()
-        selected_project = page.get_by_role("button", name="Seminar", exact=True)
+        selected_project = page.get_by_role("heading", name="Seminar", exact=True)
         selected_project.click()
         expect(page.get_by_label(task["title"], exact=True)).to_be_visible()
         page.get_by_role("button", name="+ Add task", exact=True).click()
         page.get_by_label("Title", exact=True).fill("Keep this task draft")
         page.get_by_role("button", name="Keep draft while this page is open").click()
+        expect(page.get_by_role("dialog")).to_have_count(0)
+        to_plan.click()
         views.get_by_role("radio", name="Week").click()
         page.get_by_role("button", name="Next week").click()
         expect(page.get_by_role("button", name="Next week")).to_be_enabled()
@@ -77,7 +81,7 @@ def test_settings_returns_to_work_and_preserves_countdown(browser, evidence, set
         day.click()
         expect(day).to_have_attribute("aria-selected", "true")
 
-        views.get_by_role("button", name="Projects").click()
+        to_projects.click()
         # The closed dialog no longer supplies page height; create scrollable
         # space to exercise returning to a scrolled work view.
         page.evaluate("document.body.style.minHeight = '1800px'")
@@ -93,14 +97,16 @@ def test_settings_returns_to_work_and_preserves_countdown(browser, evidence, set
         back.focus()
         page.keyboard.press("Enter")
         expect(settings).to_be_focused()
-        expect(selected_project).to_have_attribute("aria-current", "true")
+        expect(selected_project).to_be_visible()
         page.get_by_role("button", name="Continue task draft").click()
         expect(page.get_by_label("Title", exact=True)).to_have_value("Keep this task draft")
         page.get_by_role("button", name="Keep draft while this page is open").click()
+        expect(page.get_by_role("dialog")).to_have_count(0)
+        to_plan.click()
         views.get_by_role("radio", name="Week").click()
         expect(page.locator(".week-range")).to_have_text(week)
         expect(day).to_have_attribute("aria-selected", "true")
-        views.get_by_role("button", name="Projects").click()
+        to_projects.click()
 
         page.get_by_role("button", name="Start tracking", exact=True).click()
         page.get_by_label("Duration (minutes)").fill("20")
@@ -126,8 +132,8 @@ def test_settings_returns_to_work_and_preserves_countdown(browser, evidence, set
             expect(heading).to_be_focused()
             expect(page.get_by_role("complementary", name="Active countdown")).to_contain_text("Paused")
             if origin == "Track":
-                sections.get_by_role("link", name=re.compile(r"^bCourses")).click()
-                expect(sections.get_by_role("link", name=re.compile(r"^bCourses"))).to_have_attribute("aria-current", "page")
+                bcourses_row.click()
+                expect(page.locator(".settings-pane-title", has_text="bCourses")).to_be_visible()
                 expect(page.get_by_label("Access token", exact=True)).to_be_visible()
             back.click()
             expect(link).to_have_attribute("aria-current", "page")
@@ -139,7 +145,7 @@ def test_settings_returns_to_work_and_preserves_countdown(browser, evidence, set
             page.set_viewport_size({"width": width, "height": 900})
             settings.click()
             expect(back).to_be_visible()
-            expect(sections.get_by_role("link", name="Connections")).to_have_attribute("aria-current", "page")
+            expect(page.locator(".settings-pane-title", has_text="Connections")).to_be_visible()
             expect(google_row).to_be_visible()
             expect(bcourses_row).to_be_visible()
             assert no_horizontal_overflow(page)
@@ -152,11 +158,13 @@ def test_settings_returns_to_work_and_preserves_countdown(browser, evidence, set
         bcourses_row.click()
         expect(page.get_by_role("heading", name="bCourses", exact=True)).to_be_focused()
         assert page.evaluate("location.hash") == "#settings/bcourses"
-        sections.get_by_role("link", name="Connections").click()
+        # Choosing Connections again goes back to the list (replacing history); tabs need a wider screen.
+        page.set_viewport_size({"width": 800, "height": 900})
+        sections.get_by_role("radio", name="Connections").click()
         google_row.click()
         expect(page.get_by_role("region", name="Google Calendar")).to_be_visible()
         expect(page.get_by_role("heading", name="Google Calendar", exact=True)).to_be_focused()
-        expect(sections.get_by_role("link", name=re.compile(r"^Google Calendar"))).to_have_attribute("aria-current", "page")
+        expect(page.locator(".settings-pane-title", has_text="Google Calendar")).to_be_visible()
         # Switching panes replaces the history entry, so Back still returns to the origin screen.
         page.go_back()
         expect(nav.get_by_role("link", name="Assistant")).to_have_attribute("aria-current", "page")
@@ -165,7 +173,6 @@ def test_settings_returns_to_work_and_preserves_countdown(browser, evidence, set
         for target, title in (("#settings/assistant", "Assistant"), ("#settings/data", "Data"), ("#settings/bcourses", "bCourses")):
             page.goto(settings_url + "/" + target)
             expect(page.locator(".settings-pane-title", has_text=title)).to_be_visible()
-            expect(sections.get_by_role("link", name=re.compile("^" + title))).to_have_attribute("aria-current", "page")
 
         direct = context.new_page()
         direct.goto(settings_url + "/#settings")
@@ -271,7 +278,9 @@ def test_credential_forms_retry_and_clear_transient_input(browser, settings_url,
         modal.get_by_role("button", name="Cancel").click()
         assert token_requests == ["PUT", "PUT", "PUT", "PUT"]
 
-        page.get_by_role("navigation", name="Settings sections").get_by_role("link", name=re.compile(r"^Google Calendar")).click()
+        # The tabs fold into a list on narrow screens, so open the pane by its address.
+
+        page.evaluate("location.hash = '#google'")
         google = page.get_by_role("button", name="Add sign-in file")
         google.click()
         modal = page.get_by_role("dialog", name="Set up Google sign-in file")
@@ -337,10 +346,18 @@ def test_saved_bcourses_token_check_review_link_and_reviewed_disconnect(browser,
             check_button.click()
             expect(page.get_by_text("Last check rejected", exact=False)).to_be_visible()
             expect(page.locator(".settings-pane").get_by_text("bCourses refused the saved token", exact=True)).to_be_visible()
-            sections = page.get_by_role("navigation", name="Settings sections")
-            expect(sections.get_by_role("link", name=re.compile(r"^bCourses"))).to_contain_text("Token refused")
 
-            # The separate assignment review screen stays one link away.
+            # The Connections row carries the refusal (tabs replace history, so the pane is a hash away).
+            sections = page.get_by_role("navigation", name="Settings sections")
+            page.set_viewport_size({"width": 800, "height": 800})
+            sections.get_by_role("radio", name="Connections").click()
+            page.set_viewport_size({"width": 640, "height": 800})
+            bcourses_row = page.locator(".settings-pane").get_by_role("link", name=re.compile(r"^bCourses"))
+            expect(bcourses_row).to_contain_text("Token refused")
+            bcourses_row.click()
+            expect(page.get_by_role("heading", name="bCourses", exact=True)).to_be_visible()
+
+            # The separate assignment review screen stays one link away (from the bCourses pane).
             page.get_by_role("link", name="Review assignments").click()
             expect(page.get_by_role("region", name="bCourses")).to_be_visible()
             page.go_back()
@@ -402,7 +419,10 @@ def test_settings_layout_and_keyboard_dialog_at_review_sizes(browser, settings_u
         if width >= 1440:
             # The shell uses the page. The 224px list stays; the pane grows past the old 704px.
             assert shell > 960
-            assert sections.evaluate("el => el.getBoundingClientRect().width") == 224
+            # The sections are now tabs beside the title, not a 224px column: they fit inside the shell.
+            tabs = sections.evaluate("el => { const r = el.getBoundingClientRect(); return [r.left, r.right]; }")
+            shell_box = page.locator("section.settings-shell").evaluate("el => { const r = el.getBoundingClientRect(); return [r.left, r.right]; }")
+            assert shell_box[0] <= tabs[0] and tabs[1] <= shell_box[1]
             assert pane.evaluate("el => el.getBoundingClientRect().width") > 704
         else:
             assert shell <= 960
@@ -411,14 +431,14 @@ def test_settings_layout_and_keyboard_dialog_at_review_sizes(browser, settings_u
         assert back.evaluate("el => getComputedStyle(el).outlineWidth") == "2px"
         page.screenshot(path=evidence / f"settings-review-{width}-{theme}.png", full_page=True)
 
-        sections.get_by_role("link", name=re.compile(r"^bCourses")).click()
+        page.evaluate("location.hash = '#settings/bcourses'")
         field = page.get_by_label("Access token", exact=True)
         field.evaluate("el => el.focus({focusVisible: true})")
         assert field.evaluate("el => parseFloat(getComputedStyle(el).outlineWidth)") >= 2
         assert no_horizontal_overflow(page)
         page.screenshot(path=evidence / f"settings-bcourses-{width}-{theme}.png", full_page=True)
 
-        sections.get_by_role("link", name=re.compile(r"^Google Calendar")).click()
+        page.evaluate("location.hash = '#google'")
         trigger = page.get_by_role("button", name="Add sign-in file")
         trigger.focus()
         page.keyboard.press("Enter")
@@ -442,7 +462,10 @@ def test_credential_error_exposes_name_and_description_in_accessibility_tree(bro
     try:
         page.goto(settings_url + "/#settings/bcourses")
         field = page.get_by_label("Access token", exact=True)
+        # The kit's glass field drops input that arrives before it has set itself up, so wait for it.
+        playwright_sync.expect(page.locator(".settings-setup-inline [data-glass-ready]").first).to_be_attached()
         field.fill("synthetic-token")
+        playwright_sync.expect(field).to_have_value("synthetic-token")
         page.get_by_role("button", name="Connect", exact=True).click()
         playwright_sync.expect(field).to_have_accessible_description(re.compile("The previous token was kept."))
         playwright_sync.expect(field).to_be_focused()
@@ -485,7 +508,7 @@ def test_settings_at_actual_chrome_200_percent_zoom(settings_url, tmp_path, evid
             assert no_horizontal_overflow(page)
             page.screenshot(path=evidence / f"settings-200-percent-{theme}.png", full_page=True)
 
-            sections.get_by_role("link", name=re.compile(r"^bCourses")).click()
+            page.evaluate("location.hash = '#settings/bcourses'")
             field = page.get_by_label("Access token", exact=True)
             field.scroll_into_view_if_needed()
             expect(field).to_be_in_viewport()
@@ -493,7 +516,7 @@ def test_settings_at_actual_chrome_200_percent_zoom(settings_url, tmp_path, evid
             assert no_horizontal_overflow(page)
             page.screenshot(path=evidence / f"settings-bcourses-200-percent-{theme}.png", full_page=True)
 
-            sections.get_by_role("link", name=re.compile(r"^Google Calendar")).click()
+            page.evaluate("location.hash = '#google'")
             google = page.get_by_role("button", name="Add sign-in file")
             google.click()
             dialog = page.get_by_role("dialog", name="Set up Google sign-in file")

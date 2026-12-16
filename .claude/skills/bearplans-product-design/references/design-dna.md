@@ -3,28 +3,32 @@
 The source of truth is the code: `frontend/src/styles.css` (Atelier tokens),
 `frontend/src/glass.css` (glass and backdrop), `frontend/src/glassTheme.ts`,
 `appearance.ts` (theme choice) and `motionPreference.ts` (glass motion). This file
-records the values and the decisions behind them as of Dec 9, 2026. If the code
+records the values and the decisions behind them as of Dec 11, 2026 (Atelier look). If the code
 disagrees, the code wins; update this file.
 
 ## Colour tokens
 
 | Token | Light | Dark | Use |
 | --- | --- | --- | --- |
-| `--color-canvas` | `#f3efe9` | `#0d0b0a` | page |
-| `--color-surface` | `#fbf9f6` | `#1a1613` | panels |
-| `--color-surface-raised` | `#ffffff` | `#241c14` | cards, surface glass tint |
-| `--color-surface-sunken` | `#eae4db` | `#2c2318` | wells, progress tracks |
-| `--color-ink` | `#2a2420` | `#fff5d4` | text, ink actions, selected day |
-| `--color-ink-muted` | `#6e645b` | `#d4b878` | secondary text |
-| `--color-ink-inverse` | `#fbf9f6` | `#0d0b0a` | text on ink |
-| `--color-line` / `-strong` | ink 10 % / 18 % | ivory 14 % / 24 % | hairlines |
-| `--color-accent` | `#2f6b4f` pine | `#f5c451` gilt | the one forward action |
-| `--color-on-accent` | `#fbf9f6` | `#0d0b0a` | text on accent |
-| `--color-accent-hover` / `-pressed` | not set | `#f6ca61` / `#ecbd4e` | accent button states |
-| `--color-accent-soft` | not set | gilt 28 % | text selection |
-| `--color-accent-focus` / `-progress` | not set | `#f5c451` | focus ring, progress bars |
-| `--color-wood-100/200/400` | `#f1e6d6` `#e3cfb3` `#b98f63` | `#3f2e16` `#966a1a` `#cc9b3b` | events, history |
+| `--color-canvas` | `#fbf8f1` | `#16140f` | page, under the sky scene |
+| `--color-surface` | `#fdfbf6` | `#1f1c16` | panels |
+| `--color-surface-raised` | `#ffffff` | `#27231c` | cards, surface glass tint |
+| `--color-surface-sunken` | `#efeae0` | `#2d2921` | wells, progress tracks |
+| `--color-ink` | `#1b1a17` | `#efe9dc` | text, ink actions, selected day |
+| `--color-ink-muted` | `#55524b` | `#b8b0a0` | secondary text |
+| `--color-ink-inverse` | `#fbf8f1` | `#16140f` | text on ink |
+| `--color-line` / `-strong` | ink 10 % / 18 % | parchment 12 % / 22 % | hairlines |
+| `--color-accent` | `#1f4fb8` lapis | `#3d68d6` | fill of the one forward action |
+| `--color-on-accent` | `#ffffff` | `#ffffff` | text on accent |
+| `--color-accent-ink` | `#1f4fb8` | `#93adf0` | lapis as text, links, lines |
+| `--color-accent-pale` | `#e6ecf8` | `#222b45` | pale lapis tint |
+| `--color-accent-hover` / `-pressed` | not set | `#3862cc` / `#345cc4` | accent button states |
+| `--color-accent-soft` | not set | lapis 28 % | text selection |
+| `--color-accent-focus` / `-progress` | not set | `#93adf0` | focus ring, progress bars |
+| `--color-sepia` | `#8b6b4a` | `#c7a67f` | sketch, notes |
+| `--color-wood-100/200/400` | `#f3ebe0` `#e2d2bd` `#8b6b4a` | `#2e261c` `#6b5540` `#c7a67f` | events, history |
 | `--color-warning` | `#c98a1b` | `#eec978` | caution |
+| `--tree-pine` | `#2f6b4f` | `#6fa184` | forest pines (not the accent) |
 | `--glass-pill` | `rgba(255,255,255,.62)` | `rgba(255,255,255,.13)` | resting tab pill and lens colour |
 
 ## Scale
@@ -36,8 +40,9 @@ disagrees, the code wins; update this file.
 
 ## Material recipes (in `glass.css`)
 
-- **Ambient backdrop:** two soft radial gradients on `body` (sage left, ochre
-  right) with `background-attachment: fixed`, kept faint.
+- **Scene:** `AtelierScene` (fixed, behind the page): sky gradient, haze, four slow
+  clouds, a sepia sketch masked to empty margin, warm light upper left, grain.
+  `body` paints only the canvas.
 - **Frosted card:** `backdrop-filter: blur(24px) saturate(155%)`, a translucent
   wash, a thin white rim and a soft lifted shadow; `light-dark()` dims the wash and
   rim in dark.
@@ -91,6 +96,9 @@ disagrees, the code wins; update this file.
     them.
 
 ## Decisions the user made (keep unless they change them)
+
+- Dec 11, 2026: the Atelier look replaces warm paper, pine, gilt and Geist ("I want
+  the Atelier — the one that we have been working on since yesterday").
 
 - Glass goes on the live app, not only in a design file.
 - Everything should look like glass, including the resting tab pills, which must not

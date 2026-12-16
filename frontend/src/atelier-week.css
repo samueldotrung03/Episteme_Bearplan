@@ -1,0 +1,305 @@
+/* Plan › Week and Close week from the Atelier prototype (slice 4 of
+   docs/plans/2026-12-11-prototype-becomes-app.md). Imported in main.tsx after atelier-projects.css,
+   so it wins over the old week rules in styles.css and glass.css until slice 9 deletes them.
+   Every class here is new (wk-*): the old week classes carry old rules that flatten kit glass.
+   Shared pieces (.panel, .list, .note, .text-link, .error-line, .row-check) come from atelier-today.css. */
+
+.weekly-planner.wk { margin: 0 0 24px; }
+.wk p { margin: 0; }
+
+/* ---- Status line: open or closed, completion, and the closed week's saved note ---- */
+.wk-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0 0 12px;
+  padding: 10px 12px 10px 16px;
+  border: 1px solid light-dark(var(--color-line), rgb(255 255 255 / 0.12));
+  border-radius: 16px;
+  background: linear-gradient(light-dark(rgb(253 251 246 / 0.72), rgb(255 255 255 / 0.06)), light-dark(rgb(253 251 246 / 0.72), rgb(255 255 255 / 0.06)));
+}
+.wk-badge {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: light-dark(rgb(139 107 74 / 0.1), rgb(199 166 127 / 0.14));
+  color: var(--color-sepia);
+  font-size: 13px;
+  font-weight: 500;
+}
+.wk-badge.is-closed { background: var(--color-wood-100); color: var(--color-ink); }
+.wk-progress-label { flex: 1 1 220px; font-size: 14px; color: var(--color-ink-muted); }
+.wk-progress {
+  flex: 0 1 10rem;
+  width: 10rem;
+  height: 6px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 999px;
+  background: var(--color-accent-pale);
+  -webkit-appearance: none;
+  appearance: none;
+}
+.wk-progress::-webkit-progress-bar { border-radius: 999px; background: var(--color-accent-pale); }
+.wk-progress::-webkit-progress-value { border-radius: 999px; background: var(--color-accent); }
+.wk-progress::-moz-progress-bar { border-radius: 999px; background: var(--color-accent); }
+.wk-status-note { flex: 1 0 100%; font-size: 13px; color: var(--color-ink-muted); }
+.wk-history { margin: 0 0 12px; }
+.wk-history .wk-history-select { width: min(30rem, 100%); }
+.wk-saving { margin: 0 0 8px; font-size: 13px; color: var(--color-ink-muted); }
+.panel.wk-alert { margin: 0 0 12px; }
+.wk-zone { margin-top: 12px; font-size: 12px; color: var(--color-ink-muted); }
+
+/* ---- Seven day columns when the screen has room; one day with a picker below 47.5rem ---- */
+.wk-board {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+  align-items: start;
+}
+.wk-picker { display: none; }
+.wk-day {
+  min-width: 0;
+  min-height: 120px;
+  padding: 12px 10px;
+  border: 1px solid light-dark(var(--color-line), rgb(255 255 255 / 0.12));
+  border-radius: 16px;
+  /* An image, not a colour: kit glass inside takes its tint from the first background-color. */
+  background: linear-gradient(light-dark(rgb(253 251 246 / 0.72), rgb(255 255 255 / 0.06)), light-dark(rgb(253 251 246 / 0.72), rgb(255 255 255 / 0.06)));
+  -webkit-backdrop-filter: blur(24px) saturate(155%);
+  backdrop-filter: blur(24px) saturate(155%);
+  transition: border-color 160ms ease-out, box-shadow 160ms ease-out;
+}
+.wk-day:focus { outline: none; }
+.wk-day:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.wk-day.is-today { border-color: color-mix(in srgb, var(--color-accent) 40%, transparent); box-shadow: inset 0 3px 0 var(--color-accent-pale); }
+.wk-day.is-selected:not(.is-today) { border-color: light-dark(var(--color-line-strong), rgb(255 255 255 / 0.22)); }
+.wk-day-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; min-width: 0; margin: 0 0 6px; font-size: 13px; font-weight: 400; }
+.wk-day-label {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-ink-muted);
+  font: inherit;
+  cursor: pointer;
+}
+.wk-day-label:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
+.wk-day-num { font-size: 18px; font-weight: 600; color: var(--color-ink); font-variant-numeric: tabular-nums; }
+.wk-today-pill { margin-left: auto; padding: 1px 8px; border-radius: 999px; background: var(--color-accent-pale); color: var(--color-accent-ink); font-size: 12px; white-space: nowrap; }
+.wk-day-load { margin: -2px 0 8px; font-size: 12px; color: var(--color-ink-muted); font-variant-numeric: tabular-nums; }
+.wk-empty { font-size: 13px; color: var(--color-ink-muted); }
+.wk-day-note { margin-top: 6px; font-size: 14px; }
+
+/* Seven columns on a medium screen are narrow: a little less padding, so titles keep their words */
+@media (min-width: 47.5625rem) and (max-width: 68rem) {
+  .wk-day { padding: 10px 8px; }
+  .wk-task-title { gap: 6px; }
+}
+
+/* Deadlines first, apart from the planned work */
+.wk-due {
+  display: grid;
+  gap: 4px;
+  margin: 0 0 8px;
+  padding: 0 0 8px;
+  border-bottom: 1px dashed light-dark(var(--color-line-strong), rgb(255 255 255 / 0.18));
+  list-style: none;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.wk-due-label { font-family: var(--font-note); font-style: italic; font-size: 14px; color: var(--color-sepia); }
+
+/* Calendar events: closed by default, the wood bar */
+.wk-events { margin: 0 0 8px; }
+.wk-events summary {
+  display: flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 4px 8px 4px 9px;
+  border-left: 3px solid var(--color-wood-400);
+  border-radius: 8px;
+  background: var(--color-wood-100);
+  color: var(--color-ink);
+  font-size: 12px;
+  list-style: none;
+  cursor: pointer;
+}
+.wk-events summary::-webkit-details-marker { display: none; }
+.wk-events ul { display: grid; gap: 6px; margin: 6px 0 0; padding: 0; list-style: none; }
+.wk-event { padding: 4px 0 4px 9px; border-left: 3px solid var(--color-wood-400); overflow-wrap: anywhere; }
+.wk-event-title { font-size: 13px; font-weight: 500; }
+.wk-meta { font-size: 12px; color: var(--color-ink-muted); overflow-wrap: anywhere; }
+
+/* ---- A planned task: the box and title, then a quiet meta line and its controls ---- */
+.wk-list > li + li { border-top: 1px solid light-dark(var(--color-line), rgb(255 255 255 / 0.1)); }
+.wk-task { display: grid; gap: 4px; min-width: 0; padding: 8px 0; outline: none; border-radius: 8px; }
+.wk-task:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.wk-task-title { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+.wk-task-title .plan-check { margin-top: 1px; }
+.wk-task-name { min-width: 0; padding-top: 1px; font-size: 13px; font-weight: 500; line-height: 20px; overflow-wrap: break-word; -webkit-hyphens: none; hyphens: none; }
+.wk-task.is-done .wk-task-name { font-weight: 400; color: var(--color-ink-muted); text-decoration: line-through; }
+.wk-task-head { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.wk-task-head[hidden], .wk-task-body[hidden] { display: none; }
+.wk-task-head .placement-drag-handle { flex: 0 0 14px; width: 14px; height: 16px; color: var(--color-ink-muted); opacity: 0.6; }
+.wk-task:hover .placement-drag-handle, .wk-task:focus-within .placement-drag-handle { opacity: 1; }
+.wk-task-head .placement-drag-handle:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; border-radius: 4px; }
+.wk-task-time { flex: none; color: var(--color-accent-ink); font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.wk-task-context { min-width: 0; font-size: 12px; color: var(--color-ink-muted); overflow-wrap: anywhere; }
+.wk-task-body { display: grid; gap: 6px; min-width: 0; }
+.wk-task-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }
+.wk-task-actions:empty { display: none; }
+.wk-task .tracking-entry { margin: 0; }
+/* Start tracking: a quiet pale-accent pill (the prototype's secondary action), not a link */
+.wk-task .tracking-entry button:not([data-slot]) {
+  min-height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--color-accent-pale);
+  color: var(--color-accent-ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+}
+.wk-task .tracking-entry button:not([data-slot]):hover:not(:disabled) { background: color-mix(in srgb, var(--color-accent-pale) 80%, var(--color-accent) 20%); }
+.wk-task .tracking-entry button:not([data-slot]):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.wk-task .tracking-entry button:not([data-slot]):disabled { background: transparent; color: var(--color-ink-muted); cursor: default; }
+.wk-move { min-width: 0; }
+/* Move or remove: a small pale pill with a thin chevron (the page-wide corner glyph is dropped: its border leaked through as a broken arrow) */
+.wk-move > summary { display: inline-flex; align-items: center; gap: 4px; min-height: 0; height: 24px; box-sizing: border-box; padding: 0 10px 0 6px; border-radius: 999px; background: var(--color-accent-pale); color: var(--color-accent-ink); font-size: 12px; font-weight: 500; cursor: pointer; list-style: none; }
+.wk-move > summary::-webkit-details-marker { display: none; }
+.wk-move > summary:hover { background: color-mix(in srgb, var(--color-accent-pale) 80%, var(--color-accent) 20%); color: var(--color-accent-ink); }
+.wk-move > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 999px; }
+details.wk-move > summary:not(:has(.icon-chevron))::before {
+  content: "";
+  width: 14px;
+  height: 14px;
+  border: 0;
+  background: currentColor;
+  -webkit-mask: url("./assets/atelier/chevron-down.svg") center / 14px no-repeat;
+  mask: url("./assets/atelier/chevron-down.svg") center / 14px no-repeat;
+  transform: rotate(-90deg);
+  transition: transform var(--dur-control, 200ms) ease-out;
+}
+details.wk-move[open] > summary:not(:has(.icon-chevron))::before { transform: none; }
+.wk-move[open] > summary { margin-bottom: 6px; }
+.wk-move .planning-form { min-width: 0; max-width: 100%; }
+.wk-move input:not([data-slot]) { max-width: 100%; }
+.wk-task.reorder-over { box-shadow: inset 0 2px 0 var(--color-accent); }
+.wk-task.is-feed-focus { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+
+/* A closed week's saved task */
+.wk-detail-title { display: block; font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
+.wk-task.is-done .wk-detail-title { font-weight: 400; color: var(--color-ink-muted); text-decoration: line-through; }
+.wk-notes { font-size: 12px; color: var(--color-ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+.wk-history-status { font-size: 12px; color: var(--color-sepia); }
+
+/* ---- Drag: the day lights up when it can take the task; a line shows where it lands ---- */
+.wk-day.is-drop-ok, .wk-pick.is-drop-ok { outline: 2px dashed color-mix(in srgb, var(--color-accent) 55%, transparent); outline-offset: 2px; }
+.wk-day.is-drop-ok.is-drop-over, .wk-pick.is-drop-ok.is-drop-over { outline-style: solid; outline-color: var(--color-accent); }
+.wk-day.is-drop-conflict, .wk-pick.is-drop-conflict { outline: 2px dashed var(--error); outline-offset: 2px; }
+.wk-day.is-drop-conflict.is-drop-over, .wk-pick.is-drop-conflict.is-drop-over { outline-style: solid; }
+/* Chrome skips buttons and fields as drop targets, so a control under the pointer would fall
+   through to the day and look like a no-op: controls ignore the pointer while a drag is on. */
+.weekly-planner:has(.drag-indicator) .wk-task :is(button, input, summary, label) { pointer-events: none; }
+/* Fixed, so native drag sources and destinations never move when the note appears. */
+.weekly-planner .drag-indicator.wk-drag-note {
+  padding: 8px 14px;
+  border: 1px solid light-dark(rgb(255 255 255 / 0.65), rgb(255 255 255 / 0.14));
+  border-radius: 999px;
+  background: linear-gradient(light-dark(rgb(253 251 246 / 0.9), rgb(40 36 32 / 0.9)), light-dark(rgb(253 251 246 / 0.9), rgb(40 36 32 / 0.9)));
+  -webkit-backdrop-filter: blur(24px) saturate(155%);
+  backdrop-filter: blur(24px) saturate(155%);
+  box-shadow: 0 8px 24px -12px rgb(24 23 17 / 0.45);
+  color: var(--color-ink);
+  font-size: 13px;
+}
+.wk-drag-note strong { color: var(--color-accent-ink); }
+
+/* ---- Narrow: one day at a time, picked from seven tiles (the GlassLens travels with the pick) ---- */
+@media (max-width: 47.5rem) {
+  .wk-board { display: block; }
+  .wk-day { display: none; padding: 16px; border-radius: 20px; }
+  .wk-day.is-selected { display: block; }
+  .wk-picker {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 2px;
+    margin: 0 0 12px;
+    padding: 4px;
+    border: 1px solid light-dark(rgb(255 255 255 / 0.65), rgb(255 255 255 / 0.12));
+    border-radius: 999px;
+    background: linear-gradient(light-dark(rgb(253 251 246 / 0.6), rgb(255 255 255 / 0.05)), light-dark(rgb(253 251 246 / 0.6), rgb(255 255 255 / 0.05)));
+    -webkit-backdrop-filter: blur(16px) saturate(150%);
+    backdrop-filter: blur(16px) saturate(150%);
+  }
+  .wk-pick {
+    display: flex;
+    min-width: 0;
+    min-height: 32px;
+    padding: 0 2px;
+    border: 0;
+    border-radius: 999px;
+    background: none;
+    color: var(--color-ink-muted);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .wk-pick:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+  .wk-pick-face { display: flex; flex: 1; align-items: center; justify-content: center; width: 100%; }
+  /* Text-only like the prototype's tabs: the date, count and today flag stay in each tab's aria-label. */
+  .wk-pick-date, .wk-pick-count, .wk-pick-today { display: none; }
+  .wk-pick-pill { border-radius: 999px; background: var(--glass-pill); }
+  /* The kit's glass-host rule (color: inherit) outranks a bare .wk-pick, so the muted days need the extra specificity */
+  .wk-picker.wk-picker button.wk-pick { color: var(--color-ink-muted); font-weight: 600; }
+  .wk-picker.wk-picker button.wk-pick.is-on { color: var(--color-ink); }
+  .wk-picker.wk-picker button.wk-pick.is-today:not(.is-on) { color: var(--color-accent-ink); }
+  .wk-task { padding: 10px 0; }
+  .wk-task-title { gap: 10px; }
+  .wk-task-head, .wk-task-body { padding-left: 28px; }
+}
+
+/* ---- Close week and carryover: a line under the week, its review as a panel ---- */
+.wk-footer { margin-top: 12px; }
+.wk-actions { display: grid; gap: 12px; min-width: 0; }
+.wk-close-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 12px 10px 16px;
+  border: 1px solid light-dark(var(--color-line), rgb(255 255 255 / 0.12));
+  border-radius: 16px;
+  background: linear-gradient(light-dark(rgb(253 251 246 / 0.72), rgb(255 255 255 / 0.06)), light-dark(rgb(253 251 246 / 0.72), rgb(255 255 255 / 0.06)));
+}
+.wk-close-text { flex: 1 1 260px; font-size: 14px; }
+.panel.wk-review { min-width: 0; }
+.wk-review h3 { margin: 0 0 4px; font-size: 18px; font-weight: 600; letter-spacing: -0.01em; }
+.wk-review > p { font-size: 14px; }
+.wk-review > p + p { margin-top: 4px; }
+.wk-review-note { color: var(--color-ink-muted); font-size: 13px; }
+.wk-review-items { max-height: 320px; margin: 8px -8px 0; padding: 0 8px; overflow-y: auto; }
+.wk-review-item { display: grid; gap: 2px; padding: 8px 0; min-width: 0; }
+.wk-carry-choice { display: flex; align-items: flex-start; gap: 10px; font-size: 14px; font-weight: 500; overflow-wrap: anywhere; cursor: pointer; }
+.wk-carry-choice + .wk-meta, .wk-review-item > .wk-meta { padding-left: 0; }
+.wk-carry-date { display: grid; gap: 4px; margin-top: 4px; font-size: 13px; }
+.wk-carry-date input { width: min(16rem, 100%); max-width: 100%; }
+.wk-review-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.wk-error, .wk-result { font-size: 14px; }
+
+
+/* Dark: both selectors, as the rest of the app */
+:root[data-theme="dark"] .wk-day.is-today { border-color: color-mix(in srgb, var(--color-accent) 45%, transparent); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .wk-day.is-today { border-color: color-mix(in srgb, var(--color-accent) 45%, transparent); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .wk-day, .wk-move > summary::before { transition: none; }
+}

@@ -33,7 +33,6 @@ function restorePending(): PendingCorrection | null {
 }
 
 /** True when a correction request is still waiting for a confirmed response. */
-export const hasPendingCorrection = () => restorePending() !== null;
 
 // Decimal parsing avoids binary rounding silently changing a microsecond.
 function parseSeconds(value: string): number {
@@ -177,81 +176,81 @@ export function Corrections({ visible, onApplied, onReveal, toastVisible = visib
     if (selectedId) editor.current?.querySelector<HTMLInputElement>("input")?.focus();
   }, [selectedId]);
 
-  const editing = Boolean(selected || review);
   const shown = sessions?.filter((session) => include?.(session) ?? true);
-  return <section hidden={!visible} className="session-corrections atelier-sessions" aria-label="Saved session corrections">
-    <div className="atelier-sessions-head">
-      <div><h3>{title}</h3><p>{editing ? "Enter reviews · Esc cancels" : "Correct a time here and Stats updates."}</p></div>
-      <TintedButton tone="surface" size="sm" type="button" className="atelier-sessions-refresh" aria-label="Refresh saved sessions" disabled={busy || loading} onClick={() => void refresh()}>Refresh</TintedButton>
+  return <section hidden={!visible} className="panel ins-sessions" aria-label="Saved session corrections">
+    <div className="panel-head">
+      <h2>{title}</h2>
+      <TintedButton tone="surface" size="sm" type="button" aria-label="Refresh saved sessions" disabled={busy || loading} onClick={() => void refresh()}>Refresh</TintedButton>
     </div>
-    {loading ? <p role="status" className="atelier-sessions-note">Loading saved sessions…</p> : null}
-    {error ? <p role="alert" className="error atelier-sessions-note">{error} Your inputs are kept. Refresh saved sessions to review current records.</p> : null}
-    {pending ? <div className="correction-review atelier-sessions-pending" role="region" aria-label="Pending correction">
+    <p className="muted ins-sessions-lead">Correct a time here and Stats updates.</p>
+    {loading ? <p role="status" className="muted">Loading saved sessions…</p> : null}
+    {error ? <p role="alert" className="ins-sessions-note ins-error">{error} Your inputs are kept. Refresh saved sessions to review current records.</p> : null}
+    {pending ? <div className="ins-pending" role="region" aria-label="Pending correction">
       <p>A correction request is awaiting a confirmed response. Retry this exact request to check its saved result, including after reload.</p>
-      <TintedButton tone="accent" type="button" className="atelier-stats-button atelier-stats-button-primary" disabled={busy} onClick={() => void save(pending)}>Retry correction</TintedButton>
+      <TintedButton tone="accent" type="button" disabled={busy} onClick={() => void save(pending)}>Retry correction</TintedButton>
     </div> : null}
     {shown && shown.length === 0 && !loading ? <EmptyState hint={emptyHint} /> : null}
-    {shown && shown.length > 0 ? <ul className="atelier-sessions-list" aria-label="Saved sessions">{shown.map((session) => {
+    {shown && shown.length > 0 ? <ul className="ins-sessions-list" aria-label="Saved sessions">{shown.map((session) => {
       const open = !pending && selected?.id === session.id;
       const locked = busy || Boolean(pending) || Boolean(selected) || Boolean(session.blocked_reason);
       const started = session.intervals[0]?.started_at ?? session.finished_at;
-      return <li key={session.id} className={`atelier-session${open ? " is-editing" : ""}`}>
-        <div className="atelier-session-row">
-          <time className="atelier-session-when" dateTime={started}>{when(started)}</time>
-          <span className="atelier-session-title" title={`${session.project_name}${session.parent_title ? ` / ${session.parent_title}` : ""} / ${session.task_title}`}>{session.task_title}</span>
-          <span className="atelier-session-minutes" title={savedDuration(session.active_microseconds)}>{compactDuration(session.active_microseconds)}</span>
-          <button type="button" className="icon-button atelier-session-edit" aria-label="Correct saved time" title={`Correct saved time for ${session.task_title}`}
+      return <li key={session.id} className={`ins-session${open ? " is-editing" : ""}`}>
+        <div className="ins-session-row">
+          <time className="ins-session-when" dateTime={started}>{when(started)}</time>
+          <span className="ins-session-title" title={`${session.project_name}${session.parent_title ? ` / ${session.parent_title}` : ""} / ${session.task_title}`}>{session.task_title}</span>
+          <span className="ins-session-minutes" title={savedDuration(session.active_microseconds)}>{compactDuration(session.active_microseconds)}</span>
+          <button type="button" className="ins-session-edit" aria-label="Correct saved time" title={`Correct saved time for ${session.task_title}`}
             disabled={locked} onClick={() => edit(session)}><span className="icon icon-pencil" aria-hidden="true" /></button>
         </div>
-        {session.blocked_reason ? <p className="atelier-session-detail">{session.blocked_reason}</p> : null}
-        {session.history.length ? <details className="atelier-session-history"><summary>Correction history ({session.history.length})</summary>
+        {session.blocked_reason ? <p className="ins-session-detail">{session.blocked_reason}</p> : null}
+        {session.history.length ? <details className="ins-session-history"><summary>Correction history ({session.history.length})</summary>
           <ul>{session.history.map((entry) => <li key={entry.operation_id}><p>{entry.reason}</p>
             <time dateTime={entry.created_at}>{formatStamp(entry.created_at)}</time>
             <p>{savedDuration(entry.before.reduce((total, row) => total + row.active_microseconds, 0))} → {savedDuration(entry.after.reduce((total, row) => total + row.active_microseconds, 0))}</p>
           </li>)}</ul>
-          <TintedButton tone="surface" size="sm" type="button" className="atelier-stats-button atelier-stats-button-secondary atelier-stats-button-sm" disabled={locked} onClick={() => edit(session, true)}>Prepare reversal of latest correction</TintedButton>
+          <TintedButton tone="surface" size="sm" type="button" disabled={locked} onClick={() => edit(session, true)}>Prepare reversal of latest correction</TintedButton>
         </details> : null}
-        {open && selected ? <form ref={editor} className="atelier-session-editor" onSubmit={(event) => void preview(event)} aria-label="Edit saved session"
+        {open && selected ? <form ref={editor} className="ins-session-editor" onSubmit={(event) => void preview(event)} aria-label="Edit saved session"
           onKeyDown={(event) => { if (event.key === "Escape" && !busy) { event.preventDefault(); cancel(); } }}>
           <h4>{selected.project_name} / {selected.task_title}</h4>
-          <p className="atelier-sessions-note">Correct recorded active time or restore previously reduced time, up to each interval's original confirmed maximum. Dates and gaps stay fixed. Review changes before applying; the audit is permanent. Purchases stay yours if your coin balance becomes negative; new purchases wait until it recovers.</p>
-          <fieldset className="atelier-stats-fieldset" disabled={busy || Boolean(review)}><legend>Saved active intervals</legend>
-            {selected.intervals.map((row, index) => <label className="correction-interval atelier-stats-field" key={row.id}>
+          <p className="ins-sessions-note">Correct recorded active time or restore previously reduced time, up to each interval's original confirmed maximum. Dates and gaps stay fixed. Review changes before applying; the audit is permanent. Purchases stay yours if your coin balance becomes negative; new purchases wait until it recovers.</p>
+          <fieldset className="ins-fieldset" disabled={busy || Boolean(review)}><legend>Saved active intervals</legend>
+            {selected.intervals.map((row, index) => <label className="ins-field" key={row.id}>
               Interval {index + 1} active seconds
               <span className="muted">{row.started_at} → {row.ended_at} · Original maximum: {savedDuration(row.maximum_microseconds)}</span>
               <input type="text" inputMode="decimal" required value={values[row.id] ?? ""} onChange={(event) => setValues((current) => ({ ...current, [row.id]: event.target.value }))} />
             </label>)}
-            <label className="atelier-stats-field">Reason for correction<textarea required maxLength={500} value={reason} onChange={(event) => setReason(event.target.value)} /></label>
+            <label className="ins-field">Reason for correction<textarea required maxLength={500} value={reason} onChange={(event) => setReason(event.target.value)} /></label>
           </fieldset>
-          <div className="atelier-stats-actions">
-            {!review ? <TintedButton tone="accent" type="submit" className="atelier-stats-button atelier-stats-button-primary" disabled={busy}>Review correction</TintedButton> : null}
-            <TintedButton tone="surface" type="button" className="atelier-stats-button atelier-stats-button-secondary" disabled={busy} onClick={cancel}>Cancel correction</TintedButton>
+          <div className="ins-actions">
+            {!review ? <TintedButton tone="accent" type="submit" disabled={busy}>Review correction</TintedButton> : null}
+            <TintedButton tone="surface" type="button" disabled={busy} onClick={cancel}>Cancel correction</TintedButton>
           </div>
         </form> : null}
-        {open && review ? <section className="correction-review atelier-stats-review" aria-label="Correction preview" data-correction-review=""
+        {open && review ? <section className="ins-review" aria-label="Correction preview" data-correction-review=""
           onKeyDown={(event) => { if (event.key === "Escape" && !busy) { event.preventDefault(); setReview(null); } }}>
           <h4>Review this correction</h4>
           <p>Saved time: {savedDuration(review.preview.before_microseconds)} → {savedDuration(review.preview.after_microseconds)}</p>
           <p>Coin adjustment: {signed(review.preview.coin_delta)} · Balance: {review.preview.balance_before} → {review.preview.balance_after}</p>
           {review.preview.coin_contribution_after === null ? <p>This session has no coin enrollment; no coins will be backfilled.</p> : null}
           <p>Tree: {review.preview.tree_before ?? "Not enrolled"} → {review.preview.tree_after ?? "Not enrolled"}</p>
-          {review.preview.balance_after < 0 ? <p className="error">The corrected balance is negative. Owned species stay yours; new purchases are blocked.</p> : null}
+          {review.preview.balance_after < 0 ? <p className="ins-error">The corrected balance is negative. Owned species stay yours; new purchases are blocked.</p> : null}
           <ul aria-label="Corrected session dates">{review.preview.days.map((day) => <li key={day.date}>
             <strong>{day.date}</strong>: session {savedDuration(day.before_microseconds)} → {savedDuration(day.after_microseconds)}
             <p>Day total: {savedDuration(day.day_total_before_microseconds)} → {savedDuration(day.day_total_after_microseconds)} ·
               Streak goal: {day.qualified_before ? "Qualified" : "Below goal"} → {day.qualified_after ? "Qualified" : "Below goal"}</p>
           </li>)}</ul>
           <p className="muted">Dates use {review.preview.timezone}. Reports and streaks use these corrected intervals. Task completion and closed-week history stay as saved. Reverse through another reviewed correction; the audit and initial award remain.</p>
-          <div className="atelier-stats-actions">
-            <TintedButton tone="accent" type="button" className="atelier-stats-button atelier-stats-button-primary" disabled={busy} onClick={applyReviewed}>Apply correction</TintedButton>
-            <TintedButton tone="surface" type="button" className="atelier-stats-button atelier-stats-button-secondary" disabled={busy} onClick={() => setReview(null)}>Back to editing</TintedButton>
+          <div className="ins-actions">
+            <TintedButton tone="accent" type="button" disabled={busy} onClick={applyReviewed}>Apply correction</TintedButton>
+            <TintedButton tone="surface" type="button" disabled={busy} onClick={() => setReview(null)}>Back to editing</TintedButton>
           </div>
         </section> : null}
       </li>;
     })}</ul> : null}
-    {toast && toastVisible ? createPortal(<div className="atelier-stats-toast" role="status">
+    {toast && toastVisible ? createPortal(<div className="ins-toast" role="status">
       <p>Saved {toast.saved} for “{toast.title}”{toast.coins ? <span> · Coin adjustment: {toast.coins}</span> : null}</p>
-      {toast.sessionId ? <button type="button" className="atelier-stats-toast-action" disabled={busy || Boolean(pending) || Boolean(selected)} onClick={undo}>Undo</button> : null}
+      {toast.sessionId ? <button type="button" className="ins-toast-action" disabled={busy || Boolean(pending) || Boolean(selected)} onClick={undo}>Undo</button> : null}
     </div>, document.body) : null}
   </section>;
 }

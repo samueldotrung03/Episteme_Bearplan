@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ApiError, saveBCoursesToken, saveGoogleClient } from "./api";
-import { TintedButton } from "./TintedButton";
+import { SettingsButton as TintedButton } from "./SettingsRows";
 import { GlassInput } from "@/components/liquid-glass/glass-input";
 
 export type SetupProvider = "bCourses" | "Google";

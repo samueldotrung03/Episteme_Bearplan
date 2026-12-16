@@ -1,18 +1,17 @@
-import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { ApiError, getStatistics, getStreaks, type SavedSession, type StatisticsState, type StreakState } from "./api";
 import { Corrections } from "./Corrections";
-import { CompactStreak } from "./DailyStreak";
 import { ForestCollection } from "./Forest";
 import { savedDuration } from "./savedTime";
 import {
-  chartScale, compactDuration, compactMinutes, dayLabel, eachDay, formatDay, formatRange,
+  compactDuration, compactMinutes, dayLabel, dayShort, eachDay, formatLongDay, formatLongRange, formatRange,
   monthRange, previousMonthAverage, savedOn, serviceDay, sumBetween, weekOf, wholeMinutes, yearRange,
 } from "./statsModel";
 import { DayCalendar } from "./DayCalendar";
 import { EmptyState } from "./EmptyState";
-import "./atelier-stats.css";
-import { GlassTabs } from "@/components/liquid-glass";
-import { GLASS_HIGHLIGHT } from "./glassTheme";
+import { GlassButton, GlassCard, GlassTabs } from "@/components/liquid-glass";
+import { GlassSelect } from "@/components/liquid-glass/glass-select";
+import { GLASS_ACCENT_PALE, GLASS_HIGHLIGHT } from "./glassTheme";
 import { TintedButton } from "./TintedButton";
 
 const STATS_VIEW_OPTIONS = [{ value: "dashboard", label: "Dashboard" }, { value: "forest", label: "Forest" }] as const;
@@ -164,7 +163,7 @@ export function Statistics({ visible }: { visible: boolean }) {
   const closeCalendar = useCallback(() => {
     setCalendarOpen(false);
     // Chosen from the range tabs: return to the checked radio (now Manual).
-    (opener.current ?? rangeTabs.current?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]'))?.focus();
+    (opener.current ?? rangeTabs.current?.querySelector<HTMLElement>('[role="combobox"]'))?.focus();
   }, []);
   const openCalendar = (from: HTMLElement | null) => {
     opener.current = from;
@@ -202,56 +201,63 @@ export function Statistics({ visible }: { visible: boolean }) {
     return chosenNames === null || chosenNames.has(projectName);
   };
 
-  return <section hidden={!visible} className="atelier-stats" aria-label="Statistics" aria-busy={loading}>
-    <GlassTabs
-      aria-label="Stats view"
-      className="atelier-stats-switch"
-      highlightClassName={GLASS_HIGHLIGHT}
-      value={view}
-      onValueChange={setView}
-      options={STATS_VIEW_OPTIONS}
-    />
-    <div className="atelier-stats-lower">
-      <div className="atelier-stats-streak">
-        <CompactStreak state={streak} loading={loading && !streak} error={streakError} onRefresh={() => void refresh()} />
+  const subLine = liveRange ? (liveRange.start === liveRange.end ? formatLongDay(liveRange.start) : formatLongRange(liveRange.start, liveRange.end)) : null;
+
+  return <section hidden={!visible} className="ins-stats" aria-label="Statistics" aria-busy={loading}>
+    <div className="screen-head ins-head">
+      <div>
+        <h2 id="stats-heading" className="ins-title">Stats</h2>
+        {subLine ? <p className="sub">{subLine}</p> : null}
       </div>
-      {base && liveRange ? <div className="atelier-stats-filters">
-        <div ref={rangeTabs} className="atelier-stats-filter">
-          <span aria-hidden="true">Day range</span>
-          <GlassTabs
-            aria-label="Day range"
-            size="sm"
-            highlightClassName={GLASS_HIGHLIGHT}
+      <div className="head-controls">
+        <GlassTabs
+          aria-label="Stats view"
+          className="ins-switch"
+          highlightClassName={GLASS_HIGHLIGHT}
+          value={view}
+          onValueChange={setView}
+          options={STATS_VIEW_OPTIONS}
+        />
+      </div>
+    </div>
+    <div className="ins-top">
+      {base && liveRange ? <section className="panel ins-filters" aria-label="Filters">
+        <div ref={rangeTabs} className="ins-time-slot">
+          <GlassSelect
+            label="Time"
+            className="ins-time"
             value={preset}
             onValueChange={(next) => {
+              if (!next) return;
               if (next === "manual") openCalendar(null);
-              else setPreset(next);
+              else setPreset(next as Preset);
             }}
-            options={RANGE_OPTIONS}
+            options={[...RANGE_OPTIONS]}
           />
         </div>
-        {preset === "manual" && manual ? <TintedButton tone="surface" className="atelier-stats-dates" onClick={(event) => openCalendar(event.currentTarget)}>
-          {manual.start === manual.end ? formatDay(manual.start) : formatRange(manual.start, manual.end)}
+        {preset === "manual" && manual ? <TintedButton tone="surface" className="ins-dates" onClick={(event) => openCalendar(event.currentTarget)}>
+          {manual.start === manual.end ? formatLongDay(manual.start) : formatLongRange(manual.start, manual.end)}
         </TintedButton> : null}
         <ProjectMenu projects={projects} projectIds={projectIds} label={scopeText} onToggle={toggleProject} onAll={() => setProjectIds(null)} />
-      </div> : null}
+        <p className={`note ins-scope${projectIds ? "" : " is-all"}`}>{scopeText}</p>
+      </section> : null}
     </div>
 
-    {loading && !shown ? <p role="status" className="atelier-stats-note">Loading statistics…</p> : null}
-    {error && !shown ? <div className="atelier-stats-card atelier-stats-failure" role="alert">
+    {loading && !shown ? <section className="panel" aria-busy="true"><p role="status" className="muted">Loading statistics…</p></section> : null}
+    {error && !shown ? <section className="panel ins-failure" role="alert">
       <h3>Stats can’t be read right now</h3>
-      <p>{error}</p>
-      <TintedButton tone="surface" disabled={loading} onClick={() => void refresh()}>Retry</TintedButton>
-    </div> : null}
-    {error && shown ? <div className="atelier-stats-banner" role="alert">
-      <p>{error} Showing the last loaded statistics.</p>
-      <TintedButton tone="surface" disabled={loading} onClick={() => void refresh()}>Retry</TintedButton>
-    </div> : null}
+      <p className="muted">{error}</p>
+      <GlassButton material="tinted" className={GLASS_ACCENT_PALE} disabled={loading} onClick={() => void refresh()}>Retry</GlassButton>
+    </section> : null}
+    {error && shown ? <section className="panel" role="alert">
+      <p className="error-line"><span>{error} Showing the last loaded statistics.</span>
+        <GlassButton material="tinted" className={GLASS_ACCENT_PALE} disabled={loading} onClick={() => void refresh()}>Retry</GlassButton></p>
+    </section> : null}
 
-    {base ? <div className="atelier-stats-stage">
-      <p className="atelier-stats-scope">{scopeText}</p>
-      {(view === "dashboard" && shown) || (view === "forest" && liveRange) ? <div className="atelier-stats-stage-body">
-        {view === "dashboard" && shown ? <Dashboard base={base} shown={shown} streak={streak} visible={visible}
+    {base ? <div className="ins-stage">
+      {(view === "dashboard" && shown) || (view === "forest" && liveRange) ? <div className="ins-stage-body">
+        {view === "dashboard" && shown ? <Dashboard base={base} shown={shown} streak={streak} visible={visible} preset={preset} allProjects={projectIds === null}
+          streakFailed={streakError !== null && !streak}
           includeSession={(session) => inScope(session.project_name, serviceDay(session.finished_at, base.timezone))}
           onApplied={() => void refresh()} /> : null}
         {view === "forest" && liveRange ? <ForestCollection visible={visible} lastSessionId={null}
@@ -332,15 +338,15 @@ function ProjectMenu({ projects, projectIds, label, onToggle, onAll }: {
     setOpen(true);
   };
 
-  return <div className="atelier-stats-filter">Projects
-    <div className="atelier-stats-projects" ref={root}>
-      {open ? <input ref={search} className="atelier-stats-projects-search" type="search" aria-label="Find a project"
+  return <div className="ins-filter"><span className="ins-filter-label" aria-hidden="true">Project</span>
+    <div className="ins-projects" ref={root}>
+      {open ? <input ref={search} className="ins-projects-search" type="search" aria-label="Find a project"
         aria-controls={listId} value={query} style={slotWidth.current ? { width: slotWidth.current } : undefined}
         onChange={(event) => setQuery(event.target.value)} onKeyDown={onArrows} />
-        : <TintedButton ref={button} tone="surface" size="sm" type="button" className="atelier-stats-projects-button" aria-haspopup="listbox" aria-expanded={false}
+        : <TintedButton ref={button} tone="surface" size="sm" type="button" className="ins-projects-button" aria-haspopup="listbox" aria-expanded={false}
           aria-controls={listId} aria-label={`Projects, ${label}`} onClick={openMenu}
-          icon={<span className="icon icon-chevron atelier-stats-projects-chevron" aria-hidden="true" />} iconPosition="end">{label}</TintedButton>}
-      {open ? <ul id={listId} className="atelier-stats-projects-menu" role="listbox" aria-label="Projects" aria-multiselectable="true">
+          icon={<span className="icon icon-chevron ins-projects-chevron" aria-hidden="true" />} iconPosition="end">{projectIds === null ? "All projects" : label}</TintedButton>}
+      {open ? <ul id={listId} className="ins-projects-menu" role="listbox" aria-label="Projects" aria-multiselectable="true">
         <li role="none">
           <button type="button" role="option" aria-selected={projectIds === null}
             onPointerDown={(event) => event.stopPropagation()} onClick={onAll} onKeyDown={onArrows}>All projects</button>
@@ -360,8 +366,13 @@ function validStreak(value: StreakState): StreakState {
   return value;
 }
 
-function Dashboard({ base, shown, streak, visible, includeSession, onApplied }: {
-  base: StatisticsState; shown: Shown; streak: StreakState | null; visible: boolean;
+const FOCUS_LABEL: Record<Preset, string> = {
+  week: "Focused this week", month: "Focused this month", year: "Focused this year", all: "Focused all time", manual: "Focused in these days",
+};
+
+function Dashboard({ base, shown, streak, streakFailed, visible, preset, allProjects, includeSession, onApplied }: {
+  base: StatisticsState; shown: Shown; streak: StreakState | null; streakFailed: boolean; visible: boolean;
+  preset: Preset; allProjects: boolean;
   includeSession: (session: SavedSession) => boolean; onApplied: () => void;
 }) {
   const saved = savedOn(shown.report);
@@ -369,119 +380,153 @@ function Dashboard({ base, shown, streak, visible, includeSession, onApplied }: 
   const weeks = shown.report.weeks ?? [];
   const week = weekOf(base.today);
   const weekChart = shown.range.start === week.start && shown.range.end === week.end;
+  const goal = streak ? wholeMinutes(streak.threshold_microseconds) : null;
+  const pastDays = eachDay(shown.range.start, shown.range.end).filter((date) => date <= base.today);
+  const goalDays = goal === null ? 0 : pastDays.filter((date) => wholeMinutes(saved.get(date) ?? 0) >= goal).length;
+  const { completed, total } = shown.report.completion;
+  // The streak counts every project up to today, so the figure shows only for All projects when today is in range.
+  const showStreak = streak !== null && allProjects && base.today >= shown.range.start && base.today <= shown.range.end;
   return <>
-    <div className="atelier-stats-figures">
-      <Tile hero label="Focused" value={compactDuration(focused)} exact={savedDuration(focused)} />
-      <Tile label="Tasks done" value={String(shown.report.completion.completed)} caption={`of ${shown.report.completion.total} planned`} />
-      <Tile label="Missed tasks" value={weeks.length ? String(shown.report.missed ?? 0) : "—"}
-        caption={weeks.length ? undefined : "No closed week in this range."} />
-    </div>
+    <GlassCard live role="region" className="ins-summary" aria-label="Summary">
+      <Tile hero label={FOCUS_LABEL[preset]} value={compactDuration(focused)} exact={savedDuration(focused)} />
+      {goal !== null && pastDays.length ? <Tile label="Goal met" value={`${goalDays} of ${pastDays.length} ${pastDays.length === 1 ? "day" : "days"}`} /> : null}
+      <Tile label="Tasks done" value={total > 0 ? `${completed} of ${total} planned` : "None planned"} />
+      {total > 0 ? <Tile label="Completion rate" value={`${Math.round((completed / total) * 100)}%`} /> : null}
+      {showStreak ? <Tile label="Streak" value={`${streak.current_streak} ${streak.current_streak === 1 ? "day" : "days"}`} /> : null}
+      {streakFailed && allProjects ? <Tile label="Streak" value="Unavailable" /> : null}
+      {weeks.length ? <Tile label="Missed tasks" value={String(shown.report.missed ?? 0)} /> : null}
+    </GlassCard>
     <FocusChart dates={eachDay(shown.range.start, shown.range.end)} saved={saved} today={base.today}
-      goal={streak ? wholeMinutes(streak.threshold_microseconds) : null}
+      goal={goal}
       average={weekChart ? previousMonthAverage(savedOn(base), week.start) : null}
       emptyHint={weekChart ? "Start a timer on Today and each day’s minutes appear here." : "Saved focus in this range will appear here."} />
-    {weeks.length ? <ByClosedWeek state={shown.report} saved={saved} /> : null}
-    <Corrections visible={visible} onApplied={onApplied} toastVisible={visible} title="History"
+    <TopProjects projects={shown.report.projects} />
+    <ByClosedWeek state={shown.report} saved={saved} />
+    <Corrections visible={visible} onApplied={onApplied} toastVisible={visible} title="Sessions"
       emptyHint="Saved sessions in this range will appear here." include={includeSession} />
   </>;
 }
 
 function Tile({ label, value, exact, caption, hero = false }: { label: string; value: string; exact?: string; caption?: string; hero?: boolean }) {
-  return <div className={`atelier-stats-card atelier-stats-tile${hero ? " is-hero" : ""}`}>
-    <p className="atelier-stats-tile-label">{label}</p>
-    <p className="atelier-stats-tile-value" title={exact}>{value}</p>
-    {caption ? <p className="atelier-stats-tile-caption">{caption}</p> : null}
+  return <div className={`ins-tile${hero ? " is-hero" : ""}`}>
+    <p className="ins-tile-label">{label}</p>
+    <p className="ins-tile-value" title={exact}>{value}</p>
+    {caption ? <p className="ins-tile-caption">{caption}</p> : null}
   </div>;
 }
 
-const PLOT = 180;
-const LABEL_GAP = 15;
+const GOAL_SHARE = 0.6; // with no taller bar, the goal line sits at 60% of the plot
 
 function FocusChart({ dates, saved, today, goal, average, emptyHint }: {
   dates: string[]; saved: Map<string, number>; today: string; goal: number | null;
   average: { month: string; minutes: number | null } | null; emptyHint: string;
 }) {
-  const days = dates.map((date) => ({
+  const many = dates.length > 7;
+  const days = dates.map((date, index) => ({
     date, future: date > today,
     minutes: date > today ? 0 : wholeMinutes(saved.get(date) ?? 0),
     exact: date > today ? 0 : saved.get(date) ?? 0,
+    // A week names its days; a longer range labels the first day, every 5th and today by number.
+    label: !many ? dayShort(date) : dates.length > 31 ? monthLabel(date) : labelEvery(date, index, today),
   }));
-  const todayMinutes = days.find((day) => day.date === today)?.minutes ?? 0;
+  const todayDay = days.find((day) => day.date === today);
   const empty = days.every((day) => day.minutes === 0);
-  const { top, step } = chartScale([...days.map((day) => day.minutes), goal ?? 0, average?.minutes ?? 0]);
-  const y = (minutes: number) => PLOT - (minutes / top) * PLOT;
-  const ticks = Array.from({ length: top / step + 1 }, (_, index) => index * step);
-  const refs = [goal !== null ? { kind: "goal", minutes: goal, text: `goal ${goal}` } : null,
-    average?.minutes != null ? { kind: "avg", minutes: average.minutes, text: `avg ${average.minutes}` } : null]
-    .filter((ref): ref is { kind: string; minutes: number; text: string } => ref !== null)
-    .sort((a, b) => b.minutes - a.minutes)
-    .map((ref) => ({ ...ref, at: y(ref.minutes) }));
-  refs.forEach((ref, index) => { if (index && ref.at < refs[index - 1].at + LABEL_GAP) ref.at = refs[index - 1].at + LABEL_GAP; });
-  const tickLabels = ticks.filter((tick) => !refs.some((ref) => Math.abs(ref.at - y(tick)) < LABEL_GAP))
-    .map((tick) => ({ tick, text: tick === top ? `${tick} min` : String(tick) }));
+  const top = Math.max(1, ...days.map((day) => day.minutes), goal !== null ? goal / GOAL_SHARE : 0);
   const titleId = useId();
-  const headline = average
-    ? `Today ${compactMinutes(todayMinutes)} · ${average.minutes !== null ? `${average.month} average ${average.minutes} min a day` : `no focus saved in ${average.month} to average yet`}`
-    : `Today ${compactMinutes(todayMinutes)}`;
+  const showValues = dates.length <= 14;
   const wide = dates.length > 14;
 
-  return <section className="atelier-stats-card atelier-stats-chart" aria-labelledby={titleId}>
-    <div className="atelier-stats-chart-head">
-      <h3 id={titleId}>Focus per day</h3>
-      {empty ? null : <p>{headline}</p>}
+  return <section className="panel ins-chart" aria-labelledby={titleId}>
+    <div className="panel-head">
+      <h2 id={titleId}>Focus per day</h2>
+      {empty || !todayDay ? null : <span className="count">Today {compactMinutes(todayDay.minutes)}</span>}
     </div>
-    {empty ? <EmptyState className="atelier-stats-chart-empty" hint={emptyHint} /> : <div className={`atelier-stats-chart-scroll${wide ? " is-wide" : ""}`}>
-      <div className="atelier-stats-plot" style={{ "--bar-count": String(dates.length) } as CSSProperties}>
-        <div className="atelier-stats-plot-area" aria-hidden="true">
-          {ticks.filter((tick) => tick > 0).map((tick) => <span key={tick} className="atelier-stats-gridline" style={{ top: y(tick) }} />)}
-          {refs.map((ref) => <span key={ref.kind} className={`atelier-stats-refline is-${ref.kind}`} style={{ top: y(ref.minutes) }} />)}
+    {empty ? <EmptyState className="ins-chart-empty" hint={emptyHint} /> : <>
+      <div className={`ins-chart-scroll${wide ? " is-wide" : ""}`}>
+        <div className={`ins-plot${many ? " is-dense" : ""}`} style={{ "--bar-count": String(dates.length) } as CSSProperties}>
+          {goal !== null ? <span className="ins-goal" style={{ bottom: `calc(22px + ${(goal / top).toFixed(4)} * (100% - 40px))` }} aria-hidden="true"><span>goal</span></span> : null}
+          <ol className="ins-bars" aria-label="Focus per day">
+            {days.map((day) => <li key={day.date} className={`${day.date === today ? "is-today" : ""}${day.future ? " is-future" : ""}${goal !== null && day.minutes >= goal && !day.future ? " is-met" : ""}`}
+              tabIndex={day.future ? undefined : 0} title={day.future ? undefined : savedDuration(day.exact)}
+              aria-label={`${dayLabel(day.date)}: ${day.future ? "not yet" : compactMinutes(day.minutes)}${day.date === today ? ", today" : ""}`}>
+              <span className="ins-value" aria-hidden="true">{day.future || !showValues ? "" : day.minutes}</span>
+              <span className="ins-bar-slot" aria-hidden="true">
+                {!day.future && day.minutes > 0 ? <span className="ins-bar" style={{ height: `${(Math.min(day.minutes, top) / top) * 100}%` }} /> : null}
+              </span>
+              <span className="ins-day" aria-hidden="true">{day.label}</span>
+            </li>)}
+          </ol>
         </div>
-        <div className="atelier-stats-axis" aria-hidden="true">
-          {tickLabels.map(({ tick, text }) => <span key={tick} style={{ top: y(tick) }}>{text}</span>)}
-          {refs.map((ref) => <span key={ref.kind} className={`is-${ref.kind}`} style={{ top: ref.at }}>{ref.text}</span>)}
-        </div>
-        <ol className="atelier-stats-bars" aria-label="Focus per day">
-          {days.map((day) => <li key={day.date} className={`${day.date === today ? "is-today" : ""}${day.future ? " is-future" : ""}`}
-            tabIndex={day.future ? undefined : 0} title={day.future ? undefined : savedDuration(day.exact)}
-            aria-label={`${dayLabel(day.date)}: ${day.future ? "not yet" : compactMinutes(day.minutes)}${day.date === today ? ", today" : ""}`}>
-            <span className="atelier-stats-bar-slot" aria-hidden="true">
-              {!day.future && day.minutes > 0 ? <span className="atelier-stats-bar" style={{ height: (Math.min(day.minutes, top) / top) * PLOT }} /> : null}
-              {!day.future ? <span className="atelier-stats-tooltip" style={{ bottom: (Math.min(day.minutes, top) / top) * PLOT + 8 }}>{compactMinutes(day.minutes)}</span> : null}
-            </span>
-            <span className="atelier-stats-day" aria-hidden="true">{dayLabel(day.date)}</span>
-          </li>)}
-        </ol>
       </div>
-    </div>}
+      {goal !== null ? <p className="note ins-caption">the line marks the {goal} min daily goal</p> : null}
+      {average?.minutes != null ? <p className="visually-hidden">{average.month} average {average.minutes} min a day</p> : null}
+    </>}
   </section>;
 }
 
-function Breakdown({ label, children }: { label: string; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
-  const id = useId();
-  return <section className="atelier-stats-breakdown">
-    <button type="button" className="disclosure" aria-expanded={open} aria-controls={id} onClick={() => setOpen((value) => !value)}>
-      <span className="icon icon-chevron" aria-hidden="true" />{label}</button>
-    <div id={id} className="atelier-stats-breakdown-body" hidden={!open}>{children}</div>
+const MONTH_SHORT = new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC" });
+function monthLabel(date: string): string {
+  return date.endsWith("-01") ? MONTH_SHORT.format(new Date(`${date}T00:00:00Z`)) : "";
+}
+function labelEvery(date: string, index: number, today: string): string {
+  const day = Number(date.slice(8));
+  return index === 0 || day % 5 === 0 || date === today ? String(day) : "";
+}
+
+const percent = (part: number, whole: number) => `${Math.round((part / whole) * 100)}%`;
+
+/** Each project's saved focus in the range, most time first, with its share and planned work done (all from the statistics report). */
+function TopProjects({ projects }: { projects: StatisticsState["projects"] }) {
+  const rows = projects.filter((row) => row.active_microseconds > 0 || row.completion.total > 0)
+    .sort((a, b) => b.active_microseconds - a.active_microseconds || a.name.localeCompare(b.name));
+  const total = rows.reduce((sum, row) => sum + row.active_microseconds, 0);
+  const titleId = useId();
+  return <section className="panel ins-top-projects" aria-labelledby={titleId}>
+    <div className="panel-head">
+      <h2 id={titleId}>Top projects</h2>
+      <span className="count">{rows.length}</span>
+    </div>
+    {rows.length ? <ol className="ins-top-list" aria-label="Top projects">
+      {rows.map((row) => <li key={row.project_id} className="ins-top-row">
+        <div className="ins-top-line">
+          <span className="ins-top-name">{row.name}</span>
+          <span className="ins-top-time" title={savedDuration(row.active_microseconds)}>{compactDuration(row.active_microseconds)}</span>
+        </div>
+        <div className="ins-share" aria-hidden="true"><span style={{ width: total ? `${(row.active_microseconds / total) * 100}%` : "0%" }} /></div>
+        <p className="ins-top-meta">
+          {total ? `${percent(row.active_microseconds, total)} of focus` : "No focus yet"}
+          {" · "}
+          {row.completion.total ? `${row.completion.completed} of ${row.completion.total} tasks done · ${percent(row.completion.completed, row.completion.total)} complete` : "No tasks planned"}
+        </p>
+      </li>)}
+    </ol> : <p className="muted">No project time in this range.</p>}
   </section>;
 }
 
 function ByClosedWeek({ state, saved }: { state: StatisticsState; saved: Map<string, number> }) {
   const weeks = state.weeks ?? [];
-  return <Breakdown label={`By closed week · ${weeks.length}`}>
-    <table className="atelier-stats-table" aria-label="Weekly statistics">
-      <thead><tr><th scope="col">Week</th><th scope="col">Focus</th><th scope="col">Done</th><th scope="col">Missed</th></tr></thead>
-      <tbody>{weeks.map((week) => {
-        const focus = sumBetween(saved, week.week_start, week.week_end);
-        return <tr key={week.week_start}>
-          <th scope="row">{formatRange(week.week_start, week.week_end)}</th>
-          <td title={savedDuration(focus)}>{compactDuration(focus)}</td>
-          <td>{week.completed} of {week.total}</td><td>{week.missed}</td>
-        </tr>;
-      })}</tbody>
-      <tfoot><tr><th scope="row">All closed weeks</th><td /><td /><td>{state.missed ?? 0}</td></tr></tfoot>
-    </table>
-    <p className="atelier-stats-note">Missed counts planned work still unfinished when its week closed, once per week, even if it was carried over and finished later. Open weeks are not counted.</p>
-  </Breakdown>;
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return <section className="panel ins-breakdown">
+    <div className="panel-head">
+      <h2><button type="button" className="panel-disclosure" aria-expanded={open} aria-controls={id} onClick={() => setOpen((value) => !value)}>
+        <span className="icon icon-chevron" aria-hidden="true" />By closed week</button></h2>
+      <span className="count">{weeks.length === 1 ? "1 week" : `${weeks.length} weeks`}</span>
+    </div>
+    <div id={id} className="ins-breakdown-body" hidden={!open}>
+      {weeks.length ? <table className="ins-table" aria-label="Weekly statistics">
+        <thead><tr><th scope="col">Week</th><th scope="col">Focus</th><th scope="col">Done</th><th scope="col">Missed</th></tr></thead>
+        <tbody>{weeks.map((week) => {
+          const focus = sumBetween(saved, week.week_start, week.week_end);
+          return <tr key={week.week_start}>
+            <th scope="row">{formatRange(week.week_start, week.week_end)}</th>
+            <td title={savedDuration(focus)}>{compactDuration(focus)}</td>
+            <td>{week.completed} of {week.total}</td><td>{week.missed}</td>
+          </tr>;
+        })}</tbody>
+        <tfoot><tr><th scope="row">All closed weeks</th><td /><td /><td>{state.missed ?? 0}</td></tr></tfoot>
+      </table> : <p className="muted">No closed week in this range.</p>}
+      <p className="note ins-caption">Missed counts planned work still unfinished when its week closed, once per week, even if it was carried over and finished later. Open weeks are not counted.</p>
+    </div>
+  </section>;
 }
-

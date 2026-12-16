@@ -5,7 +5,7 @@ import { ConnectionDialog } from "./ConnectionSetup";
 import { EmptyState } from "./EmptyState";
 import { CheckRow, Row, Rows, SettingsGroup, syncedAt } from "./SettingsRows";
 import "./atelier-settings.css";
-import { TintedButton } from "./TintedButton";
+import { SettingsButton as TintedButton } from "./SettingsRows";
 
 const message = (caught: unknown, fallback: string) => caught instanceof ApiError ? caught.message : fallback;
 

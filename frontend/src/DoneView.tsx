@@ -1,5 +1,8 @@
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useId, useRef, useState } from "react";
 import { EmptyState } from "./EmptyState";
+import { GlassButton } from "@/components/liquid-glass";
+import { GLASS_ACCENT_PALE } from "./glassTheme";
+import { weekRange } from "./WeeklyPlanner";
 import "./atelier-done-badges.css";
 
 export type DoneTask = {
@@ -24,73 +27,12 @@ export type DoneWeek = {
   tasks: DoneTask[];
 };
 
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"] as const;
-const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
-
-type YearGroup = { year: number; months: MonthGroup[] };
-type MonthGroup = { month: number; weeks: DoneWeek[] };
+const dayName = new Intl.DateTimeFormat(undefined, { weekday: "short", timeZone: "UTC" });
+const plain = (iso: string) => new Date(`${iso}T00:00:00Z`);
+const shortDay = (iso: string) => `${dayName.format(plain(iso))} ${plain(iso).getUTCDate()}`;
 
 function isIsoDate(value: string): boolean {
   return /^(\d{4})-(\d{2})-(\d{2})$/.test(value);
-}
-
-function dayParts(iso: string): { month: number; day: number } | null {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
-  if (!match) return null;
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
-  return { month, day };
-}
-
-function rangeLabel(start: string, end: string): string {
-  const opening = dayParts(start);
-  const closing = dayParts(end);
-  if (!opening || !closing) return `${start} - ${end}`;
-  return `${SHORT_MONTHS[opening.month - 1]} ${opening.day} - ${SHORT_MONTHS[closing.month - 1]} ${closing.day}`;
-}
-
-function monthHeading(month: number): string {
-  return MONTHS[month - 1] ?? `Month ${month}`;
-}
-
-function weekKey(week: DoneWeek): string {
-  return `${week.year}-${week.month}:${week.week_start}:${week.week_end}`;
-}
-
-/** Newest Monday first. Year and month are the caller's Monday filing, not the week's ending month. */
-function groupWeeks(weeks: DoneWeek[]): YearGroup[] {
-  const visible = weeks.filter((week) => week.tasks.length > 0 || week.completed > 0);
-  const sorted = [...visible].sort((a, b) => {
-    if (a.year !== b.year) return b.year - a.year;
-    if (a.month !== b.month) return b.month - a.month;
-    return b.week_start.localeCompare(a.week_start) || b.week_end.localeCompare(a.week_end);
-  });
-  const years: YearGroup[] = [];
-  for (const week of sorted) {
-    let year = years.find((item) => item.year === week.year);
-    if (!year) {
-      year = { year: week.year, months: [] };
-      years.push(year);
-    }
-    let month = year.months.find((item) => item.month === week.month);
-    if (!month) {
-      month = { month: week.month, weeks: [] };
-      year.months.push(month);
-    }
-    month.weeks.push(week);
-  }
-  return years;
-}
-
-function containsToday(week: DoneWeek, today: string): boolean {
-  return isIsoDate(today) && week.week_start <= today && today <= week.week_end;
-}
-
-function leafLabel(task: DoneTask): string {
-  const parts = [task.title, task.project_name];
-  if (task.parent_title?.trim()) parts.push(task.parent_title);
-  return parts.filter((part) => part.trim()).join(", ");
 }
 
 function failureText(caught: unknown): string {
@@ -99,44 +41,23 @@ function failureText(caught: unknown): string {
   return "Try again in a moment.";
 }
 
-function Disclosure({ className, open, label, extra, onToggle, children }: {
-  className: string;
-  open: boolean;
-  label: string;
-  extra?: ReactNode;
-  onToggle: () => void;
-  children: ReactNode;
-}) {
-  return <details className={className} open={open}>
-    <summary
-      className="done-disclosure"
-      onKeyDown={(event) => {
-        if (event.repeat || (event.key !== "Enter" && event.key !== " ")) return;
-        event.preventDefault();
-        onToggle();
-      }}
-      onClick={(event) => {
-        event.preventDefault();
-        // Enter and Space already toggle on keydown. A keyboard click has no
-        // pointer detail; counting it again would close the disclosure immediately.
-        if (event.detail === 0) return;
-        onToggle();
-      }}
-    >
-      <span className="done-disclosure-label">{label}</span>
-      {extra}
-    </summary>
-    {children}
-  </details>;
+/** "Step of Essay · Planned Mon 7 · Due Fri 4 · 30 min", as the prototype's Done rows say it. */
+function rowMeta(task: DoneTask, today: string, week: DoneWeek | null): string {
+  const parts: string[] = [];
+  if (task.parent_title?.trim()) parts.push(`Step of ${task.parent_title}`);
+  const planned = (week ? task.planned_dates.find((date) => date >= week.week_start && date <= week.week_end) : null) ?? task.planned_dates[0];
+  if (planned) parts.push(planned === today ? "Planned today" : `Planned ${shortDay(planned)}`);
+  else parts.push("Not planned");
+  if (task.deadline && isIsoDate(task.deadline)) parts.push(task.deadline === today ? "Due today" : `Due ${shortDay(task.deadline)}`);
+  if (task.estimate_minutes) parts.push(`${task.estimate_minutes} min`);
+  return parts.join(" · ");
 }
 
-function DoneLeaf({ task, onReopenTask }: { task: DoneTask; onReopenTask: (taskId: string) => Promise<void> }) {
+function DoneLeaf({ task, meta, onReopenTask }: { task: DoneTask; meta: string; onReopenTask: (taskId: string) => Promise<void> }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const pendingRef = useRef(false);
-  const checkboxRef = useRef<HTMLInputElement>(null);
-  const titleId = useId();
-  const contextId = useId();
+  const buttonRef = useRef<HTMLButtonElement>(null);
   const errorId = useId();
   const context = [task.project_name, task.parent_title].filter((part) => part?.trim()).join(", ");
 
@@ -147,52 +68,77 @@ function DoneLeaf({ task, onReopenTask }: { task: DoneTask; onReopenTask: (taskI
     try {
       await onReopenTask(task.id);
       setError(null);
-      queueMicrotask(() => checkboxRef.current?.focus());
     } catch (caught) {
       setError(`Couldn't reopen '${task.title}'. ${failureText(caught)}`);
-      queueMicrotask(() => {
-        const active = document.activeElement;
-        if (active instanceof HTMLElement && active.isConnected) active.focus();
-        else checkboxRef.current?.focus();
-      });
+      queueMicrotask(() => buttonRef.current?.focus());
     } finally {
       pendingRef.current = false;
       setPending(false);
     }
   };
 
-  return <li className="done-row" aria-busy={pending || undefined}>
-    <label className="done-row-hit" htmlFor={titleId}>
-      <span className="done-check">
-        <input
-          ref={checkboxRef}
-          id={titleId}
-          type="checkbox"
-          checked
-          aria-label={leafLabel(task)}
-          aria-describedby={error ? `${contextId} ${errorId}` : contextId}
-          aria-invalid={error ? true : undefined}
-          onChange={() => { void reopen(); }}
-        />
-      </span>
-      <span className="done-title" aria-hidden="true">{task.title}</span>
-    </label>
-    <span id={contextId} className="atelier-sr-only">{context}</span>
+  return <li className="row is-done done-row" aria-busy={pending || undefined}>
+    <div className="row-main">
+      <div className="row-title done-title">{task.title}</div>
+      <div className="row-meta">{meta}</div>
+      <span className="atelier-sr-only">{context}</span>
+      {error ? <p id={errorId} role="alert" className="done-row-error">{error}</p> : null}
+    </div>
+    <div className="row-actions">
+      {error ? <GlassButton material="tinted" className={GLASS_ACCENT_PALE} onClick={() => { void reopen(); }}>Try again</GlassButton> : null}
+      <GlassButton ref={buttonRef} material="tinted" className={GLASS_ACCENT_PALE} aria-label={`Reopen ${leafLabel(task)}`} aria-describedby={error ? errorId : undefined} disabled={pending} onClick={() => { void reopen(); }}>Reopen</GlassButton>
+    </div>
     {pending ? <span className="atelier-sr-only" role="status">Reopening {task.title}.</span> : null}
-    {error ? <div className="done-recovery">
-      <p id={errorId} role="alert" className="done-row-error">{error}</p>
-      <button type="button" className="done-retry" onClick={() => { void reopen(); }}>Try again</button>
-    </div> : null}
   </li>;
 }
 
-function TaskList({ tasks, onReopenTask }: { tasks: DoneTask[]; onReopenTask: (taskId: string) => Promise<void> }) {
-  return <ul className="done-tasks">
-    {tasks.map((task, index) => <DoneLeaf key={`${task.id}:${index}`} task={task} onReopenTask={onReopenTask} />)}
-  </ul>;
+function leafLabel(task: DoneTask): string {
+  return [task.title, task.project_name, task.parent_title].filter((part) => part?.trim()).join(", ");
 }
 
-export function DoneView({ doneWeeks, doneCompleted, doneUnplanned, today, onReopenTask, loading = false, error = null, onRetry }: {
+type ProjectGroup = { id: string; name: string; count: number; weeks: { key: string; label: string; week: DoneWeek | null; tasks: DoneTask[] }[] };
+
+/** Prototype Done: a panel per project; inside, groups by planned week, newest first, then work with no week. */
+function groupByProject(weeks: DoneWeek[], unplanned: DoneTask[], today: string, order: string[]): ProjectGroup[] {
+  const projects = new Map<string, ProjectGroup>();
+  const group = (task: DoneTask) => {
+    let found = projects.get(task.project_id);
+    if (!found) {
+      found = { id: task.project_id, name: task.project_name, count: 0, weeks: [] };
+      projects.set(task.project_id, found);
+    }
+    return found;
+  };
+  const seen = new Set<string>();
+  const sorted = [...weeks].filter((week) => week.tasks.length > 0).sort((a, b) => b.week_start.localeCompare(a.week_start));
+  for (const week of sorted) {
+    const label = week.week_start <= today && today <= week.week_end ? `This week · ${weekRange(week.week_start, week.week_end)}` : weekRange(week.week_start, week.week_end);
+    for (const task of week.tasks) {
+      const project = group(task);
+      let bucket = project.weeks.find((item) => item.key === week.week_start);
+      if (!bucket) {
+        bucket = { key: week.week_start, label, week, tasks: [] };
+        project.weeks.push(bucket);
+      }
+      bucket.tasks.push(task);
+      if (!seen.has(task.id)) { seen.add(task.id); project.count += 1; }
+    }
+  }
+  for (const task of unplanned) {
+    const project = group(task);
+    let bucket = project.weeks.find((item) => item.key === "none");
+    if (!bucket) {
+      bucket = { key: "none", label: "Not planned", week: null, tasks: [] };
+      project.weeks.push(bucket);
+    }
+    bucket.tasks.push(task);
+    if (!seen.has(task.id)) { seen.add(task.id); project.count += 1; }
+  }
+  const rank = (id: string) => { const index = order.indexOf(id); return index < 0 ? order.length : index; };
+  return [...projects.values()].sort((a, b) => rank(a.id) - rank(b.id));
+}
+
+export function DoneView({ doneWeeks, doneCompleted, doneUnplanned, today, onReopenTask, loading = false, error = null, onRetry, projectOrder = [] }: {
   doneWeeks: DoneWeek[];
   /** Unique completed leaves that already have a planned week. Do not recompute this by summing `doneWeeks[].completed`. */
   doneCompleted: number;
@@ -202,63 +148,38 @@ export function DoneView({ doneWeeks, doneCompleted, doneUnplanned, today, onReo
   loading?: boolean;
   error?: string | null;
   onRetry?: () => void;
+  /** Project ids in the order the Projects screen lists them. */
+  projectOrder?: string[];
 }) {
   const headingId = useId();
-  const groups = groupWeeks(doneWeeks);
-  const newest = groups[0]?.months[0]?.weeks[0];
-  const newestKey = newest ? weekKey(newest) : null;
-  const [openOverrides, setOpenOverrides] = useState<Record<string, boolean>>({});
-  const isOpen = (key: string, fallback: boolean) => (key in openOverrides ? openOverrides[key] : fallback);
-  const toggle = (key: string, fallback: boolean) => {
-    setOpenOverrides((current) => ({ ...current, [key]: !(key in current ? current[key] : fallback) }));
-  };
-  const listed = groups.length > 0 || doneUnplanned.length > 0;
+  const groups = groupByProject(doneWeeks, doneUnplanned, today, projectOrder);
+  const listed = groups.length > 0;
   const total = doneCompleted + doneUnplanned.length;
   const todayLabel = isIsoDate(today)
     ? new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" }).format(new Date(`${today}T00:00:00Z`))
     : "";
 
-  return <section className="done-view" aria-labelledby={headingId} aria-busy={loading || undefined}>
-    <header className="done-header">
-      <h2 id={headingId}>Done</h2>
-      {listed ? <p className="done-summary">{total} completed</p> : null}
-      {todayLabel ? <p className="atelier-sr-only">Service today is {todayLabel}.</p> : null}
-    </header>
-    {loading ? <p role="status" className="done-loading">Loading completed tasks…</p> : null}
-    {error ? <div className="done-load-error" role="alert">
+  return <div className="done-view" role="group" aria-labelledby={headingId} aria-busy={loading || undefined}>
+    <h2 id={headingId} className="atelier-sr-only">Done</h2>
+    {listed ? <p className="atelier-sr-only">{total} completed</p> : null}
+    {todayLabel ? <p className="atelier-sr-only">Service today is {todayLabel}.</p> : null}
+    {loading ? <section className="panel"><p role="status" className="muted">Loading completed tasks…</p></section> : null}
+    {error ? <section className="panel"><div className="error-line done-load-error" role="alert">
       <p>{error}</p>
-      {onRetry ? <button type="button" className="done-retry" onClick={onRetry}>Try again</button> : null}
-    </div> : null}
-    {!listed && !loading && !error ? <EmptyState hint="Complete a task to see it here." /> : null}
-    {listed ? <div className="done-groups">
-      {groups.map((year) => <section key={year.year} className="done-year" aria-label={String(year.year)}>
-        <h3>{year.year}</h3>
-        {year.months.map((month) => <div key={month.month} className="done-month">
-          <h4>{monthHeading(month.month)}</h4>
-          {month.weeks.map((week) => {
-            const key = weekKey(week);
-            const open = isOpen(key, key === newestKey);
-            return <Disclosure
-              key={key}
-              className="done-week"
-              open={open}
-              label={`${rangeLabel(week.week_start, week.week_end)} · ${week.completed} done`}
-              extra={containsToday(week, today) ? <span className="done-week-current">This week</span> : null}
-              onToggle={() => toggle(key, key === newestKey)}
-            >
-              <TaskList tasks={week.tasks} onReopenTask={onReopenTask} />
-            </Disclosure>;
-          })}
-        </div>)}
-      </section>)}
-      {doneUnplanned.length > 0 ? <Disclosure
-        className="done-unplanned"
-        open={isOpen("unplanned", groups.length === 0)}
-        label={`No planned week · ${doneUnplanned.length} done`}
-        onToggle={() => toggle("unplanned", groups.length === 0)}
-      >
-        <TaskList tasks={doneUnplanned} onReopenTask={onReopenTask} />
-      </Disclosure> : null}
-    </div> : null}
-  </section>;
+      {onRetry ? <GlassButton material="tinted" className={GLASS_ACCENT_PALE} onClick={onRetry}>Try again</GlassButton> : null}
+    </div></section> : null}
+    {!listed && !loading && !error ? <section className="panel"><EmptyState hint="Complete a task to see it here." /></section> : null}
+    {groups.map((project) => <section key={project.id} className="panel done-project-panel" aria-label={project.name}>
+      <div className="panel-head">
+        <h2>{project.name}</h2>
+        <span className="count">{project.count}</span>
+      </div>
+      {project.weeks.map((bucket) => <div key={bucket.key} className="week-group">
+        <h3>{bucket.label}</h3>
+        <ul className="list">
+          {bucket.tasks.map((task, index) => <DoneLeaf key={`${task.id}:${index}`} task={task} meta={rowMeta(task, today, bucket.week)} onReopenTask={onReopenTask} />)}
+        </ul>
+      </div>)}
+    </section>)}
+  </div>;
 }

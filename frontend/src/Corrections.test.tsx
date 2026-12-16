@@ -37,7 +37,7 @@ test("review explains time, coin, tree and streak effects; cancel never applies"
   render(<Corrections visible onApplied={vi.fn()} />);
   await prepare(user);
   const review = await screen.findByRole("region", { name: "Correction preview" });
-  expect(review).toHaveClass("atelier-stats-review");
+  expect(review).toHaveClass("ins-review");
   expect(review).toHaveTextContent("60 min 0 s → 30 min 0 s");
   expect(review).toHaveTextContent("Balance: 0 → -30");
   expect(review).toHaveTextContent("mature → unfinished");
@@ -190,7 +190,7 @@ test("rows show compact saved time and the toast Undo prepares a reviewed revers
   expect(row).toHaveTextContent("1h 00m");
   expect(screen.getByText("Correct a time here and Stats updates.")).toBeVisible();
   await prepare(user);
-  expect(screen.getByText("Enter reviews · Esc cancels")).toBeVisible();
+  expect(screen.queryByText("Enter reviews · Esc cancels")).not.toBeInTheDocument();
   await user.click(await screen.findByRole("button", { name: "Apply correction" }));
   await user.click(await screen.findByRole("button", { name: "Undo" }));
   expect(reveal).toHaveBeenCalledOnce();

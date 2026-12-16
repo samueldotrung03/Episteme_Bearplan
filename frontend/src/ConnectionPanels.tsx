@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError, checkBCoursesToken, removeBCoursesToken, type ConnectionsState } from "./api";
 import { ConnectionDialog, CredentialForm, type SetupProvider } from "./ConnectionSetup";
 import { Row, Rows, SettingsGroup, syncedAt } from "./SettingsRows";
-import { TintedButton } from "./TintedButton";
+import { SettingsButton as TintedButton } from "./SettingsRows";
 
 const errorText = (error: unknown, fallback: string) => error instanceof ApiError ? error.message : fallback;
 

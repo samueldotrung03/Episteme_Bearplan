@@ -2,7 +2,7 @@
    Color, type, and controls use the same tokens as the stats calendar. */
 
 .atelier-calendar {
-  --stats-state-selected: rgba(42, 36, 32, 0.1);
+  --stats-state-selected: rgba(27, 26, 23, 0.1);
   width: min(24rem, calc(100vw - 2rem));
   padding: var(--space-4);
   border: 1px solid var(--color-line);
@@ -31,16 +31,16 @@ dialog.atelier-calendar {
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .atelier-calendar {
-    --stats-state-selected: rgba(255, 245, 212, 0.12);
+    --stats-state-selected: rgba(239, 233, 220, 0.12);
   }
 }
 
 :root[data-theme="dark"] .atelier-calendar {
-  --stats-state-selected: rgba(255, 245, 212, 0.12);
+  --stats-state-selected: rgba(239, 233, 220, 0.12);
 }
 
 .atelier-calendar::backdrop {
-  background: rgba(42, 36, 32, 0.28);
+  background: rgba(27, 26, 23, 0.28);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .atelier-calendar::backdrop { background: rgb(13 11 10 / 55%); }
@@ -136,7 +136,7 @@ dialog.atelier-calendar {
 }
 
 .atelier-calendar-day[aria-pressed="true"] {
-  background: var(--stats-state-selected, rgba(42, 36, 32, 0.1));
+  background: var(--stats-state-selected, rgba(27, 26, 23, 0.1));
 }
 
 .atelier-calendar-day.is-outside {

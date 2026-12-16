@@ -41,10 +41,10 @@ test("End Week previews frozen task details and counts before any close write", 
   expect(screen.queryByRole("button", { name: "Close week" })).not.toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "End Week" }));
   const preview = within(await screen.findByRole("region", { name: "End week preview" }));
-  expect(screen.getByRole("region", { name: "End week preview" })).toHaveClass("atelier-review-card");
-  expect(screen.getByRole("button", { name: "Refresh end-week preview" })).toHaveClass("atelier-week-trigger");
-  expect(preview.getByRole("button", { name: "Close week" })).toHaveClass("atelier-review-primary");
-  expect(preview.getByRole("button", { name: "Cancel" })).toHaveClass("atelier-review-quiet");
+  expect(screen.getByRole("region", { name: "End week preview" })).toHaveClass("wk-review");
+  expect(screen.getByRole("button", { name: "Refresh end-week preview" })).toHaveAttribute("data-slot");
+  expect(preview.getByRole("button", { name: "Close week" })).toHaveClass("bg-[var(--color-accent)]");
+  expect(preview.getByRole("button", { name: "Cancel" })).toHaveClass("bg-[var(--color-surface-raised)]");
   expect(preview.getByText("Original project / Original parent")).toBeInTheDocument();
   expect(preview.getByText("Original notes")).toBeInTheDocument();
   expect(preview.getByText("Due Oct 25, 2026")).toBeInTheDocument();
@@ -133,9 +133,9 @@ test("selecting a weekday keeps every day's tasks on the week board", async () =
   const days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].map((name, index) =>
     screen.getByRole("region", { name: `${name}, Oct ${12 + index}, 2026` }));
   expect(days).toHaveLength(7);
-  expect(days[3]).toHaveClass("day-selected");
-  expect(days[3]).toHaveClass("day-today");
-  expect(days[4]).not.toHaveClass("day-selected");
+  expect(days[3]).toHaveClass("is-selected");
+  expect(days[3]).toHaveClass("is-today");
+  expect(days[4]).not.toHaveClass("is-selected");
   expect(within(days[3]).getByLabelText("Read chapter, planned Oct 15, 2026")).toBeInTheDocument();
   expect(within(days[4]).getByLabelText("Friday notes, planned Oct 16, 2026")).toBeInTheDocument();
   expect(within(days[3]).getByRole("button", { name: "Thursday, Oct 15, 2026, Today" })).toHaveAttribute("aria-pressed", "true");
@@ -192,9 +192,9 @@ test("carryover explains completed/conflicting tasks and requires reviewing sele
   expect(screen.queryByRole("button", { name: "Apply carryover" })).not.toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Review carryover" }));
   const preview = within(await screen.findByRole("region", { name: "Carryover preview" }));
-  expect(screen.getByRole("region", { name: "Carryover choices" })).toHaveClass("atelier-review-card");
-  expect(screen.getByRole("region", { name: "Carryover preview" })).toHaveClass("atelier-review-card");
-  expect(preview.getByRole("button", { name: "Apply carryover" })).toHaveClass("atelier-review-primary");
+  expect(screen.getByRole("region", { name: "Carryover choices" })).toHaveClass("wk-review");
+  expect(screen.getByRole("region", { name: "Carryover preview" })).toHaveClass("wk-review");
+  expect(preview.getByRole("button", { name: "Apply carryover" })).toHaveClass("bg-[var(--color-accent)]");
   expect(preview.getByText("Planned Oct 23, 2026")).toBeInTheDocument();
   expect(preview.getByText("Original notes")).toBeInTheDocument();
   expect(calls.at(-1)?.body).toEqual({ selections: [{ task_id: "leaf", planned_date: "2026-10-23" }] });

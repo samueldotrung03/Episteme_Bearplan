@@ -1,4 +1,8 @@
-"""Maximized Atelier layout: usable width, readable prose, intact narrow screens.
+"""Atelier layout at every width: readable prose, intact narrow screens.
+
+Since the Atelier frame (Dec 11, the prototype becomes the app) pages sit in a centred 1080px
+column with 24px sides (16px at 640px and below) under a top bar that scrolls away; before that
+they used the whole window.
 
 Disposable sqlite only. BEARPLANS_FRONTEND_DIST can point at an isolated build so
 the live frontend/dist bundle stays in place until this passes.
@@ -91,7 +95,7 @@ def _read(page):
               maxWidth: parseFloat(s.maxWidth), padLeft: parseFloat(s.paddingLeft), marginLeft: parseFloat(s.marginLeft),
             };
           };
-          const shownDays = [...document.querySelectorAll(".week-board .day-column")]
+          const shownDays = [...document.querySelectorAll(".wk-board .wk-day")]
             .filter((el) => getComputedStyle(el).display !== "none").length;
           const narrow = matchMedia("(max-width: 47.5rem)").matches;
           const wide = matchMedia("(min-width: 90rem)").matches;
@@ -115,17 +119,17 @@ def _read(page):
             scrollWidth: document.documentElement.scrollWidth,
             wide, wider, widest, weekSingle, settingsStack, settingsTight, pagePad,
             page: box(q(".page")), head: box(q(".page-head")),
-            today: box(q(".today-view")), tasks: box(q(".today-view .today-tasks")),
-            days: shownDays, drawer: box(q(".projects-drawer")), done: box(q(".done-view")),
-            track: box(q(".track-screen")), timer: box(q(".track-timer")),
-            upNext: box(q(".track-up-next")),
+            today: box(q(".today-view")), tasks: box(q(".today-view .today-list")),
+            days: shownDays, projects: box(q(".projects-screen")), done: box(q(".done-view")),
+            track: box(q(".track-screen")), timer: box(q(".track-card")),
+            upNext: box(q(".track-next-list")),
             forest: box(q(".forest-scene")), shop: box(q(".shop-grid")),
             forestArt: art(".forest-scene .tree-art"), shopArt: art(".shop-species .tree-art"),
-            stats: box(q(".atelier-stats")),
+            stats: box(q(".ins-stats")),
             shell: box(q("section.settings-shell")),
-            nav: box(q(".settings-nav")), pane: box(q(".settings-pane")),
+            nav: box(q(".set-nav")), pane: box(q(".settings-pane")),
             note: box(q(".settings-group-footer")),
-            prose: box(q(".assistant-suggestions > p")),
+            prose: box(q(".ask-start > p")),
           };
         }"""
     )
@@ -158,7 +162,7 @@ def test_wide_layout_uses_the_window_and_keeps_narrow_screens(browser, evidence,
                 _screen_assistant(page, samples, scheme, width)
                 _screen_settings(page, expect, samples, scheme, width)
             _nav(page, "Assistant").click()
-            expect(page.locator(".assistant-column")).to_be_visible()
+            expect(page.locator(".ask-main")).to_be_visible()
             page.set_viewport_size({"width": 640, "height": 900})
             assert_assistant_layout(page)
             page.set_viewport_size({"width": 2560, "height": 1100})
@@ -185,27 +189,28 @@ def _overflow(page) -> None:
 def _shell(page, sample) -> None:
     geo = sample["geo"]
     _overflow(page)
-    assert geo["head"]["position"] == "sticky", geo
-    _near(geo["page"]["width"], geo["clientWidth"])
-    _near(geo["page"]["padLeft"], geo["pagePad"])
-    _near(geo["head"]["marginLeft"], -geo["pagePad"])
+    assert geo["head"]["position"] == "static", geo
+    column = min(1080, geo["clientWidth"])
+    pad = 16 if geo["clientWidth"] <= 640 else 24
+    _near(geo["page"]["width"], column)
+    _near(geo["page"]["left"], (geo["clientWidth"] - column) / 2)
+    _near(geo["page"]["padLeft"], pad)
+    # Atelier frame (Dec 13): like the prototype, the top bar spans the whole window.
+    _near(geo["head"]["left"], 0)
+    _near(geo["head"]["width"], geo["clientWidth"])
 
 
 def _screen_today(page, expect, samples, scheme, width) -> None:
     _nav(page, "Plan").click()
     page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Today", exact=True).click()
     expect(page.locator(".today-view")).to_be_visible()
-    expect(page.locator(".today-view .today-tasks")).to_be_visible()
+    expect(page.locator(".today-view .today-list")).to_be_visible()
     geo = _read(page)
     _shell(page, {"geo": geo})
-    if geo["wider"]:
-        assert geo["tasks"]["columns"] == 3, geo
-    elif geo["wide"]:
-        assert geo["tasks"]["columns"] == 2, geo
-    else:
-        assert geo["tasks"]["display"] != "grid", geo
+    # Prototype Today (Dec 11): one task list in the main column, the streak card beside it.
+    assert geo["tasks"]["display"] != "grid", geo
     if geo["wide"]:
-        assert geo["today"]["width"] > 880, geo
+        assert geo["today"]["width"] > 1000, geo
     samples.append({"screen": "today", "scheme": scheme, "width": width, "client": geo["clientWidth"],
                     "page": round(geo["page"]["width"], 1), "pad": round(geo["page"]["padLeft"], 1),
                     "today": round(geo["today"]["width"], 1), "taskColumns": geo["tasks"]["columns"]})
@@ -213,7 +218,7 @@ def _screen_today(page, expect, samples, scheme, width) -> None:
 
 def _screen_week(page, expect, samples, scheme, width) -> None:
     page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Week", exact=True).click()
-    expect(page.locator(".week-board")).to_be_visible()
+    expect(page.locator(".wk-board")).to_be_visible()
     geo = _read(page)
     _shell(page, {"geo": geo})
     assert geo["days"] == (1 if geo["weekSingle"] else 7), geo
@@ -221,64 +226,43 @@ def _screen_week(page, expect, samples, scheme, width) -> None:
 
 
 def _screen_done(page, expect, samples, scheme, width) -> None:
-    page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Projects", exact=True).click()
-    expect(page.locator(".projects-drawer")).to_be_visible()
-    page.get_by_role("button", name="Layout lab", exact=True).click()
+    # Projects is a section of the page column now, not a drawer (slice 3).
+    page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
+    expect(page.locator(".projects-screen")).to_be_visible()
+    expect(page.get_by_role("region", name="Layout lab", exact=True)).to_be_visible()  # projects are sections now, not buttons to select
     page.get_by_role("radiogroup", name="Tasks to show").get_by_role("radio", name="Done", exact=True).click()
     expect(page.get_by_role("heading", name="Done", exact=True)).to_be_visible()
     geo = _read(page)
-    _overflow(page)
-    rem = geo["rem"]
-    if geo["widest"]:
-        expected = min(64 * rem, geo["clientWidth"] - 4 * rem)
-    elif geo["wider"]:
-        expected = min(52 * rem, geo["clientWidth"] - 4 * rem)
-    elif geo["wide"]:
-        expected = min(40 * rem, geo["clientWidth"] - 3 * rem)
-    else:
-        expected = min(440, geo["clientWidth"] - 1.5 * rem)
-    _near(geo["drawer"]["width"], expected)
+    _shell(page, {"geo": geo})
     assert geo["done"]["width"] > 200, geo
-    if geo["wide"]:
-        assert geo["drawer"]["width"] > 440 and geo["done"]["width"] > 390, geo
-    else:
-        _near(geo["drawer"]["width"], 440)
-    page.keyboard.press("Escape")
-    expect(page.locator(".projects-drawer")).to_be_hidden()
+    _near(geo["projects"]["width"], geo["page"]["width"] - 2 * (16 if geo["clientWidth"] <= 640 else 24))
     samples.append({"screen": "done", "scheme": scheme, "width": width,
-                    "drawer": round(geo["drawer"]["width"], 1), "done": round(geo["done"]["width"], 1)})
+                    "projects": round(geo["projects"]["width"], 1), "done": round(geo["done"]["width"], 1)})
 
 
 def _screen_track(page, expect, samples, scheme, width) -> None:
     _nav(page, "Track").click()
     expect(page.locator(".track-screen")).to_be_visible()
-    if page.locator(".track-up-next").count() == 0:
+    if page.locator(".track-next-list").count() == 0:
         again = page.get_by_role("button", name="Focus again")
         if again.count():
             again.click()
         page.get_by_role("combobox", name="Task to track", exact=True).click()
         page.get_by_role("option", name="Choose a task or subtask", exact=True).click()
-    expect(page.locator(".track-up-next")).to_be_visible()
+    expect(page.locator(".track-next-list")).to_be_visible()
     open_track_panel(page, "Tree shop")
     expect(page.locator(".shop-species .tree-art").first).to_be_visible()
     geo = _read(page)
     _shell(page, {"geo": geo})
     rem = geo["rem"]
-    assert geo["timer"]["width"] <= 42 * rem + 1, geo
-    if geo["track"]["width"] > 42 * rem + 80:
-        assert geo["timer"]["width"] < geo["track"]["width"] - 40, geo
-        _near((geo["timer"]["left"] - geo["track"]["left"]), (geo["track"]["right"] - geo["timer"]["right"]), tol=3)
-    if geo["wide"]:
-        assert geo["track"]["width"] > 704, geo
-    if geo["wider"]:
-        assert geo["upNext"]["columns"] == 3, geo
-    elif geo["wide"]:
-        assert geo["upNext"]["columns"] == 2, geo
-    else:
-        assert geo["upNext"]["display"] != "grid", geo
+    # Prototype Track (Dec 11): a centred card at most 440 px wide; Up next is one list.
+    assert geo["timer"]["width"] <= 440 + 1, geo
+    _near((geo["timer"]["left"] - geo["track"]["left"]), (geo["track"]["right"] - geo["timer"]["right"]), tol=3)
+    assert geo["upNext"]["display"] != "grid", geo
     assert geo["shopArt"], geo
-    _near(geo["shopArt"]["width"], 6.5 * rem)
-    assert 6.5 * rem - 1 <= geo["shopArt"]["height"] <= 7.25 * rem + 1, geo["shopArt"]
+    # Atelier tree shop (Dec 13): one list row per species with a 56 px picture tile.
+    _near(geo["shopArt"]["width"], 56)
+    _near(geo["shopArt"]["height"], 56)
     assert geo["shop"]["columns"] >= 1, geo
     samples.append({"screen": "track", "scheme": scheme, "width": width,
                     "track": round(geo["track"]["width"], 1), "timer": round(geo["timer"]["width"], 1),
@@ -288,7 +272,7 @@ def _screen_track(page, expect, samples, scheme, width) -> None:
 
 def _screen_stats(page, expect, samples, scheme, width) -> None:
     _nav(page, "Stats").click()
-    stats = page.locator(".atelier-stats")
+    stats = page.locator(".ins-stats")
     expect(stats).to_be_visible()
     views = page.get_by_role("radiogroup", name="Stats view")
     views.get_by_role("radio", name="Dashboard", exact=True).click()
@@ -324,7 +308,7 @@ def _screen_assistant(page, samples, scheme, width) -> None:
     geo = _read(page)
     _shell(page, {"geo": geo})
     if geo["wide"]:
-        assert geo["prose"] and geo["prose"]["width"] + 40 < page.locator(".assistant-column").evaluate(
+        assert geo["prose"] and geo["prose"]["width"] + 40 < page.locator(".ask-main").evaluate(
             "el => el.getBoundingClientRect().width"
         ), geo
     samples.append({"screen": "assistant", "scheme": scheme, "width": width,
@@ -337,12 +321,11 @@ def _screen_settings(page, expect, samples, scheme, width) -> None:
     expect(page.get_by_role("navigation", name="Settings sections")).to_be_visible()
     geo = _read(page)
     _shell(page, {"geo": geo})
+    # The section tabs sit in the head; the pane takes the whole page width under them.
+    _near(geo["pane"]["width"], geo["shell"]["width"])
     if geo["settingsStack"]:
-        assert geo["nav"]["width"] > 300, geo
-    elif geo["settingsTight"]:
-        _near(geo["nav"]["width"], 200)
-    else:
-        _near(geo["nav"]["width"], 224)
+        assert geo["nav"]["width"] > 150, geo
+    elif not geo["settingsTight"]:
         assert geo["shell"]["width"] > 960 and geo["pane"]["width"] > 704, geo
     if geo["note"] and geo["wide"]:
         assert geo["note"]["width"] <= float(geo["note"]["maxWidth"]) + 1, geo

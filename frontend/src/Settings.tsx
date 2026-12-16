@@ -9,20 +9,23 @@ import { ConnectionSetup, type SetupProvider } from "./ConnectionSetup";
 import { Google } from "./Google";
 import { applyAppearance, readAppearance, resolvedAppearance, type Appearance } from "./appearance";
 import { GlassTabs } from "@/components/liquid-glass";
+import { GlassSelect } from "@/components/liquid-glass/glass-select";
 import { Switch } from "@/components/liquid-glass/controls/Switch";
 import { GLASS_HIGHLIGHT } from "./glassTheme";
 import { readGlassMotion, saveGlassMotion, systemReducesMotion, type GlassMotion } from "./motionPreference";
 import { JobProfile } from "./JobProfile";
 import { guardProfileLeave, isProfileDirty } from "./profileLeave";
-import { Row, Rows, SettingsGroup, Tile, RowText, syncedAt, type SettingsIcon } from "./SettingsRows";
+import { Row, Rows, SettingsGroup, Tile, RowText, syncedAt } from "./SettingsRows";
 import "./atelier-settings.css";
+import { ShortcutsPane } from "./SettingsShortcuts";
 import { TintedButton } from "./TintedButton";
+import { SettingsButton } from "./SettingsRows";
 
 /* S10 Settings (Figma 121:21066 and its panes). One page: a 224px pane list and a
    flexible pane. Pane changes replace the history entry, so Back to work
    and the browser Back button still return to the screen Settings was opened from. */
 
-export type SettingsPane = "connections" | "google" | "bcourses" | "profile" | "assistant" | "data" | "appearance";
+export type SettingsPane = "connections" | "google" | "bcourses" | "profile" | "assistant" | "data" | "appearance" | "shortcuts";
 
 const PANE_HASH: Record<SettingsPane, string> = {
   connections: "#settings",
@@ -32,12 +35,18 @@ const PANE_HASH: Record<SettingsPane, string> = {
   assistant: "#settings/assistant",
   data: "#settings/data",
   appearance: "#settings/appearance",
+  shortcuts: "#settings/shortcuts",
 };
 
 export function readSettingsPane(hash = window.location.hash): SettingsPane | null {
   const found = (Object.keys(PANE_HASH) as SettingsPane[]).find((pane) => PANE_HASH[pane] === hash);
   return found ?? null;
 }
+
+const PANE_LABEL: Record<SettingsPane, string> = {
+  connections: "Connections", google: "Google Calendar", bcourses: "bCourses", profile: "Profile",
+  assistant: "Assistant", data: "Data", appearance: "Appearance", shortcuts: "Shortcuts",
+};
 
 const errorText = (error: unknown, fallback: string) => error instanceof ApiError ? error.message : fallback;
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
@@ -73,20 +82,18 @@ export function bcoursesStatusLine(credentials: ConnectionsState | null, error: 
   return followed ? `${lead} · ${plural(followed, "course", "courses")}` : `${lead} · no courses`;
 }
 
-function NavItem({ pane, current, icon, label, status, onSelect }: {
-  pane: SettingsPane; current: SettingsPane; icon?: SettingsIcon; label: string; status?: string;
-  onSelect: (pane: SettingsPane, event: React.MouseEvent<HTMLAnchorElement>) => void;
-}) {
-  return <a className={status === undefined ? "settings-nav-item" : "settings-nav-item settings-nav-sub"} href={PANE_HASH[pane]}
-    aria-current={pane === current ? "page" : undefined} onClick={(event) => onSelect(pane, event)}>
-    {icon ? <span className={`icon settings-icon-${icon}`} aria-hidden="true" /> : <span className="settings-nav-indent" aria-hidden="true" />}
-    {status === undefined ? <span className="settings-nav-label">{label}</span>
-      : <span className="settings-nav-text"><span className="settings-nav-label">{label}</span>{" "}<span className="settings-nav-status">{status}</span></span>}
-  </a>;
-}
+const TAB_OPTIONS: { value: SettingsPane; label: string }[] = (["connections", "profile", "assistant", "appearance", "data", "shortcuts"] as const)
+  .map((value) => ({ value, label: PANE_LABEL[value] }));
+/** Google Calendar and bCourses open from Connections, so that tab stays selected on their panes. */
+const tabOf = (pane: SettingsPane): SettingsPane => pane === "google" || pane === "bcourses" ? "connections" : pane;
 
 function PaneTitle({ children, headingRef }: { children: React.ReactNode; headingRef: React.Ref<HTMLHeadingElement> }) {
   return <h3 className="settings-pane-title" ref={headingRef} tabIndex={-1}>{children}</h3>;
+}
+
+/** The kit draws the switch track in WebGL, which cannot read a CSS variable: hand it the token's current value. */
+function accentToken() {
+  return getComputedStyle(document.documentElement).getPropertyValue("--color-accent").trim() || "#1f4fb8";
 }
 
 const APPEARANCE_CHOICES: { value: Appearance; label: string }[] = [
@@ -123,9 +130,9 @@ function AppearancePane({ headingRef }: { headingRef: React.Ref<HTMLHeadingEleme
     <SettingsGroup footer={systemReducesMotion
       ? "Reduce Motion is on for this Mac, so the glass holds still unless you turn this on. The page reloads to apply it."
       : "The glass slides and swells as you use it. Turning on Reduce Motion in your Mac's settings stills it unless this is on."}>
-      <div className="appearance-motion">
+      <div className="set-appearance-motion">
         <Switch label="Always animate glass" description="Selections slide between tabs and buttons swell when pressed."
-          checked={motion === "always"} onChange={chooseMotion} theme={resolvedAppearance()} color="#2f6b4f" />
+          checked={motion === "always"} onChange={chooseMotion} theme={resolvedAppearance()} color={accentToken()} />
       </div>
     </SettingsGroup>
   </div>;
@@ -154,7 +161,7 @@ function AssistantPane({ visible, headingRef }: { visible: boolean; headingRef: 
 
   const models = status?.models ?? [];
   const preferred = PREFERRED_MODELS.find((name) => models.some((model) => model.name === name));
-  const check = <TintedButton tone="surface" disabled={loading} onClick={() => setAttempt((value) => value + 1)}>{loading ? "Checking…" : "Check again"}</TintedButton>;
+  const check = <SettingsButton tone="surface" disabled={loading} onClick={() => setAttempt((value) => value + 1)}>{loading ? "Checking…" : "Check again"}</SettingsButton>;
   return <div className="settings-pane-body">
     <PaneTitle headingRef={headingRef}>Assistant</PaneTitle>
     <SettingsGroup label="Model"
@@ -166,7 +173,7 @@ function AssistantPane({ visible, headingRef }: { visible: boolean; headingRef: 
             detail="Install a tools-capable model in Ollama, for example: ollama pull qwen3:8b">{check}</Row>
           : status ? <Row icon="sparkle" title={preferred ?? "No model chosen"}
             detail={preferred ? `Running on this laptop · ${plural(models.length, "model", "models")} installed` : `Choose one of ${plural(models.length, "installed model", "installed models")} in Assistant`}>
-            <TintedButton tone="surface" asChild><a className="settings-action-link" href="#assistant">Choose in Assistant</a></TintedButton>
+            <SettingsButton tone="surface" asChild><a className="settings-action-link" href="#assistant">Choose in Assistant</a></SettingsButton>
           </Row> : <Row icon="sparkle" title="Checking Ollama…" />}
       </Rows>
     </SettingsGroup>
@@ -196,7 +203,7 @@ function DataPane({ credentials, credentialError, onRetry, headingRef }: {
     <PaneTitle headingRef={headingRef}>Data</PaneTitle>
     {credentialError ? <div className="settings-feedback">
       <p role="alert" className="error settings-callout">Could not read the storage location. {credentialError}</p>
-      <TintedButton tone="surface" onClick={onRetry}>Retry</TintedButton>
+      <SettingsButton tone="surface" onClick={onRetry}>Retry</SettingsButton>
     </div> : null}
     <SettingsGroup label="Storage"
       footer={location ? "BearPlans keeps your tasks, plans, focus history and connection credentials in this folder on this laptop."
@@ -204,7 +211,7 @@ function DataPane({ credentials, credentialError, onRetry, headingRef }: {
       <Rows>
         <Row icon="folder" title={location || !credentials ? "Location" : "Credentials folder"}
           detail={credentials ? <span className="settings-path">{shown}</span> : credentialError ? "Unavailable" : "Checking…"}>
-          {credentials ? <TintedButton tone="surface" onClick={() => void copy()}>Copy path</TintedButton> : null}
+          {credentials ? <SettingsButton tone="surface" onClick={() => void copy()}>Copy path</SettingsButton> : null}
         </Row>
       </Rows>
       {copied ? <p role="status" className="settings-group-footer">{copied}</p> : null}
@@ -346,20 +353,25 @@ export function SettingsScreen({ visible, reviewVisible, headingRef, onBack, onO
 
   return <>
     <section className="settings-shell" aria-labelledby="settings-heading" hidden={!visible}>
-      <div className="settings-shell-head">
-        <h2 id="settings-heading" ref={headingRef} tabIndex={-1}>Settings</h2>
-        <TintedButton tone="surface" onClick={() => guardProfileLeave(onBack)}>Back to work</TintedButton>
+      <div className="screen-head set-head">
+        <h2 id="settings-heading" className="set-title" ref={headingRef} tabIndex={-1}>Settings</h2>
+        <div className="head-controls set-head-controls">
+          {/* On a service's pane the Connections tab is already selected; choosing it again goes back to the list. */}
+          <nav className="set-nav" aria-label="Settings sections" onClick={(event) => {
+            const item = (event.target as HTMLElement).closest("[role=radio]");
+            if (pane !== tabOf(pane) && item?.textContent?.trim() === PANE_LABEL.connections) selectPane("connections");
+          }}>
+            <GlassTabs aria-label="Settings pane" className="set-tabs" highlightClassName={GLASS_HIGHLIGHT} value={tabOf(pane)}
+              onValueChange={(next) => selectPane(next as SettingsPane)} options={TAB_OPTIONS} />
+            {/* Six sections don't fit across a phone, so it picks from a list there. */}
+            <div className="set-picker">
+              <GlassSelect label="Section" value={tabOf(pane)} onValueChange={(next) => next && selectPane(next as SettingsPane)} options={TAB_OPTIONS} />
+            </div>
+          </nav>
+          <TintedButton tone="surface" onClick={() => guardProfileLeave(onBack)}>Back to work</TintedButton>
+        </div>
       </div>
-      <div className="settings-body">
-        <nav className="settings-nav" aria-label="Settings sections">
-          <NavItem pane="connections" current={pane} icon="link" label="Connections" onSelect={selectPane} />
-          <NavItem pane="google" current={pane} label="Google Calendar" status={googleLine} onSelect={selectPane} />
-          <NavItem pane="bcourses" current={pane} label="bCourses" status={bcoursesLine} onSelect={selectPane} />
-          <NavItem pane="profile" current={pane} icon="profile" label="Profile" onSelect={selectPane} />
-          <NavItem pane="assistant" current={pane} icon="sparkle" label="Assistant" onSelect={selectPane} />
-          <NavItem pane="data" current={pane} icon="folder" label="Data" onSelect={selectPane} />
-          <NavItem pane="appearance" current={pane} icon="appearance" label="Appearance" onSelect={selectPane} />
-        </nav>
+      <div className="set-body">
         <div className="settings-pane">
           {setupNotice ? <p role="status" className="settings-note">{setupNotice}</p> : null}
 
@@ -405,6 +417,7 @@ export function SettingsScreen({ visible, reviewVisible, headingRef, onBack, onO
           {pane === "data" ? <DataPane credentials={credentials} credentialError={credentialError}
             onRetry={() => setRetry((value) => value + 1)} headingRef={paneHeading} /> : null}
           {pane === "appearance" ? <AppearancePane headingRef={paneHeading} /> : null}
+          {pane === "shortcuts" ? <ShortcutsPane headingRef={paneHeading} /> : null}
         </div>
       </div>
       {visible && setup ? <ConnectionSetup provider={setup.provider} onDismiss={() => setSetup(null)} onSaved={(notice) => {

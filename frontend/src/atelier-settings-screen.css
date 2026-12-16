@@ -1,0 +1,93 @@
+/* Settings from the Atelier prototype (slice 8 of docs/plans/2026-12-11-prototype-becomes-app.md).
+   Imported in main.tsx after atelier-ask-screen.css. The page head, the section list and the new
+   Shortcuts pane use new names (set-*); the old settings-nav-* / settings-shell-head / appearance-*
+   rules are no longer used by the screen and are deleted in slice 9. The pane contents (rows, groups,
+   connection forms, Profile) keep their settings-* names: those rules only set layout, tokens and
+   text, never a background behind kit glass, and `.settings-shell` stays as the scope they hang from.
+   Shared pieces (.panel, .crumb, .sub, .screen-head, .muted) come from earlier slices. */
+
+section.settings-shell:not([hidden]) { padding-top: 0; gap: 0; margin: 0 0 24px; }
+.settings-shell .icon.settings-icon-keyboard { --icon: url("./assets/atelier/keyboard.svg"); --icon-size: 16px; }
+
+/* ---- Head: the title, then the six section tabs (a list on a phone) and Back to work ---- */
+.set-head { margin: 0 0 16px; padding-top: 0; align-items: flex-end; }
+.settings-shell .set-title { margin: 2px 0 0; font-size: 40px; font-weight: 600; line-height: 1.1; letter-spacing: -0.025em; }
+.settings-shell .set-head-controls { flex-wrap: wrap; justify-content: flex-end; min-width: 0; }
+.set-nav { min-width: 0; }
+.set-picker { display: none; }
+.set-picker > div { width: 100%; }
+
+/* ---- Pane: one panel, like the prototype's ---- */
+.set-body { display: block; min-width: 0; }
+.settings-shell .settings-pane {
+  gap: 12px; min-width: 0; padding: 16px;
+  border: 1px solid light-dark(var(--color-line), rgb(255 255 255 / 0.12)); border-radius: 20px;
+  background: linear-gradient(light-dark(rgb(251 248 241 / 0.9), rgb(255 255 255 / 0.06)), light-dark(rgb(251 248 241 / 0.9), rgb(255 255 255 / 0.06)));
+}
+:root:not([data-theme="light"]) .settings-shell .settings-pane { -webkit-backdrop-filter: blur(18px) saturate(1.1); backdrop-filter: blur(18px) saturate(1.1); }
+.settings-shell .settings-pane-body { gap: 12px; }
+.settings-shell .settings-pane-title { font-size: 15px; font-weight: 600; letter-spacing: 0; line-height: 1.5; }
+.settings-shell .settings-pane .settings-group { gap: 8px; }
+:root .settings-shell .settings-pane .settings-rows { border: 0; border-radius: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.settings-shell .settings-pane .settings-rows > li:not(:last-child)::after { left: 0; }
+.settings-shell .settings-pane .settings-row { min-height: 0; padding: 12px 0; }
+.settings-shell .settings-pane .settings-tile { display: none; }
+.settings-shell .settings-pane .settings-row-title { font-size: 15px; font-weight: 500; }
+.settings-shell .settings-pane .settings-row-detail { font-size: 14px; line-height: 1.4; }
+.settings-shell .settings-pane .settings-group-footer { font-size: 13px; }
+.settings-shell .settings-pane a.settings-row-link:hover { background: transparent; }
+:root:root:root:root:root .settings-shell .profile-pane .profile-card {
+  padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+.settings-shell .profile-pane .profile-form { gap: 18px; }
+.settings-shell .settings-pane .settings-group-label { font-weight: 600; }
+.set-appearance-motion { padding: 12px 0; }
+.settings-shell .appearance-tabs { width: fit-content; max-width: 100%; }
+
+/* ---- Profile yes/no choices: glass-like radios instead of the browser's ---- */
+.settings-shell .profile-pane .profile-choice input[type="radio"] {
+  -webkit-appearance: none; appearance: none; display: inline-grid; place-content: center; cursor: pointer;
+  border: 1px solid light-dark(var(--color-line), rgb(255 255 255 / 0.28)); border-radius: 50%;
+  background: light-dark(rgb(255 255 255 / 0.7), rgb(255 255 255 / 0.08));
+  box-shadow: inset 0 1px 0 light-dark(rgb(255 255 255 / 0.9), rgb(255 255 255 / 0.12));
+  transition: background-color 150ms, border-color 150ms;
+}
+.settings-shell .profile-pane .profile-choice input[type="radio"]::before {
+  content: ""; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--color-accent-ink, #fff); transform: scale(0); transition: transform 150ms;
+}
+.settings-shell .profile-pane .profile-choice input[type="radio"]:checked { background: var(--color-accent); border-color: var(--color-accent); }
+.settings-shell .profile-pane .profile-choice input[type="radio"]:checked::before { transform: scale(1); }
+.settings-shell .profile-pane .profile-choice input[type="radio"]:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .settings-shell .profile-pane .profile-choice input[type="radio"], .settings-shell .profile-pane .profile-choice input[type="radio"]::before { transition: none; } }
+
+/* ---- Shortcuts: groups in the one panel, split by hairlines ---- */
+.set-shortcuts { gap: 12px; }
+.set-lead { margin: 0; font-size: 14px; color: var(--color-ink-muted); }
+.settings-shell .set-shortcuts .panel.set-keys { padding: 0; border: 0; border-radius: 0; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
+.settings-shell .set-shortcuts .set-keys + .set-keys { margin-top: 0; padding-top: 12px; border-top: 1px solid light-dark(var(--color-line), rgb(255 255 255 / 0.12)); }
+.set-keys-area { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--color-ink-muted); }
+.set-key-list { display: grid; gap: 8px; margin: 0; padding: 0; }
+.set-key-row { display: grid; grid-template-columns: minmax(150px, 220px) 1fr; gap: 12px; align-items: baseline; padding: 0; }
+.set-key-row dt { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; margin: 0; }
+.set-key-row dd { margin: 0; font-size: 15px; color: var(--color-ink); }
+.set-key-combo { display: inline-flex; align-items: baseline; gap: 4px; }
+.set-key-or, .set-key-plus { margin: 0; font-size: 12px; color: var(--color-ink-muted); }
+.set-keys kbd {
+  display: inline-block; min-width: 24px; padding: 2px 7px; box-sizing: border-box; text-align: center;
+  font: inherit; font-size: 13px; font-weight: 500; line-height: 1.4; color: var(--color-ink);
+  border: 1px solid light-dark(var(--color-line), rgb(255 255 255 / 0.2)); border-bottom-width: 2px; border-radius: 6px;
+  background: linear-gradient(light-dark(rgb(255 255 255 / 0.7), rgb(255 255 255 / 0.08)), light-dark(rgb(255 255 255 / 0.7), rgb(255 255 255 / 0.08)));
+}
+.set-keys .muted { margin-top: 8px; font-size: 13px; }
+
+/* ---- Reflow ---- */
+@media (max-width: 720px) {
+  .set-tabs { display: none; }
+  .set-picker { display: block; width: 100%; }
+  .settings-shell .set-head-controls { width: 100%; flex-wrap: nowrap; align-items: flex-end; }
+  .set-nav { flex: 1 1 0; }
+}
+@media (max-width: 640px) {
+  .settings-shell .set-title { font-size: 30px; }
+  .set-key-row { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+}

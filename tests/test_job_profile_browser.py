@@ -324,14 +324,14 @@ def exercise_profile(page, base_url, evidence, theme: str):
     expect(page.get_by_label("Full name")).to_have_value("Ada Lovelace")
     page.get_by_label("City").fill("London")
     expect(page.get_by_text("Profile has unsaved changes.")).to_be_visible()
-    page.get_by_role("navigation", name="Settings sections").get_by_role("link", name="Data", exact=True).click()
+    page.get_by_role("navigation", name="Settings sections").get_by_role("radio", name="Data", exact=True).click()
     leave = page.get_by_role("dialog")
     expect(leave.get_by_role("heading", name="Leave without saving?")).to_be_visible()
     _shot(page, evidence, f"profile-leave-{theme}.png")
     leave.get_by_role("button", name="Stay").click()
     expect(page.get_by_label("City")).to_have_value("London")
     assert page.evaluate("location.hash") == "#settings/profile"
-    page.get_by_role("navigation", name="Settings sections").get_by_role("link", name="Data", exact=True).click()
+    page.get_by_role("navigation", name="Settings sections").get_by_role("radio", name="Data", exact=True).click()
     page.get_by_role("dialog").get_by_role("button", name="Leave without saving").click()
     expect(page.get_by_role("heading", name="Data", exact=True)).to_be_visible()
     assert page.evaluate("location.hash") == "#settings/data"

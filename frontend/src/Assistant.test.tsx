@@ -9,7 +9,7 @@ const summary = { tool: "get_time_summary", arguments: {}, data: { active_micros
   completion: { completed: 1, total: 3 }, days: [{ date: "2026-11-01", active_microseconds: 60000001 }], days_truncated: false } };
 const reply = { answer: "A model reply.", model: "qwen3:4b", elapsed_seconds: 1.2, rounds: 2, read_only: true, sources: [summary] };
 
-test("rail and chat pane frame the page; the context line names the project and planned week", async () => {
+test("rail and chat pane sit under the page head; no context line", async () => {
   vi.spyOn(globalThis, "fetch").mockResolvedValue(json(status));
   const view = render(<Assistant visible projectId="project" date="2026-10-26" />);
   await screen.findByRole("option", { name: "qwen3:4b" });
@@ -17,7 +17,8 @@ test("rail and chat pane frame the page; the context line names the project and 
   expect(within(rail).getByRole("button", { name: "New chat" })).toBeVisible();
   expect(within(rail).getByRole("searchbox", { name: "Search chats" })).toBeVisible();
   expect(within(rail).getByText("Your chats will appear here.")).toBeVisible();
-  const column = view.container.querySelector(".assistant-column") as HTMLElement;
+  const column = view.container.querySelector(".ask-main") as HTMLElement;
+  expect(screen.getByRole("heading", { level: 2, name: "Assistant" })).toBeVisible();
   expect(column).not.toContainElement(rail);
   expect(within(column).getByRole("button", { name: "What should I focus on today?" })).toBeEnabled();
   expect(within(column).getByRole("textbox", { name: "Question" })).toHaveAttribute("placeholder", "Ask about your work…");
@@ -280,7 +281,7 @@ test("chats stay in the rail for this page; switching back keeps an applied card
   await user.click(screen.getByRole("button", { name: "Ask" }));
   expect(await screen.findByText("Second answer.")).toBeVisible();
   expect(rail.getByRole("heading", { name: "Today" })).toBeVisible();
-  const rows = rail.getAllByRole("button").filter((button) => button.classList.contains("assistant-chat-row"));
+  const rows = rail.getAllByRole("button").filter((button) => button.classList.contains("ask-chat-row"));
   expect(rows.map((row) => row.textContent)).toEqual(["Another question", "Complete Essay"]);
   await user.click(rail.getByRole("button", { name: "Complete Essay" }));
   expect(screen.getByText("Applied.")).toBeVisible();
@@ -319,7 +320,7 @@ test("Show chats toggles the rail and Escape closes it back to the toggle", asyn
   expect(toggle).toHaveAttribute("aria-controls", "assistant-chats");
   expect(toggle).toHaveAttribute("aria-expanded", "false");
   await user.click(toggle);
-  const section = view.container.querySelector(".atelier-assistant") as HTMLElement;
+  const section = view.container.querySelector(".ask-screen") as HTMLElement;
   expect(section).toHaveClass("is-rail-open");
   expect(screen.getByRole("button", { name: "Hide chats" })).toHaveAttribute("aria-expanded", "true");
   expect(screen.getByRole("button", { name: "New chat" })).toHaveFocus();
@@ -432,7 +433,7 @@ test("the open chat heading can rename; blur saves and names are capped at 80 ch
   const user = userEvent.setup();
   const view = render(<Assistant visible projectId={null} />);
   await askedChat(user, "Seminar prep");
-  const head = within(view.container.querySelector(".assistant-pane-head") as HTMLElement);
+  const head = within(view.container.querySelector(".ask-chat-head") as HTMLElement);
   await user.click(head.getByRole("button", { name: "Rename chat Seminar prep" }));
   const field = head.getByRole("textbox", { name: "Name for chat Seminar prep" });
   const long = "N".repeat(90);

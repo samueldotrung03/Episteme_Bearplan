@@ -115,6 +115,14 @@ python3 tools/check.py --fast
   Inter is the Figma-only fallback and the app keeps the system font.
   Superseded 2026-11-14 for the Atelier redesign: the user chose "Switch to Geist";
   bundle Geist locally (no network font loading) when the Atelier slices are built.
+  Superseded again 2026-12-11: after comparing the two design prototypes the user
+  chose the atelier look ("I want the Atelier — the one that we have been working on
+  since yesterday"): daylight canvas, lapis accent, sepia notes, a quiet sky scene
+  and a warm-night dark look, Inter for the UI and IM Fell English italic for short
+  notes, both bundled locally. Approved for the live app as restyle-only phases 1–5
+  of `docs/plans/2026-12-11-atelier-live-app.md` ("Approve 1–5"); the prototype's
+  new behaviours (live focus bar, read receipt, Assistant session actions) need
+  their own approval.
 - The accepted future drag design includes both within-day ordering and date
   moves. Current same-day drops remain no-ops until a separately scoped build
   implements persisted ordering. Cancellation/outside drops and unchanged-position

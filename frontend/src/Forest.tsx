@@ -52,8 +52,16 @@ function placePopup(popup: HTMLElement, anchor: Element | null) {
   }
   const maxLeft = Math.max(margin, viewportWidth - width - margin);
   const maxTop = Math.max(margin, viewportHeight - height - margin);
-  popup.style.left = `${Math.min(Math.max(left, margin), maxLeft)}px`;
-  popup.style.top = `${Math.min(Math.max(top, margin), maxTop)}px`;
+  const wantLeft = Math.min(Math.max(left, margin), maxLeft);
+  const wantTop = Math.min(Math.max(top, margin), maxTop);
+  popup.style.left = `${wantLeft}px`;
+  popup.style.top = `${wantTop}px`;
+  // A frosted ancestor (backdrop-filter) becomes the box `position: fixed` is measured from, so the
+  // popup can land offset from the window. Measure where it went and take the offset back out.
+  const placed = popup.getBoundingClientRect();
+  const laidOut = placed.width > 0 && placed.height > 0;
+  if (laidOut && Math.abs(placed.left - wantLeft) > 0.5) popup.style.left = `${wantLeft - (placed.left - wantLeft)}px`;
+  if (laidOut && Math.abs(placed.top - wantTop) > 0.5) popup.style.top = `${wantTop - (placed.top - wantTop)}px`;
   popup.dataset.placed = "true";
 }
 
@@ -83,8 +91,12 @@ function TreePopup({ tree, onClose }: { tree: ForestTree; onClose: () => void })
     scene?.addEventListener("scroll", place, { passive: true });
     window.addEventListener("resize", place);
     window.addEventListener("scroll", place, true);
+    // Panels are frosted in the dark look only, which changes what `position: fixed` is measured from.
+    const scheme = window.matchMedia?.("(prefers-color-scheme: dark)");
+    scheme?.addEventListener?.("change", place);
     return () => {
       cancelAnimationFrame(frame);
+      scheme?.removeEventListener?.("change", place);
       scene?.removeEventListener("scroll", place);
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", place, true);
@@ -142,7 +154,7 @@ function TreePopup({ tree, onClose }: { tree: ForestTree; onClose: () => void })
     data-placed="false"
     data-session-id={tree.session_id}
   >
-    <button ref={closeRef} type="button" className="link forest-popup-close" onClick={onClose}>Close</button>
+    <button ref={closeRef} type="button" className="text-link forest-popup-close" onClick={onClose}>Close</button>
     <p className="tree-outcome">{tree.outcome === "mature" ? "Mature" : "Unfinished"} {speciesName(tree.species)}</p>
     <h4 id="forest-tree-details-title">{tree.task_title}</h4>
     <p className="muted">{context}</p>
@@ -169,8 +181,11 @@ function ForestScene({ trees, selectedId, onSelect }: { trees: ForestTree[]; sel
   const sunGlow = `forest-sun-glow-${skyKey}`;
   const moonShade = `forest-moon-shade-${skyKey}`;
   const moonGlow = `forest-moon-glow-${skyKey}`;
+  const frameRef = useRef<HTMLDivElement>(null);
+  // The plot is taller than its frame: open where the trees stand.
+  useLayoutEffect(() => { const frame = frameRef.current; if (frame) frame.scrollTop = (frame.scrollHeight - frame.clientHeight) * 0.3; }, []);
   const moon = "M12.5,-15.61 A20,20 0 1 0 12.5,15.61 A16,16 0 1 1 12.5,-15.61 Z";
-  return <div className="forest-scene-frame" style={{ "--forest-scene-width": `${Math.ceil(layout.width)}px` } as CSSProperties}>
+  return <div ref={frameRef} className="forest-scene-frame" style={{ "--forest-scene-width": `${Math.ceil(layout.width)}px` } as CSSProperties}>
     <svg className="forest-scene" viewBox={sceneViewBox(layout.viewBox)} role="group" aria-label="Isometric forest">
       <g className="forest-sky" aria-hidden="true" transform={skyTransform(layout.viewBox)}>
         <defs>
@@ -275,7 +290,7 @@ export function ForestCollection({ visible, lastSessionId, include }: {
     restoreFocusTo.current = null;
     const anchor = target === "refresh" ? null : anchorFor(target);
     const saved = captureScroll(anchor);
-    const fallback = document.querySelector<HTMLElement>(".forest-heading button");
+    const fallback = document.querySelector<HTMLElement>(".ins-forest .panel-head button");
     (anchor ?? fallback)?.focus({ preventScroll: true });
     restoreScroll(saved);
     const frame = requestAnimationFrame(() => restoreScroll(saved));
@@ -289,18 +304,22 @@ export function ForestCollection({ visible, lastSessionId, include }: {
   }, [selectedId, shownKey]);
   const selected = shown?.find((tree) => tree.id === selectedId) ?? null;
 
-  return <section className="forest-collection" aria-label="Forest collection" aria-busy={loading}>
-    <div className="forest-heading">
-      <h3>Your forest</h3>
-      <button type="button" className="link" disabled={loading} onClick={() => setRefresh((value) => value + 1)}>Refresh forest</button>
+  return <section className="panel ins-forest" aria-label="Forest collection" aria-busy={loading}>
+    <div className="panel-head">
+      <h2>Forest</h2>
+      <span className="ins-forest-actions">
+        {shown && shown.length > 0 ? <span className="count" title={`${shown.filter((tree) => tree.outcome === "mature").length} mature`}>{shown.length} {shown.length === 1 ? "tree" : "trees"}</span> : null}
+        <button type="button" className="text-link ins-forest-refresh" disabled={loading} onClick={() => setRefresh((value) => value + 1)}>Refresh forest</button>
+      </span>
     </div>
-    <p className="muted">Pine is your free species. Trees begin with new countdowns started after this feature was installed; earlier sessions stay unchanged.</p>
     {loading ? <p className="muted" role="status">Loading forest…</p> : null}
-    {error ? <p className="error" role="alert">{error} Use Refresh forest to try again.</p> : null}
-    {trees?.length === 0 && !loading && !error ? <EmptyState hint="Finish a focus session to grow your first tree." /> : null}
+    {error ? <p className="ins-error" role="alert">{error} Use Refresh forest to try again.</p> : null}
+    {trees?.length === 0 && !loading && !error ? <>
+      <EmptyState hint="Finish a focus session to grow your first tree." />
+      <p className="note ins-caption">Pine is your free species. Trees begin with new countdowns started after this feature was installed; earlier sessions stay unchanged.</p>
+    </> : null}
     {shown && shown.length === 0 && trees && trees.length > 0 && !loading && !error ? <ForestScene trees={[]} selectedId={null} onSelect={() => undefined} /> : null}
     {shown && shown.length > 0 ? <>
-      <p className="muted forest-scene-note">One rectangular plot. Older trees stand farther back. A newly saved tree takes the next open square, and its stage is its height. Select a tree for its session.</p>
       <ForestScene trees={shown} selectedId={selected?.id ?? null} onSelect={selectTree} />
       {selected ? <TreePopup tree={selected} onClose={closePopup} /> : null}
     </> : null}

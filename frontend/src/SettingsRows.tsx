@@ -1,11 +1,13 @@
 import type { ReactNode } from "react";
+import { GlassButton, type GlassButtonProps } from "@/components/liquid-glass";
+import { GLASS_ACCENT, GLASS_ACCENT_PALE, GLASS_INK } from "./glassTheme";
 
 /* Figma Components 1:3 "Settings row" (92:1522) and its grouping pattern: an optional
    Label/sm header, a surface Rows card with inset hairlines, and an optional Body/sm footer.
    Accessory meaning stays fixed: chevron opens a pane, check toggles in place, a button
    runs an action now, nothing means a read-only fact. Danger rows sit alone in a group. */
 
-export type SettingsIcon = "calendar" | "book" | "sparkle" | "folder" | "link" | "appearance" | "profile";
+export type SettingsIcon = "calendar" | "book" | "sparkle" | "folder" | "link" | "appearance" | "profile" | "keyboard";
 
 export function Tile({ icon }: { icon: SettingsIcon }) {
   return <span className="settings-tile" aria-hidden="true"><span className={`icon settings-icon-${icon}`} /></span>;
@@ -63,4 +65,11 @@ const dated = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric
 export function syncedAt(iso: string, now = new Date()) {
   const when = new Date(iso);
   return when.toDateString() === now.toDateString() ? clock.format(when) : dated.format(when);
+}
+
+
+/** Settings buttons as the prototype draws them: the quiet ones pale accent, the one main action solid accent. */
+export function SettingsButton({ tone = "surface", className = "", ...props }: Omit<GlassButtonProps, "material"> & { tone?: "accent" | "ink" | "surface" }) {
+  const tint = tone === "accent" ? GLASS_ACCENT : tone === "ink" ? GLASS_INK : GLASS_ACCENT_PALE;
+  return <GlassButton material="tinted" className={`${tint} ${className}`.trim()} {...props} />;
 }

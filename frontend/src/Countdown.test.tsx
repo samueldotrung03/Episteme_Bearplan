@@ -4,6 +4,9 @@ import { afterEach, beforeEach, vi } from "vitest";
 import { useState } from "react";
 import App from "./App";
 import { formatActive, formatRemaining, TrackScreen, useCountdown } from "./Countdown";
+
+// Track's page title is the task (or "Focus"); the screen keeps one focus target for it.
+const trackHeading = () => document.getElementById("track-heading") as HTMLElement;
 import type { Planning, Project, ShopState, Task, TimerSession, TimerState, TreeSpecies } from "./api";
 
 const NOW = "2026-10-16T16:00:00.000000Z";
@@ -129,7 +132,7 @@ test("direct Track navigation selects unscheduled leaves and enforces whole minu
   window.history.replaceState(null, "", "/#track");
   const user = userEvent.setup();
   render(<App />);
-  expect(await screen.findByRole("heading", { name: "Track" })).toBeVisible();
+  expect((await screen.findByRole("region", { name: "Track" }), trackHeading())).toBeVisible();
   expect(optionNames(await taskOptions(user)).some((name) => /Container/.test(name))).toBe(false);
   await user.keyboard("{Escape}");
   await chooseTask(user, /Unscheduled reading/);
@@ -150,7 +153,7 @@ test("leaf Start tracking opens Track with that task and keeps the duration acro
   window.history.replaceState(null, "", "/#plan");
   const user = userEvent.setup();
   render(<App />);
-  fireEvent.click(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("button", { name: "Projects" }));
+  fireEvent.click(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "Projects" }));
   const start = await screen.findByRole("button", { name: "Start tracking" });
   expect(screen.getAllByRole("button", { name: "Start tracking" })).toHaveLength(1);
   await user.click(start);
@@ -185,7 +188,7 @@ test("completed project leaves hide new-session entry", async () => {
   const { calls } = service(empty(), { ...plan, tasks: [{ ...task, completed: true }] });
   window.history.replaceState(null, "", "/#plan");
   render(<App />);
-  fireEvent.click(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("button", { name: "Projects" }));
+  fireEvent.click(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "Projects" }));
   expect(await screen.findByLabelText(task.title)).toBeChecked();
   expect(screen.queryByRole("button", { name: "Start tracking" })).not.toBeInTheDocument();
   expect(calls.some((call) => call.url === "/api/timer/start")).toBe(false);
@@ -205,7 +208,7 @@ test("a weekly card opens Track by keyboard with the same task and existing dura
   await user.keyboard("{Enter}");
   expect(taskPicker()).toHaveTextContent("Seminar / Unscheduled reading");
   expect(screen.getByLabelText("Duration (minutes)")).toHaveValue(9);
-  expect(screen.getByRole("heading", { name: "Track" })).toHaveFocus();
+  expect(trackHeading()).toHaveFocus();
   expect(calls.some((call) => call.url === "/api/timer/start")).toBe(false);
   await user.click(screen.getByRole("button", { name: "Start focus" }));
   expect(await screen.findByRole("region", { name: "Current session" })).toBeVisible();
@@ -256,7 +259,7 @@ test.each(["running", "paused", "needs_review"] as const)("completing a task pre
   window.history.replaceState(null, "", "/#plan");
   render(<App />);
   const compact = await screen.findByRole("complementary", { name: "Active countdown" });
-  fireEvent.click(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("button", { name: "Projects" }));
+  fireEvent.click(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "Projects" }));
   await user.click(await screen.findByLabelText(task.title));
   await waitFor(() => expect(screen.getByLabelText(task.title)).toBeChecked());
   expect(screen.queryByRole("button", { name: "Start tracking" })).not.toBeInTheDocument();
@@ -302,10 +305,10 @@ test("starting from the same task again reselects it after a different Track cho
   const user = userEvent.setup();
   window.history.replaceState(null, "", "/#plan");
   render(<App />);
-  fireEvent.click(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("button", { name: "Projects" }));
+  fireEvent.click(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "Projects" }));
   await user.click(await screen.findByRole("button", { name: "Start tracking" }));
   await chooseTask(user, /Review notes/);
-  await user.click(screen.getByRole("link", { name: "Plan" }));
+  await user.click(screen.getByRole("link", { name: "Projects" }));
   await user.click(screen.getByRole("button", { name: "Start tracking" }));
   expect(taskPicker()).toHaveTextContent("Seminar / Unscheduled reading");
 });
@@ -335,13 +338,17 @@ test("the compact timer remains available while Plan operations are usable", asy
   window.history.replaceState(null, "", "/#plan");
   const user = userEvent.setup();
   render(<App />);
-  fireEvent.click(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("button", { name: "Projects" }));
+  fireEvent.click(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "Projects" }));
   const compact = await screen.findByRole("complementary", { name: "Active countdown" });
   expect(compact).toHaveTextContent(task.title);
+  await user.click(within(compact).getByRole("button", { name: "Pause" }));
+  expect(compact).toHaveTextContent("Paused");
+  // The task dialog is modal, so the page waits behind it; the timer is usable again once it is put away.
   await user.click(await screen.findByRole("button", { name: "+ Add task" }));
   await user.type(await screen.findByLabelText("Title"), "Another task");
   expect(await screen.findByRole("button", { name: "Add task" })).toBeEnabled();
-  await user.click(within(compact).getByRole("button", { name: "Pause" }));
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(compact).toHaveTextContent("Paused");
   await user.click(within(compact).getByRole("button", { name: "Open Track" }));
   expect(screen.getByRole("region", { name: "Current session" })).toBeVisible();
@@ -760,7 +767,7 @@ test("Ctrl+W, Ctrl+T and Ctrl+P open plan views from another screen", async () =
   expect(screen.getByRole("link", { name: "Plan" })).toHaveAttribute("aria-current", "page");
   expect(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("radio", { name: "Week" })).toHaveAttribute("aria-checked", "true");
   await user.keyboard("{Control>}p{/Control}");
-  expect(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("button", { name: "Projects" })).toHaveAttribute("aria-pressed", "true");
+  expect(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "Projects" })).toHaveAttribute("aria-current", "page");
   await user.keyboard("{Control>}t{/Control}");
   expect(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("radio", { name: "Today" })).toHaveAttribute("aria-checked", "true");
 });
@@ -850,7 +857,7 @@ test("Track keys: Enter starts, Space pauses and resumes, Esc goes back to Today
   const user = userEvent.setup();
   render(<LiveHarness holder={holder} onBack={onBack} />);
   await chooseTask(user, /Read the primary source/);
-  screen.getByRole("heading", { name: "Track" }).focus();
+  trackHeading().focus();
   expect(screen.getByRole("form", { name: "New focus session" })).toHaveTextContent("Ready");
   await user.keyboard("{Enter}");
   expect(await screen.findByRole("button", { name: "Pause" })).toBeEnabled();

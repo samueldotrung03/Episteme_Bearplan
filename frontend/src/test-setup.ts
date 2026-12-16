@@ -7,6 +7,16 @@ if (!HTMLDialogElement.prototype.showModal) {
   HTMLDialogElement.prototype.close = function () { this.removeAttribute("open"); };
 }
 
+// jsdom has no Popover API, so it hides every [popover] element. The Liquid Glass dialog is a
+// popover: show it when it calls showPopover, as a browser does.
+if (typeof HTMLElement.prototype.showPopover !== "function") {
+  HTMLElement.prototype.showPopover = function () { this.setAttribute("data-popover-open", ""); };
+  HTMLElement.prototype.hidePopover = function () { this.removeAttribute("data-popover-open"); };
+  const style = document.createElement("style");
+  style.textContent = "[popover][data-popover-open] { display: block !important; }";
+  document.head.append(style);
+}
+
 if (typeof window.matchMedia !== "function") {
   Object.defineProperty(window, "matchMedia", {
     writable: true,

@@ -22,7 +22,8 @@ def show_all_history(page) -> None:
     """History sits on the Stats Dashboard and follows its day range. The seeded
     session is from yesterday, which can be last week, so show all time."""
     stats = page.get_by_role("region", name="Statistics", exact=True)
-    stats.get_by_role("radiogroup", name="Day range").get_by_role("radio", name="All time", exact=True).click()
+    stats.get_by_role("combobox", name="Time", exact=True).click()
+    page.get_by_role("option", name="All time", exact=True).click()
     playwright_sync.expect(page.get_by_role("region", name="Saved session corrections", exact=True)).to_be_visible()
 
 pytestmark = [pytest.mark.e2e, pytest.mark.skipif(not (FRONTEND_DIST / "index.html").is_file(), reason="frontend not built")]

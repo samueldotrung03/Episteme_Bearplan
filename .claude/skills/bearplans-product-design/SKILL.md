@@ -1,13 +1,13 @@
 ---
 name: bearplans-product-design
-description: BearPlans product design DNA for the live React app. It covers the Atelier warm-neutral palette, pine accent (gilt in dark), Geist type, the spacing scale, Liquid Glass controls, frosted panels and the ambient backdrop. Use when designing, restyling, refining or reviewing any BearPlans screen or control in code, when the user annotates the running app and asks to refine it, or when adding a new control. It works together with the liquid-glass skill, which says which kit component to use and how to install it. Not for backend work, Figma-only tickets (use bearplans-design) or assistant write actions.
+description: BearPlans product design DNA for the live React app. It covers the Atelier look (daylight canvas, lapis accent, sepia, Inter, a quiet sky scene, warm night in dark), the spacing scale, Liquid Glass controls, frosted panels and the ambient backdrop. Use when designing, restyling, refining or reviewing any BearPlans screen or control in code, when the user annotates the running app and asks to refine it, or when adding a new control. It works together with the liquid-glass skill, which says which kit component to use and how to install it. Not for backend work, Figma-only tickets (use bearplans-design) or assistant write actions.
 ---
 
 # BearPlans product design
 
-BearPlans is a calm, warm, local-first planner for one student. A screen should
-read like a tidy wooden desk: warm paper surfaces, dark ink text, one accent
-action at a time, and real glass on the things you touch. This skill is the design
+BearPlans is a calm, local-first planner for one student, in the Atelier look the
+user chose on Dec 11, 2026: a daylight canvas under a quiet sky, dark ink text, one
+lapis action at a time, sepia notes, and real glass on the things you touch. This skill is the design
 DNA for the live app (`frontend/`). Pair it with the **liquid-glass** skill. That
 skill picks the kit component; this one says how it looks and behaves in BearPlans.
 
@@ -17,18 +17,25 @@ leave Codex's uncommitted work alone.
 
 ## The DNA in one screen
 
-- **Canvas:** warm paper (`--color-canvas #f3efe9`) under a faint, fixed ambient
-  light of sage on the left and ochre on the right (the `body` rule in
-  `glass.css`). Glass needs something behind it to bend.
-- **Ink:** text and the primary dark actions use `--color-ink #2a2420`; secondary
-  text uses `--color-ink-muted #6e645b`. Never use pure black or grey.
-- **One accent:** `--color-accent`, pine green `#2f6b4f` in light and gilt `#f5c451`
-  in dark, marks the one action that moves work forward (Next task, Start focused task). It never
-  decorates.
-- **Wood:** `--color-wood-100/200/400` for calendar events, history and warmth.
-- **Type:** local Geist Variable. Use 15 px for task titles, 13 px for context and
-  controls, and 12 px for meta. Weight 500–600 for labels; large tabular numbers
-  for timers and stats.
+- **Canvas:** daylight (`--color-canvas #fbf8f1`) under the Atelier scene
+  (`AtelierScene.tsx`, `atelier-scene.css`): a pale sky with slow clouds, one warm
+  light from the upper left and faint grain; a night sky with a dim lamp in dark.
+  Clouds stop under Reduce Motion. A sepia sketch exists but is masked to empty
+  margin beside the page column, so on the full-width live pages it shows only on
+  very wide displays. Glass needs something behind it to bend.
+- **Ink:** text and the primary dark actions use `--color-ink #1b1a17`; secondary
+  text uses `--color-ink-muted #55524b`. Never pure black or grey.
+- **One accent:** lapis. `--color-accent` (`#1f4fb8` light, `#3d68d6` dark, white
+  text on it) fills the one action that moves work forward (Next task, Start
+  focused task). Lapis used as text or lines is `--color-accent-ink` (`#1f4fb8` /
+  `#93adf0`); `--color-accent-pale` is the pale tint. It never decorates.
+- **Sepia and wood:** `--color-sepia` and `--color-wood-100/200/400` (sepia tints)
+  for calendar events, history and warmth. Forest trees keep their own pine
+  (`--tree-pine`), never the accent.
+- **Type:** Inter Variable, bundled locally. Page titles 40 px (30 px under
+  640 px); 15 px task titles, 13 px context and controls, 12 px meta. IM Fell
+  English italic (`--font-note`, bundled) only for short notes and captions, which
+  never end with a period.
 - **Space:** 4, 8, 12, 16, 24, 32 and 48 px (`--space-*`). Separate glass buttons
   sit 8 px apart.
 - **Radius:** 8 px for small cards and rows, 16 px for panels and day tiles, and a
@@ -38,6 +45,11 @@ leave Codex's uncommitted work alone.
 - **Motion:** restrained. The kit's glass springs are the motion. By default the
   app follows the Mac's Reduce Motion setting. "Always animate glass" in Settings →
   Appearance (`src/motionPreference.ts`) lets the user opt in anyway.
+- **Dark is the atelier at night:** warm canvas `#16140f`, parchment ink, and
+  panels as transparent gray glass. Paint a see-through panel fill as a
+  `background-image`, never a `background-color`: kit glass tints itself with the
+  first background-color behind it and ignores alpha, so a translucent white fill
+  turns the glass on it near-white.
 - **Light first, then dark.** Every rule you add needs a
   `:root[data-theme="dark"]` variant and a `prefers-color-scheme` variant. The saved
   choice and the resolved theme live in `src/appearance.ts`.

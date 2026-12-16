@@ -8,7 +8,6 @@
 .track-screen .icon-alert { --icon: url("./assets/atelier/alert.svg"); }
 .track-screen .icon-pause { --icon: url("./assets/atelier/pause.svg"); }
 .track-screen .icon-check { --icon: url("./assets/atelier/check-track.svg"); }
-.track-screen .icon-chevron-down { --icon: url("./assets/atelier/chevron-down.svg"); }
 .track-screen .icon-undo { --icon: url("./assets/atelier/undo.svg"); }
 
 .track-screen.track-screen {
@@ -32,84 +31,21 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .track-screen.track-screen {
-    --track-glass-strong: rgba(36, 28, 20, 0.86);
-    --track-glass-edge: rgba(255, 245, 212, 0.14);
+    --track-glass-strong: rgba(39, 35, 28, 0.86);
+    --track-glass-edge: rgba(239, 233, 220, 0.14);
   }
 }
 
 :root[data-theme="dark"] .track-screen.track-screen {
-  --track-glass-strong: rgba(36, 28, 20, 0.86);
-  --track-glass-edge: rgba(255, 245, 212, 0.14);
+  --track-glass-strong: rgba(39, 35, 28, 0.86);
+  --track-glass-edge: rgba(239, 233, 220, 0.14);
 }
 
 .track-screen.track-screen[hidden] { display: none; }
 
-.track-screen.track-screen .track-header { min-width: 0; }
-
-.track-screen.track-screen .track-title {
-  margin: 0;
-  font-size: 28px;
-  font-weight: 500;
-  line-height: 1.3;
-  letter-spacing: -0.02em;
-}
-
-.track-screen.track-screen .track-title:focus { outline: none; }
-.track-screen.track-screen .track-title:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-
 .track-screen.track-screen .track-loading { margin: 0; color: var(--color-ink-muted); font-size: 13px; }
 
 /* ---- Timer card (Figma Timer 7:278): 48 padding, 24 gaps, 24 radius ---- */
-.track-screen.track-screen .track-timer {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  align-self: center;
-  gap: var(--space-6);
-  width: min(100%, 42rem);
-  min-width: 0;
-  margin: 0;
-  padding: var(--space-12);
-  border: 0;
-  border-radius: var(--track-radius-lg);
-  background: var(--color-surface);
-  text-align: center;
-}
-
-.track-screen.track-screen .track-task {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  width: 100%;
-  min-width: 0;
-}
-
-.track-screen.track-screen .track-context {
-  margin: 0;
-  color: var(--color-ink-muted);
-  font-size: 13px;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-}
-
-.track-screen.track-screen .track-context:empty { display: none; }
-
-.track-screen.track-screen .track-task-title {
-  margin: 0;
-  font-size: 20px;
-  font-weight: 500;
-  line-height: 1.3;
-  letter-spacing: -0.01em;
-  overflow-wrap: anywhere;
-}
-
-.track-screen.track-screen .track-clock {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-2);
-  max-width: 100%;
-}
 
 .track-screen.track-screen .track-status {
   display: inline-flex;
@@ -125,74 +61,8 @@
 }
 
 .track-screen.track-screen .track-status .icon { width: 16px; height: 16px; }
-.track-screen.track-screen .is-running .track-status { color: var(--color-accent); }
+.track-screen.track-screen .is-running .track-status { color: var(--color-accent-ink); }
 .track-screen.track-screen .is-failed .track-status { color: var(--error); }
-
-.track-screen.track-screen .track-time {
-  margin: 0;
-  color: var(--color-ink);
-  font-size: clamp(56px, 13vw, 96px);
-  font-weight: 400;
-  line-height: 1.1;
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.track-screen.track-screen .is-no-task .track-time,
-.track-screen.track-screen .is-paused .track-time { color: var(--color-ink-muted); }
-
-/* Progress bar 28:379: 4px track, fill scales; Live = accent, Still = ink. */
-.track-screen.track-screen .track-rail {
-  position: relative;
-  width: min(320px, 100%);
-  height: 4px;
-  overflow: hidden;
-  border-radius: var(--radius-pill);
-  background: var(--color-surface-sunken);
-}
-
-.track-screen.track-screen .track-rail.is-split { height: 8px; }
-
-.track-screen.track-screen .track-rail-fill {
-  position: absolute;
-  inset: 0;
-  border-radius: var(--radius-pill);
-  background: var(--color-ink);
-  transform-origin: left center;
-  transition: transform 240ms linear;
-}
-
-.track-screen.track-screen .track-rail.is-live .track-rail-fill { background: var(--color-accent); }
-
-.track-screen.track-screen .track-rail-excluded {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  background-color: currentColor;
-  -webkit-mask: url("./assets/atelier/hatch-lines.svg") left center / auto 100% repeat-x;
-  mask: url("./assets/atelier/hatch-lines.svg") left center / auto 100% repeat-x;
-  mask-mode: alpha;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .track-screen.track-screen .track-rail-fill { transition: none; }
-}
-
-.track-screen.track-screen .track-note,
-.track-screen.track-screen .track-note.timer-recovery {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  color: var(--color-ink-muted);
-  font-size: 13px;
-  line-height: 1.5;
-  max-width: 34rem;
-  overflow-wrap: anywhere;
-}
-
-.track-screen.track-screen .track-note p { margin: 0; }
-.track-screen.track-screen .track-note p + p { margin-top: var(--space-1); }
 .track-screen.track-screen .track-outcome p:first-child { color: var(--color-ink); }
 .track-screen.track-screen .session-coins { color: var(--color-ink); font-weight: 500; }
 
@@ -216,23 +86,6 @@
 }
 
 .track-screen.track-screen .track-actions .icon { width: 20px; height: 20px; }
-
-/* "No task" and other unavailable starts: sunken, muted (Figma 31:1235). */
-.track-screen.track-screen .track-actions > .button-primary:disabled,
-.track-screen.track-screen .track-done {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-4);
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: var(--color-surface-sunken);
-  color: var(--color-ink-muted);
-  font-size: 14px;
-  font-weight: 500;
-  opacity: 1;
-  cursor: default;
-}
 
 /* Duration and species: tertiary pills holding a native field. */
 .track-screen.track-screen .track-duration,
@@ -290,86 +143,9 @@
 .track-screen.track-screen .track-hint.is-error { color: var(--error); }
 
 /* The confirmed tree is a quiet strip at the foot of the card. */
-.track-screen.track-screen .track-tree {
-  width: 100%;
-  margin: 0;
-  padding-top: var(--space-4);
-  border-top: 1px solid var(--color-line);
-  line-height: 1.45;
-  color: var(--color-ink-muted);
-  font-size: 13px;
-  text-align: left;
-}
-
-.track-screen.track-screen .track-tree .session-tree {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-}
-
-.track-screen.track-screen .track-tree .session-tree .tree-art {
-  flex: 0 0 56px;
-  width: 56px;
-  height: 64px;
-  padding: var(--space-1);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface-sunken);
-}
-
-.track-screen.track-screen .track-tree .session-tree h4 { margin: 0; color: var(--color-ink); font-size: 14px; font-weight: 500; line-height: 1.3; }
-.track-screen.track-screen .track-tree .session-tree p { margin: 2px 0 0; font-size: 13px; }
-.track-screen.track-screen .track-tree .session-tree progress { display: none; }
 .track-screen.track-screen .track-species-note { margin: var(--space-1) 0 0 calc(56px + var(--space-4)); }
-.track-screen.track-screen p.track-tree { text-align: center; }
 
 /* ---- Task picker and "Up next on Today" (31:1321) ---- */
-.track-screen.track-screen .track-picker {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  min-width: 0;
-}
-
-.track-screen.track-screen .track-picker > p { margin: 0; font-size: 13px; }
-
-.track-screen.track-screen .track-picker-heading {
-  margin: 0;
-  color: var(--color-ink-muted);
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 1.3;
-}
-
-.track-screen.track-screen .track-up-next {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: var(--space-2);
-  list-style: none;
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-}
-
-.track-screen.track-screen .track-next-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  min-height: 56px;
-  padding: 0 var(--space-3) 0 0;
-  border: var(--stroke-control) solid transparent;
-  border-radius: var(--radius-sm);
-}
-
-.track-screen.track-screen .track-next-row:hover { background: color-mix(in srgb, var(--color-ink) 4%, transparent); }
-
-.track-screen.track-screen .track-next-row:focus-within {
-  border-color: var(--color-ink);
-  background: var(--color-surface-raised);
-}
 
 .track-screen.track-screen .track-next-choose {
   display: flex;
@@ -390,31 +166,6 @@
 
 .track-screen.track-screen .track-next-choose:focus-visible { outline: none; }
 
-.track-screen.track-screen .track-next-radio {
-  flex: none;
-  width: 20px;
-  height: 20px;
-  margin: 6px;
-  border: var(--stroke-control) solid var(--color-line-strong);
-  border-radius: var(--radius-pill);
-  background: var(--color-surface-raised);
-}
-
-.track-screen.track-screen .track-next-labels { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; line-height: 1.5; }
-.track-screen.track-screen .track-next-title,
-.track-screen.track-screen .track-next-context { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.track-screen.track-screen .track-next-title { font-size: 16px; }
-.track-screen.track-screen .track-next-context,
-.track-screen.track-screen .track-next-estimate { color: var(--color-ink-muted); font-size: 13px; }
-.track-screen.track-screen .track-next-estimate { flex: none; white-space: nowrap; }
-
-/* Start is the one accent: on the focused or hovered row, else the first row. */
-.track-screen.track-screen .track-next-start { flex: none; display: none; }
-.track-screen.track-screen .track-next-row:hover .track-next-start,
-.track-screen.track-screen .track-next-row:focus-within .track-next-start,
-.track-screen.track-screen .track-up-next:not(:hover):not(:focus-within) .track-next-row:first-child .track-next-start { display: inline-flex; }
-.track-screen.track-screen .track-next-start .icon { width: 20px; height: 20px; }
-
 .track-screen.track-screen .track-picker-field {
   display: flex;
   flex-wrap: wrap;
@@ -434,19 +185,6 @@
 }
 
 /* ---- Footer: streak (6:256) and key hints ---- */
-.track-screen.track-screen .track-footer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4) var(--space-6);
-  min-height: 100px;
-  min-width: 0;
-}
-
-.track-screen.track-screen .track-footer .today-streak { flex-wrap: wrap; min-width: 0; }
-.track-screen.track-screen .track-keys { justify-content: flex-end; }
-.track-screen.track-screen .track-keys kbd { margin-right: var(--space-1); }
 
 .track-screen.track-screen .track-more {
   display: flex;
@@ -483,7 +221,7 @@
   border: 1px solid var(--track-glass-edge);
   border-radius: var(--radius-pill);
   background: var(--track-glass-strong);
-  box-shadow: 0 8px 32px rgba(42, 36, 32, 0.08);
+  box-shadow: 0 8px 32px rgba(27, 26, 23, 0.08);
   -webkit-backdrop-filter: blur(calc(var(--blur-glass) / 2));
   backdrop-filter: blur(calc(var(--blur-glass) / 2));
   color: var(--color-ink);
@@ -503,8 +241,7 @@
 .track-screen.track-screen .track-toast > span { min-width: 0; overflow-wrap: anywhere; }
 
 .track-screen.track-screen .shop-species > button,
-.track-screen.track-screen .purchase-retry > button,
-.compact-timer.compact-timer button {
+.track-screen.track-screen .purchase-retry > button {
   min-height: var(--size-control);
   height: auto;
   max-width: 100%;
@@ -594,8 +331,7 @@
   background: var(--color-surface-raised);
 }
 
-.track-screen.track-screen .tree-shop,
-.track-screen.track-screen .forest-collection {
+.track-screen.track-screen .tree-shop {
   margin: 0;
   padding: 0;
   border: 0;
@@ -648,7 +384,6 @@
   background: var(--color-surface-sunken);
 }
 
-.track-screen.track-screen .forest-collection,
 .track-screen.track-screen .forest-scene-frame {
   min-width: 0;
   max-width: 100%;
@@ -685,14 +420,6 @@
 .track-screen.track-screen .shop-species > button { align-self: stretch; margin-top: var(--space-3); }
 
 .track-screen.track-screen .tree-outcome { color: var(--color-ink); font-weight: 500; }
-
-.track-screen.track-screen .forest-empty {
-  margin: var(--space-4) 0 0;
-  padding: var(--space-6);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-  color: var(--color-ink-muted);
-}
 
 .track-screen.track-screen .purchase-retry {
   margin: var(--space-4) 0 0;
@@ -771,45 +498,6 @@
   outline-offset: 2px;
 }
 
-.compact-timer.compact-timer {
-  position: sticky;
-  top: calc(64px + var(--space-2));
-  z-index: 3;
-  width: 100%;
-  max-width: none;
-  margin: 0 auto var(--space-4);
-  padding: var(--space-3) var(--space-4);
-  gap: var(--space-2) var(--space-3);
-  border: 1px solid var(--color-line);
-  border-left: 3px solid var(--color-accent);
-  border-radius: var(--radius-md);
-  background: var(--color-surface-raised);
-  box-shadow: 0 8px 24px color-mix(in srgb, var(--color-ink) 8%, transparent);
-}
-
-.compact-timer.compact-timer.is-review {
-  border-color: color-mix(in srgb, var(--color-warning) 55%, var(--color-line));
-  border-left-color: var(--color-warning);
-  background: color-mix(in srgb, var(--color-warning) 14%, var(--color-surface-raised));
-}
-
-.compact-timer.compact-timer .compact-summary strong {
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 1.4;
-}
-
-.compact-timer.compact-timer .compact-summary span {
-  color: var(--color-ink-muted);
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-}
-
-.compact-timer.compact-timer.is-review .compact-summary span {
-  color: var(--color-ink);
-  font-weight: 500;
-}
-
 .page > .timer-error {
   max-width: none;
   margin: 0 auto var(--space-4);
@@ -832,7 +520,6 @@
 }
 
 .track-screen.track-screen :focus-visible,
-.compact-timer.compact-timer :focus-visible,
 .page > .timer-error :focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
@@ -850,12 +537,6 @@
     gap: var(--space-4);
   }
 
-  .track-screen.track-screen .track-timer { padding: var(--space-8) var(--space-4); gap: var(--space-4); }
-
-  .track-screen.track-screen .track-footer { min-height: 0; padding: var(--space-4) 0; }
-
-  .track-screen.track-screen .track-keys { justify-content: flex-start; }
-
   .track-screen.track-screen .track-panel > section { padding: var(--space-4); }
 
   .track-screen.track-screen .session-tree {
@@ -864,23 +545,6 @@
   }
 
   .track-screen.track-screen .session-tree .tree-art { align-self: center; }
-
-  .track-screen.track-screen .track-tree .session-tree { flex-direction: row; align-items: center; }
-
-  .compact-timer.compact-timer { top: calc(56px + var(--space-2)); }
-}
-
-@media (min-width: 90rem) {
-  .track-screen.track-screen .track-up-next {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (min-width: 120rem) {
-  .track-screen.track-screen .track-up-next {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
 }
 
 /* Refresh (48px glass) sits on the select trigger's line, not level with its label.

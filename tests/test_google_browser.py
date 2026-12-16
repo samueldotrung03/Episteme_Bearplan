@@ -95,7 +95,8 @@ def test_calendars_events_start_time_and_ticks_from_google(browser, evidence, se
             client = page.evaluate("document.documentElement.clientWidth")
             assert section <= client + 1
             if width >= 1440:
-                assert section > 880
+                # Inside the 1080px page column since the Atelier frame (Dec 11), beside the Settings list.
+                assert section > 700
         page.set_viewport_size({"width": 1440, "height": 1000})
         page.emulate_media(color_scheme="light")
         tab.get_by_role("checkbox", name=re.compile(r"^Me ")).check()
@@ -105,7 +106,7 @@ def test_calendars_events_start_time_and_ticks_from_google(browser, evidence, se
 
         page.get_by_role("link", name="Plan", exact=True).click()
         page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Week", exact=True).click()
-        events = page.locator(".day-events")
+        events = page.locator(".wk-events")
         expect(events).to_have_count(1)
         expect(events.get_by_text("Office hours")).not_to_be_visible()  # closed until opened
         events.get_by_text("From your calendar (1)").click()
@@ -115,7 +116,7 @@ def test_calendars_events_start_time_and_ticks_from_google(browser, evidence, se
         page.screenshot(path=str(evidence / "google-02-day-event.png"), full_page=True)
         events.get_by_role("button", name="Add as task").click()
         expect(events).to_contain_text("Added as a task")
-        card = page.locator(".planned-card", has_text="Office hours")
+        card = page.locator(".wk-task", has_text="Office hours")
         expect(card).to_have_count(1)
         [task] = [t for t in list_tasks(db) if t.title == "Office hours"]
         assert task.estimate_minutes == 45 and "Where: Soda 283" in task.notes
@@ -128,7 +129,7 @@ def test_calendars_events_start_time_and_ticks_from_google(browser, evidence, se
             minute.press("ArrowUp")
         reel.get_by_role("spinbutton", name="AM/PM").press("p")
         card.get_by_role("button", name="Save time").click()
-        expect(page.locator(".planned-card", has_text="Office hours")).to_contain_text("11:15 PM")
+        expect(page.locator(".wk-task", has_text="Office hours")).to_contain_text("11:15 PM")
 
         page.evaluate("window.location.hash = '#google'")  # Google moved into Settings (Atelier app bar)
         tab.get_by_role("button", name="Sync now").click()
@@ -149,23 +150,23 @@ def test_calendars_events_start_time_and_ticks_from_google(browser, evidence, se
         google_task["status"] = "completed"
         assert page.request.post(url + "/api/google/tasks/sync").ok
         page.evaluate("window.dispatchEvent(new Event('focus'))")
-        expect(page.locator(".planned-card", has_text="Office hours").get_by_role("checkbox")).to_be_checked()
+        expect(page.locator(".wk-task", has_text="Office hours").get_by_role("checkbox")).to_be_checked()
 
         # A later failure still leaves the completion imported by Google Tasks.
         previous = page.request.get(url + "/api/google").json()["tasks"]["last_success_at"]
         google_task["status"] = "needsAction"
         calendar.fail_event_read = True
-        page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Projects", exact=True).click()
+        page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
         page.get_by_role("button", name="+ Add task", exact=True).click()
         draft = page.get_by_label("Title", exact=True)
         draft.fill("Draft kept during Google sync")
         page.get_by_role("button", name="Keep draft while this page is open").click()
-        # The Projects drawer covers the app bar. Close it before leaving for Settings.
-        page.get_by_role("button", name="Close projects").click()
+        expect(page.get_by_role("dialog")).to_have_count(0)
         page.get_by_role("link", name="Settings").click()
         settings = page.get_by_role("region", name="Settings")
         # Pause and Sync once live on the Google Calendar pane, not the connections list.
-        settings.get_by_role("navigation", name="Settings sections").get_by_role("link", name=re.compile(r"^Google Calendar")).click()
+        # The tabs fold into a list on narrow screens, so open the pane by its address.
+        page.evaluate("location.hash = '#google'")
         settings.get_by_role("button", name="Pause automatic sync").click()
         once = settings.get_by_role("button", name="Sync once")
         once.click()
@@ -178,16 +179,19 @@ def test_calendars_events_start_time_and_ticks_from_google(browser, evidence, se
         expect(settings.get_by_text("Last synced", exact=False)).to_be_visible()
         page.screenshot(path=evidence / "google-partial-sync.png")
         page.get_by_role("button", name="Back to work").click()
-        page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Projects", exact=True).click()
+        page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
         page.get_by_role("button", name="Continue task draft").click()
         expect(draft).to_have_value("Draft kept during Google sync")
         page.get_by_role("button", name="Keep draft while this page is open").click()
+        expect(page.get_by_role("dialog")).to_have_count(0)
+        page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Plan", exact=True).click()
         page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Week", exact=True).click()
-        expect(page.locator(".planned-card", has_text="Office hours").get_by_role("checkbox")).not_to_be_checked()
+        expect(page.locator(".wk-task", has_text="Office hours").get_by_role("checkbox")).not_to_be_checked()
 
         calendar.fail_event_read = False
         page.get_by_role("link", name="Settings").click()
-        settings.get_by_role("navigation", name="Settings sections").get_by_role("link", name=re.compile(r"^Google Calendar")).click()
+        # The tabs fold into a list on narrow screens, so open the pane by its address.
+        page.evaluate("location.hash = '#google'")
         once.click()
         expect(settings.get_by_text("Google sync finished.")).to_be_visible()
         recovered = page.request.get(url + "/api/google").json()["tasks"]
@@ -286,7 +290,8 @@ def test_google_sharing_review_precedes_browser_sign_in(browser, evidence, serve
     page.route("**/api/google/connect", connect)
     try:
         page.goto(url + "/#settings")
-        page.get_by_role("navigation", name="Settings sections").get_by_role("link", name=re.compile(r"^Google Calendar")).click()
+        # The tabs fold into a list on narrow screens, so open the pane by its address.
+        page.evaluate("location.hash = '#google'")
         trigger = page.get_by_role("button", name="Sign in with Google", exact=True)
         trigger.focus()
         page.keyboard.press("Enter")
@@ -344,7 +349,8 @@ def test_reviewed_account_recovery_and_offline_disconnect(browser, served, monke
     try:
         page.goto(url + "/#settings")
         settings = page.get_by_role("region", name="Settings")
-        settings.get_by_role("navigation", name="Settings sections").get_by_role("link", name=re.compile(r"^Google Calendar")).click()
+        # The tabs fold into a list on narrow screens, so open the pane by its address.
+        page.evaluate("location.hash = '#google'")
         tab = page.get_by_role("region", name="Google Calendar")
         tab.get_by_role("button", name="Pause automatic sync").click()
         expect(tab.get_by_text("Automatic sync is paused.", exact=True)).to_be_visible()

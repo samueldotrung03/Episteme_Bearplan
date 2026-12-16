@@ -37,7 +37,7 @@ def _open_week(page, url):
 
 
 def _visible_days(page):
-    return page.locator(".week-board .day-column").evaluate_all(
+    return page.locator(".wk-board .wk-day").evaluate_all(
         "els => els.filter(el => getComputedStyle(el).display !== 'none').length"
     )
 
@@ -49,24 +49,24 @@ def test_week_overview_shows_all_days_when_expanded(browser, evidence, tmp_path,
     try:
         monday, wednesday, friday = _seed(service)
         _open_week(page, service.url)
-        expect(page.locator(".week-board")).to_be_visible()
+        expect(page.locator(".wk-board")).to_be_visible()
         assert _visible_days(page) == days
         if days == 1:
             expect(page.get_by_role("tablist", name="Selected day")).to_be_visible()
             page.get_by_role("tablist", name="Selected day").get_by_role("tab", name=re.compile("Wed")).click()
-            expect(page.locator(".week-board .planned-card:visible")).to_have_count(1)
-            expect(page.locator(".week-board .planned-card:visible")).to_contain_text("Wednesday draft")
+            expect(page.locator(".wk-board .wk-task:visible")).to_have_count(1)
+            expect(page.locator(".wk-board .wk-task:visible")).to_contain_text("Wednesday draft")
         else:
             expect(page.get_by_role("tablist", name="Selected day")).to_be_hidden()
-            board = page.locator(".week-board")
+            board = page.locator(".wk-board")
             expect(board.get_by_text("Monday outline", exact=True)).to_be_visible()
             expect(board.get_by_text("Wednesday draft", exact=True)).to_be_visible()
             expect(board.get_by_text("Friday slides", exact=True)).to_be_visible()
-            expect(board.locator(".planned-card-done").get_by_text("Monday outline", exact=True)).to_be_visible()
-            expect(page.locator(".day-column.day-today")).to_have_count(1)
-            page.locator(".week-board button.week-day-label").filter(has_text=re.compile(r"^Fri\b")).click()
-            expect(day_column(page, friday)).to_have_class(re.compile(r"\bday-selected\b"))
-            expect(day_column(page, friday).locator("button.week-day-label")).to_have_attribute("aria-pressed", "true")
+            expect(board.locator(".wk-task.is-done").get_by_text("Monday outline", exact=True)).to_be_visible()
+            expect(page.locator(".wk-day.is-today")).to_have_count(1)
+            page.locator(".wk-board button.wk-day-label").filter(has_text=re.compile(r"^Fri\b")).click()
+            expect(day_column(page, friday)).to_have_class(re.compile(r"\bis-selected\b"))
+            expect(day_column(page, friday).locator("button.wk-day-label")).to_have_attribute("aria-pressed", "true")
             expect(board.get_by_text("Monday outline", exact=True)).to_be_visible()
             expect(board.get_by_text("Wednesday draft", exact=True)).to_be_visible()
             assert _visible_days(page) == 7
@@ -97,13 +97,13 @@ def test_expanded_week_drag_move_and_reorder(browser, evidence, tmp_path):
 
         page.set_viewport_size({"width": 1440, "height": 1000})
         column = day_column(page, friday)
-        expect(column.locator(".planned-card .planned-title label")).to_have_text(
+        expect(column.locator(".wk-task .wk-task-name")).to_have_text(
             ["Friday slides", "Friday rehearsal"]
         )
         later = page.get_by_role("button", name=re.compile(r"Move “Friday slides” later on"))
         expect(later).to_be_enabled()
         later.click()
-        expect(column.locator(".planned-card .planned-title label")).to_have_text(
+        expect(column.locator(".wk-task .wk-task-name")).to_have_text(
             ["Friday rehearsal", "Friday slides"]
         )
         page.emulate_media(color_scheme="dark")

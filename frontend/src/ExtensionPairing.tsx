@@ -7,7 +7,7 @@ import {
   type ExtensionPairingStatus,
 } from "./api";
 import { ConnectionDialog } from "./ConnectionSetup";
-import { TintedButton } from "./TintedButton";
+import { SettingsButton as TintedButton } from "./SettingsRows";
 import { formatTimestamp } from "./profileForm";
 import { SettingsGroup } from "./SettingsRows";
 

@@ -4,8 +4,9 @@ import {
   type AssistantActionResult, type AssistantProposal, type AssistantReply, type AssistantSource, type AssistantStatus,
 } from "./api";
 import { savedDuration } from "./savedTime";
-import "./atelier-assistant.css";
-import { TintedButton } from "./TintedButton";
+import "./atelier-ask-screen.css";
+import { GlassButton } from "@/components/liquid-glass";
+import { GLASS_ACCENT, GLASS_ACCENT_PALE } from "./glassTheme";
 import { GlassInput } from "@/components/liquid-glass/glass-input";
 
 const labels: Record<string, string> = {
@@ -18,7 +19,7 @@ const SUGGESTIONS = ["What should I focus on today?", "What's due this week?", "
 function Source({ source }: { source: AssistantSource }) {
   const data = source.data;
   const items = (data.items ?? data.tasks ?? (data.task ? [data.task] : [])) as Record<string, unknown>[];
-  return <details className="assistant-source" open>
+  return <details className="ask-source" open>
     <summary>{labels[source.tool] ?? "Saved records"}</summary>
     {typeof data.active_microseconds === "number" ? <>
       <p><strong>All-time saved active time: {savedDuration(data.active_microseconds)}</strong></p>
@@ -93,26 +94,26 @@ function Proposal({ proposal, state, update, onChanged }: {
   const { phase } = state;
   const open = phase === "ready" || phase === "applying";
   const applied = phase === "applied" || phase === "undoing";
-  return <article className={`assistant-proposal atelier-proposal atelier-proposal-${phase}`} aria-label={`Proposed change: ${proposal.summary}`}>
-    <div className="assistant-proposal-row">
-      <span className="assistant-proposal-tile" aria-hidden="true"><span className="icon icon-sparkle" /></span>
-      <div className="assistant-proposal-text">
-        <p className="assistant-proposal-title">{proposal.summary}</p>
-        {open ? <p className="assistant-proposal-meta">Not applied. Review it, then choose Apply.{proposal.undoable ? "" : " Timer changes cannot be undone here; use Track afterward."}</p> : null}
-        {applied ? <p className="assistant-proposal-meta" role="status">Applied.{state.result?.undoable ? "" : " Use Track to change this countdown."}</p> : null}
-        {phase === "undone" ? <p className="assistant-proposal-meta" role="status">Undone. The earlier saved state was restored.</p> : null}
-        {phase === "dismissed" ? <p className="assistant-proposal-meta">Dismissed. Nothing was changed.</p> : null}
+  return <article className={`ask-proposal is-${phase}`} aria-label={`Proposed change: ${proposal.summary}`}>
+    <div className="ask-proposal-row">
+      <span className="ask-proposal-tile" aria-hidden="true"><span className="icon icon-sparkle" /></span>
+      <div className="ask-proposal-text">
+        <p className="ask-proposal-title">{proposal.summary}</p>
+        {open ? <p className="ask-proposal-meta">Not applied. Review it, then choose Apply.{proposal.undoable ? "" : " Timer changes cannot be undone here; use Track afterward."}</p> : null}
+        {applied ? <p className="ask-proposal-meta" role="status">Applied.{state.result?.undoable ? "" : " Use Track to change this countdown."}</p> : null}
+        {phase === "undone" ? <p className="ask-proposal-meta" role="status">Undone. The earlier saved state was restored.</p> : null}
+        {phase === "dismissed" ? <p className="ask-proposal-meta">Dismissed. Nothing was changed.</p> : null}
       </div>
-      {open ? <div className="assistant-proposal-actions">
-        <button type="button" className="button-tertiary" disabled={phase === "applying"} onClick={() => update(() => ({ phase: "dismissed" }))}>Dismiss</button>
-        <TintedButton tone="accent" disabled={phase === "applying"} onClick={() => void apply()}>{phase === "applying" ? "Applying…" : "Apply"}</TintedButton>
+      {open ? <div className="ask-proposal-actions">
+        <GlassButton material="tinted" className={GLASS_ACCENT_PALE} disabled={phase === "applying"} onClick={() => update(() => ({ phase: "dismissed" }))}>Dismiss</GlassButton>
+        <GlassButton material="tinted" className={GLASS_ACCENT} disabled={phase === "applying"} onClick={() => void apply()}>{phase === "applying" ? "Applying…" : "Apply"}</GlassButton>
       </div> : null}
-      {applied && state.result?.undoable ? <div className="assistant-proposal-actions">
-        <TintedButton tone="surface" disabled={phase === "undoing"} onClick={() => void undo()}>{phase === "undoing" ? "Undoing…" : "Undo"}</TintedButton>
+      {applied && state.result?.undoable ? <div className="ask-proposal-actions">
+        <GlassButton material="tinted" className={GLASS_ACCENT_PALE} disabled={phase === "undoing"} onClick={() => void undo()}>{phase === "undoing" ? "Undoing…" : "Undo"}</GlassButton>
       </div> : null}
     </div>
     {proposal.kind === "carry_over_week" ? <CarryList items={proposal.preview.items} /> : null}
-    {state.error ? <p role="alert" className="error assistant-proposal-error">{state.error}</p> : null}
+    {state.error ? <p role="alert" className="error-line ask-proposal-error">{state.error}</p> : null}
   </article>;
 }
 
@@ -161,7 +162,7 @@ function RenameField({ value, label, className, onChange, onCommit, onCancel }: 
   value: string; label: string; className?: string;
   onChange: (value: string) => void; onCommit: () => void; onCancel: () => void;
 }) {
-  return <input className={`assistant-chat-rename-field${className ? ` ${className}` : ""}`} value={value} maxLength={CHAT_NAME_MAX}
+  return <input className={`ask-chat-rename-field${className ? ` ${className}` : ""}`} value={value} maxLength={CHAT_NAME_MAX}
     aria-label={label} autoFocus onFocus={(event) => event.currentTarget.select()}
     onChange={(event) => onChange(event.target.value.slice(0, CHAT_NAME_MAX))}
     onBlur={onCommit}
@@ -178,18 +179,18 @@ function ChatRow({ chat, current, snippet, renaming, draft, onOpen, onBeginRenam
   const title = renaming ? (draft || derivedTitle(chat)) : chatTitle(chat);
   if (renaming) {
     return <li>
-      <div className="assistant-chat-item is-renaming">
+      <div className="ask-chat-item is-renaming">
         <RenameField value={draft} label={`Name for chat ${chatTitle(chat)}`} onChange={onDraft} onCommit={onCommit} onCancel={onCancel} />
       </div>
     </li>;
   }
   return <li>
-    <div className={`assistant-chat-item${current ? " is-current" : ""}`}>
-      <button type="button" className={`assistant-chat-row${snippet ? " assistant-chat-result" : ""}`} aria-current={current ? "true" : undefined} onClick={onOpen}>
-        <span className="assistant-chat-title">{title}</span>
-        {snippet ? <span className="assistant-chat-snippet">{snippet}</span> : null}
+    <div className={`ask-chat-item${current ? " is-current" : ""}`}>
+      <button type="button" className={`ask-chat-row${snippet ? " ask-chat-result" : ""}`} aria-current={current ? "true" : undefined} onClick={onOpen}>
+        <span className="ask-chat-title">{title}</span>
+        {snippet ? <span className="ask-chat-snippet">{snippet}</span> : null}
       </button>
-      <button type="button" className="assistant-chat-rename assistant-rail-rename" data-rename-chat={chat.id}
+      <button type="button" className="ask-chat-rename ask-rail-rename" data-rename-chat={chat.id}
         aria-label={`Rename chat ${title}`} title="Rename" onClick={onBeginRename}>
         <span className="icon icon-pencil" aria-hidden="true" />
       </button>
@@ -369,8 +370,8 @@ export function Assistant({ visible, projectId, date, onChanged, onOpenSettings 
     if (save) applyRename(session.id, session.draft);
     setRenamingId(null);
     const selector = session.source === "heading"
-      ? `.assistant-pane-head-rename[data-rename-chat="${session.id}"]`
-      : `.assistant-rail-rename[data-rename-chat="${session.id}"]`;
+      ? `.ask-head-rename[data-rename-chat="${session.id}"]`
+      : `.ask-rail-rename[data-rename-chat="${session.id}"]`;
     window.setTimeout(() => (document.querySelector(selector) as HTMLElement | null)?.focus(), 0);
   }
 
@@ -408,111 +409,111 @@ export function Assistant({ visible, projectId, date, onChanged, onOpenSettings 
   }
   const results = query.trim() ? searchChats(chats, query) : null;
 
-  const settingsLink = <a className="button-tertiary" href="#settings" onClick={onOpenSettings}>Open Settings</a>;
+  const settingsLink = <a className="text-link" href="#settings" onClick={onOpenSettings}>Open Settings</a>;
+  const unavailable = Boolean(statusError || noModels);
+  const heading = active ? (renamingId === active.id ? renameDraft : chatTitle(active)) : "";
 
-  return <section hidden={!visible} className={`assistant atelier-assistant${railOpen ? " is-rail-open" : ""}`} aria-label="Local assistant">
-    <aside id="assistant-chats" className="assistant-rail" aria-label="Chats"
-      onKeyDown={(event) => { if (event.key === "Escape" && railOpen) { event.preventDefault(); event.stopPropagation(); closeRail(); } }}>
-      <div className="assistant-rail-top">
-        <TintedButton tone="surface" ref={newChatButton} className="assistant-new-chat-glass" onClick={() => openChat(null)}
-          icon={<span className="icon icon-plus" aria-hidden="true" />} iconPosition="start">New chat</TintedButton>
-        <GlassInput className="assistant-search w-full" start={<span className="icon icon-search" aria-hidden="true" />} clearLabel="Clear search"
+  return <section hidden={!visible} className={`ask-screen${railOpen ? " is-rail-open" : ""}`} aria-label="Local assistant">
+    <div className="screen-head ask-head">
+      <div>
+        <h2 className="ask-title">Assistant</h2>
+      </div>
+      <div className="head-controls">
+        <GlassButton ref={railToggle} material="tinted" className={`ask-rail-toggle ${GLASS_ACCENT_PALE}`} aria-controls="assistant-chats" aria-expanded={railOpen}
+          aria-label={railOpen ? "Hide chats" : "Show chats"} title={railOpen ? "Hide chats" : "Show chats"} onClick={() => railOpen ? closeRail() : setRailOpen(true)}>
+          {railOpen ? "Hide Chats" : "Chats"}
+        </GlassButton>
+      </div>
+    </div>
+
+    <div className="ask-layout">
+      <aside id="assistant-chats" className="panel ask-rail" aria-label="Chats"
+        onKeyDown={(event) => { if (event.key === "Escape" && railOpen) { event.preventDefault(); event.stopPropagation(); closeRail(); } }}>
+        <GlassButton ref={newChatButton} material="tinted" className={`ask-new-chat ${GLASS_ACCENT_PALE}`} onClick={() => openChat(null)}>New chat</GlassButton>
+        <GlassInput className="ask-search w-full" size="sm" start={<span className="icon icon-search" aria-hidden="true" />} clearLabel="Clear search"
           type="search" aria-label="Search chats" placeholder="Search chats" value={query} onChange={(event) => setQuery(event.target.value)}
           onKeyDown={(event) => { if (event.key === "Escape" && query) { event.preventDefault(); event.stopPropagation(); setQuery(""); } }} />
-      </div>
-      <div className="assistant-rail-list">
-        {results ? <>
-          {results.length ? <>
-            <h3 className="assistant-rail-group">{results.length} {results.length === 1 ? "result" : "results"}</h3>
-            <ul>{results.map(({ chat, snippet }) => <ChatRow key={chat.id} chat={chat} current={chat.id === activeId} snippet={snippet}
+        <div className="ask-rail-list">
+          {results ? <>
+            {results.length ? <>
+              <h3>{results.length} {results.length === 1 ? "result" : "results"}</h3>
+              <ul>{results.map(({ chat, snippet }) => <ChatRow key={chat.id} chat={chat} current={chat.id === activeId} snippet={snippet}
+                renaming={renamingId === chat.id && renameSource === "rail"} draft={renameDraft}
+                onOpen={() => openChat(chat.id)} onBeginRename={() => beginRename(chat, "rail")}
+                onDraft={updateRenameDraft} onCommit={() => endRename(true)} onCancel={() => endRename(false)} />)}</ul>
+            </> : <p className="muted ask-rail-note">No chats match “{query.trim()}”. Search looks at chat titles and messages in this window.</p>}
+          </> : chats.length ? groups.map((group) => <div key={group.label} className="ask-rail-section">
+            <h3>{group.label}</h3>
+            <ul>{group.chats.map((chat) => <ChatRow key={chat.id} chat={chat} current={chat.id === activeId}
               renaming={renamingId === chat.id && renameSource === "rail"} draft={renameDraft}
               onOpen={() => openChat(chat.id)} onBeginRename={() => beginRename(chat, "rail")}
               onDraft={updateRenameDraft} onCommit={() => endRename(true)} onCancel={() => endRename(false)} />)}</ul>
-          </> : <p className="assistant-rail-note">No chats match “{query.trim()}”. Search looks at chat titles and messages in this window.</p>}
-        </> : chats.length ? groups.map((group) => <div key={group.label} className="assistant-rail-section">
-          <h3 className="assistant-rail-group">{group.label}</h3>
-          <ul>{group.chats.map((chat) => <ChatRow key={chat.id} chat={chat} current={chat.id === activeId}
-            renaming={renamingId === chat.id && renameSource === "rail"} draft={renameDraft}
-            onOpen={() => openChat(chat.id)} onBeginRename={() => beginRename(chat, "rail")}
-            onDraft={updateRenameDraft} onCommit={() => endRename(true)} onCancel={() => endRename(false)} />)}</ul>
-        </div>) : <p className="assistant-rail-note">Your chats will appear here.</p>}
-      </div>
-    </aside>
-    <div className="assistant-scrim" aria-hidden="true" onClick={closeRail} />
-
-    <div className="assistant-pane">
-      <div className="assistant-column">
-        <header className={`assistant-pane-head${active ? "" : " is-empty"}`}>
-          <button type="button" ref={railToggle} className="icon-button assistant-rail-toggle" aria-controls="assistant-chats" aria-expanded={railOpen}
-            aria-label={railOpen ? "Hide chats" : "Show chats"} title={railOpen ? "Hide chats" : "Show chats"} onClick={() => railOpen ? closeRail() : setRailOpen(true)}>
-            <span className="icon icon-sidebar" aria-hidden="true" />
-          </button>
-          {active && renamingId === active.id && renameSource === "heading"
-            ? <RenameField value={renameDraft} label={`Name for chat ${chatTitle(active)}`} onChange={updateRenameDraft}
-              onCommit={() => endRename(true)} onCancel={() => endRename(false)} />
-            : <>
-              <h2 className={active ? undefined : "visually-hidden"}>{active ? (renamingId === active.id ? renameDraft : chatTitle(active)) : "New chat"}</h2>
-              {active ? <button type="button" className="assistant-chat-rename assistant-pane-head-rename" data-rename-chat={active.id}
-                aria-label={`Rename chat ${chatTitle(active)}`} title="Rename" onClick={() => beginRename(active, "heading")}>
-                <span className="icon icon-pencil" aria-hidden="true" />
-              </button> : null}
-            </>}
-        </header>
-
-        {statusError || noModels ? <div className="assistant-banner" role="alert">
-          <span className="icon icon-alert" aria-hidden="true" />
-          <p>{noModels ? "No local models are installed. Add a tools-capable model in Ollama, then try again. BearPlans does not download models automatically." : statusError?.message}</p>
-          <div className="assistant-banner-actions">
-            {settingsLink}
-            <button type="button" className="button-tertiary" disabled={loading} onClick={() => void refresh()}>Try again</button>
-          </div>
-        </div> : null}
-
-        {active ? <div className="assistant-transcript" aria-live="polite">
-          {active.turns.map((turn, index) => {
-            const last = index === active.turns.length - 1;
-            return <div key={turn.id} className="assistant-turn" ref={last ? lastTurn : undefined}>
-              <div className="assistant-question"><p>{turn.question}</p></div>
-              {turn.reply ? <Reply reply={turn.reply} turnId={turn.id} open={last && Boolean(active.pending)} busy={busy} cards={cards} updateCard={updateCard}
-                onChanged={onChanged} onChoice={(slot, value, label) => void send("", { choice: { slot, value }, label })} />
-                : <p className="assistant-thinking" role="status">Reading saved records… You can still use Plan, Track and Stats.</p>}
-            </div>;
-          })}
-        </div> : statusError || noModels ? null : <div className="assistant-suggestions">
-          <p>Ask about your plan, your deadlines or what to do next. For example:</p>
-          <div className="assistant-pills">
-            {SUGGESTIONS.map((text) => <TintedButton tone="surface" key={text} disabled={!ready || busy} onClick={() => void send(text)}>{text}</TintedButton>)}
-          </div>
-        </div>}
-
-        {askError ? <p role="alert" className="error assistant-ask-error">{askError}</p> : null}
-
-        <div className="assistant-dock">
-          {pending ? <p className="assistant-pending">A change is waiting for details. <button type="button" className="link" disabled={busy} onClick={startOver}>Start over</button></p> : null}
-          <form onSubmit={(event) => void submit(event)} className={`assistant-form atelier-assistant-composer${busy ? " is-answering" : ""}`}>
-            <label htmlFor="assistant-question" className="visually-hidden">Question</label>
-            <textarea id="assistant-question" rows={1} maxLength={2000} disabled={busy} value={busy ? "" : prompt} onChange={(event) => setPrompt(event.target.value)} onKeyDown={composerKey}
-              placeholder={busy ? "Answering… press Esc to stop" : pending ? "Answer the question above, or ask something new." : "Ask about your work…"} />
-            <div className="assistant-composer-footer">
-              {loading ? <p className="assistant-model" role="status"><span className="icon icon-check" aria-hidden="true" />Checking local models…</p>
-                : status && status.models.length ? <p className="assistant-model">
-                  {/* A frosted pill with a chevron, so it reads as a choice; native for keyboard and typeahead. */}
-                  <span className="assistant-model-picker">
-                    <select aria-label="Local model" value={model} disabled={busy} onChange={(event) => setModel(event.target.value)}>
-                      {!model ? <option value="">Choose a local model</option> : null}
-                      {status.models.map((item) => <option key={item.name} value={item.name}>{item.name}</option>)}
-                    </select>
-                    <span className="icon icon-chevron assistant-model-chevron" aria-hidden="true" />
-                  </span>
-                </p>
-                : <p className="assistant-model is-offline"><span className="icon icon-alert" aria-hidden="true" />{noModels ? "Local model isn’t installed" : offline ? "Local model isn’t running" : "Local assistant unavailable"}</p>}
-              {busy ? <TintedButton key="stop" tone="surface" className="assistant-send-glass w-10 !px-0" aria-label="Stop answering" title="Stop answering" onClick={stop}
-                icon={<span className="icon icon-close" aria-hidden="true" />} />
-              : <TintedButton key="ask" tone="ink" type="submit" className="assistant-send-glass w-10 !px-0" aria-label="Ask" title="Ask" disabled={!ready || !prompt.trim()}
-                icon={<span className="icon icon-arrow-up" aria-hidden="true" />} />}
-            </div>
-          </form>
+          </div>) : <p className="muted ask-rail-note">Your chats will appear here.</p>}
         </div>
+      </aside>
+
+      <div className="ask-main">
+        <section className="panel ask-panel" aria-label="Chat">
+          {active ? <header className="ask-chat-head">
+            {renamingId === active.id && renameSource === "heading"
+              ? <RenameField value={renameDraft} label={`Name for chat ${chatTitle(active)}`} onChange={updateRenameDraft}
+                onCommit={() => endRename(true)} onCancel={() => endRename(false)} />
+              : <>
+                <h2>{heading}</h2>
+                <button type="button" className="text-link ask-rename ask-head-rename" data-rename-chat={active.id}
+                  aria-label={`Rename chat ${chatTitle(active)}`} title="Rename" onClick={() => beginRename(active, "heading")}>Rename</button>
+              </>}
+          </header> : null}
+
+          {unavailable ? <div className="error-line ask-banner" role="alert">
+            <span>{noModels ? "No local models are installed. Add a tools-capable model in Ollama, then try again. BearPlans does not download models automatically." : statusError?.message}</span>
+            <div className="ask-banner-actions">
+              {settingsLink}
+              <GlassButton material="tinted" className={GLASS_ACCENT_PALE} disabled={loading} onClick={() => void refresh()}>Try again</GlassButton>
+            </div>
+          </div> : null}
+
+          {active ? <div className="ask-transcript" aria-live="polite">
+            {active.turns.map((turn, index) => {
+              const last = index === active.turns.length - 1;
+              return <div key={turn.id} className="ask-turn" ref={last ? lastTurn : undefined}>
+                <p className="ask-question">{turn.question}</p>
+                {turn.reply ? <Reply reply={turn.reply} turnId={turn.id} open={last && Boolean(active.pending)} busy={busy} cards={cards} updateCard={updateCard}
+                  onChanged={onChanged} onChoice={(slot, value, label) => void send("", { choice: { slot, value }, label })} />
+                  : <p className="ask-thinking" role="status">Reading saved records… You can still use Plan, Track and Stats.</p>}
+              </div>;
+            })}
+          </div> : unavailable ? null : <div className="ask-start">
+            <p>Ask about your plan, your deadlines or what to do next. For example:</p>
+            <div className="ask-pills">
+              {SUGGESTIONS.map((text) => <GlassButton key={text} material="tinted" className={GLASS_ACCENT_PALE} disabled={!ready || busy} onClick={() => void send(text)}>{text}</GlassButton>)}
+            </div>
+          </div>}
+        </section>
+
+        {askError ? <p role="alert" className="error-line ask-ask-error">{askError}</p> : null}
+        {pending ? <p className="ask-pending">A change is waiting for details. <button type="button" className="text-link" disabled={busy} onClick={startOver}>Start over</button></p> : null}
+
+        <form onSubmit={(event) => void submit(event)} className={`ask-form${busy ? " is-answering" : ""}`}>
+          <label htmlFor="assistant-question" className="visually-hidden">Question</label>
+          <textarea id="assistant-question" rows={1} maxLength={2000} disabled={busy} value={busy ? "" : prompt} onChange={(event) => setPrompt(event.target.value)} onKeyDown={composerKey}
+            placeholder={busy ? "Answering… press Esc to stop" : pending ? "Answer the question above, or ask something new." : "Ask about your work…"} />
+          <div className="ask-form-foot">
+            {loading ? <p className="ask-model" role="status">Checking local models…</p>
+              : status && status.models.length ? <p className="ask-model">
+                <span className="ask-model-picker">
+                  <select aria-label="Local model" value={model} disabled={busy} onChange={(event) => setModel(event.target.value)}>
+                    {!model ? <option value="">Choose a local model</option> : null}
+                    {status.models.map((item) => <option key={item.name} value={item.name}>{item.name}</option>)}
+                  </select>
+                  <span className="icon icon-chevron ask-model-chevron" aria-hidden="true" />
+                </span>
+              </p>
+              : <p className="ask-model is-offline"><span className="icon icon-alert" aria-hidden="true" />{noModels ? "Local model isn’t installed" : offline ? "Local model isn’t running" : "Local assistant unavailable"}</p>}
+            {busy ? <GlassButton key="stop" type="button" material="tinted" className={GLASS_ACCENT_PALE} aria-label="Stop answering" title="Stop answering" onClick={stop}>Stop</GlassButton>
+              : <GlassButton key="ask" type="submit" material="tinted" className={GLASS_ACCENT} disabled={!ready || !prompt.trim()}>Ask</GlassButton>}
+          </div>
+        </form>
       </div>
     </div>
   </section>;
@@ -525,31 +526,31 @@ function Reply({ reply, turnId, open, busy, cards, updateCard, onChanged, onChoi
 }) {
   const [lead, body] = reply.kind !== "clarify" ? splitAnswer(reply.answer) : [null, null];
   const questions = reply.clarification?.questions ?? [];
-  return <div className="assistant-reply">
-    {lead || body ? <div className="assistant-answer">
-      {lead ? <p className="assistant-answer-lead">{lead}</p> : null}
-      {body ? <p className="assistant-answer-body">{body}</p> : null}
+  return <div className="ask-reply">
+    {lead || body ? <div className="ask-answer">
+      {lead ? <p className="ask-answer-lead">{lead}</p> : null}
+      {body ? <p className="ask-answer-body">{body}</p> : null}
     </div> : null}
-    {questions.length ? open ? <div className="assistant-clarify" aria-label="Details needed">
+    {questions.length ? open ? <div className="ask-clarify" aria-label="Details needed">
       <h3>Details needed</h3>
       <ul>{questions.map((question) => <li key={question}>{question}</li>)}</ul>
-      {Object.entries(reply.clarification?.choices ?? {}).map(([slot, options]) => <div key={slot} className="assistant-pills assistant-choices">
-        {options.map((option) => <button type="button" className="assistant-pill" key={option.value} disabled={busy} onClick={() => onChoice(slot, option.value, option.label)}>{option.label}</button>)}
+      {Object.entries(reply.clarification?.choices ?? {}).map(([slot, options]) => <div key={slot} className="ask-choices">
+        {options.map((option) => <GlassButton material="tinted" className={GLASS_ACCENT_PALE} key={option.value} disabled={busy} onClick={() => onChoice(slot, option.value, option.label)}>{option.label}</GlassButton>)}
       </div>)}
-    </div> : <div className="assistant-answer"><p className="assistant-answer-body">{questions.join(" ")}</p></div> : null}
+    </div> : <div className="ask-answer"><p className="ask-answer-body">{questions.join(" ")}</p></div> : null}
     {reply.proposals?.map((proposal, index) => {
       const key = `${turnId}:${index}`;
       return <Proposal key={key} proposal={proposal} state={cards[key] ?? READY} update={updateCard(key)} onChanged={onChanged} />;
     })}
-    {!reply.kind || reply.kind === "answer" ? reply.sources.length ? <details className="assistant-sources">
+    {!reply.kind || reply.kind === "answer" ? reply.sources.length ? <details className="ask-sources">
       <summary><span className="icon icon-chevron" aria-hidden="true" />Sources used · {reply.sources.length}</summary>
-      <p className="assistant-sources-note">These values come directly from BearPlans. Check them when a model's wording is unclear.</p>
+      <p className="ask-sources-note">These values come directly from BearPlans. Check them when a model's wording is unclear.</p>
       {reply.sources.map((source, index) => <Source key={index} source={source} />)}
-    </details> : <div className="assistant-sources-none">
-      <p className="assistant-sources-label">Sources · none matched</p>
+    </details> : <div className="ask-sources-none">
+      <p className="ask-sources-label">Sources · none matched</p>
       <p>No saved records were read for this reply.</p>
     </div> : null}
-    <p className="assistant-meta">{reply.model} · {reply.elapsed_seconds} s · {reply.proposals?.length ? "Changes wait for Apply" : "Read only"}{reply.route ? ` · ${reply.route.agents.join(" → ")}` : ""}</p>
+    <p className="ask-meta">{reply.model} · {reply.elapsed_seconds} s · {reply.proposals?.length ? "Changes wait for Apply" : "Read only"}{reply.route ? ` · ${reply.route.agents.join(" → ")}` : ""}</p>
   </div>;
 }
 
@@ -560,7 +561,7 @@ const showCarryDay = (value: string) => carryDay.format(new Date(`${value}T00:00
 /** Each carried task, its new same-weekday date and its unchanged deadline. */
 function CarryList({ items }: { items: unknown }) {
   if (!Array.isArray(items)) return null;
-  return <ul className="assistant-carry" aria-label="Tasks to carry over">{(items as CarryItem[]).map((item) => <li key={item.task_id}>
+  return <ul className="ask-carry" aria-label="Tasks to carry over">{(items as CarryItem[]).map((item) => <li key={item.task_id}>
     <span>{item.title}</span>
     <span className="muted">{[item.project_name, item.parent_title].filter(Boolean).join(" / ")}</span>
     <span>→ {showCarryDay(item.planned_date)}{item.deadline ? ` · due ${showCarryDay(item.deadline)} (unchanged)` : ""}</span>

@@ -67,10 +67,10 @@ def _expect_selected_board_day(page, expect, weekday: str) -> None:
 
     Works with the compact Selected-day chips and with the week-overview day-header button.
     """
-    selected = page.locator(".week-board .day-column.day-selected")
+    selected = page.locator(".wk-board .wk-day.is-selected")
     expect(selected).to_be_visible()
     expect(selected).to_have_attribute("aria-label", re.compile(rf"^{re.escape(weekday)},"))
-    header = selected.locator("button.week-day-label")
+    header = selected.locator("button.wk-day-label")
     if header.count():
         expect(header).to_have_attribute("aria-pressed", "true")
 
@@ -120,20 +120,23 @@ def test_feed_is_the_landing_screen_with_review_order_and_manual_run(browser, ev
         expect(page.get_by_text("2 tasks today", exact=True)).to_be_visible()
         items = page.get_by_role("list", name="Needs review").get_by_role("button")
         expect(items.nth(0)).to_contain_text("Overdue paper")
-        expect(items.nth(0)).to_contain_text("Overdue")
+        expect(items.nth(0)).to_contain_text("Was due")
         expect(items.nth(1)).to_contain_text("Due today quiz")
         expect(items.nth(1)).to_contain_text("Due today")
         later = page.get_by_role("button", name="Later problem set", exact=False)
         if later.count():
-            expect(later).to_contain_text("Later this week")
-        expect(page.get_by_text("Next week essay")).to_have_count(0)
-        expect(page.get_by_text("No due date")).to_have_count(0)
-        expect(page.get_by_text("Last week leftover")).to_have_count(0)
-        today, monday, _sunday = _week_bounds()
+            expect(later).to_contain_text("Due ")
+        # Other screens stay mounted (hidden) and Projects lists every task, so scope to the Feed.
+        feed_screen = page.locator("section.feed-screen")
+        expect(feed_screen.get_by_text("Next week essay")).to_have_count(0)
+        expect(feed_screen.get_by_text("No due date")).to_have_count(0)
+        expect(feed_screen.get_by_text("Last week leftover")).to_have_count(0)
+        today, monday, sunday = _week_bounds()
         if today > monday:
             earlier = page.get_by_role("list", name="Earlier this week, not done")
-            expect(earlier.get_by_role("button", name="Monday lab", exact=False)).to_contain_text("Earlier this week, not done")
-            expect(earlier.get_by_role("button", name="Lab and essay", exact=False)).to_have_count(1)
+            expect(earlier.get_by_role("button", name="Monday lab", exact=False)).to_contain_text("Planned ")
+            # "Lab and essay" exists only when the week ends after today (not on Sundays).
+            expect(earlier.get_by_role("button", name="Lab and essay", exact=False)).to_have_count(1 if sunday > today else 0)
             expect(page.get_by_role("list", name="Needs review").get_by_text("Lab and essay")).to_have_count(0)
 
         run = page.get_by_role("button", name="Sync")
@@ -212,7 +215,7 @@ def test_feed_earlier_this_week_opens_week_and_clears_when_done(browser, evidenc
         earlier = feed.get_by_role("list", name="Earlier this week, not done")
         item = earlier.get_by_role("button", name="Monday lab", exact=False)
         expect(item).to_be_visible()
-        assert "atelier-feed-item-earlier" in (item.get_attribute("class") or "")
+        assert "is-earlier" in (item.get_attribute("class") or "")
         expect(feed.get_by_text("Last week leftover")).to_have_count(0)
 
         nav = page.get_by_role("navigation", name="Main navigation")
@@ -220,7 +223,7 @@ def test_feed_earlier_this_week_opens_week_and_clears_when_done(browser, evidenc
         page.get_by_role("radio", name="Week", exact=True).click()
         expect(page.get_by_role("radio", name="Week", exact=True)).to_have_attribute("aria-checked", "true")
         page.get_by_role("button", name="Previous week").click()
-        expect(page.locator("#planning-heading")).to_have_text(re.compile(r"Nov 23"))
+        expect(page.locator("#planning-heading")).to_have_text(re.compile(r"November 23"))
         nav.get_by_role("link", name="Feed").click()
         expect(page.get_by_role("heading", name="Feed")).to_be_visible()
         expect(earlier.get_by_role("button", name="Monday lab", exact=False)).to_be_visible()
@@ -231,7 +234,7 @@ def test_feed_earlier_this_week_opens_week_and_clears_when_done(browser, evidenc
         page.keyboard.press("Enter")
         expect(nav.get_by_role("link", name="Plan")).to_have_attribute("aria-current", "page")
         expect(page.get_by_role("radio", name="Week", exact=True)).to_have_attribute("aria-checked", "true")
-        expect(page.locator("#planning-heading")).to_have_text(re.compile(r"Nov 30"))
+        expect(page.locator("#planning-heading")).to_have_text(re.compile(r"November 30"))
         expect(page.get_by_role("heading", name="Projects")).to_have_count(0)
         _expect_selected_board_day(page, expect, monday.strftime("%A"))
         card = page.get_by_role("checkbox", name="Monday lab", exact=False)

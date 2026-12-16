@@ -357,21 +357,21 @@
 }
 
 .settings-shell .profile-pane .profile-repeat {
-  border: 1px solid rgba(42, 36, 32, 0.08);
+  border: 1px solid rgba(27, 26, 23, 0.08);
   background: color-mix(in srgb, var(--color-surface-raised) 50%, transparent);
 }
 
 .settings-shell .profile-pane .profile-token-value {
-  border: 1px solid rgba(42, 36, 32, 0.1);
+  border: 1px solid rgba(27, 26, 23, 0.1);
   background: color-mix(in srgb, var(--color-surface-raised) 62%, transparent);
 }
 
 .settings-shell .profile-pane :is(input:not([type="radio"]):not([type="checkbox"]), textarea, select):not([data-slot]) {
-  border: 1px solid rgba(42, 36, 32, 0.1);
-  background-color: color-mix(in srgb, var(--color-surface-raised) 62%, transparent);
+  border: 1px solid rgba(27, 26, 23, 0.1);
+  background-color: color-mix(in srgb, var(--color-surface-raised) 80%, transparent);
   -webkit-backdrop-filter: blur(12px) saturate(160%);
   backdrop-filter: blur(12px) saturate(160%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 1px 2px rgba(42, 36, 32, 0.08), 0 6px 16px -8px rgba(42, 36, 32, 0.18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 1px 2px rgba(27, 26, 23, 0.08), 0 14px 22px -10px rgba(27, 26, 23, 0.24);
   transition: background-color 200ms, box-shadow 200ms;
 }
 

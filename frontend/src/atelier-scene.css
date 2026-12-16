@@ -1,0 +1,76 @@
+/* The Atelier scene behind the glass (Dec 11 decision). Daylight sky, a night sky in dark. */
+:root {
+  --scene-sky: linear-gradient(175deg, #f3f5fa 0%, var(--color-canvas) 55%, #f7f1e4 100%);
+  --scene-haze: rgb(230 236 248 / 0.9);
+  --scene-cloud: rgb(255 255 255 / 0.95);
+  --scene-light: rgb(255 236 204 / 0.55);
+  --scene-grain: 0.05;
+  --scene-sketch: 0.55;
+}
+:root[data-theme="dark"] {
+  --scene-sky: linear-gradient(175deg, #171b27 0%, var(--color-canvas) 55%, #1c170f 100%);
+  --scene-haze: rgb(70 92 150 / 0.22);
+  --scene-cloud: rgb(239 233 220 / 0.06);
+  --scene-light: rgb(255 186 112 / 0.1);
+  --scene-grain: 0.07;
+  --scene-sketch: 0.32;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --scene-sky: linear-gradient(175deg, #171b27 0%, var(--color-canvas) 55%, #1c170f 100%);
+    --scene-haze: rgb(70 92 150 / 0.22);
+    --scene-cloud: rgb(239 233 220 / 0.06);
+    --scene-light: rgb(255 186 112 / 0.1);
+    --scene-grain: 0.07;
+    --scene-sketch: 0.32;
+  }
+}
+
+.atelier-scene { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.atelier-scene > * { position: absolute; }
+.atelier-sky, .atelier-scene-light, .atelier-scene-grain { inset: 0; }
+.atelier-sky { background: var(--scene-sky); }
+.atelier-sky-haze {
+  inset: -10% -10% auto -10%;
+  height: 70%;
+  background: radial-gradient(ellipse 60% 50% at 70% 10%, var(--scene-haze), transparent 70%);
+}
+.atelier-cloud {
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 55%, var(--scene-cloud), transparent 68%);
+  animation: atelier-drift 120s linear infinite;
+}
+.atelier-cloud-a { width: 520px; height: 150px; top: 6%; left: -10%; animation-duration: 90s; }
+.atelier-cloud-b { width: 380px; height: 110px; top: 22%; left: 35%; animation-duration: 120s; animation-delay: -40s; }
+.atelier-cloud-c { width: 640px; height: 180px; top: 58%; left: 10%; animation-duration: 150s; animation-delay: -70s; opacity: 0.8; }
+.atelier-cloud-d { width: 300px; height: 90px; top: 78%; left: 60%; animation-duration: 110s; animation-delay: -20s; opacity: 0.7; }
+@keyframes atelier-drift {
+  from { transform: translateX(-12vw); }
+  to { transform: translateX(112vw); }
+}
+.atelier-scene-light { background: radial-gradient(ellipse 70% 60% at 8% 0%, var(--scene-light), transparent 70%); }
+.atelier-scene-grain {
+  opacity: var(--scene-grain);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* The sketch stays in the empty margin beside the page column (.page, max 1080px, centred, like the
+   prototype's) and fades out before it, so it never sits behind content. */
+.atelier-sketch {
+  --sketch-free: max(0px, calc((100vw - 1080px) / 2));
+  top: 0;
+  right: 0;
+  height: 100%;
+  width: min(46vw, 620px);
+  color: var(--color-sepia);
+  opacity: var(--scene-sketch);
+  -webkit-mask-image: linear-gradient(to left, #000 0, #000 calc(var(--sketch-free) - 48px), transparent var(--sketch-free));
+  mask-image: linear-gradient(to left, #000 0, #000 calc(var(--sketch-free) - 48px), transparent var(--sketch-free));
+}
+
+@media (max-width: 760px) {
+  .atelier-sketch { width: 90vw; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .atelier-cloud { animation: none; }
+}

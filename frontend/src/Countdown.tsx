@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { ApiError, controlTimer, getTimer, recoverTimer, setTaskCompletion, startTimer, type Planning, type Project, type Task, type TimerState, type TreeSpecies } from "./api";
-import { SessionTree } from "./Tree";
+import { SessionTree, TreeArtwork } from "./Tree";
 import { TreeShop, useShop } from "./Shop";
 import { DailyStreak } from "./DailyStreak";
 import "./atelier-track.css";
 import { GlassSelect } from "@/components/liquid-glass/glass-select";
-import { TintedButton } from "./TintedButton";
+import { OPEN_DIALOG } from "./openDialog";
+import { GlassButton } from "@/components/liquid-glass";
+import { GLASS_ACCENT, GLASS_ACCENT_PALE, GLASS_SURFACE } from "./glassTheme";
 
 const message = (error: unknown) => error instanceof ApiError ? error.message : "Something went wrong. Please try again.";
 const PENDING_KEY = "bearplans.timer.pending";
@@ -170,42 +172,6 @@ export function formatRemaining(seconds: number): string {
   return hours ? `${hours}:${String(minutes).padStart(2, "0")}:${rest}` : `${String(minutes).padStart(2, "0")}:${rest}`;
 }
 
-function TimerControls({ timer, compact = false }: { timer: Countdown; compact?: boolean }) {
-  const active = timer.active;
-  if (!active) return null;
-  if (active.state === "needs_review") return compact ? null : <>
-    <div className="timer-recovery" role="status" aria-label="Session recovery">
-      <p className="track-recovery-title"><span className="icon icon-alert" aria-hidden="true" />{active.recovery?.reason ?? active.review_reason ?? "This session was interrupted."}</p>
-      <p>Confirmed active time: <strong>{formatActive(active.active_seconds)}</strong></p>
-      <p className="muted">Time since the last saved checkpoint is excluded. Continue this countdown with the confirmed time, or save it and finish.</p>
-      <p className="muted">Last confirmed: {formatStamp(active.recovery?.checkpoint_at ?? active.checkpoint_at)}</p>
-    </div>
-    <div className="form-actions">
-      <TintedButton tone="accent" disabled={timer.busy} onClick={() => void timer.recover("resume")}>Continue with confirmed time</TintedButton>
-      <TintedButton tone="surface" disabled={timer.busy} onClick={() => void timer.recover("finish")}>Save confirmed time and finish</TintedButton>
-    </div>
-  </>;
-  return <div className="form-actions">
-    <TintedButton tone="accent" disabled={timer.busy || active.state === "running" && timer.remaining <= 0} onClick={() => void timer.control(active.state === "running" ? "pause" : "resume")}>
-      {active.state === "running" ? "Pause" : "Resume"}
-    </TintedButton>
-    <TintedButton tone="surface" disabled={timer.busy} onClick={() => void timer.control("finish")}>Finish early</TintedButton>
-  </div>;
-}
-
-export function CompactTimer({ timer, onOpen }: { timer: Countdown; onOpen: () => void }) {
-  if (!timer.active) return null;
-  return <aside className={`compact-timer${timer.active.state === "needs_review" ? " is-review" : ""}`} aria-label="Active countdown">
-    <div className="compact-summary">
-      <strong>{timer.active.task_title}</strong>
-      <span>{timer.active.state === "needs_review" ? "Needs review" : `${formatRemaining(timer.remaining)} · ${timer.active.state === "paused" ? "Paused" : "Running"}`}</span>
-    </div>
-    <TimerControls timer={timer} compact />
-    <TintedButton tone="surface" onClick={onOpen}>Open Track</TintedButton>
-  </aside>;
-}
-
-
 const clockTime = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 const clamp01 = (value: number) => Math.min(1, Math.max(0, Number.isFinite(value) ? value : 0));
 
@@ -221,28 +187,8 @@ function isField(target: EventTarget | null): boolean {
     || target.closest('[role="combobox"], [role="listbox"]') !== null;
 }
 
-/** Session progress: a 4px track whose fill scales. Recovery adds the excluded share as a hatch. */
-function TimerRail({ value, tone, excluded = 0 }: { value: number; tone: "live" | "still" | "split"; excluded?: number }) {
-  const fill = clamp01(value);
-  const gap = Math.min(clamp01(excluded), 1 - fill);
-  return <div className={`track-rail is-${tone}`} aria-hidden="true">
-    <span className="track-rail-fill" style={{ transform: `scaleX(${fill})` }} />
-    {gap > 0 ? <span className="track-rail-excluded" style={{ left: `${fill * 100}%`, width: `${gap * 100}%` }} /> : null}
-  </div>;
-}
-
 type TrackView = "no-task" | "ready" | "running" | "waiting" | "paused" | "recovery" | "failed" | "finished";
 
-const KEY_HINTS: Record<TrackView, [string, string][]> = {
-  "no-task": [["Enter", "choose task"], ["↑ ↓", "move"], ["T", "Today"]],
-  ready: [["Enter", "start"], ["Esc", "back to Today"]],
-  running: [["Space", "pause"], ["Esc", "back to Today"]],
-  waiting: [["Esc", "back to Today"]],
-  paused: [["Space", "resume"], ["Esc", "back to Today"]],
-  recovery: [["Enter", "save"], ["Space", "resume"]],
-  failed: [["Enter", "try again"], ["Esc", "back to Today"]],
-  finished: [["Enter", "mark done"], ["N", "next task"]],
-};
 
 export function TrackScreen({ timer, plan, projects, requestedTaskId, requestToken = 0, visible, planError, onRefreshTasks, onTaskChanged, onBackToToday }: {
   timer: Countdown; plan: Planning | null; projects: Project[]; requestedTaskId: string | null; requestToken?: number; visible: boolean;
@@ -407,7 +353,7 @@ export function TrackScreen({ timer, plan, projects, requestedTaskId, requestTok
   // Track shortcuts. Native activation keeps Enter and Space on focused controls.
   const keys = useRef<(event: KeyboardEvent) => void>(() => undefined);
   keys.current = (event: KeyboardEvent) => {
-    if (event.defaultPrevented || event.altKey || event.metaKey || document.querySelector("dialog[open]")) return;
+    if (event.defaultPrevented || event.altKey || event.metaKey || document.querySelector(OPEN_DIALOG)) return;
     if (isField(event.target)) return;
     if (event.ctrlKey) {
       if (!event.shiftKey && event.key.toLowerCase() === "z" && toast) { event.preventDefault(); undoDone(); }
@@ -464,94 +410,87 @@ export function TrackScreen({ timer, plan, projects, requestedTaskId, requestTok
   const gapSeconds = recovery ? recovery.measured_sleep_seconds ?? Math.max(0, (Date.parse(recovery.detected_at) - Date.parse(recovery.checkpoint_at)) / 1000) : 0;
   const sleepPaused = active?.state === "paused" && active.recovery?.kind === "sleep" && !active.recovery.resolved_at;
 
+  // The prototype's dial: a ring that fills with the countdown, the session's tree in the middle.
   let time: string;
-  let rail: ReactNode;
+  let progress: number;
+  let excluded = 0;
+  let dialLabel: string;
   if (active && view === "recovery") {
     time = formatActive(active.active_seconds);
-    rail = <TimerRail tone="split" value={active.active_seconds / active.requested_seconds} excluded={gapSeconds / active.requested_seconds} />;
+    progress = active.active_seconds / active.requested_seconds;
+    excluded = gapSeconds / active.requested_seconds;
+    dialLabel = "confirmed";
   } else if (active) {
     time = formatRemaining(timer.remaining);
-    rail = <TimerRail tone={view === "running" ? "live" : "still"} value={1 - timer.remaining / active.requested_seconds} />;
+    progress = 1 - timer.remaining / active.requested_seconds;
+    dialLabel = `left of ${active.duration_minutes} min`;
   } else if (finished) {
     time = formatActive(finished.active_seconds);
-    rail = <TimerRail tone="still" value={finished.active_seconds / finished.requested_seconds} />;
+    progress = finished.active_seconds / finished.requested_seconds;
+    dialLabel = "focused";
   } else {
     time = validDuration ? formatRemaining(Number(minutes) * 60) : "--:--";
-    rail = <TimerRail tone="still" value={0} />;
+    progress = 0;
+    dialLabel = validDuration ? "countdown" : "1 to 180 min";
   }
+  const tree = active?.tree ?? finished?.tree ?? null;
 
   const outcome = finished ? finished.outcome === "completed" ? "Countdown completed" : finished.outcome === "interrupted" ? "Interrupted · uncertain time excluded" : "Finished early" : "";
 
+  const R = 92;
+  const C = 2 * Math.PI * R;
+  const fill = clamp01(progress);
+  const gap = Math.min(clamp01(excluded), 1 - fill);
   const cardBody = <>
-    <div className="track-task">
-      <p className="track-context">{context}</p>
-      <h3 className="track-task-title">{title}</h3>
+    {/* The page head shows the task; the card names it too, for screen readers moving by region. */}
+    <p className="visually-hidden">{title} · {context}</p>
+    <p className="track-status">
+      {view === "failed" ? <span className="icon icon-alert" aria-hidden="true" /> : null}
+      {status}
+      {active && view !== "recovery" ? <span className="visually-hidden">{" · "}{active.duration_minutes} minute countdown{active.state === "paused" ? " · paused time is excluded" : ""}</span> : null}
+    </p>
+    <div className={`dial is-${view}`}>
+      <svg viewBox="0 0 220 220" aria-hidden="true">
+        <circle cx="110" cy="110" r={R} className="dial-track" />
+        {gap > 0 ? <circle cx="110" cy="110" r={R} className="dial-excluded" strokeDasharray={`${C * gap} ${C}`} strokeDashoffset={-C * fill} transform="rotate(-90 110 110)" /> : null}
+        <circle cx="110" cy="110" r={R} className="dial-fill" strokeDasharray={C} strokeDashoffset={C * (1 - fill)} transform="rotate(-90 110 110)" />
+      </svg>
+      <div className="dial-center">
+        {tree ? <div className="dial-tree"><TreeArtwork tree={tree} /></div> : null}
+        {active && view !== "recovery"
+          ? <p className="dial-time" role="timer" aria-label="Time remaining">{time}</p>
+          : <p className="dial-time" aria-label={view === "recovery" ? "Confirmed focus" : finished ? "Saved focus" : "Countdown length"}>{time}</p>}
+        <span className="dial-label" aria-hidden="true">{dialLabel}</span>
+      </div>
     </div>
-    <div className="track-clock">
-      <p className="track-status">
-        {view === "failed" ? <span className="icon icon-alert" aria-hidden="true" /> : null}
-        {status}
-        {active && view !== "recovery" ? <span className="visually-hidden">{" · "}{active.duration_minutes} minute countdown{active.state === "paused" ? " · paused time is excluded" : ""}</span> : null}
-      </p>
-      {active && view !== "recovery"
-        ? <p className="track-time" role="timer" aria-label="Time remaining">{time}</p>
-        : <p className="track-time" aria-label={view === "recovery" ? "Confirmed focus" : finished ? "Saved focus" : "Countdown length"}>{time}</p>}
-    </div>
-    {rail}
-    {view === "recovery" && active ? <div className="track-note timer-recovery" role="status" aria-label="Session recovery">
+    {view === "recovery" && active ? <div className="track-copy timer-recovery" role="status" aria-label="Session recovery">
       <p>{formatActive(active.active_seconds)} focused · {gapSeconds >= 60 ? `${formatActive(gapSeconds)} excluded` : "uncertain time excluded"}{recovery ? ` (${clockTime.format(new Date(recovery.checkpoint_at))} – ${clockTime.format(new Date(recovery.detected_at))})` : ""}</p>
       <p>{recovery?.reason ?? active.review_reason ?? "This session was interrupted."} Only confirmed active time counts.</p>
       {checkpoint ? <p className="visually-hidden">Last confirmed: {formatStamp(checkpoint)}</p> : null}
     </div> : null}
-    {sleepPaused ? <p className="track-note track-sleep" role="status">Paused after sleep. Sleep time is excluded. Resume when you are ready.</p> : null}
-    {view === "failed" ? <p className="track-note track-failed">BearPlans couldn't save this finish yet. The session is still open, so no confirmed time is lost. Try again to save it.</p> : null}
-    {finished ? <div className="track-note track-outcome">
+    {sleepPaused ? <p className="track-copy track-sleep" role="status">Paused after sleep. Sleep time is excluded. Resume when you are ready.</p> : null}
+    {view === "failed" ? <p className="track-copy track-failed">BearPlans couldn't save this finish yet. The session is still open, so no confirmed time is lost. Try again to save it.</p> : null}
+    {finished ? <div className="track-copy track-outcome">
       <p>{outcome} · {formatActive(finished.active_seconds)} active time of {finished.duration_minutes} {finished.duration_minutes === 1 ? "minute" : "minutes"}.</p>
       {finished.coin_award !== null && finished.coin_award !== undefined ? <p className="session-coins">Earned {finished.coin_award} {finished.coin_award === 1 ? "coin" : "coins"} from confirmed active time.</p> : null}
       <p className="visually-hidden">Started {formatStamp(finished.started_at)}{finished.finished_at ? ` · Finished ${formatStamp(finished.finished_at)}` : ""}.</p>
     </div> : null}
     <div className="track-actions">{actions()}</div>
+    {!active && !finished ? choices() : null}
     {!active && !finished && !validDuration ? <p className="track-hint is-error" aria-hidden="true">Whole minutes from 1 to 180.</p> : null}
     {completionError ? <p className="error track-hint" role="alert">{completionError}</p> : null}
-    {active ? active.tree ? <div className="track-tree">
-      <SessionTree tree={active.tree} state={active.state} />
+    {active ? active.tree ? <div className="track-tree-note">
+      <SessionTree tree={active.tree} state={active.state} art={false} />
       <p className="track-species-note">This countdown keeps its chosen species. Choose a different tree before your next countdown.</p>
-    </div> : <p className="track-tree track-legacy-note">This session began before trees were available. Your next countdown can grow a tree.</p>
-      : finished?.tree ? <div className="track-tree"><SessionTree tree={finished.tree} state={finished.state} /></div> : null}
+    </div> : <p className="track-tree-note track-legacy-note">This session began before trees were available. Your next countdown can grow a tree.</p>
+      : finished?.tree ? <div className="track-tree-note"><SessionTree tree={finished.tree} state={finished.state} art={false} /></div> : null}
   </>;
 
-  function actions() {
-    if (active) {
-      if (view === "recovery") return <>
-        <TintedButton tone="accent" disabled={timer.busy} onClick={() => void timer.recover("finish")} icon={<span className="icon icon-check" aria-hidden="true" />} iconPosition="start">Save {formatActive(active.active_seconds)}</TintedButton>
-        <TintedButton tone="surface" disabled={timer.busy} onClick={() => void timer.recover("resume")} icon={<span className="icon icon-play" aria-hidden="true" />} iconPosition="start">Resume · {formatActive(Math.ceil(Math.max(0, active.remaining_seconds) / 60) * 60)} left</TintedButton>
-      </>;
-      if (view === "failed") return <>
-        <TintedButton tone="accent" disabled={timer.busy} onClick={() => void finishSession()}>{timer.busy ? "Saving…" : "Try again"}</TintedButton>
-        {onBackToToday ? <TintedButton tone="surface" onClick={onBackToToday}>Back to Today</TintedButton> : null}
-      </>;
-      const running = active.state === "running";
-      return <>
-        <TintedButton tone={running ? "surface" : "ink"} disabled={timer.busy || waiting} onClick={() => void timer.control(running ? "pause" : "resume")}
-          icon={<span className={`icon ${running ? "icon-pause" : "icon-play"}`} aria-hidden="true" />} iconPosition="start">{running ? "Pause" : "Resume"}</TintedButton>
-        <button type="button" className="button-tertiary" disabled={timer.busy} onClick={() => void finishSession()}>Finish early</button>
-      </>;
-    }
-    if (finished) return <>
-      {finishedTask ? finishedDone
-        ? <button type="button" className="track-done" disabled><span className="icon icon-check" aria-hidden="true" />Marked done</button>
-        : <TintedButton tone="accent" disabled={completing} onClick={markDone} icon={<span className="icon icon-check" aria-hidden="true" />} iconPosition="start">{completing ? "Marking done…" : "Mark task done"}</TintedButton> : null}
-      {nextTask ? <TintedButton tone={finishedDone || !finishedTask ? "accent" : "surface"} onClick={goNext}
-        icon={<span className="icon icon-chevron" aria-hidden="true" />} iconPosition="start">{finishedDone ? `Next: ${nextTask.title}` : "Next task"}</TintedButton> : null}
-      {/* Another session on the same unfinished task. */}
-      {finishedTask && !finishedDone && eligibleTasks.some((task) => task.id === finishedTask.id)
-        ? <button type="button" className="button-tertiary" onClick={() => pickTask(finishedTask.id, true)}>Focus again</button> : null}
-    </>;
-    return <>
-      <TintedButton tone="accent" ref={startButton} type="submit" disabled={!selectedTask || !validDuration || timer.busy || timer.state === null} icon={<span className="icon icon-play" aria-hidden="true" />} iconPosition="start">{timer.busy ? "Starting…" : "Start focus"}
-      </TintedButton>
+  // Countdown length and species for the next session, under its Start button.
+  function choices() {
+    return <div className="track-choices">
       <div className="track-duration">
-        <label htmlFor="tracking-duration"><span className="icon icon-chevron-down" aria-hidden="true" /><span className="visually-hidden">Duration (minutes)</span></label>
+        <label htmlFor="tracking-duration"><span className="icon icon-clock" aria-hidden="true" /><span className="visually-hidden">Duration (minutes)</span></label>
         <input id="tracking-duration" type="number" inputMode="numeric" min="1" max="180" step="1" required value={minutes} disabled={timer.busy}
           onChange={(event) => setMinutes(event.target.value)} aria-describedby="duration-hint" aria-invalid={!validDuration || undefined} />
         <span className="track-duration-unit" aria-hidden="true">min</span>
@@ -564,6 +503,39 @@ export function TrackScreen({ timer, plan, projects, requestedTaskId, requestTok
         </select>
         <span id="species-hint" className="visually-hidden">Your choice stays with this countdown. Unlock more species in the tree shop.</span>
       </div>
+    </div>;
+  }
+
+  function actions() {
+    if (active) {
+      if (view === "recovery") return <>
+        <GlassButton material="tinted" size="lg" className={GLASS_ACCENT} disabled={timer.busy} onClick={() => void timer.recover("finish")} icon={<span className="icon icon-check" aria-hidden="true" />} iconPosition="start">Save {formatActive(active.active_seconds)}</GlassButton>
+        <GlassButton material="tinted" size="lg" className={GLASS_ACCENT_PALE} disabled={timer.busy} onClick={() => void timer.recover("resume")} icon={<span className="icon icon-play" aria-hidden="true" />} iconPosition="start">Resume · {formatActive(Math.ceil(Math.max(0, active.remaining_seconds) / 60) * 60)} left</GlassButton>
+      </>;
+      if (view === "failed") return <>
+        <GlassButton material="tinted" size="lg" className={GLASS_ACCENT} disabled={timer.busy} onClick={() => void finishSession()}>{timer.busy ? "Saving…" : "Try again"}</GlassButton>
+        {onBackToToday ? <GlassButton material="tinted" size="lg" className={GLASS_ACCENT_PALE} onClick={onBackToToday}>Back to Today</GlassButton> : null}
+      </>;
+      const running = active.state === "running";
+      return <>
+        <GlassButton material="tinted" size="lg" className={GLASS_ACCENT} disabled={timer.busy || waiting} onClick={() => void timer.control(running ? "pause" : "resume")}
+          icon={<span className={`icon ${running ? "icon-pause" : "icon-play"}`} aria-hidden="true" />} iconPosition="start">{running ? "Pause" : "Resume"}</GlassButton>
+        <GlassButton material="tinted" size="lg" className={GLASS_ACCENT_PALE} disabled={timer.busy} onClick={() => void finishSession()}>Finish early</GlassButton>
+      </>;
+    }
+    if (finished) return <>
+      {finishedTask ? finishedDone
+        ? <GlassButton material="tinted" size="lg" className={GLASS_ACCENT_PALE} disabled icon={<span className="icon icon-check" aria-hidden="true" />} iconPosition="start">Marked done</GlassButton>
+        : <GlassButton material="tinted" size="lg" className={GLASS_ACCENT} disabled={completing} onClick={markDone} icon={<span className="icon icon-check" aria-hidden="true" />} iconPosition="start">{completing ? "Marking done…" : "Mark task done"}</GlassButton> : null}
+      {nextTask ? <GlassButton material="tinted" size="lg" className={finishedDone || !finishedTask ? GLASS_ACCENT : GLASS_ACCENT_PALE} onClick={goNext}
+        icon={<span className="icon icon-chevron" aria-hidden="true" />} iconPosition="start">{finishedDone ? `Next: ${nextTask.title}` : "Next task"}</GlassButton> : null}
+      {/* Another session on the same unfinished task. */}
+      {finishedTask && !finishedDone && eligibleTasks.some((task) => task.id === finishedTask.id)
+        ? <GlassButton material="tinted" size="lg" className={GLASS_ACCENT_PALE} onClick={() => pickTask(finishedTask.id, true)}>Focus again</GlassButton> : null}
+    </>;
+    return <>
+      <GlassButton material="tinted" size="lg" className={GLASS_ACCENT} ref={startButton} type="submit" disabled={!selectedTask || !validDuration || timer.busy || timer.state === null} icon={<span className="icon icon-play" aria-hidden="true" />} iconPosition="start">{timer.busy ? "Starting…" : "Start focus"}
+      </GlassButton>
     </>;
   }
 
@@ -576,27 +548,33 @@ export function TrackScreen({ timer, plan, projects, requestedTaskId, requestTok
   // but don't keep the card in the DOM (and in every other screen's render) while hidden.
   if (!visible) return null;
 
-  return <section className="track-screen" aria-labelledby="track-heading">
-    <header className="track-header">
-      <h2 id="track-heading" className="track-title" ref={heading} tabIndex={-1}>Track</h2>
-    </header>
-    {timer.state === null ? <p className="track-loading" role="status">Loading timer…</p> : null}
-    {active ? <section ref={setCard} className={`track-timer is-${view}`} aria-label="Current session" aria-busy={timer.busy}>{cardBody}</section>
-      : finished ? <section ref={setCard} className={`track-timer is-${view}`} aria-label="Saved session outcome">{cardBody}</section>
-      : <form ref={setCard} className={`track-timer is-${view}`} aria-label="New focus session" onSubmit={submit} aria-busy={timer.busy}>{cardBody}</form>}
+  return <section className="track-screen track-page" aria-label="Track">
+    <div className="screen-head track-head">
+      <div>
+        <p className="crumb" aria-hidden="true">Track</p>
+        <h2 id="track-heading" className="track-heading" ref={heading} tabIndex={-1}>{session || selectedTask ? title : "Focus"}</h2>
+        {(session || selectedTask) && context ? <p className="sub">{context}</p> : null}
+      </div>
+    </div>
+    {timer.state === null ? <p className="muted track-loading" role="status">Loading timer…</p> : null}
+    <div className="track-wrap">
+      {active ? <section ref={setCard} className={`track-card is-${view}`} aria-label="Current session" aria-busy={timer.busy}>{cardBody}</section>
+        : finished ? <section ref={setCard} className={`track-card is-${view}`} aria-label="Saved session outcome">{cardBody}</section>
+        : <form ref={setCard} className={`track-card is-${view}`} aria-label="New focus session" onSubmit={submit} aria-busy={timer.busy}>{cardBody}</form>}
+      <p className="note track-caption">time counts only while the timer runs</p>
+    </div>
 
-    {!active ? <section className="track-picker" aria-label="Choose a task">
+    {!active ? <section className="panel track-choose" aria-label="Choose a task">
       {view === "no-task" && upNext.length ? <>
-        <h3 className="track-picker-heading">Up next on Today</h3>
-        <ul className="track-up-next">
-          {upNext.map((task) => <li key={task.id} className="track-next-row">
-            <button type="button" className="track-next-choose" disabled={timer.busy} onClick={() => pickTask(task.id, true)} onKeyDown={moveInList}>
-              <span className="track-next-radio" aria-hidden="true" />
-              <span className="track-next-labels"><span className="track-next-title">{task.title}</span>{contextOf(task) ? <span className="track-next-context">{contextOf(task)}</span> : null}</span>
-              {task.estimate_minutes ? <span className="track-next-estimate">{estimateLabel(task.estimate_minutes)}</span> : null}
+        <h3 className="track-choose-heading">Up next on Today</h3>
+        <ul className="list track-next-list">
+          {upNext.map((task) => <li key={task.id} className="row track-next">
+            <button type="button" className="track-next-choose row-main" disabled={timer.busy} onClick={() => pickTask(task.id, true)} onKeyDown={moveInList}>
+              <span className="row-title">{task.title}</span>
+              <span className="row-meta">{[contextOf(task), task.estimate_minutes ? estimateLabel(task.estimate_minutes) : null].filter(Boolean).join(" · ")}</span>
             </button>
-            <TintedButton tone="accent" className="track-next-start" aria-label={`Start focus on ${task.title}`} disabled={timer.busy || timer.state === null} onClick={() => startFromRow(task)}
-              icon={<span className="icon icon-play" aria-hidden="true" />} iconPosition="start">Start</TintedButton>
+            <GlassButton material="tinted" className={GLASS_ACCENT_PALE} aria-label={`Start focus on ${task.title}`} disabled={timer.busy || timer.state === null} onClick={() => startFromRow(task)}
+              icon={<span className="icon icon-play" aria-hidden="true" />} iconPosition="start">Start</GlassButton>
           </li>)}
         </ul>
       </> : null}
@@ -608,22 +586,15 @@ export function TrackScreen({ timer, plan, projects, requestedTaskId, requestTok
             const parent = plan?.tasks.find((item) => item.id === task.parent_id);
             return { value: task.id, label: [project?.name, parent?.title, task.title].filter(Boolean).join(" / ") };
           })]} />
-        {onRefreshTasks ? <TintedButton tone="surface" size="lg" className="refresh-task-choices" disabled={timer.busy} onClick={onRefreshTasks}>Refresh task choices</TintedButton> : null}
+        {onRefreshTasks ? <GlassButton material="tinted" size="lg" className={`refresh-task-choices ${GLASS_SURFACE}`} disabled={timer.busy} onClick={onRefreshTasks}>Refresh task choices</GlassButton> : null}
       </div>
       {planError ? <p role="alert" className="error">{planError} Refresh task choices to try again.</p> : null}
       {!plan ? <p className="muted">Load the plan to select a task.</p> : eligibleTasks.length === 0 ? <p className="muted">No incomplete tasks to track. Add a task or reopen a completed task in Plan. For a task with subtasks, track an incomplete subtask.</p> : taskId && !selectedTask && !finished ? <p className="error">This task is no longer available for a new session. Choose an incomplete task or reopen it in Plan.</p> : null}
     </section> : null}
 
-    <footer className="track-footer">
-      <DailyStreak visible={visible} lastSessionId={lastSession?.id ?? null} compact />
-      <p className="today-shortcuts track-keys" aria-label="Keyboard shortcuts">
-        {(toast ? [["N", "next task"], ["Ctrl+Z", "undo"]] as [string, string][] : KEY_HINTS[view]).map(([key, label]) => <span key={key}><kbd>{key}</kbd>{label}</span>)}
-      </p>
-    </footer>
-
     <div className="track-more" role="group" aria-label="More on Track">
-      <button type="button" className="button-tertiary" aria-expanded={panels.streak} aria-controls="track-panel-streak" onClick={() => toggle("streak")}>Streak details</button>
-      <button type="button" className="button-tertiary" aria-expanded={shopOpen} aria-controls="track-panel-shop" disabled={Boolean(shop.pending)} onClick={() => toggle("shop")}>Tree shop</button>
+      <button type="button" className="text-link" aria-expanded={panels.streak} aria-controls="track-panel-streak" onClick={() => toggle("streak")}>Streak details</button>
+      <button type="button" className="text-link" aria-expanded={shopOpen} aria-controls="track-panel-shop" disabled={Boolean(shop.pending)} onClick={() => toggle("shop")}>Tree shop</button>
     </div>
     <div id="track-panel-streak" className="track-panel" hidden={!panels.streak}>{panels.streak ? <DailyStreak visible={visible} lastSessionId={lastSession?.id ?? null} /> : null}</div>
     <div id="track-panel-shop" className="track-panel" hidden={!shopOpen}>{shopOpen ? <TreeShop shop={shop} /> : null}</div>

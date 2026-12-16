@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { ApiError, getStreaks, type StreakState } from "./api";
+import { GlassCard } from "@/components/liquid-glass";
 import { EmptyState } from "./EmptyState";
 
 // Service dates are calendar dates. UTC formatting prevents the browser's zone
@@ -26,7 +27,32 @@ export function CompactStreak({ state, loading, error, onRefresh }: { state: Str
   </section>;
 }
 
-export function DailyStreak({ visible, lastSessionId, compact = false }: { visible: boolean; lastSessionId: string | null; compact?: boolean }) {
+/** Today's focal card (prototype): big streak number, today's minutes as a meter, seven day dots. */
+export function StreakCard({ state, loading, error, onRefresh }: { state: StreakState | null; loading: boolean; error: string | null; onRefresh: () => void }) {
+  const active = state?.days.find((day) => day.date === state.today)?.active_microseconds ?? 0;
+  const goal = state ? Math.floor(state.threshold_microseconds / 60_000_000) : 60;
+  const minutes = Math.floor(active / 60_000_000);
+  const todayOk = Boolean(state?.days.find((day) => day.date === state.today)?.qualified);
+  const recorded = Boolean(state && (state.current_streak > 0 || state.days.some((day) => day.active_microseconds > 0)));
+  return <GlassCard live role="region" className="streak-card rounded-[24px]" aria-label="Saved focus streak" aria-busy={loading}>
+    {state ? <>
+      <p className="streak-headline"><span className="streak-number">{state.current_streak}</span><span className="streak-label"><span className="visually-hidden">-</span>day streak</span></p>
+      <div className="meter" aria-hidden="true"><span style={{ width: `${Math.min(100, Math.round((minutes / goal) * 100))}%` }} /></div>
+      <p className="muted">{minutes} of {goal} min focused today</p>
+      <ul className="days" aria-label="Last seven days">{state.days.map((day) => {
+        const isToday = day.date === state.today;
+        return <li key={day.date} aria-label={`${weekdayLabel.format(asDate(day.date))}, ${dayLabel.format(asDate(day.date))}: ${day.qualified ? "qualified" : "not qualified"}${isToday ? ", today" : ""}`} aria-current={isToday ? "date" : undefined}>
+          <span className="day-name" aria-hidden="true">{weekdayLabel.format(asDate(day.date)).slice(0, 1)}</span>
+          <span aria-hidden="true" className={`day-dot today-streak-dot${day.qualified ? " qualified" : day.date < state.today ? " missed" : ""}${isToday ? " today" : ""}`}>{day.qualified ? "✓" : ""}</span>
+        </li>;
+      })}</ul>
+      <p className="note streak-caption">{!recorded ? "Finish a focus session to start your streak" : todayOk ? "Today counts" : "Today can still count"}</p>
+    </> : <p className="muted">{loading ? "Loading streak…" : "Streak unavailable"}</p>}
+    {error ? <p className="error" role="alert">{error} <button type="button" className="text-link" disabled={loading} onClick={onRefresh}>Refresh streak</button></p> : null}
+  </GlassCard>;
+}
+
+export function DailyStreak({ visible, lastSessionId, compact = false, variant }: { visible: boolean; lastSessionId: string | null; compact?: boolean; variant?: "full" | "compact" | "card" }) {
   const [state, setState] = useState<StreakState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -84,7 +110,8 @@ export function DailyStreak({ visible, lastSessionId, compact = false }: { visib
   const active = today?.active_microseconds ?? 0;
   const recorded = Boolean(state && (state.current_streak > 0 || state.days.some((day) => day.active_microseconds > 0)));
 
-  if (compact) return <CompactStreak state={state} loading={loading} error={error} onRefresh={() => void refresh()} />;
+  if (variant === "card") return <StreakCard state={state} loading={loading} error={error} onRefresh={() => void refresh()} />;
+  if (compact || variant === "compact") return <CompactStreak state={state} loading={loading} error={error} onRefresh={() => void refresh()} />;
 
   return <section className="daily-streak" aria-label="Daily streak" aria-busy={loading}>
     <div className="forest-heading">

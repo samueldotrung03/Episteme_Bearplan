@@ -34,8 +34,8 @@ def test_countdown_navigation_tabs_pause_retry_and_history(browser, evidence, tm
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto(service.url + "/#plan")
-        page.get_by_role("navigation", name="Plan views").get_by_role("button", name="Projects").click()
-        row = page.locator(".subtasks > .task").filter(has=page.get_by_label(child["title"], exact=True))
+        page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
+        row = page.locator(".steps-list > .project-task").filter(has=page.get_by_label(child["title"], exact=True))
         row.get_by_role("button", name="Start tracking", exact=True).click()
         expect(page.get_by_role("combobox", name="Task to track", exact=True)).to_contain_text(child["title"])
         page.get_by_role("combobox", name="Task to track", exact=True).click()
@@ -49,7 +49,9 @@ def test_countdown_navigation_tabs_pause_retry_and_history(browser, evidence, tm
         page.get_by_role("button", name="Start focus", exact=True).focus()
         page.keyboard.press("Enter")
         current = page.get_by_role("region", name="Current session")
-        expect(current.get_by_role("heading", name=child["title"], exact=True)).to_be_visible()
+        # The task is Track's page title since the prototype head (Dec 11); the card names it for screen readers.
+        expect(page.get_by_role("region", name="Track").get_by_role("heading", name=child["title"], exact=True)).to_be_visible()
+        expect(current).to_contain_text(child["title"])
         expect(current.get_by_role("button", name="Pause", exact=True)).to_be_enabled()
         _, started = http_json("GET", service.url + "/api/timer")
         session_id = started["active_session"]["id"]
@@ -60,14 +62,31 @@ def test_countdown_navigation_tabs_pause_retry_and_history(browser, evidence, tm
         compact = page.get_by_role("complementary", name="Active countdown")
         expect(compact).to_contain_text(child["title"])
         # A normal task mutation remains responsive while the monitor is tracking.
-        before = time.monotonic()
+        page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
+        # Opening the dialog paints glass on software GL; the responsiveness bound covers the save itself.
         page.get_by_role("button", name="+ Add task", exact=True).click()
+        expect(page.get_by_label("Title", exact=True)).to_be_editable()
+        # Wait until every glass host in the open dialog has drawn its first frame, so the
+        # one-time software-GL glass compile is not counted as part of the save.
+        page.wait_for_function(
+            """() => {
+                const dialog = document.querySelector('[role="dialog"]');
+                if (!dialog) return false;
+                const hosts = [...dialog.querySelectorAll('[data-glass-host]')];
+                if (dialog.hasAttribute('data-glass-host')) hosts.push(dialog);
+                return hosts.every((host) => host.hasAttribute('data-glass-ready'));
+            }""",
+            timeout=15000,
+        )
+        page.wait_for_timeout(100)
+        before = time.monotonic()
         page.get_by_label("Title", exact=True).fill("A normal task during tracking")
         page.get_by_role("button", name="Add task", exact=True).click()
         expect(page.get_by_label("A normal task during tracking", exact=True)).to_be_visible()
         latency = time.monotonic() - before
         assert latency < 3, f"normal UI task mutation took {latency:.3f}s"
         print(f"normal task creation during countdown: {latency:.3f}s")
+        page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Plan", exact=True).click()
         page.evaluate("window.scrollTo(0, 0)")
         page.screenshot(path=evidence / "timer-01-plan-compact.png", full_page=True)
 
