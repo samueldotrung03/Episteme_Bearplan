@@ -16,7 +16,7 @@ single current handoff.
 - **Checks:** tsc clean, vitest 420 passed / 1 skipped, build passes, kit diff only LICENSE. Browser tests: the first-round run had 10 failures (old sizes, new bottom bar); a full run on the final state is in progress and its failures still need fixing. Not yet re-audited.
 
 ### Resume here
-1. Read the latest `tools/check.py` result, fix the browser tests that pin old sizes/layouts (fix the app where behaviour was lost).
+1. Browser tests updated for the new design (Dec 16): one app fix (Week card reorder needed `onDragEnter`), 12 tests updated to the new layout (phones reach Stats/Assistant via More; `open_screen` helper in `tests/test_e2e_browser.py`). Every changed file passes alone; a 14-file combined run had 10 timeouts while the machine was under heavy load. Run one clean `tools/check.py` on a quiet machine to confirm.
 2. Re-run the design-rules audit; look at the dim reorder arrows in dark and the kit glass buttons' contrast.
 3. Local only, never commit: `frontend/vite.swarm.config.ts`.
 

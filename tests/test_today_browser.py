@@ -37,10 +37,14 @@ def test_today_completion_reopen_and_focus(browser, evidence, tmp_path, width, t
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto(service.url + "/#plan")
         nav = page.get_by_role("navigation", name="Main navigation")
-        # Atelier app bar: Feed first, then Plan, Track, Stats, Assistant, plus Settings.
+        # Atelier app bar: Feed first, then Plan, Track, Projects, plus Settings. Wide screens add Stats and
+        # Assistant; phones (640px and below) hold five tabs and reach them under More.
         # bCourses and Google live in Settings.
-        for name in ("Feed", "Plan", "Track", "Stats", "Assistant", "Settings"):
+        phone = width <= 640
+        for name in ("Feed", "Plan", "Track", "Projects", "Settings") + (("More",) if phone else ("Stats", "Assistant")):
             expect(nav.get_by_role("link", name=name, exact=True)).to_be_visible()
+        for name in ("Stats", "Assistant") if phone else ("More",):
+            expect(nav.get_by_role("link", name=name, exact=True)).to_have_count(0)
         expect(nav.get_by_role("link", name="Plan")).to_have_attribute("aria-current", "page")
         for name in ("bCourses", "Google"):
             expect(nav.get_by_role("link", name=name, exact=True)).to_have_count(0)

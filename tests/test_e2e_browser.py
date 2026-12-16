@@ -58,10 +58,21 @@ def no_horizontal_overflow(page) -> bool:
     return page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
 
 
+def open_screen(page, name: str) -> None:
+    """Open Stats, Assistant or Settings: in the bar on wide screens, under More on phones."""
+    nav = page.get_by_role("navigation", name="Main navigation")
+    link = nav.get_by_role("link", name=name, exact=True)
+    if link.count() and link.is_visible():
+        link.click()
+        return
+    nav.get_by_role("link", name="More", exact=True).click()
+    page.get_by_role("region", name="More", exact=True).get_by_role("link", name=name, exact=True).click()
+
+
 def open_forest(page) -> None:
     """The Forest lives under Stats › Forest. Show every tree, not only this week's."""
     expect = playwright_sync.expect
-    page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Stats", exact=True).click()
+    open_screen(page, "Stats")
     stats = page.get_by_role("region", name="Statistics", exact=True)
     switch = stats.get_by_role("radiogroup", name="Stats view").get_by_role("radio", name="Forest", exact=True)
     expect(switch).to_be_visible()

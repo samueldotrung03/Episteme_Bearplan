@@ -126,7 +126,8 @@ def _assert_ground(page, plots, count: int) -> None:
         assert plot["x"] == plot["slot"] % grid
         assert plot["z"] == plot["slot"] // grid
         assert plot["y"] == {"seedling": 1, "sapling": 2, "mature": 3}[plot["label"].rsplit(" ", 1)[-1]]
-        assert plot["width"] >= 48 and plot["height"] >= 48, plot
+        # Art is drawn at >= 0.25 scale (48px wide); a seedling is a little shorter, but never under the 44px touch target.
+        assert plot["width"] >= 48 and plot["height"] >= 44, plot
     depths = [plot["x"] + plot["z"] for plot in plots]
     assert depths == sorted(depths)
     # The land fits its frame without scrolling. Only when a tree would draw under ~48px wide

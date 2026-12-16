@@ -26,7 +26,7 @@ from backend.domain.timer import TimerService
 from backend.storage.db import open_database
 from tests.conftest import free_port
 from tests.test_assistant_browser import assert_assistant_layout
-from tests.test_e2e_browser import browser, evidence, frontend_dist, no_horizontal_overflow, open_forest, open_track_panel, playwright_sync
+from tests.test_e2e_browser import browser, evidence, frontend_dist, no_horizontal_overflow, open_forest, open_screen, open_track_panel, playwright_sync
 from tests.test_timer import FakeClock, observed
 
 pytestmark = [
@@ -124,7 +124,7 @@ def _read(page):
             days: shownDays, projects: box(q(".projects-screen")), done: box(q(".done-view")),
             track: box(q(".track-screen")), timer: box(q(".track-card")),
             upNext: box(q(".track-next-list")),
-            forest: box(q(".forest-scene")), shop: box(q(".shop-grid")),
+            forest: box(q(".forest-scene")), forestFrame: box(q(".forest-scene-frame")), shop: box(q(".shop-grid")),
             forestArt: art(".forest-scene .tree-art"), shopArt: art(".shop-species .tree-art"),
             stats: box(q(".ins-stats")),
             shell: box(q("section.settings-shell")),
@@ -162,7 +162,7 @@ def test_wide_layout_uses_the_window_and_keeps_narrow_screens(browser, evidence,
                 _screen_stats(page, expect, samples, scheme, width)
                 _screen_assistant(page, samples, scheme, width)
                 _screen_settings(page, expect, samples, scheme, width)
-            _nav(page, "Assistant").click()
+            open_screen(page, "Assistant")
             expect(page.locator(".ask-main")).to_be_visible()
             page.set_viewport_size({"width": 640, "height": 900})
             assert_assistant_layout(page)
@@ -274,7 +274,7 @@ def _screen_track(page, expect, samples, scheme, width) -> None:
 
 
 def _screen_stats(page, expect, samples, scheme, width) -> None:
-    _nav(page, "Stats").click()
+    open_screen(page, "Stats")
     stats = page.locator(".ins-stats")
     expect(stats).to_be_visible()
     views = page.get_by_role("radiogroup", name="Stats view")
@@ -298,7 +298,9 @@ def _screen_stats(page, expect, samples, scheme, width) -> None:
     assert geo["forestArt"] and geo["forestArt"]["width"] >= 48 and geo["forestArt"]["height"] >= 48, geo
     assert geo["forest"] and geo["forest"]["width"] >= 280, geo
     if geo["wide"]:
-        assert geo["forest"]["width"] >= 700, geo
+        # The land is a square that fits its frame; the frame, not the land, uses the window.
+        assert geo["forestFrame"]["width"] >= 700, geo
+        assert geo["forest"]["width"] <= geo["forestFrame"]["width"] + 1, geo
     samples.append({"screen": "stats", "scheme": scheme, "width": width,
                     "stats": round(stats_width, 1), "forest": round(geo["forest"]["width"], 1),
                     "tree": [round(geo["forestArt"]["width"], 1), round(geo["forestArt"]["height"], 1)]})
@@ -306,7 +308,7 @@ def _screen_stats(page, expect, samples, scheme, width) -> None:
 
 
 def _screen_assistant(page, samples, scheme, width) -> None:
-    _nav(page, "Assistant").click()
+    open_screen(page, "Assistant")
     assert_assistant_layout(page)
     geo = _read(page)
     _shell(page, {"geo": geo})
@@ -319,7 +321,7 @@ def _screen_assistant(page, samples, scheme, width) -> None:
 
 
 def _screen_settings(page, expect, samples, scheme, width) -> None:
-    _nav(page, "Settings").click()
+    open_screen(page, "Settings")
     expect(page.locator("section.settings-shell")).to_be_visible()
     expect(page.get_by_role("navigation", name="Settings sections")).to_be_visible()
     geo = _read(page)

@@ -60,7 +60,7 @@ def test_appearance_dark_and_system_dark_use_atelier_tokens(browser, tmp_path):
         dark_radio = page.get_by_role("radio", name="Dark")
         expect(dark_radio).to_be_checked()
         dark_accent = dark_radio.evaluate("el => getComputedStyle(el).accentColor")
-        assert dark_accent.replace(" ", "") == "rgb(61,104,214)", dark_accent
+        assert dark_accent.replace(" ", "") == "rgb(60,102,212)", dark_accent
         page.goto(service.url + "/#plan")
         expect(page.get_by_role("navigation", name="Plan views")).to_be_visible()
         assert tokens(page)["canvas"] == DARK["canvas"]

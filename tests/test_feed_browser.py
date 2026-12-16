@@ -173,7 +173,8 @@ def test_navigation_lens_tracks_grab_and_commits_on_release(browser, tmp_path):
         page.goto(service.url)
         nav = page.get_by_role("navigation", name="Main navigation")
         feed = nav.get_by_role("link", name="Feed")
-        stats = nav.get_by_role("link", name="Stats")
+        # Stats is reached through More on phone widths, so the lens is dragged to Projects.
+        stats = nav.get_by_role("link", name="Projects")
         lens = nav.locator(".app-navigation-glass")
         expect(feed).to_have_attribute("aria-current", "page")
         start = lens.bounding_box()

@@ -268,7 +268,7 @@ function PlannedCard({ task, placement, context, onRun, locked, onTrack, drag, o
   return (
     <li className={`wk-task${task.completed ? " is-done" : ""}${reorderOver ? " reorder-over" : ""}`} data-task-id={task.id} data-planned-date={placement.planned_date} tabIndex={-1} onKeyDown={(event) => onNeighborReorderKey(event, order)} onDragStart={(event) => {
       if (!(event.target instanceof Element) || !event.target.closest(".placement-drag-handle")) event.preventDefault();
-    }} onDragOver={(event) => drag.overCard(event, placement)} onDrop={(event) => drag.dropCard(event, placement)}>
+    }} onDragEnter={(event) => drag.overCard(event, placement)} onDragOver={(event) => drag.overCard(event, placement)} onDrop={(event) => drag.dropCard(event, placement)}>
       <div className="wk-task-title task-check">
         <PlanCheckbox boxRef={checkboxRef} size="sm" label={`${task.title}, planned ${showDate(placement.planned_date)}`} checked={task.completed} disabled={busy || locked} describedBy={[task.completed ? `${id}-context` : "", error ? `${id}-error` : ""].filter(Boolean).join(" ") || undefined} onChange={async (complete) => {
           const restoreFocus = document.activeElement instanceof Element && Boolean(checkboxRef.current?.contains(document.activeElement));
