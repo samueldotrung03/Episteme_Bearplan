@@ -139,10 +139,9 @@
 .wk-task { display: grid; gap: 4px; min-width: 0; padding: 8px 0; outline: none; border-radius: 8px; }
 .wk-task:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .wk-task-title { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
-.wk-task-title .row-check { width: 18px; height: 18px; border-radius: 6px; }
-.wk-task-title .row-check::after { width: 10px; height: 10px; }
-.wk-task-title label { min-width: 0; font-size: 13px; font-weight: 500; line-height: 20px; overflow-wrap: break-word; -webkit-hyphens: auto; hyphens: auto; cursor: pointer; }
-.wk-task.is-done .wk-task-title label { font-weight: 400; color: var(--color-ink-muted); text-decoration: line-through; }
+.wk-task-title .plan-check { margin-top: 1px; }
+.wk-task-name { min-width: 0; padding-top: 1px; font-size: 13px; font-weight: 500; line-height: 20px; overflow-wrap: break-word; -webkit-hyphens: none; hyphens: none; }
+.wk-task.is-done .wk-task-name { font-weight: 400; color: var(--color-ink-muted); text-decoration: line-through; }
 .wk-task-head { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .wk-task-head[hidden], .wk-task-body[hidden] { display: none; }
 .wk-task-head .placement-drag-handle { flex: 0 0 14px; width: 14px; height: 16px; color: var(--color-ink-muted); opacity: 0.6; }
@@ -153,26 +152,42 @@
 .wk-task-body { display: grid; gap: 6px; min-width: 0; }
 .wk-task-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }
 .wk-task-actions:empty { display: none; }
-.wk-order .icon { width: 14px; height: 14px; }
 .wk-task .tracking-entry { margin: 0; }
+/* Start tracking: a quiet pale-accent pill (the prototype's secondary action), not a link */
 .wk-task .tracking-entry button:not([data-slot]) {
-  padding: 0;
+  min-height: 28px;
+  padding: 0 12px;
   border: 0;
-  background: none;
+  border-radius: 999px;
+  background: var(--color-accent-pale);
   color: var(--color-accent-ink);
   font: inherit;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 500;
-  text-decoration: underline;
-  text-underline-offset: 2px;
+  text-decoration: none;
   cursor: pointer;
 }
-.wk-task .tracking-entry button:not([data-slot]):disabled { color: var(--color-ink-muted); cursor: default; }
+.wk-task .tracking-entry button:not([data-slot]):hover:not(:disabled) { background: color-mix(in srgb, var(--color-accent-pale) 80%, var(--color-accent) 20%); }
+.wk-task .tracking-entry button:not([data-slot]):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.wk-task .tracking-entry button:not([data-slot]):disabled { background: transparent; color: var(--color-ink-muted); cursor: default; }
 .wk-move { min-width: 0; }
-.wk-move > summary { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--color-ink-muted); cursor: pointer; list-style: none; }
+/* Move or remove: a small pale pill with a thin chevron (the page-wide corner glyph is dropped: its border leaked through as a broken arrow) */
+.wk-move > summary { display: inline-flex; align-items: center; gap: 4px; min-height: 0; height: 24px; box-sizing: border-box; padding: 0 10px 0 6px; border-radius: 999px; background: var(--color-accent-pale); color: var(--color-accent-ink); font-size: 12px; font-weight: 500; cursor: pointer; list-style: none; }
 .wk-move > summary::-webkit-details-marker { display: none; }
-.wk-move > summary::before { content: ""; width: 0; height: 0; border-block: 4px solid transparent; border-left: 5px solid currentColor; transition: transform var(--dur-control, 200ms) ease-out; }
-.wk-move[open] > summary::before { transform: rotate(90deg); }
+.wk-move > summary:hover { background: color-mix(in srgb, var(--color-accent-pale) 80%, var(--color-accent) 20%); color: var(--color-accent-ink); }
+.wk-move > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 999px; }
+details.wk-move > summary:not(:has(.icon-chevron))::before {
+  content: "";
+  width: 14px;
+  height: 14px;
+  border: 0;
+  background: currentColor;
+  -webkit-mask: url("./assets/atelier/chevron-down.svg") center / 14px no-repeat;
+  mask: url("./assets/atelier/chevron-down.svg") center / 14px no-repeat;
+  transform: rotate(-90deg);
+  transition: transform var(--dur-control, 200ms) ease-out;
+}
+details.wk-move[open] > summary:not(:has(.icon-chevron))::before { transform: none; }
 .wk-move[open] > summary { margin-bottom: 6px; }
 .wk-move .planning-form { min-width: 0; max-width: 100%; }
 .wk-move input:not([data-slot]) { max-width: 100%; }
@@ -215,11 +230,11 @@
   .wk-picker {
     display: grid;
     grid-template-columns: repeat(7, minmax(0, 1fr));
-    gap: 4px;
+    gap: 2px;
     margin: 0 0 12px;
     padding: 4px;
     border: 1px solid light-dark(rgb(255 255 255 / 0.65), rgb(255 255 255 / 0.12));
-    border-radius: 20px;
+    border-radius: 999px;
     background: linear-gradient(light-dark(rgb(253 251 246 / 0.6), rgb(255 255 255 / 0.05)), light-dark(rgb(253 251 246 / 0.6), rgb(255 255 255 / 0.05)));
     -webkit-backdrop-filter: blur(16px) saturate(150%);
     backdrop-filter: blur(16px) saturate(150%);
@@ -227,30 +242,29 @@
   .wk-pick {
     display: flex;
     min-width: 0;
-    min-height: 64px;
-    padding: 6px 2px;
+    min-height: 32px;
+    padding: 0 2px;
     border: 0;
-    border-radius: 16px;
+    border-radius: 999px;
     background: none;
-    color: var(--color-ink);
+    color: var(--color-ink-muted);
     font: inherit;
+    font-size: 13px;
+    font-weight: 600;
     cursor: pointer;
   }
   .wk-pick:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
-  .wk-pick-face { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 100%; }
-  .wk-pick-weekday { font-size: 12px; color: var(--color-ink-muted); }
-  .wk-pick-date { font-size: 17px; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
-  .wk-pick-count { min-width: 18px; padding: 0 5px; border-radius: 999px; background: light-dark(rgb(27 26 23 / 0.07), rgb(255 255 255 / 0.1)); color: var(--color-ink-muted); font-size: 11px; font-weight: 600; line-height: 16px; text-align: center; }
-  .wk-pick-count.is-zero { background: transparent; opacity: 0.6; }
-  .wk-pick-today { position: absolute; top: 4px; right: 6px; width: 6px; height: 6px; overflow: hidden; border-radius: 50%; background: var(--color-accent); color: transparent; font-size: 0; }
-  .wk-pick-pill { border-radius: 16px; background: var(--glass-pill); }
-  .wk-pick.is-on .wk-pick-weekday { color: var(--color-ink); }
-  .wk-pick.is-on .wk-pick-count:not(.is-zero) { background: var(--color-accent-pale); color: var(--color-accent-ink); }
+  .wk-pick-face { display: flex; flex: 1; align-items: center; justify-content: center; width: 100%; }
+  /* Text-only like the prototype's tabs: the date, count and today flag stay in each tab's aria-label. */
+  .wk-pick-date, .wk-pick-count, .wk-pick-today { display: none; }
+  .wk-pick-pill { border-radius: 999px; background: var(--glass-pill); }
+  /* The kit's glass-host rule (color: inherit) outranks a bare .wk-pick, so the muted days need the extra specificity */
+  .wk-picker.wk-picker button.wk-pick { color: var(--color-ink-muted); font-weight: 600; }
+  .wk-picker.wk-picker button.wk-pick.is-on { color: var(--color-ink); }
+  .wk-picker.wk-picker button.wk-pick.is-today:not(.is-on) { color: var(--color-accent-ink); }
   .wk-task { padding: 10px 0; }
-  .wk-task-title .row-check { width: 22px; height: 22px; border-radius: 7px; }
-  .wk-task-title .row-check::after { width: 12px; height: 12px; }
-  .wk-task-title label { font-size: 15px; line-height: 22px; }
-  .wk-task-head, .wk-task-body { padding-left: 30px; }
+  .wk-task-title { gap: 10px; }
+  .wk-task-head, .wk-task-body { padding-left: 28px; }
 }
 
 /* ---- Close week and carryover: a line under the week, its review as a panel ---- */
@@ -281,8 +295,6 @@
 .wk-review-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .wk-error, .wk-result { font-size: 14px; }
 
-/* The day text in the Plan header: hidden on phones, where the status line says the same */
-@media (max-width: 640px) { .plan-heading-block .sub.plan-week-sub { display: none; } }
 
 /* Dark: both selectors, as the rest of the app */
 :root[data-theme="dark"] .wk-day.is-today { border-color: color-mix(in srgb, var(--color-accent) 45%, transparent); }

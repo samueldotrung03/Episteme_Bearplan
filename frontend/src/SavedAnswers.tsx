@@ -10,7 +10,7 @@ import {
   type SavedAnswer,
 } from "./api";
 import { ConnectionDialog } from "./ConnectionSetup";
-import { TintedButton } from "./TintedButton";
+import { SettingsButton as TintedButton } from "./SettingsRows";
 import { formatTimestamp } from "./profileForm";
 
 function messageOf(error: unknown, fallback: string): string {

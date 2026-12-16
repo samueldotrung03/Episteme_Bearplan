@@ -1,3 +1,4 @@
+import { Checkbox } from "@/components/liquid-glass/controls/Checkbox";
 import { useEffect, useRef, useState } from "react";
 import {
   ApiError, applyCarryover, closeWeek, getCarryover, previewCarryover, previewCloseWeek,
@@ -161,10 +162,7 @@ function Carryover({ week, onRun, locked, openOnMount = false }: { week: string;
         const task = candidate.task ?? candidate.snapshot_task;
         const checked = candidate.task_id in selected;
         return <li key={candidate.task_id} className="wk-review-item">
-          <label className="wk-carry-choice">
-            <input className="row-check" type="checkbox" checked={checked} disabled={!candidate.eligible || busy || locked} onChange={(event) => select(candidate.task_id, event.target.checked ? candidate.suggested_date ?? options.destination_start : null)} />
-            <span>{task.title}</span>
-          </label>
+          <Checkbox label={task.title} checked={checked} color="#1F4FB8" disabled={!candidate.eligible || busy || locked} onChange={(next) => select(candidate.task_id, next ? candidate.suggested_date ?? options.destination_start : null)} />
           <p className="wk-meta">{historicalContext(candidate.snapshot_task)}</p>
           {task.deadline ? <p className="wk-meta">Due {showDate(task.deadline)}</p> : null}
           {candidate.eligible && candidate.start_time ? <p className="wk-meta">Keeps its start time, {showTime(candidate.start_time)}</p> : null}

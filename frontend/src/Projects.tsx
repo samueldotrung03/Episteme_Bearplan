@@ -16,14 +16,16 @@ import {
   type Task,
   type TaskEdit,
 } from "./api";
+import { PlanCheckbox } from "./Today";
 import { TaskPlanning } from "./WeeklyPlanner";
 import { DoneView } from "./DoneView";
 import { openBCoursesReview, TaskSourceBadges } from "./BCoursesBadges";
 import { GlassButton, GlassTabs } from "@/components/liquid-glass";
 import { GlassDialog, GlassDialogContent, GlassDialogDescription, GlassDialogTitle } from "@/components/liquid-glass/glass-dialog";
-import { GLASS_ACCENT, GLASS_ACCENT_PALE, GLASS_HIGHLIGHT, GLASS_SURFACE } from "./glassTheme";
+import { GLASS_ACCENT, GLASS_ACCENT_PALE, GLASS_HIGHLIGHT } from "./glassTheme";
 import { TintedButton } from "./TintedButton";
 import { GlassTextField } from "./GlassTextField";
+import { DIALOG_CANCEL } from "./TaskCaptureForm";
 
 const PROJECT_LIST_OPTIONS = [{ value: "active", label: "Active" }, { value: "done", label: "Done" }] as const;
 type ListMode = (typeof PROJECT_LIST_OPTIONS)[number]["value"];
@@ -54,14 +56,16 @@ type EditorTarget = { kind: "edit"; id: string } | { kind: "subtask"; parentId: 
 type FormDraft = { title: string; notes: string; deadline: string; estimate: string };
 const draftKey = (target: EditorTarget) => (target.kind === "edit" ? target.id : `new-${target.parentId}`);
 
+/** One project's tasks and its "N of M work items complete" progress, as the service reports them. */
+export type ProjectTasks = { tasks: Task[]; progress: { completed: number; total: number } };
+
 export type ProjectsScreenProps = {
   visible: boolean;
   projects: Project[] | null;
   selected: Project | null;
   setProjects: Dispatch<SetStateAction<Project[] | null>>;
   setSelectedId: (id: string) => void;
-  tasks: Task[] | null;
-  progress: { completed: number; total: number } | null;
+  tasksByProject: Record<string, ProjectTasks>;
   loadError: string | null;
   plan: Planning | null;
   planLoading: boolean;
@@ -81,11 +85,12 @@ export type ProjectsScreenProps = {
 };
 
 /**
- * Projects: the chosen project's open work with its subtasks, or finished work. Ported from the Atelier
- * prototype. It stays mounted while another screen shows, so an unsaved rename or project name survives a trip away.
+ * Projects: every project as a panel of its open work with subtasks, or finished work. Ported from the Atelier
+ * prototype. The project you last touched is the chosen one: Add task and N add to it. It stays mounted while
+ * another screen shows, so an unsaved rename or project name survives a trip away.
  */
 export function ProjectsScreen(props: ProjectsScreenProps) {
-  const { projects, selected, setProjects, setSelectedId, tasks, progress, loadError, plan, planLoading, planError, planRefresh, selectedDay, mutations, onRun, onTrack, onStatus } = props;
+  const { projects, selected, setProjects, setSelectedId, tasksByProject, loadError, plan, planLoading, planError, planRefresh, selectedDay, mutations, onRun, onTrack, onStatus } = props;
   const [mode, setMode] = useState<ListMode>("active");
   const [editor, setEditor] = useState<EditorTarget | null>(null);
   const [drafts, setDrafts] = useState<Record<string, FormDraft>>({});
@@ -97,10 +102,10 @@ export function ProjectsScreen(props: ProjectsScreenProps) {
     }
     return { ...current, [key]: draft };
   });
-  const [renaming, setRenaming] = useState(false);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
   const [addingProject, setAddingProject] = useState(false);
   const [savingProject, setSavingProject] = useState(false);
-  const renameTrigger = useRef<HTMLButtonElement>(null);
+  const renameTriggers = useRef(new Map<string, HTMLButtonElement>());
   const focusSavedProject = useRef(false);
   const addProjectTrigger = props.addProjectRef;
 
@@ -111,19 +116,13 @@ export function ProjectsScreen(props: ProjectsScreenProps) {
     }
   }, [addingProject, savingProject, addProjectTrigger]);
 
-  // Any open form belongs to the project that was selected when it opened.
-  const selectedId = selected?.id ?? null;
-  useEffect(() => {
-    setEditor(null);
-    setRenaming(false);
-  }, [selectedId]);
-
-  const parents = tasks?.filter((task) => task.parent_id === null) ?? [];
-  const subtasksOf = (id: string) => tasks?.filter((task) => task.parent_id === id) ?? [];
+  const allTasks = Object.values(tasksByProject).flatMap((entry) => entry.tasks);
+  const subtasksOf = (id: string) => allTasks.filter((task) => task.parent_id === id);
   const locked = mutations > 0 || Boolean(loadError) || Boolean(planError);
-  const editing = editor?.kind === "edit" ? tasks?.find((task) => task.id === editor.id) ?? null : null;
-  const parentOfNew = editor?.kind === "subtask" ? tasks?.find((task) => task.id === editor.parentId) ?? null : null;
+  const editing = editor?.kind === "edit" ? allTasks.find((task) => task.id === editor.id) ?? null : null;
+  const parentOfNew = editor?.kind === "subtask" ? allTasks.find((task) => task.id === editor.parentId) ?? null : null;
   const count = projects?.length ?? 0;
+  const doneTotal = (plan?.done_completed ?? 0) + (plan?.done_unplanned?.length ?? 0);
 
   function row(task: Task, child: boolean) {
     const marker = plan?.source_markers?.[task.id] ?? null;
@@ -139,12 +138,14 @@ export function ProjectsScreen(props: ProjectsScreenProps) {
     />;
   }
 
+  const choose = (project: Project) => { if (project.id !== selected?.id) setSelectedId(project.id); };
+  const subtitle = !projects ? null : mode === "done" ? `${doneTotal} completed` : count === 1 ? "1 project" : `${count} projects`;
+
   return <section className="projects-screen" aria-labelledby="projects-heading" hidden={!props.visible}>
     <div className="screen-head projects-head">
       <div>
-        <p className="crumb" aria-hidden="true">Projects › {mode === "done" ? "Done" : "Active"}</p>
         <h2 id="projects-heading" className="projects-title">Projects</h2>
-        {projects ? <p className="sub">{count === 1 ? "1 project" : `${count} projects`}</p> : null}
+        {subtitle ? <p className="sub">{subtitle}</p> : null}
       </div>
       <div className="head-controls">
         <GlassTabs
@@ -155,7 +156,9 @@ export function ProjectsScreen(props: ProjectsScreenProps) {
           onValueChange={setMode}
           options={PROJECT_LIST_OPTIONS}
         />
-        <GlassButton ref={props.addTaskRef} material="tinted" className={GLASS_ACCENT} aria-haspopup="dialog" disabled={!selected || tasks === null || Boolean(loadError)}
+        <TintedButton tone="surface" ref={addProjectTrigger} aria-expanded={addingProject} disabled={savingProject || projects === null} onClick={() => setAddingProject((open) => !open)}
+          icon={<span className="icon icon-plus" aria-hidden="true" />} iconPosition="start"><span className="visually-hidden">+</span>{" "}<span className="add-project-label">Add project</span></TintedButton>
+        <GlassButton ref={props.addTaskRef} material="tinted" className={GLASS_ACCENT} aria-haspopup="dialog" disabled={!selected || !tasksByProject[selected.id] || Boolean(loadError)}
           icon={<span className="icon icon-plus" aria-hidden="true" />} iconPosition="start"
           onClick={(event) => props.onAddTask(event.currentTarget)}>{props.hasDraft ? "Continue task draft" : <><span className="visually-hidden">+</span>{" "}Add task</>}</GlassButton>
       </div>
@@ -163,73 +166,40 @@ export function ProjectsScreen(props: ProjectsScreenProps) {
 
     {props.notices}
 
-    <section className="panel project-switcher" aria-label="Choose a project">
-      {projects === null && !loadError ? <p className="muted">Loading…</p> : null}
-      {projects !== null ? <>
-        {projects.length ? <ul className="project-pills">
-          {projects.map((project) => <li key={project.id}>
-            <button type="button" className={project.id === selected?.id ? "project-pill is-selected" : "project-pill"} aria-current={project.id === selected?.id ? "true" : undefined} onClick={() => setSelectedId(project.id)}>
-              {project.name}
-            </button>
-          </li>)}
-        </ul> : <p className="muted">No projects yet. Add a project to start.</p>}
-        <div className="project-tools">
-          {selected ? (
-            renaming ? (
-              <TextForm
-                key={`rename-${selected.id}-${selected.revision}`}
-                label={`Rename “${selected.name}”`}
-                placeholder="New name"
-                submitLabel="Save name"
-                initial={selected.name}
-                maxLength={NAME_MAX_LENGTH}
-                onCancel={() => { setRenaming(false); requestAnimationFrame(() => renameTrigger.current?.focus()); }}
-                onSubmit={async (name) => {
-                  const updated = await renameProject(selected.id, name);
-                  setProjects((current) => (current ?? []).map((p) => (p.id === updated.id ? updated : p)));
-                  setRenaming(false);
-                  onStatus(`Renamed to “${updated.name}”.`);
-                  requestAnimationFrame(() => renameTrigger.current?.focus());
-                }}
-              />
-            ) : (
-              <GlassButton ref={renameTrigger} material="tinted" className={GLASS_ACCENT_PALE} onClick={() => setRenaming(true)}>
-                Rename<span className="visually-hidden"> “{selected.name}”</span>
-              </GlassButton>
-            )
-          ) : null}
-          <TintedButton tone="surface" ref={addProjectTrigger} aria-expanded={addingProject} disabled={savingProject} onClick={() => setAddingProject((open) => !open)}
-            icon={<span className="icon icon-plus" aria-hidden="true" />} iconPosition="start"><span className="visually-hidden">+</span>{" "}Add project</TintedButton>
-          {addingProject ? <TextForm
-            label="New project"
-            placeholder="Add a project"
-            submitLabel="Add project"
-            maxLength={NAME_MAX_LENGTH}
-            onCancel={() => { setAddingProject(false); addProjectTrigger.current?.focus(); }}
-            onSubmit={async (name) => {
-              setSavingProject(true);
-              try {
-                const project = await createProject(name);
-                setProjects((current) => [...(current ?? []), project]);
-                setSelectedId(project.id);
-                focusSavedProject.current = true;
-                setAddingProject(false);
-                onStatus(`Added project “${project.name}”.`);
-              } finally {
-                setSavingProject(false);
-              }
-            }}
-          /> : null}
-        </div>
-      </> : null}
-    </section>
+    {addingProject ? <section className="panel project-new">
+      <TextForm
+        label="New project"
+        placeholder="Add a project"
+        submitLabel="Add project"
+        maxLength={NAME_MAX_LENGTH}
+        onCancel={() => { setAddingProject(false); addProjectTrigger.current?.focus(); }}
+        onSubmit={async (name) => {
+          setSavingProject(true);
+          try {
+            const project = await createProject(name);
+            setProjects((current) => [...(current ?? []), project]);
+            setSelectedId(project.id);
+            setRenamingId(null);
+            focusSavedProject.current = true;
+            setAddingProject(false);
+            onStatus(`Added project “${project.name}”.`);
+          } finally {
+            setSavingProject(false);
+          }
+        }}
+      />
+    </section> : null}
 
-    {selected && mode === "done" ? <section className="panel project-done" aria-label="Done tasks">
+    {projects === null && !loadError ? <section className="panel"><p className="muted">Loading…</p></section> : null}
+    {projects !== null && projects.length === 0 ? <section className="panel"><p className="muted">No projects yet. Add a project to start.</p></section> : null}
+
+    {projects !== null && projects.length > 0 && mode === "done" ? <section className="project-done" aria-label="Done tasks">
       <DoneView
         doneWeeks={plan?.done_weeks ?? []}
         doneCompleted={plan?.done_completed ?? 0}
         doneUnplanned={plan?.done_unplanned ?? []}
         today={plan?.today ?? ""}
+        projectOrder={projects.map((project) => project.id)}
         loading={planLoading && !plan}
         error={planError}
         onRetry={planRefresh}
@@ -237,34 +207,64 @@ export function ProjectsScreen(props: ProjectsScreenProps) {
       />
     </section> : null}
 
-    {selected && mode === "active" ? <section className="panel project-tasks" aria-labelledby="tasks-heading">
-      <div className="panel-head">
-        <div className="project-tasks-title">
-          <h2 ref={props.tasksHeadingRef} tabIndex={-1} id="tasks-heading">{selected.name}</h2>
-          {progress ? <p className="row-meta">{progress.completed} of {progress.total} work items complete</p> : null}
+    {mode === "active" ? projects?.map((project) => {
+      const entry = tasksByProject[project.id];
+      const parents = entry?.tasks.filter((task) => task.parent_id === null) ?? [];
+      const chosen = project.id === selected?.id;
+      return <section key={project.id} className={chosen ? "panel project-tasks is-chosen" : "panel project-tasks"} aria-labelledby={`project-heading-${project.id}`}
+        onFocusCapture={() => choose(project)} onPointerDownCapture={() => choose(project)}>
+        <div className="panel-head">
+          <h2 ref={chosen ? props.tasksHeadingRef : undefined} tabIndex={-1} id={`project-heading-${project.id}`}>{project.name}</h2>
+          <div className="project-head-tools">
+            {entry ? <span className="count">{entry.progress.completed} of {entry.progress.total} work items complete</span> : null}
+            {renamingId === project.id ? null : (
+              <GlassButton ref={(node: HTMLButtonElement | null) => { if (node) renameTriggers.current.set(project.id, node); else renameTriggers.current.delete(project.id); }}
+                size="sm" material="tinted" className={GLASS_ACCENT_PALE} onClick={() => setRenamingId(project.id)}>
+                Rename<span className="visually-hidden"> “{project.name}”</span>
+              </GlassButton>
+            )}
+          </div>
         </div>
-      </div>
-      {tasks === null && !loadError ? <p className="muted">Loading…</p> : null}
-      {tasks !== null && parents.length === 0 ? <p className="muted">No tasks in this project yet.</p> : null}
-      <ul className="list project-task-list" aria-label={`Tasks in ${selected.name}`}>
-        {parents.map((task) => {
-          const children = subtasksOf(task.id);
-          return <li key={task.id} className="project-task">
-            {row(task, false)}
-            {children.length ? <ul className="list steps-list" aria-label={`Subtasks of ${task.title}`}>
-              {children.map((child) => <li key={child.id} className="project-task project-step">{row(child, true)}</li>)}
-            </ul> : null}
-          </li>;
-        })}
-      </ul>
-    </section> : null}
+        {renamingId === project.id ? (
+          <TextForm
+            key={`rename-${project.id}-${project.revision}`}
+            label={`Rename “${project.name}”`}
+            placeholder="New name"
+            submitLabel="Save name"
+            initial={project.name}
+            maxLength={NAME_MAX_LENGTH}
+            onCancel={() => { setRenamingId(null); requestAnimationFrame(() => renameTriggers.current.get(project.id)?.focus()); }}
+            onSubmit={async (name) => {
+              const updated = await renameProject(project.id, name);
+              setProjects((current) => (current ?? []).map((p) => (p.id === updated.id ? updated : p)));
+              setRenamingId(null);
+              onStatus(`Renamed to “${updated.name}”.`);
+              requestAnimationFrame(() => renameTriggers.current.get(project.id)?.focus());
+            }}
+          />
+        ) : null}
+        {!entry && !loadError ? <p className="muted">Loading…</p> : null}
+        {entry && parents.length === 0 ? <p className="muted">No tasks in this project yet.</p> : null}
+        <ul className="list project-task-list" aria-label={`Tasks in ${project.name}`}>
+          {parents.map((task) => {
+            const children = subtasksOf(task.id);
+            return <li key={task.id} className="project-task">
+              {row(task, false)}
+              {children.length ? <ul className="list steps-list" aria-label={`Subtasks of ${task.title}`}>
+                {children.map((child) => <li key={child.id} className="project-task project-step">{row(child, true)}</li>)}
+              </ul> : null}
+            </li>;
+          })}
+        </ul>
+      </section>;
+    }) : null}
 
     <TaskEditorDialog
       target={editor}
       drafts={drafts}
       onDraft={keepDraft}
       task={editing}
-      parent={parentOfNew ?? (editing?.parent_id ? tasks?.find((task) => task.id === editing.parent_id) ?? null : null)}
+      parent={parentOfNew ?? (editing?.parent_id ? allTasks.find((task) => task.id === editing.parent_id) ?? null : null)}
       onClose={() => setEditor(null)}
       onSaveEdit={async (task, edit) => {
         await onRun(() => updateTask(task.id, edit), "Changes saved.");
@@ -356,7 +356,6 @@ function ProjectTaskRow({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const checkboxRef = useRef<HTMLInputElement>(null);
   const derived = task.subtask_count > 0;
   const compact = task.completed && !derived;
   const hint = derived
@@ -366,36 +365,26 @@ function ProjectTaskRow({
   return (
     <div className={["row project-row", task.completed ? "is-done" : "", derived ? "is-parent" : ""].filter(Boolean).join(" ")}>
       <div className="row-main task-check">
-        <input
-          type="checkbox"
-          className="row-check"
-          ref={checkboxRef}
-          id={`done-${task.id}`}
+        <PlanCheckbox
+          label={task.title}
           checked={task.completed}
           disabled={derived || (locked && !busy)}
-          aria-disabled={busy || undefined}
-          onClick={(event) => { if (busy) event.preventDefault(); }}
-          title={hint}
-          aria-describedby={derived ? `derived-${task.id}` : undefined}
-          onChange={async (event) => {
+          describedBy={error ? `error-${task.id}` : derived ? `derived-${task.id}` : undefined}
+          onChange={async (next) => {
             if (busy || locked) return;
-            const restoreFocus = document.activeElement === event.currentTarget;
             setBusy(true);
             setError(null);
             try {
-              await onToggle(event.target.checked);
+              await onToggle(next);
             } catch (caught) {
               setError(errorMessage(caught));
             } finally {
               setBusy(false);
-              if (restoreFocus) requestAnimationFrame(() => {
-                if (document.activeElement === document.body) checkboxRef.current?.focus();
-              });
             }
           }}
         />
         <div className="row-text">
-          <label htmlFor={`done-${task.id}`} className="row-title">{task.title}</label>
+          <span className="row-title" title={hint}>{task.title}</span>
           {source}
           {!compact ? <>
             <p className="row-meta project-meta">
@@ -409,13 +398,13 @@ function ProjectTaskRow({
             {task.notes ? <p className="row-notes">{task.notes}</p> : null}
             {planning}
           </> : null}
-          {error ? <p className="error" role="alert">{error}</p> : null}
+          {error ? <p id={`error-${task.id}`} className="error" role="alert">{error}</p> : null}
         </div>
       </div>
       {!compact ? <div className="row-actions">
         {!derived ? <GlassButton material="tinted" className={GLASS_ACCENT_PALE} disabled={busy || locked || task.completed} onClick={onTrack}>Start tracking</GlassButton> : null}
-        <GlassButton material="tinted" className={GLASS_SURFACE} onClick={onEdit}>Edit</GlassButton>
-        {onAddSubtask ? <GlassButton material="tinted" className={GLASS_SURFACE} onClick={onAddSubtask}>Add subtask</GlassButton> : null}
+        <GlassButton material="tinted" className={GLASS_ACCENT_PALE} onClick={onEdit}>Edit</GlassButton>
+        {onAddSubtask ? <GlassButton material="tinted" className={GLASS_ACCENT_PALE} onClick={onAddSubtask}>Add subtask</GlassButton> : null}
       </div> : null}
     </div>
   );
@@ -559,7 +548,7 @@ function TaskForm({
             Remove subtask
           </button>
         ) : null}
-        {onCancel ? <TintedButton tone="surface" type="button" disabled={busy} onClick={onCancel}>Cancel</TintedButton> : null}
+        {onCancel ? <TintedButton tone="surface" className={DIALOG_CANCEL} type="button" disabled={busy} onClick={onCancel}>Cancel</TintedButton> : null}
         <TintedButton tone="accent" type="submit" disabled={!trimmed || tooLong || busy}>{busy ? "Saving…" : submitLabel}</TintedButton>
       </div>
       {confirmRemoval && onRemove ? (

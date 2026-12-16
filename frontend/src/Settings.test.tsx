@@ -74,14 +74,11 @@ describe("Settings shell", () => {
     const user = userEvent.setup();
     renderSettings();
     const nav = screen.getByRole("navigation", { name: "Settings sections" });
-    expect(within(nav).getByRole("link", { name: "Connections" })).toHaveAttribute("aria-current", "page");
-    expect(await within(nav).findByRole("link", { name: /Google Calendar Connected · 2 calendars/ })).toHaveAttribute("href", "#google");
-    expect(await within(nav).findByRole("link", { name: /bCourses Connected · 2 courses/ })).toBeVisible();
-    expect(within(nav).getByRole("link", { name: "Profile" })).toHaveAttribute("href", "#settings/profile");
-    expect(within(nav).getByRole("link", { name: "Assistant" })).toHaveAttribute("href", "#settings/assistant");
-    expect(within(nav).getByRole("link", { name: "Data" })).toHaveAttribute("href", "#settings/data");
-    expect(within(nav).getByRole("link", { name: "Appearance" })).toHaveAttribute("href", "#settings/appearance");
-    expect(within(nav).getByRole("link", { name: "Shortcuts" })).toHaveAttribute("href", "#settings/shortcuts");
+    expect(within(nav).getByRole("radio", { name: "Connections" })).toBeChecked();
+    for (const name of ["Profile", "Assistant", "Appearance", "Data", "Shortcuts"]) expect(within(nav).getByRole("radio", { name })).not.toBeChecked();
+    const rows = screen.getByRole("heading", { name: "Connections", level: 3 }).closest(".settings-pane-body") as HTMLElement;
+    expect(await within(rows).findByRole("link", { name: /Google Calendar Connected · 2 calendars/ })).toHaveAttribute("href", "#google");
+    expect(await within(rows).findByRole("link", { name: /bCourses Connected · 2 courses/ })).toBeVisible();
     expect(screen.getByText("BearPlans only talks to the services you connect here. Everything else stays on this laptop.")).toBeVisible();
 
     const pane = screen.getByRole("heading", { name: "Connections", level: 3 }).closest(".settings-pane-body") as HTMLElement;
@@ -89,11 +86,11 @@ describe("Settings shell", () => {
     await user.click(within(pane).getByRole("link", { name: /Google Calendar/ }));
     expect(window.location.hash).toBe("#google");
     expect(screen.getByRole("heading", { name: "Google Calendar", level: 3 })).toHaveFocus();
-    expect(within(nav).getByRole("link", { name: /Google Calendar/ })).toHaveAttribute("aria-current", "page");
+    expect(within(nav).getByRole("radio", { name: "Connections" })).toBeChecked();
     expect(await screen.findByRole("checkbox", { name: /Calendar 1/ })).toBeChecked();
     expect(screen.getByRole("button", { name: "Disconnect Google Calendar…" })).toBeVisible();
 
-    await user.click(within(nav).getByRole("link", { name: "Data" }));
+    await user.click(within(nav).getByRole("radio", { name: "Data" }));
     expect(window.location.hash).toBe("#settings/data");
     expect(screen.getByText("~/AppData/Local/BearPlans")).toBeVisible();
     expect(screen.getByRole("heading", { name: "Google Calendar", level: 3, hidden: true })).not.toBeVisible();
@@ -105,15 +102,15 @@ describe("Settings shell", () => {
     const user = userEvent.setup();
     renderSettings();
     const nav = screen.getByRole("navigation", { name: "Settings sections" });
-    await user.click(within(nav).getByRole("link", { name: "Profile" }));
+    await user.click(within(nav).getByRole("radio", { name: "Profile" }));
     const name = await screen.findByLabelText("Full name");
     await user.type(name, "Ada");
-    await user.click(within(nav).getByRole("link", { name: "Data" }));
+    await user.click(within(nav).getByRole("radio", { name: "Data" }));
     expect(window.location.hash).toBe("#settings/profile");
     const dialog = await screen.findByRole("dialog", { name: "Leave without saving?" });
     await user.click(within(dialog).getByRole("button", { name: "Stay" }));
     expect(name).toHaveValue("Ada");
-    await user.click(within(nav).getByRole("link", { name: "Data" }));
+    await user.click(within(nav).getByRole("radio", { name: "Data" }));
     await user.click(screen.getByRole("button", { name: "Leave without saving" }));
     expect(window.location.hash).toBe("#settings/data");
     expect(screen.getByRole("heading", { name: "Data", level: 3 })).toBeVisible();
@@ -125,7 +122,7 @@ describe("Settings shell", () => {
     document.documentElement.removeAttribute("data-theme");
     localStorage.removeItem("bearplans.appearance");
     renderSettings();
-    await user.click(await screen.findByRole("link", { name: "Appearance" }));
+    await user.click(await screen.findByRole("radio", { name: "Appearance" }));
     expect(window.location.hash).toBe("#settings/appearance");
     await user.click(screen.getByRole("radio", { name: "Dark" }));
     expect(document.documentElement).toHaveAttribute("data-theme", "dark");
@@ -147,11 +144,12 @@ describe("Settings shell", () => {
     const user = userEvent.setup();
     renderSettings();
     const nav = screen.getByRole("navigation", { name: "Settings sections" });
-    expect(await within(nav).findByRole("link", { name: /bCourses Status unavailable/ })).toHaveAttribute("aria-current", "page");
+    expect(within(nav).getByRole("radio", { name: "Connections" })).toBeChecked();
     expect(await screen.findByText(/Could not refresh setup status. Service unavailable./)).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Retry connection status" }));
-    expect(await within(nav).findByRole("link", { name: /bCourses Connected · 2 courses/ })).toBeVisible();
-    expect(screen.getByText("Connected to bCourses")).toBeVisible();
+    expect(await screen.findByText("Connected to bCourses")).toBeVisible();
+    await user.click(within(nav).getByRole("radio", { name: "Connections" }));
+    expect(await screen.findByRole("link", { name: /bCourses Connected · 2 courses/ })).toBeVisible();
     expect(screen.queryByText(/Could not refresh setup status/)).toBeNull();
   });
 });
@@ -206,7 +204,8 @@ describe("bCourses pane", () => {
     expect(await screen.findByText("bCourses disconnected. Its token was removed from BearPlans.")).toBeVisible();
     await waitFor(() => expect(document.activeElement?.outerHTML.slice(0, 120)).toBe(screen.getByLabelText("Access token").outerHTML.slice(0, 120)));
     const nav = screen.getByRole("navigation", { name: "Settings sections" });
-    expect(within(nav).getByRole("link", { name: /bCourses Not connected/ })).toBeVisible();
+    await user.click(within(nav).getByRole("radio", { name: "Connections" }));
+    expect(await screen.findByRole("link", { name: /bCourses Not connected/ })).toBeVisible();
   });
 });
 

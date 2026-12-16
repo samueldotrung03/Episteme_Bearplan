@@ -97,13 +97,13 @@ def test_expanded_week_drag_move_and_reorder(browser, evidence, tmp_path):
 
         page.set_viewport_size({"width": 1440, "height": 1000})
         column = day_column(page, friday)
-        expect(column.locator(".wk-task .wk-task-title label")).to_have_text(
+        expect(column.locator(".wk-task .wk-task-name")).to_have_text(
             ["Friday slides", "Friday rehearsal"]
         )
         later = page.get_by_role("button", name=re.compile(r"Move “Friday slides” later on"))
         expect(later).to_be_enabled()
         later.click()
-        expect(column.locator(".wk-task .wk-task-title label")).to_have_text(
+        expect(column.locator(".wk-task .wk-task-name")).to_have_text(
             ["Friday rehearsal", "Friday slides"]
         )
         page.emulate_media(color_scheme="dark")

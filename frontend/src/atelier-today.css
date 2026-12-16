@@ -10,7 +10,7 @@
   border: 1px solid light-dark(var(--color-line), rgb(255 255 255 / 0.12));
   border-radius: 20px;
   /* An image, not a colour: kit glass inside takes its tint from the first background-color. */
-  background: linear-gradient(light-dark(var(--color-surface), rgb(255 255 255 / 0.06)), light-dark(var(--color-surface), rgb(255 255 255 / 0.06)));
+  background: linear-gradient(light-dark(rgb(251 248 241 / 0.9), rgb(255 255 255 / 0.06)), light-dark(rgb(251 248 241 / 0.9), rgb(255 255 255 / 0.06)));
 }
 :root:not([data-theme="light"]) .panel { -webkit-backdrop-filter: blur(18px) saturate(1.1); backdrop-filter: blur(18px) saturate(1.1); }
 :root[data-theme="light"] .panel { -webkit-backdrop-filter: none; backdrop-filter: none; }
@@ -22,7 +22,9 @@
 .panel .muted { margin: 0; font-size: 14px; color: var(--color-ink-muted); }
 .note { margin: 0; font-family: var(--font-note); font-style: italic; font-size: 15px; color: var(--color-sepia); }
 .error-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 0; font-size: 14px; }
-.text-link { padding: 0; border: 0; background: none; color: var(--color-accent-ink); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.text-link { padding: 0; border: 0; background: none; color: var(--color-accent-ink); font: inherit; font-weight: 500; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 2px; cursor: pointer; }
+.text-link:hover:not(:disabled) { text-decoration-color: currentColor; }
+.text-link:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; border-radius: 4px; }
 .list { margin: 0; padding: 0; list-style: none; }
 .list > li + li { border-top: 1px solid light-dark(var(--color-line), rgb(255 255 255 / 0.12)); }
 
@@ -59,11 +61,11 @@
 .icon-arrow-down { --icon: url("./assets/atelier/arrow-up.svg"); transform: rotate(180deg); }
 
 /* ---- Plan head: crumb, the date as the title, counts; the view switch and tools on the right ---- */
-:root .plan-page-header { padding-top: 12px; margin: 0 0 16px; }
+:root .plan-page-header { padding-top: 0; margin: 0 0 16px; }
 :root .plan-page-header .plan-header-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: "heading nav" "week nav";
+  grid-template-areas: "heading nav" "heading week";
   align-items: start;
   gap: 8px 16px;
 }
@@ -84,18 +86,27 @@
 :root .plan-page-header .plan-navigation {
   grid-area: nav;
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
+  flex-direction: row-reverse;
+  align-items: center;
   gap: 8px;
   padding-top: 21px;
 }
 :root .plan-page-header .plan-header-actions { display: flex; gap: 8px; margin: 0; }
-:root .plan-page-header .week-navigation { grid-area: week; justify-self: start; }
+/* The week switch sits right under the view switch, as in the prototype */
+:root .plan-page-header .week-navigation { grid-area: week; justify-self: end; }
 :root .plan-page-header .week-navigation[aria-hidden="true"] { display: none; }
 @media (max-width: 640px) {
-  :root .plan-page-header .plan-header-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "heading" "week" "nav"; }
+  /* One row under the title, as in the prototype: the view switch and the week navigation side by side. Add task, which the
+     prototype lacks, is a round icon button (its label stays for screen readers) so the row still fits. */
+  :root .plan-page-header .plan-header-grid { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "heading heading" "nav week"; gap: 8px; }
   :root .plan-page-header .plan-context-heading { font-size: 30px; }
-  :root .plan-page-header .plan-navigation { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; padding-top: 4px; }
+  :root .plan-page-header .plan-navigation { flex-direction: row-reverse; flex-wrap: nowrap; align-items: center; justify-content: flex-start; gap: 8px; padding-top: 4px; }
+  :root .plan-page-header .week-navigation { justify-self: end; min-width: 0; }
+  :root .plan-page-header .week-navigation button { padding: 0 8px; min-width: 32px; }
+  :root .plan-page-header .week-navigation .icon { width: 16px; height: 16px; }
+  :root .plan-page-header .plan-add-task { width: 40px; padding: 0; }
+  :root .plan-page-header .plan-add-task .plan-add-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  :root .plan-page-header .plan-add-task .icon { margin: 0; }
   /* Today's counts take the same 8 + 40 px as Week's navigation, so the switch does not jump. */
   .plan-heading-block .sub { display: flex; align-items: center; min-height: 40px; margin-top: 0; }
 }
@@ -116,11 +127,19 @@
 .event { display: flex; gap: 12px; padding: 6px 0; font-size: 14px; }
 .event-time { flex-shrink: 0; width: 112px; color: var(--color-ink-muted); font-variant-numeric: tabular-nums; }
 
+/* The prototype's glass checkbox (kit Checkbox): its label stays for screen readers, hidden on screen,
+   and the glass reaches a little past the box, so nothing around it may clip it. */
+.plan-check { display: inline-flex; flex: none; }
+.plan-check label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.today-row .plan-check { margin-top: 1px; }
+
+/* The prototype's Today row: a 13 px title over a 12 px meta line (its task-open-title / task-open-meta). */
+.today-row .row-title { padding-top: 1px; font-size: 13px; line-height: 20px; }
+.today-row .row-meta { font-size: 12px; line-height: 18px; margin-top: 0; }
 .today-row.is-focused .row-title { color: var(--color-ink); }
 .today-row .placement-drag-handle { align-self: center; margin-right: -4px; color: var(--color-ink-muted); cursor: grab; opacity: 0.55; }
 .today-row:hover .placement-drag-handle, .today-row:focus-within .placement-drag-handle { opacity: 1; }
 .today-row.reorder-over { box-shadow: inset 0 2px 0 var(--color-accent); }
-.today-row .order-group .icon { width: 14px; height: 14px; }
 .today-completed { margin-top: 8px; padding-top: 8px; border-top: 1px solid light-dark(var(--color-line), rgb(255 255 255 / 0.12)); }
 .panel-disclosure {
   display: inline-flex;
@@ -147,18 +166,8 @@
 }
 
 /* ---- Streak card: the one focal frosted card on Today ---- */
-:root .streak-card {
-  padding: 20px;
-  border: 1px solid rgb(255 255 255 / 0.55);
-  border-radius: 24px;
-  background: linear-gradient(light-dark(rgb(253 251 246 / 0.72), rgb(255 255 255 / 0.07)), light-dark(rgb(253 251 246 / 0.72), rgb(255 255 255 / 0.07)));
-  -webkit-backdrop-filter: blur(24px) saturate(1.55);
-  backdrop-filter: blur(24px) saturate(1.55);
-  box-shadow: 0 1px 0 rgb(255 255 255 / 0.6) inset, 0 12px 32px rgb(27 26 23 / 0.08);
-}
-:root:not([data-theme="light"]) .streak-card { border-color: rgb(255 255 255 / 0.12); box-shadow: 0 12px 32px rgb(0 0 0 / 0.25); }
-@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) .streak-card { border-color: rgb(255 255 255 / 0.55); box-shadow: 0 1px 0 rgb(255 255 255 / 0.6) inset, 0 12px 32px rgb(27 26 23 / 0.08); } }
-:root[data-theme="light"] .streak-card { border-color: rgb(255 255 255 / 0.55); box-shadow: 0 1px 0 rgb(255 255 255 / 0.6) inset, 0 12px 32px rgb(27 26 23 / 0.08); }
+/* The kit's GlassCard draws the material (as in the prototype); only the size and padding are ours. */
+:root .streak-card { padding: 20px; }
 .streak-headline { display: grid; gap: 4px; margin: 0; }
 .streak-number { font-size: 34px; font-weight: 600; line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .streak-label { font-size: 14px; color: var(--color-ink-muted); }
@@ -187,3 +196,6 @@
   .meter > span, .row-check, .panel-disclosure .icon { transition: none; }
 }
 .row-timer { min-width: 3.5em; font-size: 14px; font-variant-numeric: tabular-nums; text-align: right; color: var(--color-accent-ink); }
+
+/* The prototype's Start button is 97 px wide: its play icon is the kit's 16 px, not the 20 px .icon default. */
+.today-row .row-start .icon { width: 16px; height: 16px; }

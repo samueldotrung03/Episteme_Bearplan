@@ -1,5 +1,9 @@
 # BearPlans — completed work log
 
+## 2026-12-15 — Swarm refinement to match the 5180 prototype (uncommitted)
+
+Five rounds of Sonnet 5.5 agents brought every screen closer to the prototype (frame, Plan, Projects, Track and Forest, Feed and Stats, Assistant and Settings); details and the kept live-only differences are in PROGRESS.md. Test changes: the design pins were updated, the timer test waits for the dialog's first glass draw (the user's choice), and the Forest popup wait now covers the vertical axis. `tools/check.py` on Dec 15: all 6 steps passed (frontend 413 / 1 skipped, backend 1,263 / 1 skipped, extension e2e 9); kit diff only LICENSE.
+
 ## 2026-12-11 — Prototype becomes the app, slice 1: the frame (uncommitted)
 
 The live screens sit in the prototype's frame: top bar, 1080 px column, phone bottom bar, and the live focus bar wired to the real timer with its exit and celebration. `tsc` clean, `vitest` 410 passed / 1 skipped, build passes, kit diff only `LICENSE`. Full check green (1,263 backend tests; extension unit 16 and e2e 9 run separately). Fixed along the way: the forest popup off-screen under a frosted card, a Week checkbox losing keyboard focus after a failed reopen, and three timing-sensitive tests. Details in [PROGRESS](PROGRESS.md). Acceptance under G-12.

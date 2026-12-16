@@ -9,15 +9,17 @@ import { ConnectionSetup, type SetupProvider } from "./ConnectionSetup";
 import { Google } from "./Google";
 import { applyAppearance, readAppearance, resolvedAppearance, type Appearance } from "./appearance";
 import { GlassTabs } from "@/components/liquid-glass";
+import { GlassSelect } from "@/components/liquid-glass/glass-select";
 import { Switch } from "@/components/liquid-glass/controls/Switch";
 import { GLASS_HIGHLIGHT } from "./glassTheme";
 import { readGlassMotion, saveGlassMotion, systemReducesMotion, type GlassMotion } from "./motionPreference";
 import { JobProfile } from "./JobProfile";
 import { guardProfileLeave, isProfileDirty } from "./profileLeave";
-import { Row, Rows, SettingsGroup, Tile, RowText, syncedAt, type SettingsIcon } from "./SettingsRows";
+import { Row, Rows, SettingsGroup, Tile, RowText, syncedAt } from "./SettingsRows";
 import "./atelier-settings.css";
 import { ShortcutsPane } from "./SettingsShortcuts";
 import { TintedButton } from "./TintedButton";
+import { SettingsButton } from "./SettingsRows";
 
 /* S10 Settings (Figma 121:21066 and its panes). One page: a 224px pane list and a
    flexible pane. Pane changes replace the history entry, so Back to work
@@ -80,17 +82,10 @@ export function bcoursesStatusLine(credentials: ConnectionsState | null, error: 
   return followed ? `${lead} · ${plural(followed, "course", "courses")}` : `${lead} · no courses`;
 }
 
-function NavItem({ pane, current, icon, label, status, onSelect }: {
-  pane: SettingsPane; current: SettingsPane; icon?: SettingsIcon; label: string; status?: string;
-  onSelect: (pane: SettingsPane, event: React.MouseEvent<HTMLAnchorElement>) => void;
-}) {
-  return <a className={status === undefined ? "set-nav-item" : "set-nav-item set-nav-sub"} href={PANE_HASH[pane]}
-    aria-current={pane === current ? "page" : undefined} onClick={(event) => onSelect(pane, event)}>
-    {icon ? <span className={`icon settings-icon-${icon}`} aria-hidden="true" /> : <span className="set-nav-indent" aria-hidden="true" />}
-    {status === undefined ? <span className="settings-nav-label">{label}</span>
-      : <span className="set-nav-text"><span className="set-nav-label">{label}</span>{" "}<span className="set-nav-status">{status}</span></span>}
-  </a>;
-}
+const TAB_OPTIONS: { value: SettingsPane; label: string }[] = (["connections", "profile", "assistant", "appearance", "data", "shortcuts"] as const)
+  .map((value) => ({ value, label: PANE_LABEL[value] }));
+/** Google Calendar and bCourses open from Connections, so that tab stays selected on their panes. */
+const tabOf = (pane: SettingsPane): SettingsPane => pane === "google" || pane === "bcourses" ? "connections" : pane;
 
 function PaneTitle({ children, headingRef }: { children: React.ReactNode; headingRef: React.Ref<HTMLHeadingElement> }) {
   return <h3 className="settings-pane-title" ref={headingRef} tabIndex={-1}>{children}</h3>;
@@ -166,7 +161,7 @@ function AssistantPane({ visible, headingRef }: { visible: boolean; headingRef: 
 
   const models = status?.models ?? [];
   const preferred = PREFERRED_MODELS.find((name) => models.some((model) => model.name === name));
-  const check = <TintedButton tone="surface" disabled={loading} onClick={() => setAttempt((value) => value + 1)}>{loading ? "Checking…" : "Check again"}</TintedButton>;
+  const check = <SettingsButton tone="surface" disabled={loading} onClick={() => setAttempt((value) => value + 1)}>{loading ? "Checking…" : "Check again"}</SettingsButton>;
   return <div className="settings-pane-body">
     <PaneTitle headingRef={headingRef}>Assistant</PaneTitle>
     <SettingsGroup label="Model"
@@ -178,7 +173,7 @@ function AssistantPane({ visible, headingRef }: { visible: boolean; headingRef: 
             detail="Install a tools-capable model in Ollama, for example: ollama pull qwen3:8b">{check}</Row>
           : status ? <Row icon="sparkle" title={preferred ?? "No model chosen"}
             detail={preferred ? `Running on this laptop · ${plural(models.length, "model", "models")} installed` : `Choose one of ${plural(models.length, "installed model", "installed models")} in Assistant`}>
-            <TintedButton tone="surface" asChild><a className="settings-action-link" href="#assistant">Choose in Assistant</a></TintedButton>
+            <SettingsButton tone="surface" asChild><a className="settings-action-link" href="#assistant">Choose in Assistant</a></SettingsButton>
           </Row> : <Row icon="sparkle" title="Checking Ollama…" />}
       </Rows>
     </SettingsGroup>
@@ -208,7 +203,7 @@ function DataPane({ credentials, credentialError, onRetry, headingRef }: {
     <PaneTitle headingRef={headingRef}>Data</PaneTitle>
     {credentialError ? <div className="settings-feedback">
       <p role="alert" className="error settings-callout">Could not read the storage location. {credentialError}</p>
-      <TintedButton tone="surface" onClick={onRetry}>Retry</TintedButton>
+      <SettingsButton tone="surface" onClick={onRetry}>Retry</SettingsButton>
     </div> : null}
     <SettingsGroup label="Storage"
       footer={location ? "BearPlans keeps your tasks, plans, focus history and connection credentials in this folder on this laptop."
@@ -216,7 +211,7 @@ function DataPane({ credentials, credentialError, onRetry, headingRef }: {
       <Rows>
         <Row icon="folder" title={location || !credentials ? "Location" : "Credentials folder"}
           detail={credentials ? <span className="settings-path">{shown}</span> : credentialError ? "Unavailable" : "Checking…"}>
-          {credentials ? <TintedButton tone="surface" onClick={() => void copy()}>Copy path</TintedButton> : null}
+          {credentials ? <SettingsButton tone="surface" onClick={() => void copy()}>Copy path</SettingsButton> : null}
         </Row>
       </Rows>
       {copied ? <p role="status" className="settings-group-footer">{copied}</p> : null}
@@ -359,23 +354,24 @@ export function SettingsScreen({ visible, reviewVisible, headingRef, onBack, onO
   return <>
     <section className="settings-shell" aria-labelledby="settings-heading" hidden={!visible}>
       <div className="screen-head set-head">
-        <div>
-          <p className="crumb" aria-hidden="true">Settings › {PANE_LABEL[pane]}</p>
-          <h2 id="settings-heading" className="set-title" ref={headingRef} tabIndex={-1}>Settings</h2>
+        <h2 id="settings-heading" className="set-title" ref={headingRef} tabIndex={-1}>Settings</h2>
+        <div className="head-controls set-head-controls">
+          {/* On a service's pane the Connections tab is already selected; choosing it again goes back to the list. */}
+          <nav className="set-nav" aria-label="Settings sections" onClick={(event) => {
+            const item = (event.target as HTMLElement).closest("[role=radio]");
+            if (pane !== tabOf(pane) && item?.textContent?.trim() === PANE_LABEL.connections) selectPane("connections");
+          }}>
+            <GlassTabs aria-label="Settings pane" className="set-tabs" highlightClassName={GLASS_HIGHLIGHT} value={tabOf(pane)}
+              onValueChange={(next) => selectPane(next as SettingsPane)} options={TAB_OPTIONS} />
+            {/* Six sections don't fit across a phone, so it picks from a list there. */}
+            <div className="set-picker">
+              <GlassSelect label="Section" value={tabOf(pane)} onValueChange={(next) => next && selectPane(next as SettingsPane)} options={TAB_OPTIONS} />
+            </div>
+          </nav>
+          <TintedButton tone="surface" onClick={() => guardProfileLeave(onBack)}>Back to work</TintedButton>
         </div>
-        <TintedButton tone="surface" onClick={() => guardProfileLeave(onBack)}>Back to work</TintedButton>
       </div>
       <div className="set-body">
-        <nav className="set-nav" aria-label="Settings sections">
-          <NavItem pane="connections" current={pane} icon="link" label="Connections" onSelect={selectPane} />
-          <NavItem pane="google" current={pane} label="Google Calendar" status={googleLine} onSelect={selectPane} />
-          <NavItem pane="bcourses" current={pane} label="bCourses" status={bcoursesLine} onSelect={selectPane} />
-          <NavItem pane="profile" current={pane} icon="profile" label="Profile" onSelect={selectPane} />
-          <NavItem pane="assistant" current={pane} icon="sparkle" label="Assistant" onSelect={selectPane} />
-          <NavItem pane="appearance" current={pane} icon="appearance" label="Appearance" onSelect={selectPane} />
-          <NavItem pane="data" current={pane} icon="folder" label="Data" onSelect={selectPane} />
-          <NavItem pane="shortcuts" current={pane} icon="keyboard" label="Shortcuts" onSelect={selectPane} />
-        </nav>
         <div className="settings-pane">
           {setupNotice ? <p role="status" className="settings-note">{setupNotice}</p> : null}
 

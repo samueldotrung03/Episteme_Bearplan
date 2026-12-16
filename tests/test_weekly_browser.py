@@ -163,7 +163,7 @@ def test_weekly_assignment_movement_completion_and_recovery(browser, evidence, t
         assert no_horizontal_overflow(page)
         page.screenshot(path=evidence / "single-day-03-laptop.png", full_page=True)
         page.get_by_role("button", name="Previous week", exact=True).click()
-        page.get_by_role("button", name="Back to this week", exact=True).click()
+        page.get_by_role("button", name="This week", exact=True).click()
         expect(page.locator(f'.wk-day[aria-label$="{display(monday)}"]')).to_have_count(1)
         expect(page.locator(".wk-board .wk-day.is-today")).to_have_class(re.compile(r"\bis-selected\b"))
 

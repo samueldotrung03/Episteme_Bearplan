@@ -17,7 +17,7 @@ def test_crowded_project_scroll_and_edit(browser, evidence, tmp_path, width, the
         page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
         task_list = page.get_by_role("list", name="Tasks in Inbox")
         # Projects is a section of the page: the page scrolls, not an inner box.
-        last = task_list.get_by_text("Task 14 with a long descriptive name", exact=True)
+        last = task_list.locator(".row-title").filter(has_text="Task 14 with a long descriptive name")
         last.scroll_into_view_if_needed()
         expect(last).to_be_visible()
         assert page.evaluate("window.scrollY") > 0

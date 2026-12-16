@@ -67,7 +67,8 @@ def open_forest(page) -> None:
     expect(switch).to_be_visible()
     if switch.get_attribute("aria-checked") != "true":
         switch.click()
-    stats.get_by_role("radiogroup", name="Day range").get_by_role("radio", name="All time", exact=True).click()
+    stats.get_by_role("combobox", name="Time", exact=True).click()
+    page.get_by_role("option", name="All time", exact=True).click()
     expect(page.get_by_role("region", name="Forest collection")).to_be_visible()
 
 
@@ -101,7 +102,7 @@ def test_project_task_subtask_journey_survives_restart(browser, evidence: Path, 
         page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
         expect(page).to_have_title("BearPlans")
         # Migration 0002 always leaves a default project, so there is somewhere to start.
-        expect(page.get_by_role("button", name="Inbox", exact=True)).to_be_visible()
+        expect(page.get_by_role("heading", name="Inbox", exact=True)).to_be_visible()
         expect(page.get_by_text("No tasks in this project yet.")).to_be_visible()
         page.screenshot(path=evidence / "01-empty-wide.png")
 
@@ -120,7 +121,7 @@ def test_project_task_subtask_journey_survives_restart(browser, evidence: Path, 
         page.get_by_label("Estimate (minutes)").first.fill("90")
         page.get_by_label("Notes").first.fill("Ch.4 and Ch.5 exercises.")
         page.get_by_role("button", name="Add task").click()
-        expect(page.get_by_text("Write PS7", exact=True)).to_be_visible()
+        expect(page.locator(".row-title", has_text="Write PS7")).to_be_visible()
         expect(page.get_by_text("Due Oct 20, 2099")).to_be_visible()
         expect(page.get_by_text("1 h 30 min")).to_be_visible()
 
@@ -129,7 +130,7 @@ def test_project_task_subtask_journey_survives_restart(browser, evidence: Path, 
             dialog = page.get_by_role("dialog", name="New subtask")
             dialog.get_by_label("Title", exact=True).fill(subtask)
             dialog.get_by_role("button", name="Add subtask").click()
-            expect(page.get_by_text(subtask, exact=True)).to_be_visible()
+            expect(page.locator(".row-title", has_text=subtask)).to_be_visible()
             expect(page.get_by_role("dialog")).to_have_count(0)
 
         parent_box = page.get_by_label("Write PS7", exact=True)
@@ -181,9 +182,9 @@ def test_project_task_subtask_journey_survives_restart(browser, evidence: Path, 
         page.on("console", lambda msg: console_errors.append(msg.text) if msg.type == "error" else None)
         page.goto(service.url + "/#plan")
         page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
-        page.get_by_role("button", name="Math 55 — Honors", exact=True).click()
+        page.get_by_role("heading", name="Math 55 — Honors", exact=True).click()
 
-        expect(page.get_by_text("Write PS7", exact=True)).to_be_visible()
+        expect(page.locator(".row-title", has_text="Write PS7")).to_be_visible()
         expect(page.get_by_text("Due Oct 20, 2099")).to_be_visible()
         expect(page.get_by_text("Ch.4 and Ch.5 exercises, final pass.")).to_be_visible()
         expect(page.get_by_label("read ch.4 carefully", exact=True)).to_be_checked()
@@ -201,7 +202,7 @@ def test_project_task_subtask_journey_survives_restart(browser, evidence: Path, 
         page.set_viewport_size({"width": 375, "height": 720})
         page.reload()
         page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
-        page.get_by_role("button", name="Math 55 — Honors", exact=True).click()
+        page.get_by_role("heading", name="Math 55 — Honors", exact=True).click()
         expect(page.get_by_text("2 of 2 subtasks done")).to_be_visible()
         assert no_horizontal_overflow(page)
         page.screenshot(path=evidence / "04-narrow.png", full_page=True)
@@ -210,13 +211,13 @@ def test_project_task_subtask_journey_survives_restart(browser, evidence: Path, 
         page.set_viewport_size({"width": 1280, "height": 900})
         page.reload()
         page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
-        page.get_by_role("button", name="Math 55 — Honors", exact=True).click()
+        page.get_by_role("heading", name="Math 55 — Honors", exact=True).click()
         expect(page.get_by_text("2 of 2 subtasks done")).to_be_visible()
         page.screenshot(path=evidence / "05-dark-wide.png", full_page=True)
         page.emulate_media(color_scheme="light")
         page.reload()
         page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
-        page.get_by_role("button", name="Math 55 — Honors", exact=True).click()
+        page.get_by_role("heading", name="Math 55 — Honors", exact=True).click()
 
         # Reopening and adding work must both make a completed container incomplete.
         page.get_by_label("draft the proof", exact=True).click()
@@ -251,7 +252,7 @@ def test_project_task_subtask_journey_survives_restart(browser, evidence: Path, 
         service = Service(data_dir, port).start()
         page.reload()
         page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
-        page.get_by_role("button", name="Math 55 — Honors", exact=True).click()
+        page.get_by_role("heading", name="Math 55 — Honors", exact=True).click()
         expect(page.get_by_label("Write PS7", exact=True)).to_be_checked()
         expect(page.get_by_label("Write PS7", exact=True)).to_be_enabled()
         page.screenshot(path=evidence / "07-after-last-child-removal.png")
@@ -289,7 +290,8 @@ def test_long_text_layout_and_keyboard_creation(browser, evidence: Path, tmp_pat
             page.set_viewport_size({"width": width, "height": 900})
             page.reload()
             page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
-            page.get_by_role("button", name="P" * 100, exact=True).click()
+            # Every project is its own panel now; no project picker to click.
+            expect(page.get_by_role("heading", name="P" * 100)).to_be_visible()
             expect(page.get_by_label("T" * 200, exact=True)).to_be_visible()
             assert no_horizontal_overflow(page)
             page.screenshot(path=evidence / f"08-long-text-{width}.png", full_page=True)

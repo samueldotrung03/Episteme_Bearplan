@@ -32,12 +32,6 @@ function week(over: Partial<DoneWeek> = {}): DoneWeek {
   };
 }
 
-function detailsFor(label: string): HTMLDetailsElement {
-  const node = screen.getByText(label).closest("details");
-  if (!(node instanceof HTMLDetailsElement)) throw new Error(`No disclosure for ${label}`);
-  return node;
-}
-
 const reopen = vi.fn(async () => {});
 
 function view(over: Partial<Parameters<typeof DoneView>[0]> = {}) {
@@ -55,7 +49,7 @@ beforeEach(() => reopen.mockReset().mockResolvedValue(undefined));
 
 test("an empty done list explains that nothing is completed yet", () => {
   view({ doneWeeks: [], doneCompleted: 0, doneUnplanned: [] });
-  expect(screen.getByRole("heading", { name: "Done" })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Done" })).toBeInTheDocument();
   expect(screen.getByText(NO_DATA_RECORDED)).toBeVisible();
   expect(screen.getByText("Complete a task to see it here.")).toBeVisible();
   expect(screen.queryByText(/^\d+ completed$/)).not.toBeInTheDocument();
@@ -79,152 +73,77 @@ test("loading and a failed read do not pretend the list is empty", async () => {
   expect(onRetry).toHaveBeenCalledTimes(1);
 });
 
-test("the overall total counts each leaf once, including a task that sits in two planned weeks", () => {
-  const shared = task({ id: "shared", title: "Shared essay" });
-  const older = week({
-    week_start: "2026-10-26",
-    week_end: "2026-11-01",
-    month: 10,
-    completed: 4,
-    tasks: [shared],
-  });
+test("the total counts each leaf once and a task in two planned weeks shows under both weeks", () => {
+  const older = week({ week_start: "2026-10-26", week_end: "2026-11-01", month: 10, completed: 4, tasks: [task({ id: "shared", title: "Shared essay" })] });
   const newer = week({ completed: 9, tasks: [task({ id: "shared", title: "Shared essay" })] });
   const loose = task({ id: "loose", title: "Unplanned reading", planned_dates: [] });
   view({ doneWeeks: [older, newer], doneCompleted: 1, doneUnplanned: [loose] });
-
-  expect(screen.getByText("2 completed")).toBeVisible();
-  expect(screen.queryByText("13 completed")).not.toBeInTheDocument();
-  expect(screen.queryByText("14 completed")).not.toBeInTheDocument();
-  expect(screen.getByText("Nov 2 - Nov 8 · 9 done")).toBeVisible();
-  expect(screen.getByText("Oct 26 - Nov 1 · 4 done")).toBeVisible();
-  expect(screen.getAllByRole("checkbox", { name: "Shared essay, Philosophy" })).toHaveLength(2);
+  expect(screen.getByText("2 completed")).toBeInTheDocument();
+  const panel = screen.getByRole("region", { name: "Philosophy" });
+  expect(within(panel).getByText("2")).toHaveClass("count");
+  expect(within(panel).getAllByRole("button", { name: "Reopen Shared essay, Philosophy" })).toHaveLength(2);
 });
 
-test("weeks file under the Monday's year and month, newest disclosure open, with the full cross-month range", async () => {
-  const user = userEvent.setup();
+test("a panel per project, in the Projects order, with its weeks newest first and the current week named", () => {
   view({
     today: "2026-11-04",
     doneCompleted: 3,
+    projectOrder: ["project-2", "project-1"],
     doneWeeks: [
-      week({ week_start: "2025-12-28", week_end: "2026-01-03", year: 2025, month: 12, completed: 1, tasks: [task({ id: "old", title: "December notes" })] }),
-      week({ week_start: "2026-10-26", week_end: "2026-11-01", year: 2026, month: 10, completed: 1, tasks: [task({ id: "cross", title: "Cross month" })] }),
-      week({ completed: 1, tasks: [task({ id: "current", title: "Current week" })] }),
+      week({ week_start: "2026-10-26", week_end: "2026-11-01", tasks: [task({ id: "old", title: "Old notes" })] }),
+      week({ tasks: [task({ id: "current", title: "Current week" }), task({ id: "other", title: "Other project", project_id: "project-2", project_name: "Biology" })] }),
     ],
   });
-
-  expect(screen.getAllByRole("heading").map((heading) => heading.textContent)).toEqual([
-    "Done", "2026", "November", "October", "2025", "December",
+  expect(screen.getAllByRole("region").map((region) => region.getAttribute("aria-label"))).toEqual(["Biology", "Philosophy"]);
+  const philosophy = screen.getByRole("region", { name: "Philosophy" });
+  expect(within(philosophy).getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent)).toEqual([
+    "This week · November 2 – 8, 2026", "October 26 – November 1, 2026",
   ]);
-  const current = detailsFor("Nov 2 - Nov 8 · 1 done");
-  const cross = detailsFor("Oct 26 - Nov 1 · 1 done");
-  const december = detailsFor("Dec 28 - Jan 3 · 1 done");
-  expect(current.open).toBe(true);
-  expect(cross.open).toBe(false);
-  expect(december.open).toBe(false);
-  expect(current).toHaveTextContent("This week");
-  expect(cross).not.toHaveTextContent("This week");
-  expect(screen.getByRole("heading", { name: "October" }).closest(".done-month")).toContainElement(screen.getByText("Oct 26 - Nov 1 · 1 done"));
-  expect(screen.getByRole("heading", { name: "November" }).closest(".done-month")).not.toContainElement(screen.getByText("Oct 26 - Nov 1 · 1 done"));
-
-  await user.click(screen.getByText("Oct 26 - Nov 1 · 1 done"));
-  expect(cross.open).toBe(true);
-  expect(current.open).toBe(true);
-  cross.querySelector("summary")?.focus();
-  await user.keyboard("{Enter}");
-  expect(cross.open).toBe(false);
 });
 
-test("completed rows stay compact: checked, enabled, and without per-row metadata or actions", () => {
-  const child = task({
-    id: "child",
-    title: "Outline the argument",
-    parent_id: "parent-1",
-    parent_title: "Essay",
-    deadline: "2026-11-20",
-    estimate_minutes: 45,
-    planned_dates: ["2026-11-03"],
-  });
+test("a row shows the task struck through with its step, plan, deadline and estimate, and a Reopen button", () => {
+  const child = task({ id: "child", title: "Outline the argument", parent_id: "parent-1", parent_title: "Essay", deadline: "2026-11-20", estimate_minutes: 45, planned_dates: ["2026-11-03"] });
   view({ doneWeeks: [week({ tasks: [child], completed: 1 })], doneCompleted: 1 });
-  const checkbox = screen.getByRole("checkbox", { name: "Outline the argument, Philosophy, Essay" });
-  const row = checkbox.closest("li") as HTMLElement;
-  expect(checkbox).toBeChecked();
-  expect(checkbox).toBeEnabled();
+  const row = screen.getByRole("button", { name: "Reopen Outline the argument, Philosophy, Essay" }).closest("li") as HTMLElement;
+  expect(row).toHaveClass("row", "is-done", "done-row");
   expect(row.querySelector(".done-title")).toHaveTextContent("Outline the argument");
-  expect(row.querySelector(".done-title")).not.toHaveTextContent("Philosophy");
-  expect(within(row).getByText("Philosophy, Essay")).toHaveClass("atelier-sr-only");
-  expect(row).not.toHaveTextContent("2026-11-20");
-  expect(row).not.toHaveTextContent("45");
-  expect(row).not.toHaveTextContent("Start");
-  expect(within(row).queryByRole("button")).not.toBeInTheDocument();
-  expect(row).toHaveClass("done-row");
+  expect(row).toHaveTextContent("Step of Essay · Planned Tue 3 · Due Fri 20 · 45 min");
 });
 
-test("unchecking reopens that task, and a rejection keeps it checked with a retry that can succeed", async () => {
+test("Reopen reopens that task, and a rejection keeps it listed with a retry that can succeed", async () => {
   const user = userEvent.setup();
   reopen.mockRejectedValueOnce(new Error("The service could not save this change."));
   view();
-  const checkbox = screen.getByRole("checkbox", { name: "Read notes, Philosophy" });
-  checkbox.focus();
-  await user.keyboard(" ");
-  expect(reopen).toHaveBeenCalledTimes(1);
+  await user.click(screen.getByRole("button", { name: "Reopen Read notes, Philosophy" }));
   expect(reopen).toHaveBeenCalledWith("task-1");
-  const alert = await screen.findByRole("alert");
-  expect(alert).toHaveTextContent("Couldn't reopen 'Read notes'. The service could not save this change.");
-  expect(checkbox).toBeChecked();
-  expect(checkbox).toBeEnabled();
-  expect(checkbox).toHaveFocus();
-  await user.tab();
-  const retry = screen.getByRole("button", { name: "Try again" });
-  expect(retry).toHaveFocus();
-  await user.click(retry);
+  expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't reopen 'Read notes'. The service could not save this change.");
+  await user.click(screen.getByRole("button", { name: "Try again" }));
   await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
   expect(reopen).toHaveBeenCalledTimes(2);
-  expect(checkbox).toBeChecked();
-  await waitFor(() => expect(checkbox).toHaveFocus());
 });
 
-test("a non-error rejection still names the task and keeps the checkbox checked", async () => {
+test("a non-error rejection still names the task", async () => {
   const user = userEvent.setup();
   reopen.mockRejectedValueOnce("offline").mockRejectedValueOnce(null);
   view();
-  const checkbox = screen.getByRole("checkbox", { name: "Read notes, Philosophy" });
-  await user.click(checkbox);
+  await user.click(screen.getByRole("button", { name: "Reopen Read notes, Philosophy" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't reopen 'Read notes'. offline");
-  expect(checkbox).toBeChecked();
   await user.click(screen.getByRole("button", { name: "Try again" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't reopen 'Read notes'. Try again in a moment.");
-  expect(checkbox).toBeChecked();
   expect(reopen).toHaveBeenCalledTimes(2);
 });
 
-test("tasks with no planned week get their own group, open when it is the only group", async () => {
-  const user = userEvent.setup();
-  const loose = [
-    task({ id: "loose-1", title: "Loose one", planned_dates: [] }),
-    task({ id: "loose-2", title: "Loose two", planned_dates: [] }),
-  ];
-  const { rerender } = view({ doneCompleted: 1, doneUnplanned: loose });
-  const group = detailsFor("No planned week · 2 done");
-  expect(group.open).toBe(false);
-  expect(screen.getByText("3 completed")).toBeVisible();
-  await user.click(screen.getByText("No planned week · 2 done"));
-  expect(group.open).toBe(true);
-  expect(screen.getByRole("checkbox", { name: "Loose one, Philosophy" })).toBeChecked();
-
-  rerender(<DoneView doneWeeks={[]} doneCompleted={0} doneUnplanned={loose} today="2026-11-04" onReopenTask={reopen} />);
-  expect(screen.getByText("2 completed")).toBeVisible();
-  expect(screen.queryByRole("heading", { name: "2026" })).not.toBeInTheDocument();
-
-  render(<DoneView doneWeeks={[]} doneCompleted={0} doneUnplanned={[loose[0]]} today="2026-11-04" onReopenTask={reopen} />);
-  expect(detailsFor("No planned week · 1 done").open).toBe(true);
+test("tasks with no planned week sit under Not planned", () => {
+  const loose = [task({ id: "loose-1", title: "Loose one", planned_dates: [] }), task({ id: "loose-2", title: "Loose two", planned_dates: [] })];
+  view({ doneWeeks: [], doneCompleted: 0, doneUnplanned: loose });
+  expect(screen.getByRole("heading", { name: "Not planned" })).toBeInTheDocument();
+  expect(screen.getByText("2 completed")).toBeInTheDocument();
+  expect(screen.getByText("Loose one")).toBeVisible();
 });
 
-test("a long title stays in the compact row while a refresh keeps the tasks on screen", () => {
-  const title = "A very long completed leaf title that has to wrap inside the drawer instead of widening the page";
-  view({
-    loading: true,
-    doneWeeks: [week({ tasks: [task({ title })], completed: 1 })],
-  });
+test("a refresh keeps the tasks on screen", () => {
+  const title = "A very long completed leaf title that has to wrap inside the panel instead of widening the page";
+  view({ loading: true, doneWeeks: [week({ tasks: [task({ title })], completed: 1 })] });
   expect(screen.getByRole("status")).toHaveTextContent("Loading completed tasks…");
   expect(screen.getByText(title)).toHaveClass("done-title");
   expect(screen.getByText("Service today is November 4, 2026.")).toBeInTheDocument();
@@ -243,6 +162,6 @@ test("reopening removes the leaf after the save is confirmed", async () => {
     />;
   }
   render(<Host />);
-  await user.click(screen.getByRole("checkbox", { name: "Read notes, Philosophy" }));
+  await user.click(screen.getByRole("button", { name: "Reopen Read notes, Philosophy" }));
   expect(await screen.findByText(NO_DATA_RECORDED)).toBeVisible();
 });

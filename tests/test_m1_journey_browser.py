@@ -114,7 +114,8 @@ def test_m1_create_plan_move_close_revisit_and_carry_same_work(browser, evidence
         service = Service(data_dir, port).start()
         page.reload()
         page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
-        page.get_by_role("button", name="M1 review seminar", exact=True).click()
+        # Projects are sections now: pressing inside one chooses it.
+        page.get_by_role("heading", name="M1 review seminar", exact=True).click()
         page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Plan", exact=True).click()
         page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Week").click()
         page.get_by_role("combobox", name="Closed-week history", exact=True).click()

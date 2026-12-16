@@ -185,8 +185,14 @@ def test_shared_plan_header_keeps_its_place(browser, evidence, tmp_path, monkeyp
                     _near(today[key]["x"], week[key]["x"], 1.5)
                     _near(today[key]["y"], week[key]["y"], 1.5)
                 _near(today["header"]["y"], week["header"]["y"], 1.5)
-                if width > 640:  # phones put the switch and the tool in one row
-                    assert week["add"]["y"] > week["today"]["y"] + week["today"]["h"] - 2
+                print("DBG",width,{k:week[k] for k in("add","today","heading","weekNav")})
+                # Prototype header: Add task and the Today/Week switch share one row (the tool just
+                # left of the switch on wide screens), with the week navigation on the row below.
+                add_mid = week["add"]["y"] + week["add"]["h"] / 2
+                switch_mid = week["today"]["y"] + week["today"]["h"] / 2
+                assert abs(add_mid - switch_mid) <= 3, (width, week)
+                if width > 640:
+                    assert week["add"]["x"] + week["add"]["w"] <= week["today"]["x"], (width, week)
                 if width > 640:
                     assert week["heading"]["x"] < week["today"]["x"], (width, week)
                 assert week["weekNav"]["y"] > week["heading"]["y"] + week["heading"]["h"] - 2, (width, week)

@@ -6,7 +6,7 @@
 .feed-screen { margin: 0 0 24px; }
 .feed-screen[hidden] { display: none; }
 .feed-screen p { margin: 0; }
-.fd-head { margin: 0 0 16px; padding-top: 12px; }
+.fd-head { margin: 0 0 16px; }
 .fd-title { margin: 2px 0 0; font-size: 40px; font-weight: 600; line-height: 1.1; letter-spacing: -0.025em; }
 .feed-screen .sub { margin: 4px 0 0; font-size: 14px; color: var(--color-ink-muted); }
 
@@ -15,21 +15,13 @@
 .fd-sync { grid-area: side; }
 .fd-main .panel-head h3, .fd-sync h3 { margin: 0; font-size: 15px; font-weight: 600; }
 
-/* The one focal frosted card */
-.fd-sync {
-  padding: 20px;
-  border: 1px solid rgb(255 255 255 / 0.55);
-  border-radius: 24px;
-  background: linear-gradient(light-dark(rgb(253 251 246 / 0.72), rgb(255 255 255 / 0.07)), light-dark(rgb(253 251 246 / 0.72), rgb(255 255 255 / 0.07)));
-  -webkit-backdrop-filter: blur(24px) saturate(1.55);
-  backdrop-filter: blur(24px) saturate(1.55);
-  box-shadow: 0 1px 0 rgb(255 255 255 / 0.6) inset, 0 12px 32px rgb(27 26 23 / 0.08);
-}
-:root:not([data-theme="light"]) .fd-sync { border-color: rgb(255 255 255 / 0.12); box-shadow: 0 12px 32px rgb(0 0 0 / 0.25); }
-@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) .fd-sync { border-color: rgb(255 255 255 / 0.55); box-shadow: 0 1px 0 rgb(255 255 255 / 0.6) inset, 0 12px 32px rgb(27 26 23 / 0.08); } }
-:root[data-theme="light"] .fd-sync { border-color: rgb(255 255 255 / 0.55); box-shadow: 0 1px 0 rgb(255 255 255 / 0.6) inset, 0 12px 32px rgb(27 26 23 / 0.08); }
+/* The one focal card: kit GlassCard, as in the prototype */
+.fd-sync { padding: 20px; }
 .fd-sync .muted { margin: 0 0 14px; font-size: 14px; color: var(--color-ink-muted); }
 .fd-results { margin-top: 14px; display: grid; gap: 6px; font-size: 14px; }
+/* The Sync card is a glass host, and glass.css resets any plain button inside one to transparent with zero
+   padding at (0,2,1); [data-glass-host] twice keeps the kit button's tint and padding. */
+.fd-sync[data-glass-host][data-glass-host] .fd-sync-button { padding-left: 16px; background-color: var(--color-accent); color: var(--color-on-accent); } /* the kit pads the label 20px on the left but ~15px before the droplet: even it out, as in the prototype */
 .fd-result.is-error { color: var(--color-ink); }
 .fd-result a { color: var(--color-accent-ink); }
 
@@ -38,22 +30,22 @@
   display: block;
   width: 100%;
   min-height: 48px;
-  padding: 10px 8px;
+  padding: 12px 8px;
   border: 0;
-  border-radius: 10px;
+  border-radius: 12px;
   background: transparent;
   color: var(--color-ink);
   font: inherit;
   text-align: left;
   cursor: pointer;
 }
-.fd-item:hover { background: linear-gradient(light-dark(rgb(27 26 23 / 0.04), rgb(255 255 255 / 0.06)), light-dark(rgb(27 26 23 / 0.04), rgb(255 255 255 / 0.06))); }
+.fd-item:hover { background: color-mix(in srgb, var(--color-accent-pale) 60%, transparent); }
 .fd-item:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.fd-item .row-title, .fd-item .row-meta { display: block; }
-.fd-item.is-earlier { padding-left: 14px; box-shadow: inset 3px 0 0 var(--color-sepia); border-radius: 4px 10px 10px 4px; }
+.fd-item .row-title, .fd-item .row-meta { display: block; overflow: visible; white-space: normal; text-overflow: clip; overflow-wrap: anywhere; }
+.fd-item.is-earlier { padding-left: 14px; box-shadow: inset 3px 0 0 var(--color-sepia); }
 
 @media (max-width: 900px) {
-  .fd-grid { grid-template-areas: "side" "main"; }
+  .fd-grid { grid-template-areas: "side" "main"; grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 640px) {
   .fd-title { font-size: 30px; }

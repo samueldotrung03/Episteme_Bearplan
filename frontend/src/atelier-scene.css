@@ -5,7 +5,7 @@
   --scene-cloud: rgb(255 255 255 / 0.95);
   --scene-light: rgb(255 236 204 / 0.55);
   --scene-grain: 0.05;
-  --scene-sketch: 0.5;
+  --scene-sketch: 0.55;
 }
 :root[data-theme="dark"] {
   --scene-sky: linear-gradient(175deg, #171b27 0%, var(--color-canvas) 55%, #1c170f 100%);
@@ -13,7 +13,7 @@
   --scene-cloud: rgb(239 233 220 / 0.06);
   --scene-light: rgb(255 186 112 / 0.1);
   --scene-grain: 0.07;
-  --scene-sketch: 0.3;
+  --scene-sketch: 0.32;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -22,7 +22,7 @@
     --scene-cloud: rgb(239 233 220 / 0.06);
     --scene-light: rgb(255 186 112 / 0.1);
     --scene-grain: 0.07;
-    --scene-sketch: 0.3;
+    --scene-sketch: 0.32;
   }
 }
 
@@ -54,11 +54,10 @@
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
-/* The sketch stays in the empty margin beside the page column (.page, max 160rem, centred) and
-   fades out before it, so it never sits behind content. The live pages use the full window, so in
-   practice it appears only on very wide displays. */
+/* The sketch stays in the empty margin beside the page column (.page, max 1080px, centred, like the
+   prototype's) and fades out before it, so it never sits behind content. */
 .atelier-sketch {
-  --sketch-free: max(0px, calc((100vw - 160rem) / 2));
+  --sketch-free: max(0px, calc((100vw - 1080px) / 2));
   top: 0;
   right: 0;
   height: 100%;
@@ -69,6 +68,9 @@
   mask-image: linear-gradient(to left, #000 0, #000 calc(var(--sketch-free) - 48px), transparent var(--sketch-free));
 }
 
+@media (max-width: 760px) {
+  .atelier-sketch { width: 90vw; }
+}
 @media (prefers-reduced-motion: reduce) {
   .atelier-cloud { animation: none; }
 }

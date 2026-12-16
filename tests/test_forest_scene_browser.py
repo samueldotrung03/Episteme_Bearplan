@@ -96,7 +96,7 @@ def _popup_inside(page) -> None:
     page.wait_for_function(
         """() => { const d = document.querySelector('[role="dialog"]'); if (!d) return false;
           const r = d.getBoundingClientRect(); const w = document.documentElement.clientWidth;
-          return r.left >= -1 && r.right <= w + 1; }""",
+          return r.left >= -1 && r.right <= w + 1 && r.top >= -1 && r.bottom <= window.innerHeight + 1; }""",
         timeout=2000,
     )
     box = page.get_by_role("dialog").bounding_box()

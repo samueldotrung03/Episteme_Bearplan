@@ -10,7 +10,13 @@
 .head-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 @media (max-width: 640px) {
   :root .projects-head .projects-title { font-size: 30px; }
-  .head-controls { width: 100%; justify-content: space-between; }
+  .head-controls { width: 100%; flex-wrap: nowrap; justify-content: space-between; }
+  /* The switch, Add project and Add task share one row: Add project shrinks to its plus (its label stays for screen readers). */
+  .projects-head .head-controls { gap: 8px; }
+  .projects-head .head-controls > :nth-last-child(2) { margin-left: auto; }
+  :root .projects-head .head-controls button[aria-expanded] { width: 40px; padding: 0; }
+  :root .projects-head .head-controls button[aria-expanded] .add-project-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  :root .projects-head .head-controls button[aria-expanded] .icon { margin: 0; }
 }
 
 /* Notices (load error, a task save that needs confirming) sit above the panels */
@@ -20,45 +26,41 @@
 .pending-review h3 { margin: 0 0 4px; font-size: 15px; font-weight: 600; }
 .pending-review .task-form { margin: 8px 0 0; padding: 0; border: 0; background: none; }
 
-/* The project switcher */
-.project-switcher { margin-bottom: 12px; }
-.project-pills { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.project-pill {
-  min-height: 36px;
-  padding: 0 14px;
-  border: 1px solid light-dark(var(--color-line), rgb(255 255 255 / 0.16));
-  border-radius: 999px;
-  background: none;
-  color: var(--color-ink);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background-color var(--dur-control, 200ms) ease-out, color var(--dur-control, 200ms) ease-out;
-}
-.project-pill:hover { background: var(--color-accent-pale); }
-.project-pill.is-selected { border-color: transparent; background: var(--color-accent-pale); color: var(--color-accent-ink); }
-.project-pill:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.project-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
-.project-tools .text-form { flex: 1 1 100%; margin: 4px 0 0; padding: 0; border: 0; background: none; }
-.project-tools .text-form > label { margin-bottom: 6px; font-size: 13px; font-weight: 500; }
+/* Every project is a panel: its name, how far along it is and Rename in the head, its tasks below */
+.panel-head .count, .project-head-tools .count { font-size: 13px; color: var(--color-ink-muted); font-variant-numeric: tabular-nums; }
+.project-head-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px; }
+.project-new .text-form { margin: 0; padding: 0; border: 0; background: none; }
+.project-new .text-form > label { display: block; margin-bottom: 6px; font-size: 13px; font-weight: 500; }
+.project-tasks > .text-form { margin: 0 0 8px; padding: 0; border: 0; background: none; }
+.project-tasks > .text-form > label { display: block; margin-bottom: 6px; font-size: 13px; font-weight: 500; }
 
 /* The project's tasks: rows in a list, subtasks nested under their task */
 .project-tasks-title { min-width: 0; }
 .project-tasks-title h2 { margin: 0; }
 .project-tasks-title h2:focus { outline: none; }
-.project-row { align-items: flex-start; }
+.project-row { align-items: center; min-height: 0; }
 .project-row .row-main { min-width: 0; }
-.project-row .row-title { display: inline-block; cursor: pointer; }
-.project-row .row-actions { flex-wrap: wrap; justify-content: flex-end; }
-.project-meta { display: flex; flex-wrap: wrap; gap: 0 6px; margin: 2px 0 0; }
+.project-row .row-title { display: inline-block; cursor: pointer; font-size: 13px; line-height: 20px; color: var(--color-ink); }
+.project-row.is-done .row-title { color: var(--color-ink-muted); }
+.project-row .row-actions { flex-wrap: nowrap; justify-content: flex-end; gap: 6px; }
+/* Row facts on one muted 12 px line joined with " · ": the row's own facts, then the plan summary and its disclosure. */
+.project-row .row-text { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; }
+.project-row .row-text > .row-title, .project-row .row-text > .steps-bar, .project-row .row-text > .row-notes,
+.project-row .row-text > .error, .project-row .row-text > .row-source { flex: 0 0 100%; }
+.project-row .project-meta, .project-row .planning-summary, .project-row .planning-hint, .project-row .task-planning > details > summary { font-size: 12px; line-height: 18px; color: var(--color-ink-muted); margin: 0; }
+.project-row .task-planning { display: contents; }
+.project-row .project-meta { display: contents; }
 .project-meta > span + span::before { content: "·"; margin-right: 6px; }
-.row-notes { margin: 4px 0 0; font-size: 13px; color: var(--color-ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+.project-row .task-planning > .planning-summary:not(:first-child)::before,
+.project-row .project-meta + .task-planning > .planning-summary::before,
+.project-row .project-meta:has(> span) ~ .task-planning > .planning-summary::before { content: "·"; margin-right: 6px; color: var(--color-ink-muted); }
+.project-row .task-planning > details { display: inline-block; margin-left: 2px; align-self: center; }
+.project-row .task-planning > details[open] { flex: 0 0 100%; }
+.project-row .task-planning > details > summary { display: inline-flex; align-items: center; min-height: 0; height: 22px; box-sizing: border-box; gap: 4px; padding: 0 10px 0 6px; border-radius: 999px; background: var(--color-accent-pale); color: var(--color-accent-ink); font-weight: 500; }
+.project-row .task-planning > details > summary:hover { background: color-mix(in srgb, var(--color-accent-pale) 80%, var(--color-accent) 20%); color: var(--color-accent-ink); }
+.project-row .row-actions > button, .project-row .row-actions [data-glass-host] > button { height: 28px; min-height: 0; padding: 0 12px; font-size: 12px; font-weight: 500; white-space: nowrap; }
+.row-notes { margin: 4px 0 0; font-size: 12px; color: var(--color-ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
 .row-text { flex: 1; }
-.project-row .planning-hint, .project-row .planning-summary { margin: 4px 0 0; font-size: 13px; color: var(--color-ink-muted); }
-.project-row .task-planning { margin-top: 2px; }
-.project-row .task-planning details { font-size: 13px; }
-.project-row .task-planning summary { color: var(--color-accent-ink); font-size: 13px; }
 .project-row .row-actions .tracking-entry { display: contents; }
 .steps-list { margin: 0 0 4px 34px; padding-left: 12px; border-left: 2px solid light-dark(var(--color-line), rgb(255 255 255 / 0.12)); }
 .steps-list > li + li { border-top: 1px solid light-dark(var(--color-line), rgb(255 255 255 / 0.12)); }
@@ -68,19 +70,19 @@
 .project-row.is-done .row-title { cursor: default; }
 .project-task-list .error { margin: 4px 0 0; }
 
-.project-done { margin-bottom: 12px; }
-.project-done .done-view { margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
+.project-done { margin: 0; }
 
 /* Phones: the buttons sit under the task, so the title keeps its width */
 @media (max-width: 560px) {
   .project-row { flex-wrap: wrap; row-gap: 6px; }
   .project-row .row-actions { flex: 1 0 100%; justify-content: flex-start; padding-left: 34px; }
+  .project-row .row-actions > button, .project-row .row-actions [data-glass-host] > button { padding: 0 10px; }
   .steps-list { margin-left: 12px; padding-left: 8px; }
 }
 
 /* The editor dialog: one pane for a task, a subtask and a new task */
-:root .project-dialog.project-dialog { width: min(34rem, calc(100% - 2rem)); }
-.project-dialog-body { min-height: 0; max-height: calc(100dvh - 9rem); margin: 0 -6px; padding: 2px 6px; overflow-y: auto; }
+:root .project-dialog.project-dialog { width: min(28rem, calc(100% - 2rem)); }
+.project-dialog-body { min-height: 0; max-height: calc(100dvh - 9rem); margin: 0 -6px; padding: 2px 6px 10px; overflow-y: auto; }
 :root .project-dialog .project-form { margin: 0; padding: 0; border: 0; border-radius: 0; background: none; }
 .project-dialog .project-form .field { margin-bottom: 14px; }
 .project-dialog .project-form .field-row { align-items: flex-start; flex-wrap: wrap; }
@@ -157,21 +159,64 @@
   font-weight: 400;
 }
 
-/* S4: project choice inside the 560px New task dialog. */
-.capture-form select {
+/* Project choice inside the New task dialog: a native select drawn like the dialog's other fields. */
+.project-dialog .capture-form select {
   width: 100%;
-  height: var(--size-control);
-  padding: 0 var(--space-3);
-  border: 1px solid var(--color-line-strong);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface-raised);
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid light-dark(var(--color-line), rgb(255 255 255 / 0.2));
+  border-radius: 12px;
+  background: linear-gradient(light-dark(rgb(255 255 255 / 0.7), rgb(255 255 255 / 0.08)), light-dark(rgb(255 255 255 / 0.7), rgb(255 255 255 / 0.08)));
   color: var(--color-ink);
   font: inherit;
   font-size: 14px;
 }
+.project-dialog .capture-form select:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
 
-.capture-form select:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 0;
-  border-color: var(--color-ink);
+/* The task checkbox is the kit glass box shared with Today and Week (PlanCheckbox). */
+:root .project-row .plan-check { margin-top: 0; align-self: flex-start; }
+:root .project-row .row-title { color: var(--color-ink); }
+
+/* ---- The task dialog, drawn like the prototype's editor (kit fields: 40 px pills, 48 px select, 14 px labels) ---- */
+:root .project-dialog .project-form { --field-fill: light-dark(rgb(255 255 255 / 0.85), rgb(255 255 255 / 0.08)); }
+:root .project-dialog .project-form .field { display: grid; gap: 6px; margin-bottom: 14px; }
+:root .project-dialog .project-form .field-row { gap: 10px; }
+:root .project-dialog .project-form label { color: var(--color-ink); font-size: 14px; font-weight: 500; }
+:root .project-dialog .project-form input:not([type="checkbox"]),
+:root .project-dialog .project-form select {
+  box-sizing: border-box;
+  height: 40px;
+  min-height: 0;
+  padding: 0 16px;
+  border: 1px solid light-dark(rgb(255 255 255 / 0.8), rgb(255 255 255 / 0.18));
+  border-radius: 999px;
+  background: linear-gradient(var(--field-fill), var(--field-fill));
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.7) inset, 0 4px 14px light-dark(rgb(27 26 23 / 0.1), rgb(0 0 0 / 0.3));
+  font-size: 14px;
+  font-weight: 500;
 }
+:root .project-dialog .project-form select { height: 48px; padding: 0 16px 0 20px; font-size: 15px; }
+:root .project-dialog .project-form textarea {
+  padding: 10px 16px;
+  border: 1px solid light-dark(rgb(255 255 255 / 0.8), rgb(255 255 255 / 0.18));
+  border-radius: 20px;
+  background: linear-gradient(var(--field-fill), var(--field-fill));
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.7) inset, 0 4px 14px light-dark(rgb(27 26 23 / 0.1), rgb(0 0 0 / 0.3));
+  font-size: 14px;
+  font-weight: 500;
+}
+/* The title is the kit's glass field: 40 px, and its focus ring is the accent drawn around the whole pill. */
+:root .project-dialog .project-form .app-text-field { height: 40px; border-color: light-dark(rgb(255 255 255 / 0.8), rgb(255 255 255 / 0.18)); box-shadow: 0 4px 14px light-dark(rgb(27 26 23 / 0.1), rgb(0 0 0 / 0.3)); }
+:root .project-dialog .project-form .app-text-field > input { height: 100%; padding: 0 16px; border: 0; box-shadow: none; background: transparent; outline: none; }
+:root .project-dialog .project-form .app-text-field:has(> input:focus-visible) { outline: 2px solid var(--color-accent); outline-offset: 0; border-color: transparent; }
+:root .project-dialog .project-form input:not([type="checkbox"]):focus-visible,
+:root .project-dialog .project-form select:focus-visible,
+:root .project-dialog .project-form textarea:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 0; border-color: transparent; }
+@media (max-width: 420px) { :root .project-dialog .project-form .field-row > .field { flex-basis: 100%; } }
+
+/* Cancel and Save share the row equally, 48 px tall; Keep draft and Remove sit on their own line under them. */
+:root .project-dialog .project-form .form-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 4px -8px 0; }
+:root .project-dialog .project-form .form-actions > button:not(.text-link) { box-sizing: border-box; width: 100%; height: 48px; padding: 0 20px; font-size: 15px; font-weight: 600; white-space: nowrap; }
+:root .project-dialog .project-form .form-actions > button.keep-draft:not(.text-link) { grid-column: 1 / -1; height: 40px; font-size: 14px; }
+:root .project-dialog .project-form .form-actions > .project-remove { grid-column: 1 / -1; margin: 0; text-align: center; }
+:root .project-dialog .project-form .confirm-removal .form-actions { margin-top: 0; }

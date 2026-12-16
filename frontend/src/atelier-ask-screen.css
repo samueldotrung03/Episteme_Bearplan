@@ -20,7 +20,7 @@
 .ask-screen .ask-rail-toggle { display: none; }
 
 /* ---- Rail and chat ---- */
-.ask-layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 12px; align-items: start; }
+.ask-layout { margin-top: 41px; display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 12px; align-items: start; }
 .ask-main { min-width: 0; }
 .ask-rail { display: grid; gap: 10px; align-content: start; position: sticky; top: 12px; max-height: calc(100dvh - 140px); overflow-y: auto; }
 .ask-rail .ask-new-chat { width: 100%; }
@@ -131,7 +131,7 @@
 .ask-pending { margin-top: 12px; font-size: 13px; color: var(--color-ink-muted); }
 .ask-screen .ask-ask-error { margin-top: 12px; }
 .ask-form {
-  position: sticky; bottom: 12px; z-index: 4; display: grid; gap: 4px; margin-top: 12px; padding: 8px 8px 8px 16px;
+  position: sticky; bottom: 12px; z-index: 4; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin-top: 12px; padding: 8px 8px 8px 16px;
   border: 1px solid light-dark(var(--color-line), rgb(255 255 255 / 0.12)); border-radius: 28px;
   /* An image, not a colour: the kit glass buttons inside take their tint from the first background-color behind them. */
   background: linear-gradient(light-dark(rgb(251 248 241 / 0.92), rgb(255 255 255 / 0.07)), light-dark(rgb(251 248 241 / 0.92), rgb(255 255 255 / 0.07)));
@@ -141,14 +141,14 @@
 .ask-form:has(textarea:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
 .ask-form.is-answering { border-color: var(--color-ink); }
 .ask-screen .ask-form textarea {
-  display: block; box-sizing: border-box; width: 100%; min-width: 0; min-height: 28px; max-height: 160px; margin: 0; padding: 8px 8px 0 0;
+  display: block; box-sizing: border-box; flex: 1 1 200px; width: auto; min-width: 0; min-height: 48px; max-height: 160px; margin: 0; padding: 13px 0;
   border: 0; border-radius: 0; background: transparent; box-shadow: none; color: var(--color-ink); font: inherit; font-size: 15px; line-height: 1.5;
   resize: none; field-sizing: content; outline: none;
 }
 .ask-form textarea::placeholder { color: var(--color-ink-muted); opacity: 1; }
 .ask-form textarea:disabled { opacity: 1; cursor: default; }
-.ask-form-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
-.ask-model { display: flex; flex: 1; align-items: center; min-width: 0; font-size: 12px; color: var(--color-ink-muted); }
+.ask-form-foot { display: flex; flex: 0 1 auto; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; margin-left: auto; }
+.ask-model { display: flex; flex: 0 1 auto; align-items: center; min-width: 0; font-size: 12px; color: var(--color-ink-muted); }
 .ask-model.is-offline { gap: 6px; color: var(--error); }
 .ask-model .icon-alert { width: 16px; height: 16px; }
 .ask-model-picker { position: relative; display: inline-flex; align-items: center; min-width: 0; }
@@ -169,7 +169,15 @@
   .ask-screen .ask-rail-toggle { display: inline-flex; }
 }
 @media (max-width: 640px) {
+  .ask-layout { margin-top: 18px; }
   .ask-title { font-size: 30px; }
+  /* One row like the prototype: the model picker shrinks to a compact chip beside Ask. */
+  .ask-form { flex-wrap: nowrap; align-items: center; gap: 6px; }
+  .ask-screen .ask-form textarea { flex: 1 1 0; }
+  .ask-form-foot { flex: none; gap: 6px; }
+  .ask-model { flex: 0 1 auto; }
+  .ask-screen .ask-model-picker select { max-width: 84px; padding: 0 24px 0 10px; font-size: 12px; text-overflow: ellipsis; }
+  .ask-model-chevron { right: 8px; }
   .ask-form { bottom: 84px; }
   .ask-question { max-width: 88%; }
 }

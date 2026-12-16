@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useId, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useId, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type Ref } from "react";
 import { ApiError, assignTask, orderPlacement, setTaskCompletion, type EarlierUnfinishedTask, type GoogleEvent, type Placement, type Planning, type Project, type SourceMarker, type Task } from "./api";
 import { openBCoursesReview, TaskSourceBadges } from "./BCoursesBadges";
 import { DailyStreak } from "./DailyStreak";
 import "./atelier-plan-order.css";
 import { OPEN_DIALOG } from "./openDialog";
 import { GlassButton, GlassButtonGroup, GlassButtonGroupItem } from "@/components/liquid-glass";
+import { Checkbox } from "@/components/liquid-glass/controls/Checkbox";
 import { GLASS_ACCENT, GLASS_ACCENT_PALE, GLASS_SURFACE } from "./glassTheme";
 
 const weekdayLabel = new Intl.DateTimeFormat(undefined, { weekday: "long", timeZone: "UTC" });
@@ -68,6 +69,40 @@ function MetaLine({ parts }: { parts: (string | null | undefined)[] }) {
   const shown = parts.filter((part): part is string => Boolean(part));
   if (!shown.length) return null;
   return <div className="row-meta">{shown.map((part, index) => <span key={index}>{index ? <span aria-hidden="true"> · </span> : null}<span>{part}</span></span>)}</div>;
+}
+
+/** The prototype's glass checkbox. The kit keeps its label for screen readers (hidden on screen), and
+ * the id is the kit's own, so callers find the control by role inside their row. The kit box flips as
+ * soon as it is pressed; when the save fails and `checked` stays as it was, the box is rebuilt to match. */
+export function PlanCheckbox({ label, checked, disabled, size = "md", onChange, boxRef, describedBy }: { label: string; checked: boolean; disabled?: boolean; size?: "sm" | "md"; onChange: (checked: boolean) => void | Promise<unknown>; boxRef?: Ref<HTMLSpanElement>; describedBy?: string }) {
+  const [rebuilt, setRebuilt] = useState(0);
+  const current = useRef(checked);
+  current.current = checked;
+  const wrapper = useRef<HTMLSpanElement | null>(null);
+  const refocus = useRef(false);
+  // The kit checkbox has no description prop that stays out of sight, so the accessible description
+  // (a failure message, a task's context) is attached to its box here, and again whenever it is rebuilt.
+  useLayoutEffect(() => {
+    const box = wrapper.current?.querySelector<HTMLElement>("[role=checkbox]");
+    if (!box) return;
+    if (refocus.current) { refocus.current = false; box.focus(); }
+    if (describedBy) box.setAttribute("aria-describedby", describedBy);
+    else box.removeAttribute("aria-describedby");
+  }, [describedBy, rebuilt]);
+  return <span ref={(node) => {
+    wrapper.current = node;
+    if (typeof boxRef === "function") boxRef(node);
+    else if (boxRef) (boxRef as { current: HTMLSpanElement | null }).current = node;
+  }} className={`plan-check${size === "sm" ? " is-small" : ""}`}>
+    <Checkbox key={rebuilt} label={label} checked={checked} disabled={disabled} size={size} color="#1F4FB8" onChange={(next) => {
+      void Promise.resolve(onChange(next)).finally(() => window.setTimeout(() => {
+        if (current.current === next) return;
+        // Rebuilding the box (it kept the unsaved state) must not drop the focus it had.
+        refocus.current = !document.activeElement || document.activeElement === document.body || Boolean(wrapper.current?.contains(document.activeElement));
+        setRebuilt((value) => value + 1);
+      }, 0));
+    }} />
+  </span>;
 }
 
 type NeighborOrder = { earlier: boolean; later: boolean; onEarlier: () => void; onLater: () => void };
@@ -142,6 +177,7 @@ type RowProps = {
 function TodayRow({ task, context, startTime, focused, locked, order, marker, session, onFocusRow, onRun, onTrack, onSaved }: RowProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const errorId = useId();
   const complete = async (value: boolean) => {
     setBusy(true); setError("");
     try { await onRun(() => setTaskCompletion(task.id, value), value ? "Task marked complete." : "Task reopened."); onSaved(task.id, value); }
@@ -156,13 +192,12 @@ function TodayRow({ task, context, startTime, focused, locked, order, marker, se
     onDrop={order ? (event) => order.onDrop(event) : undefined}>
     {order ? <span className="placement-drag-handle" draggable={!order.busy && !locked} role="img" aria-label={`Reorder “${task.title}” in today`} title="Reorder this task. Earlier and Later buttons are available." onDragStart={order.onDragStart} onDragEnd={order.onDragEnd}><Grip /></span> : null}
     <div className="row-main task-check">
-      <input id={`today-task-${task.id}`} className="row-check" type="checkbox" checked={task.completed} disabled={busy || locked} aria-label={`${task.title} — ${context}`}
-        onChange={(event) => void complete(event.currentTarget.checked)} />
+      <PlanCheckbox label={`${task.title} — ${context}`} checked={task.completed} disabled={busy || locked} describedBy={error ? errorId : undefined} onChange={(checked) => void complete(checked)} />
       <div className="row-text">
         <div className="row-title">{task.title}</div>
         {marker ? <TaskSourceBadges marker={marker} taskTitle={task.title} onReviewChanges={openBCoursesReview} /> : null}
         {!task.completed ? <MetaLine parts={[context, startTime, task.estimate_minutes ? `${task.estimate_minutes} min` : null]} /> : null}
-        {error ? <p role="alert" className="error">{error}</p> : null}
+        {error ? <p id={errorId} role="alert" className="error">{error}</p> : null}
       </div>
     </div>
     {!task.completed ? <div className="row-actions">
@@ -189,10 +224,11 @@ export function earlierFrom(date: string, today: string): string {
 function EarlierRow({ task, today, locked, onRun, marker }: { task: EarlierUnfinishedTask; today: string; locked: boolean; onRun: Props["onRun"]; marker: SourceMarker | null }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const errorId = useId();
   const context = [task.project_name, task.parent_title, earlierFrom(task.last_planned_date, today)].filter(Boolean).join(" · ");
   return <li className="row today-row" data-task-id={task.id}>
     <div className="row-main task-check">
-      <input className="row-check" type="checkbox" checked={false} disabled={busy || locked} aria-label={`${task.title} — ${context}`} onChange={async () => {
+      <PlanCheckbox label={`${task.title} — ${context}`} checked={false} disabled={busy || locked} describedBy={error ? errorId : undefined} onChange={async () => {
         setBusy(true); setError("");
         try { await onRun(() => setTaskCompletion(task.id, true), "Task marked complete."); }
         catch (caught) { setError(caught instanceof ApiError ? caught.message : "Could not save this task. Try again."); }
@@ -202,7 +238,7 @@ function EarlierRow({ task, today, locked, onRun, marker }: { task: EarlierUnfin
         <div className="row-title">{task.title}</div>
         {marker ? <TaskSourceBadges marker={marker} taskTitle={task.title} onReviewChanges={openBCoursesReview} /> : null}
         <MetaLine parts={[context, task.estimate_minutes ? `${task.estimate_minutes} min` : null]} />
-        {error ? <p role="alert" className="error">{error}</p> : null}
+        {error ? <p id={errorId} role="alert" className="error">{error}</p> : null}
       </div>
     </div>
   </li>;
@@ -275,8 +311,8 @@ export function Today({ plan, projects, loading, error, onRun, onTrack, locked, 
     if (!pendingFocus || !plan) return;
     const task = plan.tasks.find((item) => item.id === pendingFocus.id);
     if (!task || task.completed !== pendingFocus.complete) return;
-    const target = document.getElementById(pendingFocus.complete ? disclosureId : `today-task-${task.id}`);
-    if (target instanceof HTMLInputElement && target.disabled) return;
+    const target = pendingFocus.complete ? document.getElementById(disclosureId) : listRef.current?.querySelector<HTMLElement>(`[data-task-id="${task.id}"] [role="checkbox"]`);
+    if (target?.hasAttribute("disabled") || target?.getAttribute("aria-disabled") === "true") return;
     if (target) { target.focus(); setPendingFocus(null); }
   }, [plan, pendingFocus, disclosureId, locked]);
 
@@ -396,7 +432,7 @@ export function Today({ plan, projects, loading, error, onRun, onTrack, locked, 
       if (key === "ArrowDown" || key === "j") move(1);
       else if (key === "ArrowUp" || key === "k") move(-1);
       else if (key === "Enter" && current.focused && !current.locked) current.onTrack(current.focused.id);
-      else if (key === "x" && current.focused && !current.locked) document.getElementById(`today-task-${current.focused.id}`)?.click();
+      else if (key === "x" && current.focused && !current.locked) listRef.current?.querySelector<HTMLElement>(`[data-task-id="${current.focused.id}"] [role="checkbox"]`)?.click();
       else if (key === "n" && current.onAddTask) current.onAddTask();
       else if (key === "w" && current.onShowWeek) current.onShowWeek();
       else if (key === "p" && current.onShowProjects) current.onShowProjects();

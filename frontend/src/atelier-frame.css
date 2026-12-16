@@ -9,8 +9,10 @@
   padding: 0 var(--page-inline) 32px;
 }
 
-/* Top bar: no band of its own, the scene shows through, and it scrolls away with the page (the
-   live bar is what stays). Brand left, sections centred, gear right. */
+/* Top bar: edge to edge like the prototype's (brand at the left edge, gear at the right), no band of
+   its own, so the scene shows through, and it scrolls away with the page (the live bar is what
+   stays). Brand left, sections centred, gear right. The page column is narrower than the window, so
+   the bar breaks out of it to the window's width. */
 :root .page-head {
   position: static;
   z-index: auto;
@@ -19,8 +21,8 @@
   align-items: center;
   gap: 16px;
   min-height: 0;
-  margin: 0 calc(-1 * var(--page-inline)) 8px;
-  padding: 12px var(--page-inline);
+  margin: 0 calc(50% - 50vw) 8px;
+  padding: 12px 24px;
   background: transparent;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
@@ -28,17 +30,23 @@
   box-shadow: none;
 }
 .page-head .app-brand { justify-self: start; }
-.page-head .app-brand h1 { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
+.page-head .app-brand h1 { font-size: 17px; font-weight: 600; line-height: 1.5; letter-spacing: -0.01em; }
+/* The prototype's brand is the word alone. */
+.page-head .app-brand-mark { display: none; }
 /* The nav landmark spans the middle and right columns on a subgrid: sections centred on the
    whole bar, the gear at the end. (display: contents would drop the landmark's role.) */
 .page-head .main-navigation { grid-column: 2 / 4; display: grid; grid-template-columns: subgrid; align-items: center; gap: 16px; }
 .page-head .main-navigation-track { justify-self: center; }
 .page-head .main-navigation .settings-entry { justify-self: end; margin-left: 0; }
+.page-head .main-navigation-tab { min-width: 0; padding: 0 14px; color: light-dark(#737373, #a3a3a3); }
+.page-head .main-navigation-tab:hover, .page-head .main-navigation-tab[aria-current="page"] { color: light-dark(#171717, #fff); }
+/* The gear: the prototype's 14px gear, not the sliders. */
+.settings-entry .icon-settings { --icon: url("./assets/atelier/gear.svg"); width: 14px; height: 14px; --icon-size: 14px; }
 
 /* Phones: the sections move to a bar at the bottom of the screen; the gear stays at the top. */
 @media (max-width: 640px) {
   .page { --page-inline: 16px; padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
-  :root .page-head { grid-template-columns: 1fr auto; padding-block: 10px; }
+  :root .page-head { grid-template-columns: 1fr auto; padding: 10px 16px; margin-bottom: 4px; }
   .page-head .main-navigation { grid-column: 2; grid-template-columns: auto; }
   .page-head .main-navigation-track {
     position: fixed;
@@ -57,11 +65,12 @@
     left: 0;
     right: 0;
     bottom: 0;
-    height: calc(76px + env(safe-area-inset-bottom));
+    height: calc(66px + env(safe-area-inset-bottom));
     pointer-events: none;
     background: linear-gradient(to top, var(--color-canvas) 55%, transparent);
   }
-  .main-navigation-track a { padding-inline: 10px; }
+  /* The kit's small tabs: 28px pills, 12px type. */
+  .page-head .main-navigation-tab { height: 28px; min-height: 28px; padding: 0 8px; font-size: 12px; }
 }
 
 /* The live focus bar, pinned just under the top of the window while you scroll */
@@ -78,10 +87,10 @@
   border: 1px solid color-mix(in srgb, var(--color-accent-ink) 18%, transparent);
   border-radius: 999px;
   /* An image, not a background-color, so the kit glass on it tints from the page (see glass.css). */
-  background: linear-gradient(light-dark(rgb(251 248 241 / .9), rgb(32 29 23 / .9)), light-dark(rgb(251 248 241 / .9), rgb(32 29 23 / .9)));
+  background: linear-gradient(light-dark(rgb(251 248 241 / .9), rgb(255 255 255 / .07)), light-dark(rgb(251 248 241 / .9), rgb(255 255 255 / .07)));
   -webkit-backdrop-filter: blur(14px) saturate(1.2);
   backdrop-filter: blur(14px) saturate(1.2);
-  box-shadow: 0 12px 32px color-mix(in srgb, var(--color-accent) 12%, transparent), 0 2px 6px rgb(27 26 23 / 0.06);
+  box-shadow: 0 12px 32px light-dark(color-mix(in srgb, var(--color-accent) 12%, transparent), rgb(0 0 0 / 0.4)), 0 2px 6px light-dark(rgb(27 26 23 / 0.06), transparent);
   animation: live-in 360ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 @keyframes live-in { from { opacity: 0; transform: translateY(-6px); } }
@@ -98,6 +107,7 @@
 .live-bar .icon-play { --icon: url("./assets/atelier/play.svg"); }
 .live-bar.is-leaving { overflow: hidden; animation: none; }
 @media (max-width: 640px) {
+  .live-wrap { margin-inline: -4px; }
   .live-state, .live-course { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -111,3 +121,8 @@
 .celebrate-bit.is-strip { width: 4px; height: 10px; border-radius: 2px; }
 @media (prefers-reduced-motion: reduce) { .celebrate { display: none; } }
 
+
+/* Headings the app focuses on arrival (tabindex="-1", so a screen reader lands on the new screen) are
+   never reached by Tab, so they never show a ring. */
+:root :is(h1, h2, h3, h4, h5, h6)[tabindex="-1"]:focus,
+:root :is(h1, h2, h3, h4, h5, h6)[tabindex="-1"]:focus-visible { outline: none; }

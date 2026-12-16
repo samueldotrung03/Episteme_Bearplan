@@ -15,7 +15,7 @@ import { feedTargetDay } from "./feedModel";
 import { useGoogleChanges } from "./Google";
 import { readSettingsPane, SettingsScreen } from "./Settings";
 import { TaskCaptureForm } from "./TaskCaptureForm";
-import { ProjectsScreen, TaskCaptureDialog, errorMessage } from "./Projects";
+import { ProjectsScreen, TaskCaptureDialog, errorMessage, type ProjectTasks } from "./Projects";
 import { OPEN_DIALOG } from "./openDialog";
 import { readPendingCapture } from "./taskCaptureRecovery";
 import { guardProfileLeave, isProfileDirty } from "./profileLeave";
@@ -24,7 +24,7 @@ import { PRIMARY_BRAND_LOGOS } from "./assets/logos";
 import { AtelierScene } from "./AtelierScene";
 import { LiveSlot } from "./LiveBar";
 import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassTabs } from "@/components/liquid-glass";
-import { GLASS_ACCENT_PALE, GLASS_HIGHLIGHT, GLASS_INK, GLASS_SURFACE } from "./glassTheme";
+import { GLASS_ACCENT, GLASS_ACCENT_PALE, GLASS_HIGHLIGHT, GLASS_SURFACE } from "./glassTheme";
 import { NavigationTrack } from "./NavigationTrack";
 
 const NAV_DESTINATIONS = [
@@ -116,8 +116,10 @@ export default function App() {
   const [trackingRequest, setTrackingRequest] = useState(0);
   const [projects, setProjects] = useState<Project[] | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [tasks, setTasks] = useState<Task[] | null>(null);
-  const [progress, setProgress] = useState<{ completed: number; total: number } | null>(null);
+  const [, setTasks] = useState<Task[] | null>(null);
+  // Every project's tasks, for the Projects screen, which lists all projects at once.
+  const [tasksByProject, setTasksByProject] = useState<Record<string, ProjectTasks>>({});
+  const [, setProgress] = useState<{ completed: number; total: number } | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [status, setStatus] = useState("");
   const [taskDraftProjects, setTaskDraftProjects] = useState<string[]>([]);
@@ -262,7 +264,9 @@ export default function App() {
       .then((loaded) => {
         // Drop a late response for a project the user has already left, or its tasks
         // would appear under another project's heading.
-        if (controller.signal.aborted || selectedIdRef.current !== projectId) return true;
+        if (controller.signal.aborted) return true;
+        setTasksByProject((current) => ({ ...current, [projectId]: { tasks: loaded.tasks, progress: loaded.progress } }));
+        if (selectedIdRef.current !== projectId) return true;
         setTasks(loaded.tasks);
         setProgress(loaded.progress);
         setLoadError(null);
@@ -273,6 +277,26 @@ export default function App() {
         return controller.signal.aborted;
       });
   }, []);
+
+  // The Projects screen shows every project, so refresh them all, not only the chosen one.
+  const projectsRef = useRef<Project[] | null>(null);
+  projectsRef.current = projects;
+  const allTasksRequest = useRef(0);
+  const refreshAllTasks = useCallback(async (except?: string | null) => {
+    const all = (projectsRef.current ?? []).map((project) => project.id);
+    const ids = all.filter((id) => id !== except);
+    const sequence = ++allTasksRequest.current;
+    const results = await Promise.all(ids.map((id) => listTasks(id).then((loaded) => [id, loaded] as const).catch(() => null)));
+    if (sequence !== allTasksRequest.current) return true;
+    setTasksByProject((current) => {
+      const next: Record<string, ProjectTasks> = {};
+      for (const id of all) if (current[id]) next[id] = current[id];
+      for (const result of results) if (result) next[result[0]] = { tasks: result[1].tasks, progress: result[1].progress };
+      return next;
+    });
+    return results.every(Boolean);
+  }, []);
+  useEffect(() => { void refreshAllTasks(); }, [projects, refreshAllTasks]);
 
   // Either load can be the one that failed, and selecting the same project again does
   // not re-run the effect, so a retry has to refetch both.
@@ -298,7 +322,7 @@ export default function App() {
     try {
       await work();
       const current = selectedIdRef.current;
-      const refreshed = await Promise.all([current ? refreshTasks(current) : Promise.resolve(true), planning.refresh()]);
+      const refreshed = await Promise.all([current ? refreshTasks(current) : Promise.resolve(true), refreshAllTasks(current), planning.refresh()]);
       await timer.refresh();
       setStatus(refreshed.every(Boolean) ? done : "Saved. Some views could not refresh. Use the retry controls to see the saved changes.");
     } finally {
@@ -331,7 +355,7 @@ export default function App() {
     requestAnimationFrame(() => requestAnimationFrame(() => addProjectTrigger.current?.focus()));
   }
   function addTaskInProjects() {
-    if (!(selected && tasks !== null && !loadError)) {
+    if (!(selected && tasksByProject[selected.id] && !loadError)) {
       addProjectTrigger.current?.focus();
       return;
     }
@@ -417,9 +441,9 @@ export default function App() {
     />;
   }
   function addTaskButton() {
-    return <GlassButton material="tinted" className={`plan-add-task ${GLASS_INK}`} aria-haspopup="dialog"
+    return <GlassButton material="tinted" className={`plan-add-task ${GLASS_ACCENT}`} aria-haspopup="dialog"
       icon={<span className="icon icon-plus" aria-hidden="true" />} iconPosition="start"
-      onClick={(event) => addTaskFromPlan(event.currentTarget)}>Add task</GlassButton>;
+      onClick={(event) => addTaskFromPlan(event.currentTarget)}><span className="plan-add-label">Add task</span></GlassButton>;
   }
   function planHeading() {
     const plan = planning.plan;
@@ -448,7 +472,7 @@ export default function App() {
     return <nav className="week-navigation" aria-label="Week navigation" aria-hidden={onWeek ? undefined : true} inert={onWeek ? undefined : true}>
       <GlassButtonGroup aria-label="Change week" className={GLASS_SURFACE}>
         <GlassButtonGroupItem aria-label="Previous week" title="Previous week" disabled={!plan || planning.loading} onClick={() => { if (plan) void planning.navigate(addDays(plan.week_start, -7)); }}><span className="icon icon-chevron-left" aria-hidden="true" /></GlassButtonGroupItem>
-        <GlassButtonGroupItem disabled={planning.loading} onClick={() => void planning.navigate(undefined)}>Back to this week</GlassButtonGroupItem>
+        <GlassButtonGroupItem disabled={planning.loading || Boolean(plan && plan.week_start <= plan.today && plan.today <= plan.week_end)} onClick={() => void planning.navigate(undefined)}>This week</GlassButtonGroupItem>
         <GlassButtonGroupItem aria-label="Next week" title="Next week" disabled={!plan || planning.loading} onClick={() => { if (plan) void planning.navigate(addDays(plan.week_start, 7)); }}><span className="icon icon-chevron-right" aria-hidden="true" /></GlassButtonGroupItem>
       </GlassButtonGroup>
     </nav>;
@@ -500,7 +524,7 @@ export default function App() {
               </a>;
             })}
           </NavigationTrack>
-          <GlassButton asChild material="tinted" className={`settings-entry ${GLASS_SURFACE} w-10 !px-0`}>
+          <GlassButton asChild size="sm" material="tinted" className={`settings-entry ${screen === "settings" || screen === "bcourses" ? GLASS_ACCENT_PALE : "bg-white/60 dark:bg-white/10 text-[var(--color-ink)]"}`}>
           <a ref={settingsEntry} href="#settings" aria-current={screen === "settings" || screen === "bcourses" ? "page" : undefined} onClick={openSettings} aria-label="Settings" title="Settings"><span className="icon icon-settings" aria-hidden="true" /></a>
           </GlassButton>
         </nav>
@@ -510,11 +534,11 @@ export default function App() {
       <LiveSlot timer={timer} hidden={screen === "track"} onOpen={() => openTrack()} />
       {screen === "feed" ? <Feed visible plan={planning.plan} projects={projects ?? []} loading={planning.loading} error={planning.error} onRetry={() => planning.refresh()} onOpenTask={openTaskFromFeed} /> : null}
       <TrackScreen timer={timer} plan={planning.plan} projects={projects ?? []} requestedTaskId={trackingTaskId} requestToken={trackingRequest} visible={screen === "track"} planError={planning.error} onRefreshTasks={() => void planning.refresh()}
-        onTaskChanged={() => { void planning.refresh(); if (selectedId) void refreshTasks(selectedId); }}
+        onTaskChanged={() => { void planning.refresh(); if (selectedId) void refreshTasks(selectedId); void refreshAllTasks(selectedId); }}
         onBackToToday={() => { if (window.location.hash !== "#plan") window.location.hash = "plan"; setScreen("plan"); showBoard("today"); }} />
       <Statistics visible={screen === "stats"} />
       <Assistant visible={screen === "assistant"} projectId={selectedId} projectName={selected?.name ?? null} date={planning.plan?.week_start} onOpenSettings={openSettings}
-        onChanged={() => { if (selectedId) void refreshTasks(selectedId); void planning.refresh(); void timer.refresh(); }} />
+        onChanged={() => { if (selectedId) void refreshTasks(selectedId); void refreshAllTasks(selectedId); void planning.refresh(); void timer.refresh(); }} />
 
       <SettingsScreen visible={screen === "settings"} reviewVisible={screen === "bcourses"} headingRef={settingsHeading}
         onBack={backToWork} onOpenSettings={openSettings} onReviewAssignments={openAssignmentReview}
@@ -526,8 +550,7 @@ export default function App() {
         selected={selected}
         setProjects={setProjects}
         setSelectedId={setSelectedId}
-        tasks={tasks}
-        progress={progress}
+        tasksByProject={tasksByProject}
         loadError={loadError}
         plan={planning.plan}
         planLoading={planning.loading}
@@ -587,6 +610,7 @@ export default function App() {
               if (resolvedElsewhere && selectedIdRef.current === projectId) {
                 setTasks(null);
                 setProgress(null);
+                setTasksByProject((current) => { const { [projectId]: _stale, ...rest } = current; return rest; });
                 void refreshTasks(projectId);
                 void planning.refresh();
               }

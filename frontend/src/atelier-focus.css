@@ -18,14 +18,16 @@
 .icon-clock { --icon: url("./assets/atelier/clock.svg"); }
 
 /* Head */
-.screen-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 16px; padding-top: 12px; }
+.screen-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 16px; padding-top: 0; }
 .screen-head .sub { margin: 4px 0 0; font-size: 14px; color: var(--color-ink-muted); }
 :root .track-page .track-heading { margin: 2px 0 0; font-size: 40px; font-weight: 600; line-height: 1.1; letter-spacing: -0.025em; overflow-wrap: anywhere; }
 :root .track-page .track-heading:focus { outline: none; }
 @media (max-width: 640px) { :root .track-page .track-heading { font-size: 30px; } }
 
 /* The focal card */
-.track-wrap { display: grid; justify-items: center; gap: 12px; padding-top: 8px; }
+.track-wrap { display: grid; justify-items: center; gap: 12px; padding-top: 0; }
+/* The page section spaces its children 24 px apart; the prototype puts 16 px between the head and the card. */
+:root .track-page > .track-head { margin-bottom: -8px; }
 :root .track-page .track-card {
   width: min(100%, 440px);
   max-width: none;
@@ -33,13 +35,13 @@
   padding: 24px;
   border: 1px solid rgb(255 255 255 / 0.55);
   border-radius: 28px;
-  background: linear-gradient(light-dark(rgb(253 251 246 / 0.72), rgb(255 255 255 / 0.07)), light-dark(rgb(253 251 246 / 0.72), rgb(255 255 255 / 0.07)));
+  background: linear-gradient(light-dark(rgb(255 255 255 / 0.82), rgb(255 255 255 / 0.07)), light-dark(rgb(255 255 255 / 0.82), rgb(255 255 255 / 0.07)));
   -webkit-backdrop-filter: blur(24px) saturate(1.55);
   backdrop-filter: blur(24px) saturate(1.55);
   box-shadow: 0 1px 0 rgb(255 255 255 / 0.6) inset, 0 12px 32px rgb(27 26 23 / 0.08);
   text-align: center;
 }
-:root:not([data-theme="light"]) .track-page .track-card { border-color: rgb(255 255 255 / 0.12); box-shadow: 0 12px 32px rgb(0 0 0 / 0.25); }
+:root:not([data-theme="light"]) .track-page .track-card { border-color: rgb(255 255 255 / 0.4); box-shadow: 0 12px 32px rgb(0 0 0 / 0.25); }
 @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) .track-page .track-card { border-color: rgb(255 255 255 / 0.55); box-shadow: 0 1px 0 rgb(255 255 255 / 0.6) inset, 0 12px 32px rgb(27 26 23 / 0.08); } }
 :root[data-theme="light"] .track-page .track-card { border-color: rgb(255 255 255 / 0.55); box-shadow: 0 1px 0 rgb(255 255 255 / 0.6) inset, 0 12px 32px rgb(27 26 23 / 0.08); }
 :root .track-page .track-status { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 15px; font-weight: 600; color: var(--color-ink-muted); }
@@ -87,10 +89,10 @@
 .track-page .track-hint.is-error { color: var(--color-danger, #b3261e); }
 
 /* The session tree's words under the card's buttons; its picture is in the dial. */
-.track-tree-note { margin-top: 16px; padding-top: 12px; border-top: 1px solid light-dark(var(--color-line), rgb(255 255 255 / 0.12)); text-align: center; font-size: 13px; }
+.track-tree-note { margin-top: 12px; padding-top: 8px; border-top: 1px solid light-dark(var(--color-line), rgb(255 255 255 / 0.12)); text-align: center; font-size: 12px; line-height: 1.4; color: var(--color-ink-muted); }
 .track-tree-note .session-tree { display: block; }
 .track-tree-note .session-tree > svg { display: none; }
-.track-tree-note .session-tree h4 { margin: 0; font-size: 14px; font-weight: 600; }
+.track-tree-note .session-tree h4 { margin: 0; font-size: 12px; font-weight: 500; color: var(--color-ink-muted); }
 .track-tree-note .session-tree p, .track-species-note { margin: 2px 0 0; color: var(--color-ink-muted); }
 .track-tree-note .session-tree progress { display: none; }
 
@@ -103,8 +105,14 @@
 :root .track-page .track-picker-field .track-task-select { flex: 1 1 260px; min-width: 0; }
 .track-choose .muted, .track-choose .error { margin: 8px 0 0; font-size: 14px; }
 
-.track-more { display: flex; justify-content: center; gap: 16px; margin-top: 16px; font-size: 14px; }
+.track-more { display: flex; justify-content: center; gap: 8px; margin-top: 12px; font-size: 12px; }
 .track-more .text-link:disabled { opacity: 0.5; cursor: default; }
+.track-screen.track-screen .track-more > button.text-link {
+  display: inline-flex; align-items: center; height: 28px; min-height: 0; padding: 0 12px; border: 0; border-radius: 999px;
+  background: var(--color-accent-pale); color: var(--color-accent-ink); font: inherit; font-size: 12px; font-weight: 600; text-decoration: none; cursor: pointer;
+}
+.track-screen.track-screen .track-more > button.text-link:hover:not(:disabled) { background: color-mix(in srgb, var(--color-accent) 16%, var(--color-accent-pale)); text-decoration: none; }
+.track-screen.track-screen .track-more > button.text-link[aria-expanded="true"] { background: color-mix(in srgb, var(--color-accent) 22%, var(--color-accent-pale)); }
 .track-page .track-panel:not([hidden]) { width: min(100%, 720px); margin: 12px auto 0; }
 
 @media (prefers-reduced-motion: reduce) {
@@ -115,5 +123,67 @@
 :root .track-page .track-status { text-transform: none; letter-spacing: 0; }
 :root .track-page .track-copy, :root .track-page .track-copy p { color: var(--color-ink-muted); font-size: 14px; font-weight: 400; }
 :root .track-page .track-tree-note .session-tree { margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
-:root .track-page .track-status { color: var(--color-ink-muted); }
+:root .track-page .track-card:not(.is-failed) .track-status { color: var(--color-ink-muted); }
 :root .track-page .track-species-note { margin: 4px 0 0; padding: 0; max-width: none; text-align: center; font-size: 13px; }
+
+/* ---- Streak details and Tree shop in the prototype's language: a panel, 15 px head, rows, pale pills ---- */
+:root .track-screen.track-page .track-panel > section {
+  padding: 16px;
+  border: 1px solid light-dark(var(--color-line), rgb(255 255 255 / 0.12));
+  border-radius: 20px;
+  background: linear-gradient(light-dark(rgb(251 248 241 / 0.9), rgb(255 255 255 / 0.06)), light-dark(rgb(251 248 241 / 0.9), rgb(255 255 255 / 0.06)));
+}
+:root .track-page .track-panel .forest-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 8px; }
+:root .track-page .track-panel .forest-heading h3 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: 0; }
+:root .track-screen.track-page .forest-heading button.link {
+  align-self: center; height: 32px; padding: 0 14px; border-radius: 999px;
+  background: var(--color-accent-pale); color: var(--color-accent-ink); font-size: 13px; font-weight: 600;
+}
+:root .track-screen.track-page .forest-heading button.link:hover:not(:disabled) { background: color-mix(in srgb, var(--color-accent) 16%, var(--color-accent-pale)); }
+:root .track-page .track-panel .muted, :root .track-page .track-panel section > p { margin: 8px 0 0; font-size: 13px; color: var(--color-ink-muted); }
+:root .track-page .track-panel .error { margin: 8px 0 0; font-size: 13px; }
+
+/* Streak details */
+:root .track-screen.track-page .streak-count { margin: 4px 0 0; font-size: 15px; color: var(--color-ink); }
+:root .track-screen.track-page .streak-count strong { font-size: 24px; font-weight: 600; }
+:root .track-screen.track-page .streak-progress-label { display: block; margin: 12px 0 6px; font-size: 13px; font-weight: 500; color: var(--color-ink-muted); }
+:root .track-screen.track-page .daily-streak > progress { height: 4px; margin: 0; background: var(--color-accent-pale); }
+:root .track-screen.track-page progress::-webkit-progress-bar { background: var(--color-accent-pale); }
+:root .track-page .streak-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
+:root .track-screen.track-page .streak-day {
+  display: grid; gap: 2px; padding: 8px 6px; border: 1px solid light-dark(var(--color-line), rgb(255 255 255 / 0.12)); border-radius: 14px;
+  background: none; font-size: 12px; color: var(--color-ink-muted); text-align: center;
+}
+:root .track-screen.track-page .streak-day time { display: grid; font-weight: 600; color: var(--color-ink); }
+:root .track-screen.track-page .streak-day time span { font-weight: 400; color: var(--color-ink-muted); }
+:root .track-screen.track-page .streak-day.qualified { border-color: transparent; background: var(--color-accent-pale); }
+:root .track-screen.track-page .streak-day.qualified .streak-day-result { color: var(--color-accent-ink); font-weight: 600; }
+:root .track-screen.track-page .streak-day[aria-current="date"] { outline: 2px solid var(--color-accent); outline-offset: 0; }
+@media (max-width: 560px) { :root .track-page .streak-days { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+
+/* Tree shop: the coin balance, then one row per species (picture, name and price, action) */
+:root .track-screen.track-page .coin-balance {
+  display: inline-flex; margin: 0; padding: 6px 14px; border-radius: 999px; gap: 8px;
+  background: var(--color-accent-pale); color: var(--color-accent-ink); font-size: 13px; font-weight: 500;
+}
+:root .track-screen.track-page .coin-balance strong { color: var(--color-accent-ink); font-size: 15px; font-weight: 600; }
+:root .track-screen.track-page .shop-grid { display: block; margin: 8px 0 0; padding: 0; list-style: none; }
+:root .track-screen.track-page .shop-species {
+  display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; grid-template-rows: auto auto; column-gap: 12px; row-gap: 0; align-items: center;
+  min-height: 72px; padding: 8px 0; border: 0; border-radius: 0; background: none;
+}
+:root .track-screen.track-page .shop-species + .shop-species { border-top: 1px solid light-dark(var(--color-line), rgb(255 255 255 / 0.12)); }
+:root .track-screen.track-page .shop-species .tree-art { grid-row: 1 / span 2; width: 56px; height: 56px; flex-basis: auto; margin: 0; padding: 4px; border-radius: 14px; background: var(--color-accent-pale); }
+:root .track-screen.track-page .shop-species h4 { grid-column: 2; align-self: end; margin: 0; font-size: 15px; font-weight: 500; line-height: 1.3; }
+:root .track-screen.track-page .shop-species > p { grid-column: 2; margin: 2px 0 0; font-size: 13px; color: var(--color-ink-muted); }
+:root .track-screen.track-page .shop-species > p:nth-of-type(2) { grid-column: 3; grid-row: 1 / span 2; align-self: center; text-align: right; }
+:root .track-screen.track-page .shop-species > button { grid-column: 3; grid-row: 1 / span 2; align-self: center; width: auto; min-height: 36px; margin: 0; padding: 0 16px; font-size: 13px; white-space: nowrap; }
+:root .track-screen.track-page .shop-species:has(> button + p) > button { grid-row: 1; align-self: end; }
+:root .track-screen.track-page .shop-species > button + p { grid-column: 3; grid-row: 2; align-self: start; margin: 4px 0 0; text-align: right; font-size: 12px; }
+:root .track-screen.track-page .purchase-retry { margin: 8px 0 0; padding: 12px; border-radius: 14px; }
+:root .track-screen.track-page .coin-history { margin: 8px 0 0; padding: 0; border: 0; border-top: 1px solid light-dark(var(--color-line), rgb(255 255 255 / 0.12)); border-radius: 0; background: none; }
+:root .track-screen.track-page .coin-history summary { display: flex; align-items: center; min-height: 40px; color: var(--color-accent-ink); font-size: 13px; font-weight: 500; }
+@media (max-width: 560px) {
+  :root .track-screen.track-page .shop-species { grid-template-columns: 56px minmax(0, 1fr); }
+  :root .track-screen.track-page .shop-species > button, :root .track-screen.track-page .shop-species > p:nth-of-type(2) { grid-column: 2; grid-row: auto; justify-self: start; text-align: left; margin-top: 6px; }
+}

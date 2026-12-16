@@ -37,7 +37,7 @@ def test_project_controls_retry_and_focus(browser, evidence, tmp_path, width, th
         assert no_horizontal_overflow(page)
         page.screenshot(path=str(evidence / f"project-create-error-{width}-{theme}.png"))
         section.get_by_role("button", name="Add project", exact=True).click()
-        expect(section.get_by_role("button", name="Research notes", exact=True)).to_have_attribute("aria-current", "true")
+        expect(section.get_by_role("heading", name="Research notes", exact=True)).to_be_visible()
         expect(add).to_be_focused()
         add.click()
         field.fill("Discard this draft")
@@ -51,7 +51,7 @@ def test_project_controls_retry_and_focus(browser, evidence, tmp_path, width, th
         rename_field.fill("Changed")
         section.get_by_role("button", name="Cancel", exact=True).click()
         expect(rename).to_be_focused()
-        expect(section.get_by_role("button", name="Research notes", exact=True)).to_be_visible()
+        expect(section.get_by_role("heading", name="Research notes", exact=True)).to_be_visible()
         assert no_horizontal_overflow(page)
         page.screenshot(path=str(evidence / f"project-controls-{width}-{theme}.png"))
     finally:

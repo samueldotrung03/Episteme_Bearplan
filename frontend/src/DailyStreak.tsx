@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { ApiError, getStreaks, type StreakState } from "./api";
+import { GlassCard } from "@/components/liquid-glass";
 import { EmptyState } from "./EmptyState";
 
 // Service dates are calendar dates. UTC formatting prevents the browser's zone
@@ -33,7 +34,7 @@ export function StreakCard({ state, loading, error, onRefresh }: { state: Streak
   const minutes = Math.floor(active / 60_000_000);
   const todayOk = Boolean(state?.days.find((day) => day.date === state.today)?.qualified);
   const recorded = Boolean(state && (state.current_streak > 0 || state.days.some((day) => day.active_microseconds > 0)));
-  return <section className="streak-card" aria-label="Saved focus streak" aria-busy={loading}>
+  return <GlassCard live role="region" className="streak-card rounded-[24px]" aria-label="Saved focus streak" aria-busy={loading}>
     {state ? <>
       <p className="streak-headline"><span className="streak-number">{state.current_streak}</span><span className="streak-label"><span className="visually-hidden">-</span>day streak</span></p>
       <div className="meter" aria-hidden="true"><span style={{ width: `${Math.min(100, Math.round((minutes / goal) * 100))}%` }} /></div>
@@ -48,7 +49,7 @@ export function StreakCard({ state, loading, error, onRefresh }: { state: Streak
       <p className="note streak-caption">{!recorded ? "Finish a focus session to start your streak" : todayOk ? "Today counts" : "Today can still count"}</p>
     </> : <p className="muted">{loading ? "Loading streak…" : "Streak unavailable"}</p>}
     {error ? <p className="error" role="alert">{error} <button type="button" className="text-link" disabled={loading} onClick={onRefresh}>Refresh streak</button></p> : null}
-  </section>;
+  </GlassCard>;
 }
 
 export function DailyStreak({ visible, lastSessionId, compact = false, variant }: { visible: boolean; lastSessionId: string | null; compact?: boolean; variant?: "full" | "compact" | "card" }) {

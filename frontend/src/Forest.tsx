@@ -181,8 +181,11 @@ function ForestScene({ trees, selectedId, onSelect }: { trees: ForestTree[]; sel
   const sunGlow = `forest-sun-glow-${skyKey}`;
   const moonShade = `forest-moon-shade-${skyKey}`;
   const moonGlow = `forest-moon-glow-${skyKey}`;
+  const frameRef = useRef<HTMLDivElement>(null);
+  // The plot is taller than its frame: open where the trees stand.
+  useLayoutEffect(() => { const frame = frameRef.current; if (frame) frame.scrollTop = (frame.scrollHeight - frame.clientHeight) * 0.3; }, []);
   const moon = "M12.5,-15.61 A20,20 0 1 0 12.5,15.61 A16,16 0 1 1 12.5,-15.61 Z";
-  return <div className="forest-scene-frame" style={{ "--forest-scene-width": `${Math.ceil(layout.width)}px` } as CSSProperties}>
+  return <div ref={frameRef} className="forest-scene-frame" style={{ "--forest-scene-width": `${Math.ceil(layout.width)}px` } as CSSProperties}>
     <svg className="forest-scene" viewBox={sceneViewBox(layout.viewBox)} role="group" aria-label="Isometric forest">
       <g className="forest-sky" aria-hidden="true" transform={skyTransform(layout.viewBox)}>
         <defs>
@@ -301,24 +304,22 @@ export function ForestCollection({ visible, lastSessionId, include }: {
   }, [selectedId, shownKey]);
   const selected = shown?.find((tree) => tree.id === selectedId) ?? null;
 
-  const mature = shown?.filter((tree) => tree.outcome === "mature").length ?? 0;
-  const unfinished = (shown?.length ?? 0) - mature;
   return <section className="panel ins-forest" aria-label="Forest collection" aria-busy={loading}>
     <div className="panel-head">
-      <h2>Your forest</h2>
+      <h2>Forest</h2>
       <span className="ins-forest-actions">
-        {shown && shown.length > 0 ? <span className="count">{shown.length} {shown.length === 1 ? "tree" : "trees"}</span> : null}
-        <button type="button" className="text-link" disabled={loading} onClick={() => setRefresh((value) => value + 1)}>Refresh forest</button>
+        {shown && shown.length > 0 ? <span className="count" title={`${shown.filter((tree) => tree.outcome === "mature").length} mature`}>{shown.length} {shown.length === 1 ? "tree" : "trees"}</span> : null}
+        <button type="button" className="text-link ins-forest-refresh" disabled={loading} onClick={() => setRefresh((value) => value + 1)}>Refresh forest</button>
       </span>
     </div>
-    {shown && shown.length > 0 ? <p className="ins-tally">{mature} mature · {unfinished} unfinished</p> : null}
-    <p className="muted">Pine is your free species. Trees begin with new countdowns started after this feature was installed; earlier sessions stay unchanged.</p>
     {loading ? <p className="muted" role="status">Loading forest…</p> : null}
     {error ? <p className="ins-error" role="alert">{error} Use Refresh forest to try again.</p> : null}
-    {trees?.length === 0 && !loading && !error ? <EmptyState hint="Finish a focus session to grow your first tree." /> : null}
+    {trees?.length === 0 && !loading && !error ? <>
+      <EmptyState hint="Finish a focus session to grow your first tree." />
+      <p className="note ins-caption">Pine is your free species. Trees begin with new countdowns started after this feature was installed; earlier sessions stay unchanged.</p>
+    </> : null}
     {shown && shown.length === 0 && trees && trees.length > 0 && !loading && !error ? <ForestScene trees={[]} selectedId={null} onSelect={() => undefined} /> : null}
     {shown && shown.length > 0 ? <>
-      <p className="note ins-caption">One rectangular plot. Older trees stand farther back. A newly saved tree takes the next open square, and its stage is its height. Select a tree for its session.</p>
       <ForestScene trees={shown} selectedId={selected?.id ?? null} onSelect={selectTree} />
       {selected ? <TreePopup tree={selected} onClose={closePopup} /> : null}
     </> : null}

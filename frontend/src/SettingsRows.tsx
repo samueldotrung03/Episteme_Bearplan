@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import { GlassButton, type GlassButtonProps } from "@/components/liquid-glass";
+import { GLASS_ACCENT, GLASS_ACCENT_PALE, GLASS_INK } from "./glassTheme";
 
 /* Figma Components 1:3 "Settings row" (92:1522) and its grouping pattern: an optional
    Label/sm header, a surface Rows card with inset hairlines, and an optional Body/sm footer.
@@ -63,4 +65,11 @@ const dated = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric
 export function syncedAt(iso: string, now = new Date()) {
   const when = new Date(iso);
   return when.toDateString() === now.toDateString() ? clock.format(when) : dated.format(when);
+}
+
+
+/** Settings buttons as the prototype draws them: the quiet ones pale accent, the one main action solid accent. */
+export function SettingsButton({ tone = "surface", className = "", ...props }: Omit<GlassButtonProps, "material"> & { tone?: "accent" | "ink" | "surface" }) {
+  const tint = tone === "accent" ? GLASS_ACCENT : tone === "ink" ? GLASS_INK : GLASS_ACCENT_PALE;
+  return <GlassButton material="tinted" className={`${tint} ${className}`.trim()} {...props} />;
 }

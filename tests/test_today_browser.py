@@ -46,11 +46,11 @@ def test_today_completion_reopen_and_focus(browser, evidence, tmp_path, width, t
             expect(nav.get_by_role("link", name=name, exact=True)).to_have_count(0)
         settings_icon = nav.get_by_role("link", name="Settings").locator(".icon")
         settings_box = settings_icon.bounding_box()
-        assert settings_box and round(settings_box["width"]) == 20 and round(settings_box["height"]) == 20
+        assert settings_box and round(settings_box["width"]) == 14 and round(settings_box["height"]) == 14
         mark = page.locator(".app-brand img.app-brand-mark")
-        expect(mark).to_be_visible()
-        mark_box = mark.bounding_box()
-        assert mark_box and round(mark_box["width"]) == 28 and round(mark_box["height"]) == 28
+        # The prototype brand is the word alone: the themed mark stays in the page but is not shown.
+        expect(mark).to_be_hidden()
+        expect(page.locator(".app-brand h1")).to_be_visible()
         page.wait_for_function(
             """() => {
               const el = document.querySelector(".app-brand img.app-brand-mark");
@@ -190,7 +190,7 @@ def test_today_earlier_unfinished_move_to_today(browser, evidence, tmp_path, wid
         expect(toggle).to_be_visible()
         toggle.click()
         earlier = today_view.get_by_role("list", name="Earlier unfinished tasks")
-        expect(earlier.get_by_text("Finish the lab write-up")).to_be_visible()
+        expect(earlier.get_by_text("Finish the lab write-up", exact=True)).to_be_visible()
         expect(earlier).to_contain_text("CS 61A · from")
         assert no_horizontal_overflow(page)
         page.screenshot(path=str(evidence / f"today-earlier-{width}-{theme}.png"), full_page=True)

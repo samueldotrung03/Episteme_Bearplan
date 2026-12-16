@@ -614,17 +614,53 @@ button.secondary {
 }
 
 details > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  list-style: none;
   cursor: pointer;
-  color: var(--color-accent-ink);
-  font-size: 0.85rem;
+  color: var(--color-ink-muted);
+  font-size: 13px;
+  font-weight: 500;
   overflow-wrap: anywhere;
 }
 
-details > summary:focus-visible {
-  outline: 3px solid var(--focus);
-  outline-offset: 2px;
-  border-radius: 0.25rem;
+details > summary::-webkit-details-marker { display: none; }
+
+/* The prototype's disclosure chevron (its .sessions-all / .session-day summaries): a thin
+   right-pointing corner that turns down when open, replacing the browser's default triangle. */
+details > summary:not(:has(.icon-chevron))::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 160ms ease;
 }
+
+details[open] > summary:not(:has(.icon-chevron))::before { transform: rotate(45deg); }
+details > summary:hover { color: var(--color-ink); }
+
+@media (prefers-reduced-motion: reduce) { details > summary::before { transition: none; } }
+
+details > summary:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* Bare anchors (no class) read as the prototype's quiet text link, not the browser's blue. */
+a:not([class]):not([data-slot]) {
+  color: var(--color-accent-ink);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  text-underline-offset: 2px;
+}
+
+a:not([class]):not([data-slot]):hover { text-decoration-color: currentColor; }
 
 .planning-form {
   margin: 0.65rem 0;
@@ -764,26 +800,13 @@ details > summary:focus-visible {
   padding: 1.5rem;
 }
 
-.track-screen h2,
-.saved-session h3 {
+.track-screen h2 {
   margin: 0;
   overflow-wrap: anywhere;
 }
 
-.saved-session {
-  padding: 1.25rem;
-  margin: 1.25rem 0;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 0.5rem;
-}
-
 .refresh-task-choices {
   align-self: flex-start;
-}
-
-.saved-session p {
-  overflow-wrap: anywhere;
 }
 
 .timer-recovery {
@@ -799,10 +822,6 @@ details > summary:focus-visible {
 @media (max-width: 34rem) {
   .track-screen {
     padding: 1rem;
-  }
-
-  .saved-session {
-    padding: 0.8rem;
   }
 
   .track-screen button {
@@ -1078,10 +1097,6 @@ path.tree-bark { fill: none; stroke: var(--tree-stroke); }
   font-size: 13px;
   line-height: 1.4;
 }
-.disclosure { display: inline-flex; align-self: flex-start; align-items: center; gap: var(--space-2); height: var(--size-control); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--color-ink-muted); font-size: 13px; font-weight: 500; }
-.disclosure:hover { background: color-mix(in srgb, var(--color-ink) 6%, transparent); }
-.disclosure .icon { width: 16px; height: 16px; transition: transform 120ms ease; }
-.disclosure[aria-expanded="true"] .icon { transform: rotate(90deg); }
 
 .today-streak { display: flex; align-items: center; gap: var(--space-4); }
 .today-streak-copy { display: flex; flex-direction: column; min-width: 0; }
@@ -1096,7 +1111,6 @@ path.tree-bark { fill: none; stroke: var(--tree-stroke); }
 .today-streak-dot.today:not(.qualified) { background-color: transparent; border-color: var(--color-ink); }
 
 /* Plan header: title, Today/Week segmented control, Projects and Add task. */
-.plan-header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
 .plan-title { flex: 1 1 18rem; margin: 0; font-size: 28px; font-weight: 500; line-height: 1.3; letter-spacing: -0.02em; }
 .plan-title time { margin-left: 0.35em; color: var(--color-ink-muted); }
 .plan-navigation { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin: 0; }
@@ -1203,7 +1217,6 @@ path.tree-bark { fill: none; stroke: var(--tree-stroke); }
 .icon-chevron-right { --icon: url("./assets/atelier/chevron-right-md.svg"); }
 
 .weekly-planner, .weekly-planner-closed { padding: 0; border: 0; border-radius: 0; background: transparent; }
-.weekly-planner > .plan-header { margin-bottom: var(--space-4); }
 .week-navigation { display: flex; align-items: center; gap: var(--space-1); }
 
 /* Today: Earlier unfinished (B1), Figma S1 "partial · earlier unfinished" 32:1888. */
@@ -1228,12 +1241,9 @@ path.tree-bark { fill: none; stroke: var(--tree-stroke); }
 .task-form .confirm-removal { margin-top: var(--space-4); padding: var(--space-4); border-radius: var(--radius-sm); background: var(--color-surface-sunken); }
 .task-form .confirm-removal p { margin: 0 0 var(--space-3); }
 
-/* Capture form (TaskCaptureForm) shares the editor: style its buttons by role. */
+/* Capture form (TaskCaptureForm) shares the editor (its buttons are kit glass). */
 .capture-form h3 { margin: 0 0 var(--space-4); font-size: 20px; font-weight: 500; letter-spacing: -0.01em; }
 .capture-form .form-actions { justify-content: flex-end; }
-.capture-form .form-actions > button:not(.link) { height: var(--size-control); padding: 0 var(--space-4); border: 0; border-radius: var(--radius-pill); background: var(--color-accent); color: var(--color-on-accent); font-size: 14px; font-weight: 500; order: 3; }
-.capture-form .form-actions > button.link { height: var(--size-control); padding: 0 var(--space-4); border: 1px solid var(--color-line-strong); border-radius: var(--radius-pill); background: var(--color-surface-raised); color: var(--color-ink); font-size: 14px; font-weight: 500; text-decoration: none; }
-.capture-form .form-actions > button.link + button.link { border-color: transparent; background: transparent; order: -1; margin-right: auto; }
 
 @media (max-width: 40rem) {
   .task-form { padding: var(--space-4); }

@@ -66,6 +66,19 @@ def test_countdown_navigation_tabs_pause_retry_and_history(browser, evidence, tm
         # Opening the dialog paints glass on software GL; the responsiveness bound covers the save itself.
         page.get_by_role("button", name="+ Add task", exact=True).click()
         expect(page.get_by_label("Title", exact=True)).to_be_editable()
+        # Wait until every glass host in the open dialog has drawn its first frame, so the
+        # one-time software-GL glass compile is not counted as part of the save.
+        page.wait_for_function(
+            """() => {
+                const dialog = document.querySelector('[role="dialog"]');
+                if (!dialog) return false;
+                const hosts = [...dialog.querySelectorAll('[data-glass-host]')];
+                if (dialog.hasAttribute('data-glass-host')) hosts.push(dialog);
+                return hosts.every((host) => host.hasAttribute('data-glass-ready'));
+            }""",
+            timeout=15000,
+        )
+        page.wait_for_timeout(100)
         before = time.monotonic()
         page.get_by_label("Title", exact=True).fill("A normal task during tracking")
         page.get_by_role("button", name="Add task", exact=True).click()

@@ -4,6 +4,9 @@ import { GlassTextField } from "./GlassTextField";
 import { TintedButton } from "./TintedButton";
 import { checkCapture, readPendingCapture, resolveRejectedCapture, startCapture, retryCapture } from "./taskCaptureRecovery";
 
+/** The dialog's Cancel: a flat warm grey pill beside the accent Save, as in the prototype. */
+export const DIALOG_CANCEL = "bg-[rgb(27_26_23/0.09)] dark:bg-white/10 text-[var(--color-ink)]";
+
 const message = (error: unknown) => error instanceof Error ? error.message : "Could not save. Try again.";
 const notify = (origin: object) => window.dispatchEvent(new CustomEvent("bearplans-capture-change", { detail: origin }));
 
@@ -122,9 +125,9 @@ export function TaskCaptureForm({ projectId, projects, onCancel, onSaved, onKeep
     {titleTooLong ? <p id={`capture-title-error-${uid}`} className="error">Keep the title to {TITLE_MAX_LENGTH} characters or fewer.</p> : null}
     {resolvedElsewhere ? <p className="error" role="alert">This pending save was resolved elsewhere. Close this form and check your task list before creating it again.</p> : error ? <p className="error" role="alert">{error}</p> : null}
     <div className="form-actions">
-      {resolvedElsewhere ? null : pending && !rejected ? <TintedButton tone="accent" type="button" ref={checkButton} disabled={busy} onClick={() => void check()}>{busy ? "Checking…" : "Check save status"}</TintedButton> : <TintedButton tone="accent" type="submit" disabled={busy || !validTitle}>{busy ? "Saving…" : "Add task"}</TintedButton>}
-      <TintedButton tone="surface" type="button" ref={cancelButton} disabled={busy || (!!pending && !rejected && !resolvedElsewhere)} onClick={() => void cancel()}>Cancel</TintedButton>
-      {onKeepDraft ? <TintedButton tone="surface" type="button" disabled={busy} onClick={onKeepDraft}>Keep draft while this page is open</TintedButton> : null}
+      <TintedButton tone="surface" className={DIALOG_CANCEL} type="button" ref={cancelButton} disabled={busy || (!!pending && !rejected && !resolvedElsewhere)} onClick={() => void cancel()}>Cancel</TintedButton>
+      {resolvedElsewhere ? <span /> : pending && !rejected ? <TintedButton tone="accent" type="button" ref={checkButton} disabled={busy} onClick={() => void check()}>{busy ? "Checking…" : "Check save status"}</TintedButton> : <TintedButton tone="accent" type="submit" disabled={busy || !validTitle}>{busy ? "Saving…" : "Add task"}</TintedButton>}
+      {onKeepDraft ? <TintedButton tone="surface" className="keep-draft" type="button" aria-label="Keep draft while this page is open" disabled={busy} onClick={onKeepDraft}>Keep draft</TintedButton> : null}
     </div>
   </form>;
 }

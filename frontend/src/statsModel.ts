@@ -34,9 +34,29 @@ export function formatRange(start: string, end: string): string {
     ? `${monthDay.format(a)} – ${b.getUTCDate()}` : `${monthDay.format(a)} – ${monthDay.format(b)}`;
 }
 
+/** "December 7 – 13, 2026", "December 28 – January 3, 2027"; the long form the Plan week header and the prototype use. */
+export function formatLongRange(start: string, end: string): string {
+  const [a, b] = [asDate(start), asDate(end)];
+  const year = (date: Date) => date.getUTCFullYear();
+  const long = (date: Date) => `${monthName.format(date)} ${date.getUTCDate()}`;
+  if (year(a) !== year(b)) return `${long(a)}, ${year(a)} – ${long(b)}, ${year(b)}`;
+  if (a.getUTCMonth() === b.getUTCMonth()) return `${long(a)} – ${b.getUTCDate()}, ${year(a)}`;
+  return `${long(a)} – ${long(b)}, ${year(a)}`;
+}
+
+/** "December 7, 2026" */
+export function formatLongDay(date: string): string {
+  return `${monthName.format(asDate(date))} ${asDate(date).getUTCDate()}, ${asDate(date).getUTCFullYear()}`;
+}
+
 /** "Mon 26" */
 export function dayLabel(date: string): string {
   return `${weekday.format(asDate(date))} ${asDate(date).getUTCDate()}`;
+}
+
+/** "Mon" */
+export function dayShort(date: string): string {
+  return weekday.format(asDate(date));
 }
 
 /** Every calendar date from start through end, inclusive. */

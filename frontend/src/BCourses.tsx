@@ -7,7 +7,7 @@ import {
 import { EmptyState } from "./EmptyState";
 import { CheckRow, Row, Rows, SettingsGroup, syncedAt } from "./SettingsRows";
 import "./atelier-settings.css";
-import { TintedButton } from "./TintedButton";
+import { SettingsButton as TintedButton } from "./SettingsRows";
 
 const dueLabel = new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const dayLabel = new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });

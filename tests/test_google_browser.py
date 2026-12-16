@@ -165,7 +165,8 @@ def test_calendars_events_start_time_and_ticks_from_google(browser, evidence, se
         page.get_by_role("link", name="Settings").click()
         settings = page.get_by_role("region", name="Settings")
         # Pause and Sync once live on the Google Calendar pane, not the connections list.
-        settings.get_by_role("navigation", name="Settings sections").get_by_role("link", name=re.compile(r"^Google Calendar")).click()
+        # The tabs fold into a list on narrow screens, so open the pane by its address.
+        page.evaluate("location.hash = '#google'")
         settings.get_by_role("button", name="Pause automatic sync").click()
         once = settings.get_by_role("button", name="Sync once")
         once.click()
@@ -189,7 +190,8 @@ def test_calendars_events_start_time_and_ticks_from_google(browser, evidence, se
 
         calendar.fail_event_read = False
         page.get_by_role("link", name="Settings").click()
-        settings.get_by_role("navigation", name="Settings sections").get_by_role("link", name=re.compile(r"^Google Calendar")).click()
+        # The tabs fold into a list on narrow screens, so open the pane by its address.
+        page.evaluate("location.hash = '#google'")
         once.click()
         expect(settings.get_by_text("Google sync finished.")).to_be_visible()
         recovered = page.request.get(url + "/api/google").json()["tasks"]
@@ -288,7 +290,8 @@ def test_google_sharing_review_precedes_browser_sign_in(browser, evidence, serve
     page.route("**/api/google/connect", connect)
     try:
         page.goto(url + "/#settings")
-        page.get_by_role("navigation", name="Settings sections").get_by_role("link", name=re.compile(r"^Google Calendar")).click()
+        # The tabs fold into a list on narrow screens, so open the pane by its address.
+        page.evaluate("location.hash = '#google'")
         trigger = page.get_by_role("button", name="Sign in with Google", exact=True)
         trigger.focus()
         page.keyboard.press("Enter")
@@ -346,7 +349,8 @@ def test_reviewed_account_recovery_and_offline_disconnect(browser, served, monke
     try:
         page.goto(url + "/#settings")
         settings = page.get_by_role("region", name="Settings")
-        settings.get_by_role("navigation", name="Settings sections").get_by_role("link", name=re.compile(r"^Google Calendar")).click()
+        # The tabs fold into a list on narrow screens, so open the pane by its address.
+        page.evaluate("location.hash = '#google'")
         tab = page.get_by_role("region", name="Google Calendar")
         tab.get_by_role("button", name="Pause automatic sync").click()
         expect(tab.get_by_text("Automatic sync is paused.", exact=True)).to_be_visible()

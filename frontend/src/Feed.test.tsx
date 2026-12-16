@@ -132,9 +132,9 @@ test("counts today's unfinished plans and lists due work in importance order", (
   const list = screen.getByRole("list", { name: "Needs review" });
   const items = within(list).getAllByRole("button");
   expect(items.map((item) => item.textContent)).toEqual([
-    "Overdue paperOverdue · Oct 10, 2026 · Math 55",
-    "Due today quizDue today · Oct 15, 2026 · Math 55",
-    "Later problem setLater this week · Oct 17, 2026 · Math 55",
+    "Overdue paperWas due Saturday · Math 55 · Not planned yet",
+    "Due today quizDue today · Math 55 · Not planned yet",
+    "Later problem setDue Saturday · Math 55 · Not planned yet",
   ]);
   expect(screen.queryByText("Next week essay")).not.toBeInTheDocument();
   expect(screen.queryByText("No due date")).not.toBeInTheDocument();
@@ -149,10 +149,11 @@ test("lists unfinished earlier-this-week plans with a wood highlight and planned
   const earlier = screen.getByRole("list", { name: "Earlier this week, not done" });
   const items = within(earlier).getAllByRole("button");
   expect(items.map((item) => item.textContent)).toEqual([
-    "Lab and essayEarlier this week, not done · Wednesday, Oct 14, 2026 · Math 55",
-    "Yesterday readingEarlier this week, not done · Wednesday, Oct 14, 2026 · Math 55",
+    "Lab and essayPlanned Wednesday · Math 55",
+    "Yesterday readingPlanned Wednesday · Math 55",
   ]);
   expect(items[0]).toHaveClass("is-earlier");
+  expect(items[0]).toHaveAccessibleName("Lab and essay, Earlier this week, not done, Planned Wednesday · Math 55, Wednesday, October 14, 2026");
   expect(items[1]).toHaveClass("is-earlier");
   expect(screen.queryByText("Last week leftover")).not.toBeInTheDocument();
   expect(screen.queryByText("Today reading")).not.toBeInTheDocument();

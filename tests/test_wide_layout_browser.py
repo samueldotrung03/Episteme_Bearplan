@@ -195,7 +195,9 @@ def _shell(page, sample) -> None:
     _near(geo["page"]["width"], column)
     _near(geo["page"]["left"], (geo["clientWidth"] - column) / 2)
     _near(geo["page"]["padLeft"], pad)
-    _near(geo["head"]["marginLeft"], -pad)
+    # Atelier frame (Dec 13): like the prototype, the top bar spans the whole window.
+    _near(geo["head"]["left"], 0)
+    _near(geo["head"]["width"], geo["clientWidth"])
 
 
 def _screen_today(page, expect, samples, scheme, width) -> None:
@@ -227,7 +229,7 @@ def _screen_done(page, expect, samples, scheme, width) -> None:
     # Projects is a section of the page column now, not a drawer (slice 3).
     page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
     expect(page.locator(".projects-screen")).to_be_visible()
-    page.get_by_role("button", name="Layout lab", exact=True).click()
+    expect(page.get_by_role("region", name="Layout lab", exact=True)).to_be_visible()  # projects are sections now, not buttons to select
     page.get_by_role("radiogroup", name="Tasks to show").get_by_role("radio", name="Done", exact=True).click()
     expect(page.get_by_role("heading", name="Done", exact=True)).to_be_visible()
     geo = _read(page)
@@ -258,8 +260,9 @@ def _screen_track(page, expect, samples, scheme, width) -> None:
     _near((geo["timer"]["left"] - geo["track"]["left"]), (geo["track"]["right"] - geo["timer"]["right"]), tol=3)
     assert geo["upNext"]["display"] != "grid", geo
     assert geo["shopArt"], geo
-    _near(geo["shopArt"]["width"], 6.5 * rem)
-    assert 6.5 * rem - 1 <= geo["shopArt"]["height"] <= 7.25 * rem + 1, geo["shopArt"]
+    # Atelier tree shop (Dec 13): one list row per species with a 56 px picture tile.
+    _near(geo["shopArt"]["width"], 56)
+    _near(geo["shopArt"]["height"], 56)
     assert geo["shop"]["columns"] >= 1, geo
     samples.append({"screen": "track", "scheme": scheme, "width": width,
                     "track": round(geo["track"]["width"], 1), "timer": round(geo["timer"]["width"], 1),
@@ -318,12 +321,11 @@ def _screen_settings(page, expect, samples, scheme, width) -> None:
     expect(page.get_by_role("navigation", name="Settings sections")).to_be_visible()
     geo = _read(page)
     _shell(page, {"geo": geo})
+    # The section tabs sit in the head; the pane takes the whole page width under them.
+    _near(geo["pane"]["width"], geo["shell"]["width"])
     if geo["settingsStack"]:
-        assert geo["nav"]["width"] > 300, geo
-    elif geo["settingsTight"]:
-        _near(geo["nav"]["width"], 200)
-    else:
-        _near(geo["nav"]["width"], 224)
+        assert geo["nav"]["width"] > 150, geo
+    elif not geo["settingsTight"]:
         assert geo["shell"]["width"] > 960 and geo["pane"]["width"] > 704, geo
     if geo["note"] and geo["wide"]:
         assert geo["note"]["width"] <= float(geo["note"]["maxWidth"]) + 1, geo

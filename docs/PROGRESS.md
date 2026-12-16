@@ -1,8 +1,29 @@
 # BearPlans — current progress
 
-Updated December 13, 2026. Read [AGENTS.md](../AGENTS.md) before resuming.
+Updated December 15, 2026. Read [AGENTS.md](../AGENTS.md) before resuming.
 Finished work and evidence are in [COMPLETED.md](COMPLETED.md); this file is the
 single current handoff.
+
+## Swarm refinement to match the 5180 prototype (Dec 13–15, Claude + Sonnet 5.5 agents, uncommitted)
+
+The user asked to keep refining the live app until it matches the prototype on port 5180, using many agents and asking only on true obstacles. Five rounds of Sonnet 5.5 agents, each owning separate files in this worktree, with two screenshot audits (1280 and 390, light and dark) between rounds. All on top of `a46e932`, uncommitted.
+
+- **Frame:** full-width header, flat nav track with a white active pill, gear button (`assets/atelier/gear.svg`), no focus ring on programmatic heading focus, thin CSS chevrons for `details > summary`, plain links in accent ink, sketch mask aligned to the 1080 px column.
+- **Plan:** header at the prototype's height, Add task in the accent, kit glass checkbox (`PlanCheckbox` in `Today.tsx`, with `describedBy` so failure messages stay attached), Week title "December 7 – 13, 2026", week navigation on the right, text-only day strip on phones with muted inactive days, pale-pill card actions, no title hyphenation. At 640 px and below, Add task and Add project are round icon buttons so the switch and week navigation fit on one row.
+- **Projects:** every project is its own panel (`tasksByProject`, `refreshAllTasks` in `App.tsx`), compact rows, `PlanCheckbox`, pale-pill actions and disclosures, rebuilt task dialog (Cancel before Save), Done as per-project panels grouped by week.
+- **Track and Forest:** pale-pill "Streak details" and "Tree shop"; Forest shows only "Forest" and "N trees" with a pill Refresh, and the plot is capped at 360 px and scrolls (trees keep their size).
+- **Feed and Stats:** prototype meta wording, Sync and summary as GlassCards, Time as a GlassSelect, chart with value labels, weekday labels, a dashed goal line and caption, new "Top projects" (real data), "By closed week" disclosure, "History" renamed "Sessions", full-width hero with four metrics, centred streak caption.
+- **Assistant and Settings:** one-row composer (also at 390), Settings tabs in the head (GlassSelect at 720 px and below), single pane panel, Profile inputs with the prototype's soft glass shadow, duplicate "Skills" and "Resume text" headings visually hidden (labels kept), glass-style Profile radios.
+- **Kept live-only on purpose:** Close week and Correct session inline, the isometric Forest plot, Projects' live actions, the Assistant model select, Settings' Back to work, the separate streak card on Stats (the hero also shows the streak).
+- **Tests:** browser and unit tests were updated only where they pinned the old design (class names, duplicate kit labels, new wording); app fixes where behaviour was lost. The timer test now waits for the dialog's glass to finish its first draw before timing the save (the user chose this on Dec 15; the 3 s bound is unchanged): the kit's one-time software-GL frost compile (about 2.9 s, also present at `a46e932`) could land inside the timing. The Forest popup test's wait now also covers top and bottom, as its comment intends. A "glass warm-up" workaround was tried and removed because it froze the first click in the drag tests.
+- **Checks (Dec 15):** `tools/check.py` all 6 steps passed (frontend 413 passed / 1 skipped, backend 1,263 passed / 1 skipped, extension e2e 9 passed); kit diff only LICENSE.
+- **Not seen with real data in the final pass:** the Mac restarted mid-run and wiped the disposable data, so the last look was at an empty app (Plan matched). The agents' screenshots with sample data covered every screen.
+- **Local only, never commit:** `frontend/vite.swarm.config.ts` (deleted at the end) and the `atelier-live-dev` entry in the main checkout's `.claude/launch.json`.
+
+### Resume here (next session)
+
+1. The swarm work is uncommitted on `atelier-live`; ask the user before committing.
+2. Next: the user tests the whole app against 5180 and lists anything that still differs.
 
 ## Prototype becomes the app: slices 2–9 (Dec 11–13, all built; slices 4–9 uncommitted)
 

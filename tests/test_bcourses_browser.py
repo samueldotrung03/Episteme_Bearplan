@@ -67,7 +67,8 @@ def test_choose_courses_add_assignment_and_review_due_change(browser, evidence, 
         tab.get_by_role("link", name="Manage courses in Settings").click()
         settings = page.get_by_role("region", name="Settings")
         # Courses are a pane, not a disclosure on the connections list.
-        settings.get_by_role("navigation", name="Settings sections").get_by_role("link", name=re.compile(r"^bCourses")).click()
+        # The tabs fold into a list on narrow screens, so open the pane by its address.
+        page.evaluate("location.hash = '#settings/bcourses'")
         expect(settings.get_by_text("Choose Sync now to load your bCourses course list.")).to_be_visible()
         assert fake.calls == []
         page.set_viewport_size({"width": 640, "height": 850})
@@ -125,7 +126,7 @@ def test_choose_courses_add_assignment_and_review_due_change(browser, evidence, 
         assert status == 200 and replay["task"]["id"] == tasks[0].id
         page.get_by_role("link", name="Plan", exact=True).click()
         page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
-        expect(page.get_by_role("button", name="MATH 54 - Linear Algebra", exact=True)).to_be_visible()
+        expect(page.get_by_role("region", name="MATH 54 - Linear Algebra", exact=True)).to_be_visible()
 
         page.evaluate("window.location.hash = '#bcourses'")  # bCourses moved into Settings (Atelier app bar)
         fake.by_course["1"][0]["due_at"] = "2099-11-10T07:59:00Z"
@@ -143,13 +144,15 @@ def test_choose_courses_add_assignment_and_review_due_change(browser, evidence, 
         assert no_horizontal_overflow(page)
         page.screenshot(path=str(evidence / "bcourses-04-narrow.png"), full_page=True)
         tab.get_by_role("link", name="Manage courses in Settings").click()
-        settings.get_by_role("navigation", name="Settings sections").get_by_role("link", name=re.compile(r"^bCourses")).click()
+        # The tabs fold into a list on narrow screens, so open the pane by its address.
+        page.evaluate("location.hash = '#settings/bcourses'")
         course.uncheck()
         settings.get_by_role("button", name="Save courses").click()
         expect(course).not_to_be_checked()
         expect(settings.get_by_role("button", name="Save courses")).to_have_count(0)
         page.reload()
-        settings.get_by_role("navigation", name="Settings sections").get_by_role("link", name=re.compile(r"^bCourses")).click()
+        # The tabs fold into a list on narrow screens, so open the pane by its address.
+        page.evaluate("location.hash = '#settings/bcourses'")
         expect(course).to_be_enabled()
         expect(course).not_to_be_checked()
         assert [task.id for task in list_tasks(db)] == [tasks[0].id]

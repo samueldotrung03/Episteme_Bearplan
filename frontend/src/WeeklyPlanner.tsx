@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type 
 import { ApiError, addGoogleEvent, assignTask, getPlanning, movePlacement, orderPlacement, removePlacement, setPlacementTime, setTaskCompletion, type GoogleEvent, type Placement, type Planning, type Project, type SourceMarker, type Task } from "./api";
 import { WeekActions, WeekTaskDetails, historicalContext } from "./WeekActions";
 import { StartTrackingButton } from "./Countdown";
-import { ORDER_CONFLICT_MESSAGE, formatPlanned, onNeighborReorderKey, orderedDay, placementOrder, positionBeside, positionForTarget } from "./Today";
+import { ORDER_CONFLICT_MESSAGE, PlanCheckbox, formatPlanned, onNeighborReorderKey, orderedDay, placementOrder, positionBeside, positionForTarget } from "./Today";
 import { openBCoursesReview, TaskSourceBadges } from "./BCoursesBadges";
 import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassLens } from "@/components/liquid-glass";
 import { GlassDateReel } from "@/components/liquid-glass/glass-date-reel";
@@ -12,16 +12,16 @@ import { GLASS_ACCENT_PALE, GLASS_SURFACE } from "./glassTheme";
 const fullDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeZone: "UTC" });
 const dayName = new Intl.DateTimeFormat(undefined, { weekday: "long", timeZone: "UTC" });
 const weekdayShort = new Intl.DateTimeFormat(undefined, { weekday: "short", timeZone: "UTC" });
-const shortDate = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
-const shortDateYear = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 const plainDate = (date: string) => new Date(`${date}T00:00:00Z`);
 const dayOfMonth = (date: string) => String(plainDate(date).getUTCDate());
 
-/** Atelier week title: "Nov 2 – 8", "Oct 26 – Nov 1", or with years across a year boundary. */
+const monthLong = new Intl.DateTimeFormat(undefined, { month: "long", timeZone: "UTC" });
+/** Atelier week title: "December 7 – 13, 2026", "December 28 – January 3, 2027". */
 export function weekRange(start: string, end: string): string {
-  if (start.slice(0, 4) !== end.slice(0, 4)) return `${shortDateYear.format(plainDate(start))} – ${shortDateYear.format(plainDate(end))}`;
-  if (start.slice(0, 7) === end.slice(0, 7)) return `${shortDate.format(plainDate(start))} – ${dayOfMonth(end)}`;
-  return `${shortDate.format(plainDate(start))} – ${shortDate.format(plainDate(end))}`;
+  const [from, to] = [plainDate(start), plainDate(end)];
+  const startPart = `${monthLong.format(from)} ${from.getUTCDate()}`;
+  const endPart = from.getUTCMonth() === to.getUTCMonth() ? `${to.getUTCDate()}` : `${monthLong.format(to)} ${to.getUTCDate()}`;
+  return `${startPart} – ${endPart}, ${to.getUTCFullYear()}`;
 }
 export const showDate = (date: string) => fullDate.format(plainDate(date));
 const clock = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit", timeZone: "UTC" });
@@ -252,13 +252,13 @@ type DragControls = {
 
 function PlannedCard({ task, placement, context, onRun, locked, onTrack, drag, order, reorderOver, marker }: { task: Task; placement: Placement; context: string; onRun: Run; locked: boolean; onTrack?: (taskId: string) => void; drag: DragControls; order: CardOrder; reorderOver: boolean; marker: SourceMarker | null }) {
   const id = useId();
-  const checkboxRef = useRef<HTMLInputElement>(null);
+  const checkboxRef = useRef<HTMLSpanElement>(null);
   const [busy, setBusy] = useState(false);
   const refocusAfterSave = useRef(false);
   useEffect(() => {
     if (busy || !refocusAfterSave.current) return;
     refocusAfterSave.current = false;
-    if (document.activeElement === document.body) checkboxRef.current?.focus();
+    if (document.activeElement === document.body) checkboxRef.current?.querySelector<HTMLElement>("[role=checkbox]")?.focus();
   }, [busy]);
   const [error, setError] = useState<string | null>(null);
   // Prototype week task: the box and title first, then a quiet meta line (grip, time, project),
@@ -268,9 +268,8 @@ function PlannedCard({ task, placement, context, onRun, locked, onTrack, drag, o
       if (!(event.target instanceof Element) || !event.target.closest(".placement-drag-handle")) event.preventDefault();
     }} onDragOver={(event) => drag.overCard(event, placement)} onDrop={(event) => drag.dropCard(event, placement)}>
       <div className="wk-task-title task-check">
-        <input id={id} ref={checkboxRef} className="row-check" type="checkbox" checked={task.completed} disabled={busy || locked} aria-describedby={task.completed ? `${id}-context` : undefined} aria-label={`${task.title}, planned ${showDate(placement.planned_date)}`} onChange={async (event) => {
-          const restoreFocus = document.activeElement === event.currentTarget;
-          const complete = event.target.checked;
+        <PlanCheckbox boxRef={checkboxRef} size="sm" label={`${task.title}, planned ${showDate(placement.planned_date)}`} checked={task.completed} disabled={busy || locked} describedBy={[task.completed ? `${id}-context` : "", error ? `${id}-error` : ""].filter(Boolean).join(" ") || undefined} onChange={async (complete) => {
+          const restoreFocus = document.activeElement instanceof Element && Boolean(checkboxRef.current?.contains(document.activeElement));
           setBusy(true);
           setError(null);
           try { await onRun(() => setTaskCompletion(task.id, complete), complete ? "Task marked complete." : "Task reopened."); }
@@ -282,7 +281,7 @@ function PlannedCard({ task, placement, context, onRun, locked, onTrack, drag, o
             setBusy(false);
           }
         }} />
-        <label htmlFor={id}>{task.title}</label>
+        <span className="wk-task-name">{task.title}</span>
       </div>
       <div className="wk-task-head" hidden={task.completed}>
         <span className="placement-drag-handle" draggable={!busy && !locked} role="img" aria-label={`Move “${task.title}” from ${showDate(placement.planned_date)}`} title="Move planned task. Date controls are available below." onDragStart={(event) => drag.start(event, placement, task)} onDragEnd={drag.end}>
@@ -310,7 +309,7 @@ function PlannedCard({ task, placement, context, onRun, locked, onTrack, drag, o
         <PlacementActions key={`${placement.id}-${placement.planned_date}-${placement.start_time ?? ""}`} task={task} placement={placement} onRun={onRun} />
       </details>
       </div>
-      {error ? <p role="alert" className="error">{error}</p> : null}
+      {error ? <p id={`${id}-error`} role="alert" className="error">{error}</p> : null}
     </li>
   );
 }
@@ -509,7 +508,7 @@ export function WeeklyPlanner({ state, projects, onRun, locked, onTrack, focusFr
             <GlassLens value={selectedDay} />
             {days.map((date) => {
               const count = visiblePlacements.filter((placement) => placement.planned_date === date && (closed ? historicalTasks.has(placement.task_id) : tasksById.has(placement.task_id))).length;
-              return <button key={date} type="button" role="tab" className={`wk-pick${selectedDay === date ? " is-on" : ""} relative${destinationClass(date)}`} onDragOver={(event) => dragOver(event, date)} onDrop={(event) => void drop(event, date)} aria-selected={selectedDay === date} aria-label={`${dayName.format(plainDate(date))}, ${showDate(date)}${date === plan.today ? ", Today" : ""}, ${count} planned ${count === 1 ? "task" : "tasks"}`} onClick={() => setSelectedDay(date)}>
+              return <button key={date} type="button" role="tab" className={`wk-pick${selectedDay === date ? " is-on" : ""}${date === plan.today ? " is-today" : ""} relative${destinationClass(date)}`} onDragOver={(event) => dragOver(event, date)} onDrop={(event) => void drop(event, date)} aria-selected={selectedDay === date} aria-label={`${dayName.format(plainDate(date))}, ${showDate(date)}${date === plan.today ? ", Today" : ""}, ${count} planned ${count === 1 ? "task" : "tasks"}`} onClick={() => setSelectedDay(date)}>
                 {selectedDay === date ? <span aria-hidden="true" data-glass-highlight="" className="wk-pick-pill absolute inset-0 [[data-glass-moving]_&]:opacity-0" /> : null}
                 <span className="wk-pick-face relative z-20"><span className="wk-pick-weekday">{weekdayShort.format(plainDate(date))}</span><span className="wk-pick-date">{dayOfMonth(date)}</span><span className={`wk-pick-count${count ? "" : " is-zero"}`}>{count}</span>{date === plan.today ? <span className="wk-pick-today">Today</span> : null}</span>
               </button>;

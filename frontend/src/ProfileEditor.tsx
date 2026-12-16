@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ApiError, getProfile, saveProfile, type EducationEntry, type ExperienceEntry, type Profile } from "./api";
 import { ConnectionDialog } from "./ConnectionSetup";
-import { TintedButton } from "./TintedButton";
+import { SettingsButton as TintedButton } from "./SettingsRows";
 import { allowProfileLeave, cancelProfileLeave, onProfileLeaveRequest, setProfileDirty } from "./profileLeave";
 import {
   RESUME_TEXT_MAX_LENGTH,
@@ -359,14 +359,14 @@ export function ProfileEditor({ visible, onDirtyChange }: {
 
       <SettingsGroup label="Skills">
         <div className="profile-card">
-          <StringList label="Skills" addLabel="Add a skill" itemLabel="Skill" values={draft.skills} errorPrefix="skills" errors={errors}
+          <StringList label="Skills" hideLabel addLabel="Add a skill" itemLabel="Skill" values={draft.skills} errorPrefix="skills" errors={errors}
             onChange={(skills) => update({ skills })} />
         </div>
       </SettingsGroup>
 
       <SettingsGroup label="Resume text" footer="Plain text the extension can draw on. It stays on this computer.">
         <div className="profile-card">
-          <TextField name="resume_text" label="Resume text" multiline value={draft.resume_text} error={errors.resume_text}
+          <TextField name="resume_text" label="Resume text" hideLabel multiline value={draft.resume_text} error={errors.resume_text}
             maxLength={RESUME_TEXT_MAX_LENGTH} onChange={(value) => update({ resume_text: value })} span />
         </div>
       </SettingsGroup>
@@ -386,7 +386,9 @@ export function ProfileEditor({ visible, onDirtyChange }: {
   </>;
 }
 
-function TextField({ name, label, value, onChange, error, type = "text", autoComplete, hint, span, maxLength, multiline }: {
+function TextField({ name, label, hideLabel, value, onChange, error, type = "text", autoComplete, hint, span, maxLength, multiline }: {
+  /** Keep the label for assistive tech when the group heading already says it. */
+  hideLabel?: boolean;
   name: string;
   label: string;
   value: string;
@@ -404,7 +406,7 @@ function TextField({ name, label, value, onChange, error, type = "text", autoCom
   const hintId = hint || maxLength ? `${id}-hint` : undefined;
   const describedBy = [hintId, errorId].filter(Boolean).join(" ") || undefined;
   return <div className={span || multiline ? "profile-field profile-field-span" : "profile-field"}>
-    <label htmlFor={id}>{label}</label>
+    <label htmlFor={id} className={hideLabel ? "visually-hidden" : undefined}>{label}</label>
     {multiline
       ? <textarea id={id} className={name === "resume_text" ? "profile-resume" : undefined} value={value} maxLength={maxLength}
         aria-invalid={error ? true : undefined} aria-describedby={describedBy} onChange={(event) => onChange(event.target.value)} />
@@ -439,8 +441,9 @@ function ChoiceField({ name, legend, value, onChange, error }: {
   </fieldset>;
 }
 
-function StringList({ label, addLabel, itemLabel, values, onChange, errorPrefix, errors }: {
+function StringList({ label, hideLabel, addLabel, itemLabel, values, onChange, errorPrefix, errors }: {
   label: string;
+  hideLabel?: boolean;
   addLabel: string;
   itemLabel: string;
   values: string[];
@@ -450,7 +453,7 @@ function StringList({ label, addLabel, itemLabel, values, onChange, errorPrefix,
 }) {
   const listError = errors[errorPrefix];
   return <div className="profile-field">
-    <span className="profile-legend" id={profileFieldId(errorPrefix)}>{label}</span>
+    <span className={hideLabel ? "profile-legend visually-hidden" : "profile-legend"} id={profileFieldId(errorPrefix)}>{label}</span>
     {values.length === 0 ? <p className="profile-hint">None yet.</p> : null}
     {values.map((value, index) => {
       const key = `${errorPrefix}.${index}`;

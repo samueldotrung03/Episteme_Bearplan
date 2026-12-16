@@ -167,8 +167,8 @@ test("lists projects, selects the first, and shows its tasks", async () => {
   fakeService([project(MATH, "Math 55", true)], [task("00000000-0000-4000-8000-000000000001", "Write PS7")]);
   render(<App />);
   fireEvent.click(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "Projects" }));
-  expect(await screen.findByRole("button", { name: "Math 55", current: true })).toBeInTheDocument();
-  expect(await screen.findByText("Write PS7")).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Math 55" })).toBeInTheDocument();
+  expect(await screen.findByLabelText("Write PS7")).toBeInTheDocument();
 });
 
 test("shows an empty state for a project with no tasks", async () => {
@@ -200,7 +200,7 @@ test("adds a subtask under its parent", async () => {
   const user = userEvent.setup();
   render(<App />);
   fireEvent.click(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "Projects" }));
-  await screen.findByText("Write PS7");
+  await screen.findByLabelText("Write PS7");
 
   await user.click(screen.getByRole("button", { name: "Add subtask" }));
   // Two Title fields are now on screen: the add-task form and the new subtask form.
@@ -220,7 +220,7 @@ test("a task with subtasks shows progress and cannot be completed directly", asy
   render(<App />);
   fireEvent.click(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "Projects" }));
 
-  await screen.findByText("Write PS7");
+  await screen.findByLabelText("Write PS7");
   expect(screen.getByText("1 of 2 subtasks done")).toBeInTheDocument();
   expect(screen.getByLabelText("Write PS7")).toBeDisabled();
   expect(screen.getByLabelText("read ch.4")).toBeEnabled();
@@ -351,13 +351,13 @@ test("adding a project selects it", async () => {
   const user = userEvent.setup();
   render(<App />);
   fireEvent.click(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "Projects" }));
-  await screen.findByRole("button", { name: "Math 55", current: true });
+  await screen.findByRole("heading", { name: "Math 55" });
 
   await user.click(screen.getByRole("button", { name: "+ Add project" }));
   await user.type(screen.getByLabelText("New project"), "CS 61A");
   await user.click(screen.getByRole("button", { name: "Add project" }));
 
-  expect(await screen.findByRole("button", { name: "CS 61A", current: true })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "CS 61A" })).toBeInTheDocument();
 });
 
 test("renaming a project keeps its tasks", async () => {
@@ -365,7 +365,7 @@ test("renaming a project keeps its tasks", async () => {
   const user = userEvent.setup();
   render(<App />);
   fireEvent.click(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "Projects" }));
-  await screen.findByText("Write PS7");
+  await screen.findByLabelText("Write PS7");
 
   await user.click(screen.getByRole("button", { name: /rename/i }));
   const field = screen.getByLabelText(/rename/i);
@@ -373,8 +373,8 @@ test("renaming a project keeps its tasks", async () => {
   await user.type(field, "Math 55 - Honors");
   await user.click(screen.getByRole("button", { name: "Save name" }));
 
-  expect(await screen.findByRole("button", { name: "Math 55 - Honors", current: true })).toBeInTheDocument();
-  expect(screen.getByText("Write PS7")).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Math 55 - Honors" })).toBeInTheDocument();
+  expect(screen.getByLabelText("Write PS7")).toBeInTheDocument();
 });
 
 test("a failed projects load reports the problem and can be retried", async () => {
@@ -400,7 +400,7 @@ test("a failed projects load reports the problem and can be retried", async () =
   expect(await screen.findByRole("alert")).toHaveTextContent(/cannot reach the bearplans service/i);
 
   await user.click(screen.getByRole("button", { name: "Try again" }));
-  expect(await screen.findByRole("button", { name: "Math 55", current: true })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Math 55" })).toBeInTheDocument();
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
 
@@ -409,7 +409,7 @@ test("adding a project closes an open rename form instead of retargeting it", as
   const user = userEvent.setup();
   render(<App />);
   fireEvent.click(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "Projects" }));
-  await screen.findByRole("button", { name: "Math 55", current: true });
+  await screen.findByRole("heading", { name: "Math 55" });
 
   await user.click(screen.getByRole("button", { name: /rename/i }));
   expect(screen.getByLabelText(/rename/i)).toHaveValue("Math 55");
@@ -417,7 +417,7 @@ test("adding a project closes an open rename form instead of retargeting it", as
   await user.click(screen.getByRole("button", { name: "+ Add project" }));
   await user.type(screen.getByLabelText("New project"), "CS 61A");
   await user.click(screen.getByRole("button", { name: "Add project" }));
-  await screen.findByRole("button", { name: "CS 61A", current: true });
+  await screen.findByRole("heading", { name: "CS 61A" });
 
   // The open form belonged to Math 55. Left mounted it would rename the brand-new
   // project to "Math 55", producing two projects of the same name.
@@ -451,18 +451,20 @@ test("a mutation resolving after a project switch does not show the old project'
   const user = userEvent.setup();
   render(<App />);
   fireEvent.click(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "Projects" }));
-  await screen.findByText("Write PS7");
+  await screen.findByLabelText("Write PS7");
 
   await user.click(screen.getByLabelText("Write PS7")); // PUT hangs
-  await user.click(screen.getByRole("button", { name: "CS 61A" }));
-  await screen.findByText("Lab 3");
+  await user.click(screen.getByRole("heading", { name: "CS 61A" }));
+  await screen.findByLabelText("Lab 3");
 
   releaseCompletion();
 
   // The late refresh must not install Math 55's tasks under the CS 61A heading.
   await waitFor(() => expect(screen.getByRole("heading", { name: "CS 61A" })).toBeInTheDocument());
-  expect(screen.getByText("Lab 3")).toBeInTheDocument();
-  expect(screen.queryByText("Write PS7")).not.toBeInTheDocument();
+  expect(screen.getByLabelText("Lab 3")).toBeInTheDocument();
+  // Every project is listed now, so Math 55's task belongs under Math 55 only.
+  expect(within(screen.getByRole("region", { name: "CS 61A" })).queryByLabelText("Write PS7")).not.toBeInTheDocument();
+  expect(within(screen.getByRole("region", { name: "Math 55" })).getByLabelText("Write PS7")).toBeInTheDocument();
 });
 
 test("Try again refetches the tasks, not only the projects", async () => {
@@ -475,7 +477,7 @@ test("Try again refetches the tasks, not only the projects", async () => {
     if (url === "/api/projects") return json({ projects: [project(MATH, "Math 55", true)] });
     if (url === "/api/google/changes") return json({ version: 0 });
     taskAttempt += 1;
-    if (taskAttempt === 1) throw new TypeError("Failed to fetch");
+    if (taskAttempt <= 2) throw new TypeError("Failed to fetch");
     return json(taskList([task("00000000-0000-4000-8000-000000000001", "Write PS7")]));
   });
   const user = userEvent.setup();
@@ -487,7 +489,7 @@ test("Try again refetches the tasks, not only the projects", async () => {
 
   // Selecting the same project again does not re-run the load effect, so a retry that
   // only reloaded projects would leave the list stuck on "Loading…" forever.
-  expect(await screen.findByText("Write PS7")).toBeInTheDocument();
+  expect(await screen.findByLabelText("Write PS7")).toBeInTheDocument();
   expect(screen.queryByText("Loading…")).not.toBeInTheDocument();
 });
 
@@ -574,7 +576,11 @@ test("the server defines Today and the board spans Monday through Sunday across 
   expect(await screen.findByRole("region", { name: "Monday, Oct 19, 2026" })).toBeInTheDocument();
   await user.click(weekNav("Previous week"));
   await board().findByRole("region", { name: "Monday, Oct 12, 2026" });
-  await user.click(weekNav("Back to this week"));
+  // This week is the current week here, so its button rests disabled until another week is shown.
+  expect(weekNav("This week")).toHaveAttribute("aria-disabled", "true");
+  await user.click(weekNav("Next week"));
+  await board().findByRole("region", { name: "Monday, Oct 19, 2026" });
+  await user.click(weekNav("This week"));
   expect(calls.filter((call) => call.url === "/api/planning")).toHaveLength(2);
   expect(addDays("2026-12-28", 6)).toBe("2027-01-03");
   expect(addDays("2027-01-04", -7)).toBe("2026-12-28");
@@ -831,7 +837,7 @@ test("retrying a failed Today navigation asks the service for current Today agai
   await screen.findByRole("region", { name: "Monday, Oct 12, 2026" });
   await user.click(weekNav("Next week"));
   await screen.findByRole("region", { name: "Monday, Oct 19, 2026" });
-  await user.click(weekNav("Back to this week"));
+  await user.click(weekNav("This week"));
   await screen.findByRole("alert");
   await user.click(board().getByRole("button", { name: "Retry weekly plan" }));
   expect(await board().findByRole("region", { name: "Monday, Oct 12, 2026" })).toBeInTheDocument();
@@ -955,8 +961,11 @@ test("failed reopening leaves the completed row and an actionable error", async 
   const checkbox = await screen.findByLabelText("Read notes");
   await user.click(checkbox);
   expect(await screen.findByText("Please retry saving.")).toBeInTheDocument();
-  expect(checkbox).toBeChecked();
-  await waitFor(() => expect(checkbox).toBeEnabled());
+  // The kit box is rebuilt to show the saved state, so look it up again; the error describes it.
+  const rebuilt = await screen.findByLabelText("Read notes");
+  await waitFor(() => expect(rebuilt).toBeChecked());
+  await waitFor(() => expect(rebuilt).toBeEnabled());
+  expect(rebuilt).toHaveAccessibleDescription("Please retry saving.");
 });
 
 
@@ -971,16 +980,16 @@ test("task creation opens on demand and retains separate drafts across projects"
   expect(screen.getByRole("textbox", { name: "Title" })).toHaveFocus();
   await user.type(screen.getByRole("textbox", { name: "Title" }), "Math draft");
   await user.click(screen.getByRole("button", { name: "Keep draft while this page is open" }));
-  await user.click(screen.getByRole("button", { name: "Computer science" }));
+  await user.click(screen.getByRole("heading", { name: "Computer science" }));
   await user.click(screen.getByRole("button", { name: "+ Add task" }));
   await user.type(screen.getByRole("textbox", { name: "Title" }), "CS draft");
   await user.click(screen.getByRole("button", { name: "Keep draft while this page is open" }));
-  await user.click(screen.getByRole("button", { name: "Math 55" }));
+  await user.click(screen.getByRole("heading", { name: "Math 55" }));
   await user.click(screen.getByRole("button", { name: "Continue task draft" }));
   expect(screen.getByRole("textbox", { name: "Title" })).toHaveValue("Math draft");
   await user.click(screen.getByRole("button", { name: "Cancel" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "+ Add task" })).toHaveFocus());
-  await user.click(screen.getByRole("button", { name: "Computer science" }));
+  await user.click(screen.getByRole("heading", { name: "Computer science" }));
   await user.click(screen.getByRole("button", { name: "Continue task draft" }));
   expect(screen.getByRole("textbox", { name: "Title" })).toHaveValue("CS draft");
 });
@@ -1188,7 +1197,7 @@ test("Add task on Today picks any project in the dialog without opening Projects
   const calls = fakeService([project(MATH, "Math 55", true), project(CS, "Computer science")], [task("1", "Problem set")]);
   const user = userEvent.setup();
   render(<App />);
-  await screen.findByRole("button", { name: "Math 55", hidden: true });
+  await screen.findByRole("heading", { name: "Math 55", hidden: true });
   await user.click(screen.getByRole("button", { name: "Add task" }));
   const dialog = screen.getByRole("dialog", { name: "New task" });
   expect(screen.queryByRole("region", { name: "Projects" })).not.toBeInTheDocument();
@@ -1206,7 +1215,7 @@ test("N and Ctrl+N on Today open the new task dialog for the current project", a
   fakeService([project(MATH, "Math 55", true), project(CS, "Computer science")], []);
   const user = userEvent.setup();
   render(<App />);
-  await screen.findByRole("button", { name: "Math 55", hidden: true });
+  await screen.findByRole("heading", { name: "Math 55", hidden: true });
   await user.keyboard("n");
   let dialog = await screen.findByRole("dialog", { name: "New task" });
   expect(within(dialog).getByRole("combobox", { name: "Project" })).toHaveValue(MATH);

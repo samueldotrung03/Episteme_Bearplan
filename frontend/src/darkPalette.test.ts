@@ -214,10 +214,10 @@ test("dark CSS no longer uses the previous cool or grey night values", () => {
   expect(DARK["--color-canvas"]).not.toBe("#000000");
 });
 
-test("charts keep DNA roles in dark: ink series, wood comparison, accent highlight", () => {
+test("charts keep DNA roles in dark: ink series, ink today highlight (as in the prototype), sepia goal", () => {
   expect(insights).toMatch(/\.ins-bar \{[\s\S]*var\(--color-ink\)/);
-  expect(insights).toMatch(/\.ins-bars li\.is-today \.ins-bar \{[\s\S]*var\(--color-accent\)/);
-  expect(insights).toMatch(/\.is-goal \{[^}]*var\(--color-sepia\)/);
+  expect(insights).toMatch(/\.ins-bars li\.is-today \.ins-bar \{[\s\S]*var\(--color-ink\)/);
+  expect(insights).toMatch(/\.ins-goal \{[^}]*var\(--color-sepia\)/);
 });
 
 test("the forest moon stays warm parchment and gold, not paper grey", () => {
