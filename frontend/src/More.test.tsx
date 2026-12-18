@@ -3,13 +3,13 @@ import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
 import { More } from "./More";
 
-test("More lists Stats, Assistant and Settings as links", () => {
+test("More lists Study, Stats, Assistant and Settings as links", () => {
   render(<More visible onNavigate={() => {}} />);
   const section = screen.getByRole("region", { name: "More" });
   expect(screen.getByRole("heading", { name: "More" })).toBeVisible();
   const links = within(section).getAllByRole("link");
   expect(links.map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
-    ["Stats", "#stats"], ["Assistant", "#assistant"], ["Settings", "#settings"],
+    ["Study", "#study"], ["Stats", "#stats"], ["Assistant", "#assistant"], ["Settings", "#settings"],
   ]);
 });
 

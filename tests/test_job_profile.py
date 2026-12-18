@@ -214,7 +214,6 @@ def test_profile_save_does_not_change_tasks(client, db):
 def test_schema_26_upgrade_preserves_rows_and_retries(tmp_path):
     db = Database(tmp_path / "upgrade.sqlite")
     migrations = load_migrations()
-    assert len(migrations) == 27
     assert migrations[26].version == 27
     migrate(db, migrations[:26])
     assert current_version(db) == 26
@@ -233,9 +232,10 @@ def test_schema_26_upgrade_preserves_rows_and_retries(tmp_path):
         assert not conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'applicant_profile'").fetchone()
         assert not conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'saved_answers'").fetchone()
         assert conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
-    migrate(db)
+    migrate(db, migrations[:27])
+    assert current_version(db) == 27
     reopened = open_database(db.path)
-    assert current_version(reopened) == 27
+    assert current_version(reopened) == len(migrations)
     with reopened.read() as conn:
         assert [tuple(row) for row in conn.execute("SELECT * FROM tasks ORDER BY id")] == before_tasks
         assert [tuple(row) for row in conn.execute("SELECT * FROM planned_items ORDER BY id")] == before_plans

@@ -1,5 +1,15 @@
 # BearPlans — completed work log
 
+## 2026-12-18 — Manual Study S1 implementation (review candidate)
+
+Local card authoring, due queue, explicit answer reveal, atomic FSRS review,
+archive/restore and retry recovery. On the assembled Linux candidate, typecheck
+and build passed; 452 frontend passed with one existing skip; 56 scoped
+backend/browser tests passed with no skips, including three real Chromium
+journeys. See the [S1 review](reviews/2026-12-18-study-s1-replay.md).
+This is code-scoped verification; G-20 remains unverified, as do the full
+release gate and native app. No owner gate is closed.
+
 ## 2026-12-15 — Swarm refinement to match the 5180 prototype (uncommitted)
 
 Five rounds of Sonnet 5.5 agents brought every screen closer to the prototype (frame, Plan, Projects, Track and Forest, Feed and Stats, Assistant and Settings); details and the kept live-only differences are in PROGRESS.md. Test changes: the design pins were updated, the timer test waits for the dialog's first glass draw (the user's choice), and the Forest popup wait now covers the vertical axis. `tools/check.py` on Dec 15: all 6 steps passed (frontend 413 / 1 skipped, backend 1,263 / 1 skipped, extension e2e 9); kit diff only LICENSE.

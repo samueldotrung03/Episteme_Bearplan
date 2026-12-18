@@ -27,8 +27,9 @@ from backend.domain.job_draft import DraftError
 from backend.domain.planning import PlacementConflict, PlacementOrderConflict, WeekConflict
 from backend.domain.rewards import RewardConfig, ShopConflict, ShopService
 from backend.domain.streaks import StreakDataError
+from backend.domain.study import StudyConflict, StudyNotFound, StudyService
 from backend.domain.timer import Clock, TimerConflict, TimerService
-from backend.routes import assistant, bcourses, connections, corrections, extension, forest, google, planning, profile, projects, shop, statistics, streaks, tasks, timer, weeks
+from backend.routes import assistant, bcourses, connections, corrections, extension, forest, google, planning, profile, projects, shop, statistics, streaks, study, tasks, timer, weeks
 from backend.storage.db import Database, StorageError
 
 LOCAL_HOSTNAMES = frozenset({"127.0.0.1", "localhost", "[::1]"})
@@ -101,6 +102,13 @@ class LocalOnlyMiddleware:
                 return
             await self.app(scope, receive, send)
             return
+        # A browser GET from a different localhost port may omit Origin. Its
+        # Fetch Metadata still says same-site rather than same-origin.
+        if path.startswith("/api/study/") and (
+            _cross_origin(headers, host) or headers.get("sec-fetch-site") == "same-site"
+        ):
+            await _reject(scope, receive, send, 403, "cross_origin", "Study data stays in this app.")
+            return
         if scope["method"] not in SAFE_METHODS:
             if _cross_origin(headers, host):
                 await _reject(scope, receive, send, 403, "cross_origin", "Cross-origin changes are not allowed.")
@@ -131,7 +139,7 @@ class LocalOnlyMiddleware:
 
 
 def _sized_path(path: str) -> bool:
-    return path in {"/api/profile", "/api/answers"} or path.startswith("/api/answers/")
+    return path in {"/api/profile", "/api/answers"} or path.startswith(("/api/answers/", "/api/study/"))
 
 
 async def _reject(scope: Scope, receive: Receive, send: Send, status: int, code: str, message: str) -> None:
@@ -184,6 +192,7 @@ def create_app(
     app.state.db = db
     app.state.timer = countdown
     app.state.shop = ShopService(db, config)
+    app.state.study = StudyService(db)
     app.state.assistant = AssistantService(db, assistant_provider or OllamaProvider(), countdown)
     app.state.bcourses_client = bcourses_client  # None: the real client, token from the secrets file
     app.state.bcourses_token_checker = None  # None: check a pasted token with one read-only bCourses request
@@ -197,6 +206,9 @@ def create_app(
         # Any saved change may affect Google Tasks; sync shortly after (debounced).
         response = await call_next(request)
         path = request.url.path
+        if path.startswith("/api/study/"):
+            response.headers["Cache-Control"] = "no-store"
+            return response
         if (request.method not in SAFE_METHODS and response.status_code < 400
                 and path.startswith("/api/") and not path.startswith("/api/google")
                 and not path.startswith("/api/extension") and not path.startswith("/api/answers")
@@ -258,6 +270,17 @@ def create_app(
             {"error": {"code": "placement_order_conflict", "field": exc.field, "message": exc.message}},
             status_code=409,
         )
+
+    @app.exception_handler(StudyConflict)
+    async def study_conflict(_: Request, exc: StudyConflict) -> JSONResponse:
+        return JSONResponse(
+            {"error": {"code": "study_conflict", "field": exc.field, "message": exc.message}},
+            status_code=409,
+        )
+
+    @app.exception_handler(StudyNotFound)
+    async def study_not_found(_: Request, exc: StudyNotFound) -> JSONResponse:
+        return JSONResponse({"error": {"code": "not_found", "message": str(exc)}}, status_code=404)
 
     @app.exception_handler(StreakDataError)
     async def streak_data_error(_: Request, exc: StreakDataError) -> JSONResponse:
@@ -341,6 +364,7 @@ def create_app(
     app.include_router(forest.router)
     app.include_router(shop.router)
     app.include_router(streaks.router)
+    app.include_router(study.router)
     app.include_router(statistics.router)
     app.include_router(corrections.router)
     app.include_router(assistant.router)

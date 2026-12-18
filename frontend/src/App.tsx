@@ -27,16 +27,17 @@ import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassTabs } from "
 import { GLASS_ACCENT, GLASS_ACCENT_PALE, GLASS_HIGHLIGHT, GLASS_SURFACE } from "./glassTheme";
 import { NavigationTrack } from "./NavigationTrack";
 import { More } from "./More";
+import { Study } from "./Study";
 
 const NAV_DESTINATIONS = [
   { id: "feed", label: "Feed" }, { id: "plan", label: "Plan" }, { id: "track", label: "Track" },
-  { id: "projects", label: "Projects" }, { id: "stats", label: "Stats" }, { id: "assistant", label: "Assistant" },
+  { id: "projects", label: "Projects" }, { id: "study", label: "Study" }, { id: "stats", label: "Stats" }, { id: "assistant", label: "Assistant" },
   { id: "more", label: "More" },
 ] as const;
 // On a phone the bar holds Feed, Plan, Track, Projects and More; wide screens hide More and show the rest.
 const PHONE_ONLY = "more";
-const WIDE_ONLY = ["stats", "assistant"];
-const MORE_SCREENS = ["more", "stats", "assistant", "settings", "bcourses"];
+const WIDE_ONLY = ["study", "stats", "assistant"];
+const MORE_SCREENS = ["more", "study", "stats", "assistant", "settings", "bcourses"];
 const PLAN_VIEW_OPTIONS = [{ value: "today", label: "Today" }, { value: "week", label: "Week" }] as const;
 
 const planDateLabel = new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });
@@ -69,6 +70,7 @@ function readScreen() {
     case "#track": return "track";
     case "#projects": return "projects";
     case "#stats": return "stats";
+    case "#study": return "study";
     case "#more": return "more";
     case "#bcourses": return "bcourses";
     default: return "feed";
@@ -545,6 +547,7 @@ export default function App() {
         onBackToToday={() => { if (window.location.hash !== "#plan") window.location.hash = "plan"; setScreen("plan"); showBoard("today"); }} />
       <More visible={screen === "more"} onNavigate={(event, hash) => hash === "#settings" ? openSettings(event) : followNav(event, hash)} />
       <Statistics visible={screen === "stats"} />
+      <Study visible={screen === "study"} />
       <Assistant visible={screen === "assistant"} projectId={selectedId} projectName={selected?.name ?? null} date={planning.plan?.week_start} onOpenSettings={openSettings}
         onChanged={() => { if (selectedId) void refreshTasks(selectedId); void refreshAllTasks(selectedId); void planning.refresh(); void timer.refresh(); }} />
 

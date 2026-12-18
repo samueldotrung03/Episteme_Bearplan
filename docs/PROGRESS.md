@@ -4,6 +4,19 @@ Updated December 15, 2026. Read [AGENTS.md](../AGENTS.md) before resuming.
 Finished work and evidence are in [COMPLETED.md](COMPLETED.md); this file is the
 single current handoff.
 
+## Manual Study S1 authorization (Dec 18, review only)
+
+After hearing the six waiting owner checks, the user chose on December 18,
+2026 at 9:34 a.m. Pacific: **“Override for manual study cards and spaced
+review only”**. This covers S1 on disposable test data and a review branch.
+It does not cover later features, native installation, provider/account
+activation, real records, or release approval. Existing deferred checks
+remain unverified and are due at integrated evaluation. The assembled
+implementation passed scoped Linux and Chromium tests; see the [S1
+review](reviews/2026-12-18-study-s1-replay.md). Owner acceptance
+[G-20](GATES.md#study-s1-owner-acceptance) is deferred and unverified.
+Rollback to the prior build requires a verified pre-upgrade backup.
+
 ## Integrated build intake (Dec 18, 2026)
 
 **In progress; no new slice has passed at this checkpoint.** Review baseline:

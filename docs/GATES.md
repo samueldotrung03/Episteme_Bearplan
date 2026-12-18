@@ -83,6 +83,18 @@ stay in the evaluation checklist as before.
 | G-05 | End-of-week carryover, the Stats "Missed" count and the Assistant carryover command work in the app on real data | User | Run End Week once in the app, check the carried tasks and the Missed count, try the Assistant carryover command and Undo; about 15 minutes. Can be done during the trial | Carryover in the alpha | [Carryover review](reviews/2026-11-01-end-week-carryover.md); prototype walkthrough only in [UX-R23](reviews/2026-11-02-ux-r23-walkthrough.md) | Nov 1  Deferred to integrated evaluation; unverified, Dec 18, 2026. See [decision](#december-18-build-only-deferral) |
 | G-06 | Assistant daily writes beyond the scenarios already tried (create, Apply/Undo, completion) | User, then Agent | **Partly tried Nov 11: not passed.** Six requests, four defects (A-01–A-05 below). The agent fixes A-01–A-05 with tests; the user then retries the [six requests](reviews/2026-11-11-assistant-user-testing.md#results) plus edit and finish, with Apply and Undo; about 20 minutes | Assistant writes in the alpha | [Actions review](reviews/2026-11-01-assistant-actions.md); [Nov 11 walkthrough](COMPLETED.md#november-11-2026--assistant-create--apply--undo-walkthrough); [Nov 11 user testing](reviews/2026-11-11-assistant-user-testing.md) | Nov 1  Deferred to integrated evaluation; unverified, Dec 18, 2026. See [decision](#december-18-build-only-deferral) |
 
+
+### Study S1 owner acceptance
+
+Deferred and unverified until the integrated owner review. This is separate
+from the six earlier checks and does not pass or defer any automated release
+requirement.
+
+| ID | What must be checked | Owner | What to do, roughly how long | Original blocks at evaluation | Evidence | Opened | User decision |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| G-20 | Accept manual cards and spaced review | User | In a disposable review profile, confirm a pre-upgrade backup for any upgrade test. Create a card, reveal and rate it, archive and restore it, then restart and verify the saved review and unchanged existing tasks. About 15 minutes | Study acceptance for release; not the core trial | [S1 review](reviews/2026-12-18-study-s1-replay.md) | Dec 18 | Deferred to the integrated owner evaluation, unverified; no installation or release authorized |
+
+
 ## Gates that can wait
 
 Not blocking the trial or the alpha, and not counted in the limit. **User decision,

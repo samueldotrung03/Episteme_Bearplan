@@ -5,6 +5,7 @@ description = "Local laptop planner with task-linked countdowns."
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.115",
+    "fsrs==6.3.4",
     "uvicorn>=0.30",
     "httpx2>=2.13,<2.14",
     "tzdata>=2026.1; sys_platform == 'win32'",
