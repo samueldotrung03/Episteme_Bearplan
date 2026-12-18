@@ -203,7 +203,9 @@ def create_app(
 
     @app.middleware("http")
     async def sync_google_after_changes(request: Request, call_next):
-        # Any saved change may affect Google Tasks; sync shortly after (debounced).
+        # Saved changes may affect Google Tasks; sync shortly after (debounced).
+        # Chat is POST for its prompt, but only reads or prepares a proposal.
+        # It must not wake external sync before explicit Apply (or Undo).
         response = await call_next(request)
         path = request.url.path
         if path.startswith("/api/study/"):
@@ -212,7 +214,8 @@ def create_app(
         if (request.method not in SAFE_METHODS and response.status_code < 400
                 and path.startswith("/api/") and not path.startswith("/api/google")
                 and not path.startswith("/api/extension") and not path.startswith("/api/answers")
-                and path != "/api/profile"):
+                and path != "/api/profile"
+                and _request_path(request.scope) != "/api/assistant/chat"):
             google_sync.nudge()
         return response
 
