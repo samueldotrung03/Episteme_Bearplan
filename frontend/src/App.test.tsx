@@ -511,8 +511,7 @@ test("removal needs an explicit action and restores parent completion control", 
   const user = userEvent.setup();
   render(<App />);
   fireEvent.click(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "Projects" }));
-  await screen.findByText("Done");
-  await user.click(screen.getByLabelText("Done"));
+  await user.click(await screen.findByRole("checkbox", { name: "Done" }));
   await waitFor(() => expect(screen.getByLabelText("Done")).not.toBeChecked());
   await user.click(screen.getAllByRole("button", { name: /^Edit$/ })[1]);
   await user.click(screen.getByRole("button", { name: "Remove subtask" }));

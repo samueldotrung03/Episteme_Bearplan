@@ -1,0 +1,184 @@
+const assert = require("node:assert/strict");
+const { EventEmitter } = require("node:events");
+const fs = require("node:fs");
+const path = require("node:path");
+const { PassThrough } = require("node:stream");
+const test = require("node:test");
+const vm = require("node:vm");
+
+const tick = () => new Promise(setImmediate);
+const READY = "  open:   http://127.0.0.1:8765/  (Ctrl+C to stop)\n";
+
+async function boot({ pendingDialog = false } = {}) {
+  const source = fs.readFileSync(path.join(__dirname, "main.cjs"), "utf8");
+  const app = new EventEmitter();
+  const urls = [], dialogs = [], launchers = [], windows = [], signals = [], timers = [];
+  let resolveDialog;
+  let quitCompleted = 0;
+  class Window extends EventEmitter {
+    webContents = Object.assign(new EventEmitter(), { setWindowOpenHandler() {} });
+    constructor() { super(); windows.push(this); }
+    async loadURL(url) { urls.push(url); }
+  }
+  app.requestSingleInstanceLock = () => true;
+  app.setName = () => {};
+  app.whenReady = () => Promise.resolve();
+  app.getPath = () => "/disposable";
+  app.quit = () => {
+    const event = { prevented: false, preventDefault() { this.prevented = true; } };
+    app.emit("before-quit", event);
+    if (!event.prevented) quitCompleted++;
+  };
+  const spawn = () => {
+    const launcher = new EventEmitter();
+    launcher.stdout = new PassThrough();
+    launcher.stderr = new PassThrough();
+    launcher.exitCode = null;
+    launcher.killed = false;
+    launcher.kill = (signal) => { signals.push(signal); launcher.killed = true; return true; };
+    launchers.push(launcher);
+    return launcher;
+  };
+  vm.runInNewContext(source, {
+    __dirname, process,
+    setTimeout(callback, delay) { timers.push({ callback, delay }); return { unref() {} }; },
+    require: (name) => ({
+      electron: { app, BrowserWindow: Window, dialog: {
+        showMessageBox(_, options) {
+          dialogs.push(options);
+          return pendingDialog
+            ? new Promise((resolve) => { resolveDialog = resolve; })
+            : Promise.resolve({ response: 1 });
+        },
+      } },
+      "node:fs": { readFileSync() { throw new Error("no config"); }, appendFile() {}, mkdirSync() {}, appendFileSync() {} },
+      "node:child_process": { spawn },
+    })[name] || require(name),
+  });
+  await tick();
+  return {
+    launcher: launchers[0], app, urls, dialogs, launchers, windows, signals, timers,
+    resolveDialog: (response) => resolveDialog({ response }),
+    get quitCompleted() { return quitCompleted; },
+  };
+}
+
+async function close(launcher, code = 0) {
+  launcher.exitCode = code;
+  launcher.emit("exit", code, null);
+  launcher.stdout.end();
+  launcher.stderr.end();
+  await tick();
+  launcher.emit("close", code, null);
+  await tick();
+}
+
+test("split readiness on stdout loads the actual local service; stderr is not a signal", async () => {
+  const { launcher, urls } = await boot();
+  launcher.stderr.write("  open:   http://127.0.0.1:1234/  (Ctrl+C to stop)\n");
+  launcher.stdout.write("  open:   http://127.");
+  assert.equal(urls.length, 1);
+  launcher.stdout.write("0.0.1:8765/  (Ctrl+C to stop)\n");
+  assert.equal(urls[1], "http://127.0.0.1:8765/");
+  launcher.stdout.end();
+  launcher.stderr.end();
+});
+
+test("waits for stdout after exit while joining an existing service", async () => {
+  const { launcher, urls, dialogs } = await boot();
+  launcher.stdout.write("BearPlans is already running for /tmp/example at ");
+  launcher.exitCode = 0;
+  launcher.emit("exit", 0, null);
+  launcher.stdout.end("http://127.0.0.1:8765/ with this build.\n");
+  launcher.stderr.end();
+  await tick();
+  launcher.emit("close", 0, null);
+  assert.equal(urls[1], "http://127.0.0.1:8765/");
+  assert.equal(dialogs.length, 0);
+});
+
+test("failed spawn produces one actionable dialog", async () => {
+  const { launcher, dialogs } = await boot();
+  launcher.emit("error", new Error("ENOENT"));
+  await close(launcher, -2);
+  assert.equal(dialogs.length, 1);
+  assert.match(dialogs[0].detail, /Could not run python3.*ENOENT/);
+});
+
+test("owned service receives SIGTERM and quit waits for stream closure", async () => {
+  const state = await boot();
+  state.launcher.stdout.write(READY);
+  state.app.quit();
+  assert.deepEqual(state.signals, ["SIGTERM"]);
+  assert.equal(state.quitCompleted, 0);
+  state.launcher.exitCode = 0;
+  state.launcher.emit("exit", 0, null);
+  assert.equal(state.quitCompleted, 0);
+  state.launcher.stdout.end();
+  state.launcher.stderr.end();
+  await tick();
+  state.launcher.emit("close", 0, null);
+  assert.equal(state.quitCompleted, 1);
+  assert.equal(state.dialogs.length, 0);
+  state.timers[0].callback();
+  assert.equal(state.quitCompleted, 1);
+});
+
+test("joining an existing service never sends it a shutdown signal", async () => {
+  const state = await boot();
+  state.launcher.stdout.write("BearPlans is already running for /tmp/example at http://127.0.0.1:8765/ with this build.\n");
+  state.app.quit();
+  assert.equal(state.quitCompleted, 1);
+  assert.deepEqual(state.signals, []);
+  await close(state.launcher);
+  assert.equal(state.dialogs.length, 0);
+});
+
+test("grace timeout leaves a slow service running rather than force-killing writes", async () => {
+  const state = await boot();
+  state.launcher.stdout.write(READY);
+  state.app.quit();
+  assert.equal(state.timers[0].delay, 20000);
+  state.timers[0].callback();
+  assert.equal(state.quitCompleted, 1);
+  assert.deepEqual(state.signals, ["SIGTERM"]);
+  await close(state.launcher);
+  assert.equal(state.dialogs.length, 0);
+});
+
+test("Try Again from a pending failure dialog cannot restart after quit", async () => {
+  const state = await boot({ pendingDialog: true });
+  await close(state.launcher, 1);
+  assert.equal(state.dialogs.length, 1);
+  state.app.quit();
+  assert.equal(state.quitCompleted, 1);
+  const urlsBefore = state.urls.slice();
+  state.resolveDialog(0);
+  await tick();
+  assert.equal(state.launchers.length, 1);
+  assert.deepEqual(state.urls, urlsBefore);
+});
+
+test("late readiness during shutdown cannot reload or reopen a window", async () => {
+  const state = await boot();
+  state.app.quit();
+  state.windows[0].emit("closed");
+  const urlsBefore = state.urls.slice();
+  state.launcher.stdout.write(READY);
+  assert.equal(state.windows.length, 1);
+  assert.deepEqual(state.urls, urlsBefore);
+  await close(state.launcher);
+  assert.equal(state.dialogs.length, 0);
+});
+
+test("Try Again still starts one new launcher when not quitting", async () => {
+  const state = await boot({ pendingDialog: true });
+  await close(state.launcher, 1);
+  state.resolveDialog(0);
+  await tick();
+  assert.equal(state.launchers.length, 2);
+  state.launchers[1].stdout.write(READY);
+  assert.equal(state.urls.at(-1), "http://127.0.0.1:8765/");
+  state.launchers[1].stdout.end();
+  state.launchers[1].stderr.end();
+});

@@ -8,6 +8,9 @@ export function explainFailure(
   if (kind === "timeout" || status === 504 || code === "ai_timeout") {
     return "The draft took too long and was stopped. Try again, or write this answer yourself.";
   }
+  if (code === "ai_incomplete") {
+    return "The local model did not finish the draft. Try a shorter instruction, or write this answer yourself.";
+  }
   if (status === 503 || code === "ai_unavailable") {
     return "Local AI is unavailable. Start Ollama with qwen3 on this Mac, then draft again.";
   }

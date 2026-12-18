@@ -286,6 +286,10 @@ async def _model_names(provider: Any) -> list[str]:
 def _translate(exc: AssistantError) -> DraftError:
     if exc.status == 504 or exc.code == "assistant_timeout":
         return DraftError("ai_timeout", "The local model took longer than 90 seconds. Nothing was saved.", 504)
+    if exc.code == "ollama_incomplete":
+        return DraftError(
+            "ai_incomplete", "The local model did not finish the draft. Try a shorter instruction. Nothing was saved.", 502,
+        )
     return DraftError(
         "ai_unavailable",
         "The local model is unavailable. Open Ollama and try again. Nothing was saved.",

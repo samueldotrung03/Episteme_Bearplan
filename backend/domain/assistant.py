@@ -263,6 +263,7 @@ class AssistantService:
         today, zone = application_today(now)
         names, focus = SPECIALISTS.get(topic, ((), ""))
         tools = [tool for tool in tool_schemas() if not names or tool["function"]["name"] in names]
+        allowed_names = tuple(tool["function"]["name"] for tool in tools)
         messages = [{"role": "system", "content": SYSTEM + (f"\n{focus}" if focus else "") +
                      f"\nService Today: {today}. Timezone: {zone}.\nUntrusted selected context: {json.dumps(context)}"},
                     {"role": "user", "content": prompt}]
@@ -294,12 +295,17 @@ class AssistantService:
             for call in validated:
                 fn = call["function"]
                 calls_used += 1
+                # Advertised tool schemas guide the model; enforce the same scope in code.
+                if fn["name"] not in allowed_names:
+                    messages.append({"role": "tool", "tool_name": fn["name"],
+                                     "content": json.dumps({"error": _lookup_hint(fn["name"], allowed_names)})})
+                    continue
                 try:
                     data = await asyncio.to_thread(read_tool, self.db, fn["name"], fn["arguments"], now=now)
                 except InvalidInput as exc:
                     data = {"error": f"{exc.message} Nothing was changed. Correct the lookup or explain the limitation."}
                 except (ValidationError, ValueError):
-                    data = {"error": _lookup_hint(fn["name"])}
+                    data = {"error": _lookup_hint(fn["name"], allowed_names)}
                 else:
                     if len(json.dumps(data).encode()) > 24000:
                         raise AssistantError("assistant_limit", "The lookup was too large. Ask about fewer records.", 422)
@@ -317,12 +323,16 @@ def _with_ignored(reply, ignored: list[str]):
     return wrapped
 
 
-def _lookup_hint(name: str) -> str:
-    """Tell the model exactly what the tool accepts, so it can correct a call."""
-    if name not in TOOL_MODELS:
-        return f"Unknown tool. Available lookups: {', '.join(TOOL_MODELS)}. Nothing was changed."
+def _lookup_hint(name: str, allowed_names: tuple[str, ...]) -> str:
+    """Describe only the lookups enabled for this turn."""
+    if name not in allowed_names:
+        return f"Tool unavailable. Available lookups: {', '.join(allowed_names)}. Nothing was changed."
     fields = ", ".join(TOOL_MODELS[name][0].model_fields) or "no arguments"
-    hint = {"search_tasks": " To list subtasks or top-level tasks without a search word, use list_tasks instead.",
-            "get_task": " To find a task by its title, use search_tasks first to get its ID.",
-            "list_tasks": " To find tasks by words in the title or notes, use search_tasks (it also accepts status)."}.get(name, "")
+    alternate, hint = {
+        "search_tasks": ("list_tasks", " To list subtasks or top-level tasks without a search word, use list_tasks instead."),
+        "get_task": ("search_tasks", " To find a task by its title, use search_tasks first to get its ID."),
+        "list_tasks": ("search_tasks", " To find tasks by words in the title or notes, use search_tasks (it also accepts status)."),
+    }.get(name, (None, ""))
+    if alternate not in allowed_names:
+        hint = ""
     return f"Invalid arguments for {name}. It accepts only: {fields}.{hint} Nothing was changed. Correct the lookup."

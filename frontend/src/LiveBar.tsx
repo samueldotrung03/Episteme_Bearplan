@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { GlassButton } from "@/components/liquid-glass";
 import { formatRemaining, type Countdown } from "./Countdown";
 import { GLASS_ACCENT } from "./glassTheme";
+import { prefersReducedMotion } from "./motionPreference";
 
 /**
  * The live focus bar from the Atelier prototype, wired to the real countdown. While a session
@@ -37,7 +38,7 @@ function LiveBar({ view, busy, leaving = false, onLeft, onPause, onResume, onOpe
     const node = bar.current;
     if (!leaving || !node) return;
     const done = () => onLeft?.();
-    if (!node.animate || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+    if (!node.animate || prefersReducedMotion()) {
       const fade = node.animate?.([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: "forwards" });
       if (fade) fade.onfinish = done;
       else done();

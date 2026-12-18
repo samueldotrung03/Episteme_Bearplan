@@ -82,8 +82,8 @@ class OllamaProvider:
         }
         result = await self._json("POST", "/api/chat", payload, timeout=timeout)
         message = result.get("message")
-        if not isinstance(message, dict):
-            raise AssistantError("ollama_response", "Ollama returned an incomplete answer.")
+        if result.get("done") is not True or result.get("done_reason") == "length" or not isinstance(message, dict):
+            raise AssistantError("ollama_incomplete", "Ollama did not finish the draft. Try a shorter instruction.", 502)
         content = message.get("content")
         if not isinstance(content, str) or not content.strip():
             raise AssistantError("ollama_response", "Ollama returned an empty answer.")

@@ -12,6 +12,7 @@ const { app, BrowserWindow, dialog, shell } = require("electron");
 const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
+const { createInterface } = require("node:readline");
 
 const STOP_GRACE_MS = 20000;
 const OUTPUT_LINES = 40;
@@ -45,17 +46,15 @@ const output = [];
 
 const logFile = () => path.join(app.getPath("logs"), "launcher.log");
 
-function remember(chunk) {
-  const text = chunk.toString();
-  fs.appendFile(logFile(), text, () => undefined);
-  for (const line of text.split(/\r?\n/)) {
-    if (!line.trim()) continue;
-    output.push(line);
-    if (output.length > OUTPUT_LINES) output.shift();
-    const ready = line.match(/open:\s+(http:\/\/(?:127\.0\.0\.1|localhost):\d+\/)/);
-    const joined = line.match(/already running for .* at (http:\/\/(?:127\.0\.0\.1|localhost):\d+\/) with this build/);
-    if (ready || joined) showApp((ready || joined)[1], Boolean(ready));
-  }
+function remember(line, mayAnnounce) {
+  fs.appendFile(logFile(), `${line}\n`, () => undefined);
+  if (!line.trim()) return;
+  output.push(line);
+  if (output.length > OUTPUT_LINES) output.shift();
+  if (!mayAnnounce) return;
+  const ready = line.match(/^\s*open:\s+(http:\/\/(?:127\.0\.0\.1|localhost):\d+\/)\s+\(Ctrl\+C to stop\)$/);
+  const joined = line.match(/^BearPlans is already running for .* at (http:\/\/(?:127\.0\.0\.1|localhost):\d+\/) with this build\.$/);
+  if (ready || joined) showApp((ready || joined)[1], Boolean(ready));
 }
 
 function page(title, detail) {
@@ -102,7 +101,7 @@ function createWindow() {
 }
 
 function showApp(url, started) {
-  if (serviceUrl) return;
+  if (quitting || serviceUrl) return;
   serviceUrl = url;
   ownsService = started;
   if (!win) createWindow();
@@ -110,6 +109,7 @@ function showApp(url, started) {
 }
 
 function startService() {
+  if (quitting) return;
   output.length = 0;
   serviceUrl = null;
   const args = ["launch.py", "--no-browser"];
@@ -118,14 +118,23 @@ function startService() {
     env: { ...process.env, PATH: searchPath, PYTHONUNBUFFERED: "1" },
     stdio: ["ignore", "pipe", "pipe"],
   });
-  service.stdout.on("data", remember);
-  service.stderr.on("data", remember);
-  service.on("error", (error) => failed(`Could not run python3 in ${root}: ${error.message}`));
-  service.on("exit", (code, signal) => {
+  const launcher = service;
+  // A pipe chunk is not a line; the URL can land in multiple chunks. Only
+  // stdout announces readiness, and close runs after both pipes are drained.
+  for (const [stream, mayAnnounce] of [[launcher.stdout, true], [launcher.stderr, false]]) {
+    createInterface({ input: stream, crlfDelay: Infinity })
+      .on("line", (line) => { if (service === launcher) remember(line, mayAnnounce); });
+  }
+  let startupError = null;
+  launcher.on("error", (error) => { startupError = error; });
+  launcher.on("close", (code, signal) => {
+    if (service !== launcher) return;
     service = null;
     if (quitting) return app.quit();
     if (serviceUrl && !ownsService) return; // joined another instance; its launcher exits at once
-    failed(`The BearPlans service stopped (${signal || `exit ${code}`}).`);
+    failed(startupError
+      ? `Could not run python3 in ${root}: ${startupError.message}`
+      : `The BearPlans service stopped (${signal || `exit ${code}`}).`);
   });
 }
 
@@ -141,6 +150,7 @@ async function failed(reason) {
     defaultId: 0,
     cancelId: 1,
   });
+  if (quitting) return; // The dialog may settle after the user has already quit.
   if (response === 0) {
     if (win) void win.loadURL(page("Starting BearPlans…", "Trying again."));
     startService();

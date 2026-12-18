@@ -29,10 +29,17 @@ export function saveGlassMotion(choice: GlassMotion): void {
   }
 }
 
-/** True when the device asks for reduced motion, read before any override. */
-export const systemReducesMotion: boolean =
-  typeof window !== "undefined" && typeof window.matchMedia === "function"
-  && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+// Capture the real query before installing the glass-only override. MediaQueryList
+// stays live, so non-glass effects see OS preference changes without a reload.
+const systemMotionQuery = typeof window !== "undefined" && typeof window.matchMedia === "function"
+  ? window.matchMedia("(prefers-reduced-motion: reduce)")
+  : undefined;
+
+export function prefersReducedMotion(): boolean {
+  return systemMotionQuery?.matches ?? false;
+}
+
+export const systemReducesMotion = prefersReducedMotion();
 
 function noPreference(media: string): MediaQueryList {
   const target = new EventTarget();
