@@ -4,6 +4,23 @@ Updated December 15, 2026. Read [AGENTS.md](../AGENTS.md) before resuming.
 Finished work and evidence are in [COMPLETED.md](COMPLETED.md); this file is the
 single current handoff.
 
+## Integrated build intake (Dec 18, 2026)
+
+**In progress; no new slice has passed at this checkpoint.** Review baseline:
+`bf1efa1f6f404daf1840b1df0ffd514d58108c31`, tree
+`0254290bb38bd57160b4165492321c44f32dbf38`.
+
+After being told six owner checks were waiting, the user said on December 18:
+> you can tell the team to go ahead, test and work on all the features, they don't need me until everything are built so I can check and evaluate the app.
+
+G-14/G-16/G-18 and G-04/G-05/G-06 are [deferred, not passed](GATES.md#december-18-build-only-deferral)
+during this build, and all six are due again at integrated evaluation.
+The build intake is S1 manual cards, Phase 0/1 read-only local CLI
+(status/tasks), and a synthetic Phase C source proof. Each lane retains
+its own review record; see the [intake checklist](reviews/2026-12-18-integrated-build-checkpoint.md).
+No native install, merge to main, live provider consent, account access or
+new release has been verified. Automated acceptance requirements remain.
+
 ## Rewards display and focus activity (Dec 18, review candidate)
 
 Six user-owned trial/alpha gates remained open (G-14, G-16, G-18, G-04, G-05,
@@ -15,8 +32,8 @@ Settings → Appearance now offers Hide rewards. Focus activity counts days with
 confirmed focus without requiring consecutive days. The preference changes
 presentation only; it does not change the existing streak, ledger, timer, or
 forest data. See the [review](reviews/2026-12-18-rewards-display.md).
-The optional display check remains open as G-19. The six existing trial/alpha
-checks are unchanged.
+The optional display check remains open as G-19. At this earlier checkpoint, the six existing trial/alpha checks were
+unchanged; their later build-only deferral is recorded above.
 
 ## Design rules (Apple HIG) and the user's notes (Dec 15, branch `design-rules`, in progress)
 
