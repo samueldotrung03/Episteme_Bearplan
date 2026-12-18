@@ -18,7 +18,7 @@
   position: static;
   z-index: auto;
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr);
   align-items: center;
   gap: 16px;
   min-height: 0;
@@ -36,8 +36,8 @@
 .page-head .app-brand-mark { display: none; }
 /* The nav landmark spans the middle and right columns on a subgrid: sections centred on the
    whole bar, the gear at the end. (display: contents would drop the landmark's role.) */
-.page-head .main-navigation { grid-column: 2 / 4; display: grid; grid-template-columns: subgrid; align-items: center; gap: 16px; }
-.page-head .main-navigation-track { justify-self: center; }
+.page-head .main-navigation { grid-column: 2 / 4; display: grid; grid-template-columns: subgrid; align-items: center; gap: 16px; min-width: 0; }
+.page-head .main-navigation-track { justify-self: center; min-width: 0; max-width: 100%; }
 .page-head .main-navigation .settings-entry { justify-self: end; margin-left: 0; }
 .page-head .main-navigation-tab { min-width: 0; padding: 0 14px; color: var(--color-ink-muted); }
 .page-head .main-navigation-tab:hover, .page-head .main-navigation-tab[aria-current="page"] { color: var(--color-ink); }
@@ -178,3 +178,14 @@
     margin-inline: calc(50% - min(calc(50vw - 32px), 840px));
   }
 }
+
+/* Large text must not shrink navigation labels into each other. The destinations
+   keep their natural width; a constrained bar scrolls normally, including when
+   keyboard focus reaches a destination beyond its visible edge. */
+.page-head .main-navigation-track[data-overflowing] {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  touch-action: pan-x pan-y;
+}
+.page-head .main-navigation-tab { flex: 0 0 auto; white-space: nowrap; }

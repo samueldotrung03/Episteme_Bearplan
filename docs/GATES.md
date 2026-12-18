@@ -96,6 +96,7 @@ light and dark, wide (1440) and narrow (640).
 | Dark palette and gilt accent | Dec 7 | Appearance Dark: night canvas, gilt Run/Start/progress/links/radios/focus (`#f5c451`), dark ink on those buttons. Feed wood rows stay brown and distinct from gilt and from muted text. Selected nav and chips stay cream, not gilt. Light accent stays green `#2f6b4f`, and the Light radio is that green rather than the browser's blue. About 10 minutes | [Palette](reviews/2026-12-05-dark-palette-from-logo.md); [combine](reviews/2026-12-07-combine-dec5-gilt.md) |
 | Atelier look (phases 1–5) | Dec 11 | Light and Dark on every destination: daylight canvas with a quiet sky and slow clouds (they stop under Reduce Motion), Inter, 40 px page titles (30 px at 640), lapis only on the forward action (Start, Next) with white text, lapis links, sepia wood rows, transparent gray panels in Dark whose glass controls stay dark. Forest pines stay green. The Assistant's chat search shows no blue disc; its Clear droplet appears only with text. Supersedes the gilt check above; 15 minutes | [Plan](plans/2026-12-11-atelier-live-app.md), [comparison](reviews/2026-12-11-prototype-comparison.md) |
 | Prototype frame (slice 1) | Dec 11 | Every destination at 1280 and 390, light and dark: brand left, sections centred, gear right; on phones the sections sit at the bottom and nothing hides behind them. Start a session, go to Plan: the live bar shows the task and time; Pause and Resume work from it; Open Track opens Track, where the bar is hidden. Let a session end away from Track: the bar draws in, pops and celebrates (a fade with Reduce Motion); 10 minutes | [Plan](plans/2026-12-11-prototype-becomes-app.md) |
+| Atelier accessibility | Dec 18 | In light and dark, turn on Reduce Transparency and check the app bar, More, Track, Forest and task entry. Enlarge text and use the keyboard to reach both ends of navigation. About 10 minutes. | [Scoped review](reviews/2026-12-18-atelier-accessibility.md) |
 
 ## Found in the same lists but not gates
 
@@ -107,7 +108,7 @@ Recorded so nothing is lost; they are tracked elsewhere.
   planned-week Done and within-day ordering. Product work, not checks.
 - **Documentation map** (frontend/backend/shared-tests ownership): RF-07.
 - **Housekeeping**: Codex's project registration still names the old nested
-  folder; the user reopens `/Users/hiberkeley/Desktop/Projects/Episteme_Bearplan`.
+  folder; the user reopens `~/Desktop/Projects/Episteme_Bearplan`.
 
 ## How to update this file
 

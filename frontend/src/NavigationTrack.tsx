@@ -1,13 +1,16 @@
 import { useLayoutEffect, useRef, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { GlassLayer } from "./components/liquid-glass/glass-layer";
+import { OPAQUE_GLASS, useReducedTransparency } from "./materialPreference";
 
 const optics = {
   reflection: 0.12, mirror: 0, caustic: 0, fresnel: 0.35,
   rim: 0.75, rimWidth: 0.65, refraction: 0.22, clearBlur: 0,
   clearBlurEdge: 0.35, inner: 0.2, shadow: 0.18, cursorLight: false,
 };
+const opaqueOptics = { ...optics, ...OPAQUE_GLASS.optics };
 
 export function NavigationTrack({ current, children }: { current: string | null; children: ReactNode }) {
+  const reduceTransparency = useReducedTransparency();
   const track = useRef<HTMLDivElement>(null);
   const lens = useRef<HTMLSpanElement>(null);
   const gesture = useRef<{ id: number; x: number; offset: number; width: number; moved: boolean } | null>(null);
@@ -24,14 +27,23 @@ export function NavigationTrack({ current, children }: { current: string | null;
     return Array.from(root?.querySelectorAll<HTMLAnchorElement>('a[href]') ?? []).filter(shown);
   }
   function align() {
-    const tab = tabs(track.current).find(link => link.getAttribute("aria-current") === "page");
+    const visible = tabs(track.current);
+    const last = visible[visible.length - 1];
+    if (track.current) {
+      const overflowing = last && last.offsetLeft + last.offsetWidth > track.current.clientWidth + 1;
+      track.current.toggleAttribute("data-overflowing", Boolean(overflowing));
+    }
+    const tab = visible.find(link => link.getAttribute("aria-current") === "page");
     if (lens.current) lens.current.hidden = !tab;
     if (tab) position(tab.offsetLeft, tab.offsetWidth);
   }
   useLayoutEffect(() => {
     align();
     const observer = new ResizeObserver(() => { if (!gesture.current) align(); });
-    if (track.current) observer.observe(track.current);
+    if (track.current) {
+      observer.observe(track.current);
+      tabs(track.current).forEach(tab => observer.observe(tab));
+    }
     return () => observer.disconnect();
   }, [current]);
 
@@ -39,6 +51,11 @@ export function NavigationTrack({ current, children }: { current: string | null;
     const tab = (e.target as Element).closest<HTMLAnchorElement>('a[href]');
     if (!tab || !e.isPrimary || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     suppressClick.current = false;
+    // In large text / small windows let the label row scroll normally. Test the
+    // links, not scrollWidth: the decorative canvas may extend beyond the row.
+    const visible = tabs(e.currentTarget);
+    const last = visible[visible.length - 1];
+    if (last && last.offsetLeft + last.offsetWidth > e.currentTarget.clientWidth + 1) return;
     const box = lens.current?.getBoundingClientRect();
     const grab = box && box.width && e.clientX >= box.left && e.clientX <= box.right ? box : tab.getBoundingClientRect();
     gesture.current = { id: e.pointerId, x: e.clientX, offset: e.clientX - grab.left, width: grab.width, moved: false };
@@ -91,7 +108,7 @@ export function NavigationTrack({ current, children }: { current: string | null;
       if (e.detail !== 0) suppressClick.current = false;
     }}>
     <span ref={lens} className="app-navigation-glass" data-glass-host="" aria-hidden="true" hidden={!current}>
-      <GlassLayer material="clear" optics={optics} tint={0.025} swell={false} pull={false}
+      <GlassLayer material="clear" optics={reduceTransparency ? opaqueOptics : optics} tint={reduceTransparency ? 1 : 0.025} swell={false} pull={false}
         backdrop=".main-navigation-track" except=".main-navigation-tab" slack={{x: 400}} />
     </span>
     {children}

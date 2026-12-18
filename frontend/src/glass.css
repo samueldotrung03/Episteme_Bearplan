@@ -404,7 +404,9 @@ body {
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  :root:root:root:root :is(.panel, .settings-shell, .settings-pane, .wk-day, .track-card, .settings-rows, .forest-scene-frame, .forest-tree-popup, .connection-dialog, .atelier-dialog, .ins-projects-menu, .ins-popover, [class*="panel"], [class*="-card"]) {
+  /* Outrank the Forest's explicit theme wash (five :root + theme selector).
+     These are app-owned surfaces, not a replacement for the kit renderer. */
+  :root:root:root:root:root:root :is(.panel, .settings-shell, .settings-pane, .wk-day, .track-card, .settings-rows, .forest-scene-frame, .forest-tree-popup, .connection-dialog, .atelier-dialog, .ins-projects-menu, .ins-popover, .more-link, .live-bar, .track-duration, .track-species, .main-navigation-track, .app-text-field, [class*="panel"], [class*="-card"]) {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
     background-image: none;
