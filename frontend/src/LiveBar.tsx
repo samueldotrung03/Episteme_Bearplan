@@ -3,6 +3,7 @@ import { GlassButton } from "@/components/liquid-glass";
 import { formatRemaining, type Countdown } from "./Countdown";
 import { GLASS_ACCENT } from "./glassTheme";
 import { prefersReducedMotion } from "./motionPreference";
+import { useRewardsHidden } from "./rewardVisibility";
 
 /**
  * The live focus bar from the Atelier prototype, wired to the real countdown. While a session
@@ -34,11 +35,12 @@ function LiveBar({ view, busy, leaving = false, onLeft, onPause, onResume, onOpe
   view: BarView; busy: boolean; leaving?: boolean; onLeft?: () => void; onPause: () => void; onResume: () => void; onOpen: () => void;
 }) {
   const bar = useRef<HTMLElement>(null);
+  const rewardsHidden = useRewardsHidden();
   useLayoutEffect(() => {
     const node = bar.current;
     if (!leaving || !node) return;
     const done = () => onLeft?.();
-    if (!node.animate || prefersReducedMotion()) {
+    if (!node.animate || prefersReducedMotion() || rewardsHidden) {
       const fade = node.animate?.([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: "forwards" });
       if (fade) fade.onfinish = done;
       else done();
@@ -67,7 +69,7 @@ function LiveBar({ view, busy, leaving = false, onLeft, onPause, onResume, onOpe
     };
     // It leaves once, from the size it had.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [leaving]);
+  }, [leaving, rewardsHidden]);
 
   const paused = view.state === "paused";
   const review = view.state === "needs_review";

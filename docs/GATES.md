@@ -76,6 +76,7 @@ blocking gate; the user reviews them together at the end.
 | ID | What must be checked | Owner | What to do, roughly how long | Blocks | Evidence | Opened | User decision |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | G-12 | Design and runtime acceptance of the rest of the UX redesign (UX-06–36: Plan, Week, history and secondary screens) | User and Agent | Review all restyle-only Atelier screens together at the end, on disposable data, light and dark, wide and narrow. Per-screen checks are listed below the table; hours in total | The finished redesign, not the alpha | [PROGRESS](PROGRESS.md) "Open follow-ups and gates" | Nov 2 | Moved here from "accepted as unverified" by the user, Nov 15: "Add each screen's acceptance check to G-12 in the \"can wait\" table, and I will review them together at the end" |
+| G-19 | Accept the optional Hide rewards view and focus activity summary | User | On disposable data in the review build, save focus on two nonconsecutive days. In Settings → Appearance toggle Hide rewards, reload, then check Plan, Track, and Stats. Toggle it back and check the same shop balance and tree collection; about 10 minutes | Acceptance of this optional display slice, not the core trial or alpha | [Rewards display review](reviews/2026-12-18-rewards-display.md) | Dec 18 | Not yet reviewed |
 
 ### G-12 per-screen checks (restyle-only Atelier screens)
 

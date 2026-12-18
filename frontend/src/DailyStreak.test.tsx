@@ -4,6 +4,7 @@ import { afterEach, vi } from "vitest";
 import { DailyStreak } from "./DailyStreak";
 import { NO_DATA_RECORDED } from "./EmptyState";
 import type { StreakState } from "./api";
+import { setRewardsHidden } from "./rewardVisibility";
 
 const HOUR = 3_600_000_000;
 const currentStreak = (count: number) => (_text: string, element: Element | null) => element?.tagName === "P" && element.textContent === `${count} ${count === 1 ? "day" : "days"} in your current streak`;
@@ -68,7 +69,7 @@ test("loading disables refresh and a keyboard retry keeps the last loaded progre
   await user.tab();
   expect(refresh).toHaveFocus();
   await user.keyboard("{Enter}");
-  expect(await screen.findByRole("alert")).toHaveTextContent("Saved sessions could not be read. Use Refresh streak to try again. Showing the last loaded progress.");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Saved sessions could not be read. Showing the last loaded progress.");
   expect(screen.getByText(currentStreak(2))).toBeVisible();
   await user.keyboard("{Enter}");
   expect(await screen.findByText(currentStreak(3))).toBeVisible();
@@ -79,7 +80,7 @@ test("loading disables refresh and a keyboard retry keeps the last loaded progre
 test("an earlier running service explains how to load the feature after restart", async () => {
   vi.spyOn(globalThis, "fetch").mockResolvedValue(json({ detail: "Not Found" }, 404));
   render(<DailyStreak visible lastSessionId={null} />);
-  expect(await screen.findByRole("alert")).toHaveTextContent("Daily streaks need the updated local service. Restart BearPlans, then use Refresh streak.");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Focus activity needs the updated local service. Restart BearPlans, then refresh.");
   expect(screen.getByRole("button", { name: "Refresh streak" })).toBeEnabled();
 });
 
@@ -160,23 +161,23 @@ test("visible minute rechecks cross midnight while hidden documents stop reads a
 });
 
 
-test("compact Today streak shows saved minutes and accessible day states", async () => {
+test("compact activity counts days with saved focus without requiring consecutive days", async () => {
   vi.spyOn(globalThis, "fetch").mockResolvedValue(json(streak()));
   render(<DailyStreak visible lastSessionId={null} compact />);
-  const region = screen.getByRole("region", { name: "Saved focus streak" });
-  expect(await within(region).findByText("2-day streak")).toBeVisible();
-  expect(within(region).getByText("30 of 60 min focused today")).toBeVisible();
+  const region = screen.getByRole("region", { name: "Saved focus activity" });
+  expect(await within(region).findByText("5 days focused")).toBeVisible();
+  expect(within(region).getByText("Last 7 days · 30 min today")).toBeVisible();
   expect(within(region).getByRole("list", { name: "Last seven days" })).toHaveTextContent("W");
   const dots = region.querySelectorAll(".today-streak-dot");
   expect(dots).toHaveLength(7);
-  expect(dots[0]).toHaveClass("missed");
+  expect(dots[0]).not.toHaveClass("missed");
   expect(dots[0]).not.toHaveClass("qualified");
   expect(dots[1]).toHaveClass("qualified");
   expect(dots[1]).not.toHaveClass("missed");
   expect(dots[6]).toHaveClass("today");
   expect(dots[6]).not.toHaveClass("missed");
-  expect(dots[6]).not.toHaveClass("qualified");
-  expect(within(region).getByLabelText(/Oct 21: not qualified, today/)).toBeInTheDocument();
+  expect(dots[6]).toHaveClass("qualified");
+  expect(within(region).getByLabelText(/Oct 21: 30 min focused, today/)).toBeInTheDocument();
 });
 
 test("streak details with no saved minutes show the shared empty state", async () => {
@@ -207,8 +208,32 @@ test("compact streak handles invalid service data and allows retry", async () =>
   const fetcher = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(json({ invalid: true })).mockResolvedValueOnce(json(streak()));
   const user = userEvent.setup();
   render(<DailyStreak visible lastSessionId={null} compact />);
-  expect(await screen.findByRole("alert")).toHaveTextContent("Could not load your daily streak");
-  await user.click(screen.getByRole("button", { name: "Refresh streak" }));
-  expect(await screen.findByText("2-day streak")).toBeVisible();
+  expect(await screen.findByRole("alert")).toHaveTextContent("Could not load your focus activity");
+  await user.click(screen.getByRole("button", { name: "Refresh focus activity" }));
+  expect(await screen.findByText("5 days focused")).toBeVisible();
   expect(fetcher).toHaveBeenCalledTimes(2);
+});
+
+
+test("quiet Track activity keeps partial saved time and removes the legacy goal", async () => {
+  vi.spyOn(globalThis, "fetch").mockResolvedValue(json(streak({
+    current_streak: 0,
+    days: [
+      { date: "2026-10-19", active_microseconds: HOUR / 60, qualified: false },
+      { date: "2026-10-20", active_microseconds: 0, qualified: false },
+      { date: "2026-10-21", active_microseconds: 1, qualified: false },
+    ],
+  })));
+  render(<DailyStreak visible lastSessionId={null} />);
+  await screen.findByRole("progressbar");
+  try {
+    act(() => { setRewardsHidden(true); });
+    const section = screen.getByRole("region", { name: "Saved focus activity" });
+    expect(within(section).getByText("2 days focused")).toBeVisible();
+    expect(within(section).getByText("Last 7 days · Under 1 min today")).toBeVisible();
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+    expect(screen.queryByText("Below goal")).not.toBeInTheDocument();
+  } finally {
+    act(() => { setRewardsHidden(false); });
+  }
 });

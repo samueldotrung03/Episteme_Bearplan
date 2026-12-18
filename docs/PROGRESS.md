@@ -4,6 +4,20 @@ Updated December 15, 2026. Read [AGENTS.md](../AGENTS.md) before resuming.
 Finished work and evidence are in [COMPLETED.md](COMPLETED.md); this file is the
 single current handoff.
 
+## Rewards display and focus activity (Dec 18, review candidate)
+
+Six user-owned trial/alpha gates remained open (G-14, G-16, G-18, G-04, G-05,
+G-06). After being told the count, the user chose **“Override for rewards/streak
+only”** on December 18, 2026. This override covers this display-only build,
+not later reward policy, study, schema, account, or integration work.
+
+Settings → Appearance now offers Hide rewards. Focus activity counts days with
+confirmed focus without requiring consecutive days. The preference changes
+presentation only; it does not change the existing streak, ledger, timer, or
+forest data. See the [review](reviews/2026-12-18-rewards-display.md).
+The optional display check remains open as G-19. The six existing trial/alpha
+checks are unchanged.
+
 ## Design rules (Apple HIG) and the user's notes (Dec 15, branch `design-rules`, in progress)
 
 `DESIGN_RULES.md` added (setup skill checklist plus BearPlans rules; the kit's own dialogs are an allowed glass-on-glass exception). Audit: [2026-12-15-design-rules-audit](reviews/2026-12-15-design-rules-audit.md). The user approved all fixes, including visible ones. Done by Sonnet 5.5 agents:

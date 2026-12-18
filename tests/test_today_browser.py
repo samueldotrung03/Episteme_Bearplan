@@ -69,9 +69,9 @@ def test_today_completion_reopen_and_focus(browser, evidence, tmp_path, width, t
         checkbox = today.get_by_role("checkbox", name="Read the primary source — Seminar")
         expect(checkbox).to_be_visible()
         expect(today.get_by_text("Seminar", exact=True)).to_be_visible()
-        streak = today.get_by_role("region", name="Saved focus streak")
-        expect(streak.get_by_text("0-day streak")).to_be_visible()
-        # Prototype streak card (Dec 11): seven 28 px day dots with today shown as a dashed ring.
+        streak = today.get_by_role("region", name="Saved focus activity")
+        expect(streak.get_by_text("0 days focused")).to_be_visible()
+        # Focus activity card: seven 28 px day dots with today shown as a dashed ring.
         dots = streak.locator(".today-streak-dot")
         expect(dots).to_have_count(7)
         assert all(round(dots.nth(i).bounding_box()["width"]) == 28 for i in range(7))
