@@ -36,7 +36,8 @@ def test_reduce_transparency_keeps_owned_surfaces_opaque(browser, evidence: Path
             ]})
         transparency('reduce')
         page.goto(url + '/#more')
-        more = page.locator('.more-link').first
+        # Study can precede Stats; exercise the intended surface by its accessible name.
+        more = page.get_by_role('region', name='More', exact=True).get_by_role('link', name='Stats', exact=True)
         expect(more).to_be_visible()
         assert page.evaluate("matchMedia('(prefers-reduced-transparency: reduce)').matches")
         assert material(more)['blur'] == 'none', material(more)

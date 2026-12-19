@@ -1,6 +1,8 @@
 """Local assistant pipeline. Provider waits never hold a database transaction.
 
-Agents, in order:
+Explicit Study timing questions take a direct, aggregate-only path after
+local model validation, without calling the router or sending any saved data
+to a model. Other requests use these stages:
 1. Router (model, structured JSON, no tools): classifies the latest message and
    copies details the user stated. It cannot read or change records.
 2. Questions: a direct code answer when the request is fully specified
@@ -26,7 +28,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 from backend.domain.action_library import (
     LIBRARY, MAX_CLARIFICATION_ROUNDS, Choice, Gate, Pending, Slots, apply_choice, correct_intent, evaluate, ground, merge,
 )
-from backend.domain.assistant_answers import answer as direct_answer, correct_topic
+from backend.domain.assistant_answers import answer as direct_answer, correct_topic, study_answer, study_request
 from backend.domain.assistant_tools import TOOL_MODELS, read_tool, tool_schemas
 from backend.domain.calendar import application_today
 from backend.domain.errors import InvalidInput
@@ -194,6 +196,16 @@ class AssistantService:
             return await self._gate(apply_choice(pending, choice), reply, ["action_library", "gate"])
 
         await self.provider.check_model(model)
+        keep = {"clarification": {"questions": [], "choices": None, "pending": pending.model_dump()}} if pending else {}
+        study = study_request(prompt)
+        if study == "unsupported":
+            return reply("I can show how many Study cards are due now or later today, alongside today's plan. "
+                         "Ask about that on its own. Open Study for card text or to review or change cards.",
+                         "unsupported", ["study_direct"], **keep)
+        if study is not None:
+            direct = await asyncio.to_thread(study_answer, self.db, include_plan=study == "plan", now=datetime.now(UTC))
+            return {**reply(direct.answer, "answer", ["study_direct"], intent="question", **keep), "sources": direct.sources}
+
         route = await self._route(model, prompt, pending)
         intent = correct_intent(route.intent, prompt)
         try:
@@ -207,7 +219,6 @@ class AssistantService:
             grounded, ignored = ground(intent, extracted, prompt)
             return await self._gate(merge(pending, intent, grounded), reply, ["router", "grounding", "action_library", "gate"],
                                     message=prompt, ignored=ignored)
-        keep = {"clarification": {"questions": [], "choices": None, "pending": pending.model_dump()}} if pending else {}
         if intent == "question":
             topic = correct_topic(route.topic if route.topic in SPECIALISTS else None, prompt)
             stated, _ = ground("question", extracted, prompt)

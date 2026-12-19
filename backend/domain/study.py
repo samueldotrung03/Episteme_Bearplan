@@ -14,6 +14,7 @@ from uuid import UUID, uuid4
 from fsrs import Card, Rating, Scheduler
 from pydantic import BaseModel, ValidationError
 
+from backend.domain.calendar import ApplicationCalendar
 from backend.domain.errors import InvalidInput
 from backend.storage.db import Database, StorageError
 
@@ -60,6 +61,17 @@ class DueQueue(BaseModel):
     as_of: str
 
 
+class StudyDueSummary(BaseModel):
+    """Only the counts/timing needed by the Assistant; never card content."""
+
+    today: str
+    timezone: str
+    as_of: str
+    due_now: int
+    due_later_today: int
+    next_due_today: str | None
+
+
 class CardAnswer(BaseModel):
     card_id: str
     revision: int
@@ -85,6 +97,30 @@ def _stamp(instant: datetime) -> str:
     if instant.tzinfo is None or instant.utcoffset() is None:
         raise ValueError("Study timestamps must include a time zone.")
     return instant.astimezone(UTC).isoformat(timespec="microseconds").replace("+00:00", "Z")
+
+
+def due_summary(db: Database, *, now: datetime) -> StudyDueSummary:
+    """Read Study timing only, without materializing any card or review."""
+    as_of = _stamp(now)
+    calendar = ApplicationCalendar.from_environment()
+    midnight = _stamp(calendar.next_midnight(now))
+    with db.read() as conn:
+        conn.execute("BEGIN")
+        due_now = conn.execute(
+            "SELECT count(*) FROM study_cards WHERE archived = 0 AND due_at <= ?", (as_of,),
+        ).fetchone()[0]
+        later_count, first_later = conn.execute(
+            "SELECT count(*), min(due_at) FROM study_cards "
+            "WHERE archived = 0 AND due_at > ? AND due_at < ?", (as_of, midnight),
+        ).fetchone()
+    local = calendar.localize(now)
+    return StudyDueSummary(
+        today=local.date().isoformat(), timezone=calendar.label(now),
+        as_of=local.isoformat(timespec="microseconds"),
+        due_now=due_now, due_later_today=later_count,
+        next_due_today=calendar.localize(datetime.fromisoformat(first_later)).isoformat(timespec="microseconds")
+        if first_later else None,
+    )
 
 
 def _uuid(value: str, field: str) -> str:
@@ -170,7 +206,7 @@ class StudyService:
         self.db = db
         self.clock = clock or (lambda: datetime.now(UTC))
         # No random interval jitter: same starting state, time, and rating are reproducible.
-        self.scheduler = Scheduler(enable_fuzzing=False)
+        self.scheduler = Scheduler(desired_retention=0.9, enable_fuzzing=False)
 
     def _now(self) -> datetime:
         instant = self.clock()

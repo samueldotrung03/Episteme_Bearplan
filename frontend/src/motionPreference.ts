@@ -39,6 +39,12 @@ export function prefersReducedMotion(): boolean {
   return systemMotionQuery?.matches ?? false;
 }
 
+/** Non-glass effects subscribe to the real device preference, not the glass override. */
+export function subscribeSystemMotion(listener: () => void): () => void {
+  systemMotionQuery?.addEventListener("change", listener);
+  return () => systemMotionQuery?.removeEventListener("change", listener);
+}
+
 export const systemReducesMotion = prefersReducedMotion();
 
 function noPreference(media: string): MediaQueryList {

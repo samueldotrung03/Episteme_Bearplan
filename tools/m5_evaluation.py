@@ -181,7 +181,7 @@ class Case:
 
 
 def agents(reply: dict) -> str:
-    chain = reply.get("route", {}).get("agents") or []
+    chain = (reply.get("route") or {}).get("agents") or []
     return chain[-1] if chain else "none"
 
 
@@ -530,6 +530,7 @@ async def main_async(args) -> int:
     info = await provider._json("POST", "/api/show", {"model": args.model})
     results = []
     for case in CASES:
+        turn_count = len(world.turns)
         started = time.monotonic()
         try:
             reply = await case.run(world)
@@ -538,7 +539,8 @@ async def main_async(args) -> int:
             reply, ok, error = None, False, str(exc)[:500]
         except Exception as exc:  # noqa: BLE001
             reply, ok, error = None, False, f"{type(exc).__name__}: {exc}"[:500]
-        path = agents(reply) if reply else (world.turns[-1]["route"] or {}).get("agents", ["none"])[-1] if world.turns else "none"
+        last_turn = world.turns[-1] if len(world.turns) > turn_count else {}
+        path = agents(reply or last_turn)
         results.append({"id": case.id, "category": case.category, "description": case.description, "passed": ok,
                         "error": error, "path": path, "route_ok": path in case.paths, "accepted_paths": case.paths,
                         "seconds": round(time.monotonic() - started, 3)})

@@ -60,6 +60,32 @@ test("keyboard submission carries context and renders exact source values indepe
   expect(body.prompt).toBe("How much saved time?");
 });
 
+test("Study suggestion exposes bounded date and counts without an Apply control", async () => {
+  const prompt = "What's due in Study and how does it fit into today's plan?";
+  const study = { tool: "get_study_due_summary", arguments: {}, data: {
+    today: "2026-11-01", timezone: "System local (PDT)", as_of: "2026-11-01T01:45:00.000000-07:00",
+    due_now: 2, due_later_today: 1, next_due_today: "2026-11-01T01:15:00.000000-08:00",
+  }};
+  const fetcher = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(json(status)).mockResolvedValue(json({
+    ...reply, answer: "Study: 2 cards due now; 1 more due later today.", rounds: 0, sources: [study], proposals: [],
+  }));
+  const user = userEvent.setup();
+  render(<Assistant visible projectId={null} />);
+  await screen.findByRole("option", { name: "qwen3:4b" });
+  const suggestion = screen.getByRole("button", { name: "Study reviews and today's plan" });
+  suggestion.focus();
+  expect(suggestion).toHaveFocus();
+  await user.keyboard("{Enter}");
+  expect(await screen.findByText("Study: 2 cards due now; 1 more due later today.")).toBeVisible();
+  await user.click(screen.getByText("Sources used · 1"));
+  expect(screen.getByText("Study review queue")).toBeVisible();
+  expect(screen.getByText("2 due now · 1 more due later today")).toBeVisible();
+  expect(screen.getByText("Next later review: 01:15 (UTC-08:00)")).toBeVisible();
+  expect(screen.getByText("2026-11-01 · System local (PDT)")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Mark complete" })).not.toBeInTheDocument();
+  expect(JSON.parse((fetcher.mock.calls[1][1] as RequestInit).body as string).prompt).toBe(prompt);
+});
+
 test("cancel aborts inference and ignores late reply while preserving question", async () => {
   let resolve!: (value: Response) => void;
   const fetcher = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(json(status)).mockImplementationOnce(() => new Promise((done) => { resolve = done; }));
@@ -145,18 +171,20 @@ async function ask(user: ReturnType<typeof userEvent.setup>) {
 test("proposals save nothing until Apply; a failed apply retries with the same key, then Undo refreshes", async () => {
   const applied = { operation_id: "op", kind: "complete_task", summary: 'Mark "Essay" complete', applied_at: "x", undoable: true, replayed: false };
   const fetcher = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(json(status)).mockResolvedValueOnce(json(proposing))
-    .mockRejectedValueOnce(new TypeError("network")).mockResolvedValueOnce(json(applied)).mockResolvedValueOnce(json({ operation_id: "u", action_operation_id: "op", undone_at: "y", summary: "Undid", replayed: false }));
+    .mockRejectedValueOnce(new TypeError("network")).mockImplementationOnce((_url, init) => Promise.resolve(json({ ...applied, operation_id: JSON.parse(init?.body as string).operation_id }))).mockResolvedValueOnce(json({ operation_id: "u", action_operation_id: "op", undone_at: "y", summary: "Undid", replayed: false }));
   const changed = vi.fn();
   const user = userEvent.setup();
   render(<Assistant visible projectId={null} onChanged={changed} />);
   const card = await ask(user);
   expect(card).toHaveTextContent("Not applied");
   expect(fetcher).toHaveBeenCalledTimes(2);
-  await user.click(screen.getByRole("button", { name: "Apply" }));
+  await user.click(screen.getByRole("button", { name: "Mark complete" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("never applied twice");
   expect(changed).not.toHaveBeenCalled();
-  await user.click(screen.getByRole("button", { name: "Apply" }));
-  expect(await screen.findByText("Applied.")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+  expect(screen.getByText(/Save result unverified/)).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Mark complete" }));
+  expect(await screen.findByText("Task completed. Any matching active countdown was closed and confirmed time saved.")).toBeVisible();
   const first = JSON.parse((fetcher.mock.calls[2][1] as RequestInit).body as string);
   const second = JSON.parse((fetcher.mock.calls[3][1] as RequestInit).body as string);
   expect(second.operation_id).toBe(first.operation_id);
@@ -164,7 +192,7 @@ test("proposals save nothing until Apply; a failed apply retries with the same k
   expect(changed).toHaveBeenCalledTimes(1);
   await user.click(screen.getByRole("button", { name: "Undo" }));
   expect(await screen.findByText(/Undone/)).toBeVisible();
-  expect(fetcher.mock.calls[4][0]).toBe("/api/assistant/actions/op/undo");
+  expect(fetcher.mock.calls[4][0]).toBe(`/api/assistant/actions/${first.operation_id}/undo`);
   expect(changed).toHaveBeenCalledTimes(2);
 });
 
@@ -174,11 +202,11 @@ test("stale proposal conflict stays visible; dismiss sends nothing", async () =>
   const user = userEvent.setup();
   render(<Assistant visible projectId={null} />);
   await ask(user);
-  await user.click(screen.getByRole("button", { name: "Apply" }));
+  await user.click(screen.getByRole("button", { name: "Mark complete" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("changed after this proposal");
-  expect(screen.getByText("A model reply.")).toBeVisible();
-  await user.click(screen.getByRole("button", { name: "Dismiss" }));
-  expect(screen.getByText("Dismissed. Nothing was changed.")).toBeVisible();
+  expect(screen.queryByText("A model reply.")).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(screen.getByText("Cancelled. Nothing was changed.")).toBeVisible();
   expect(fetcher).toHaveBeenCalledTimes(3);
 });
 
@@ -197,10 +225,10 @@ test("gate questions keep the request pending; a choice continues it without ret
   await user.type(screen.getByRole("textbox", { name: "Question" }), "Complete Reading");
   await user.click(screen.getByRole("button", { name: "Ask" }));
   expect(await screen.findByRole("heading", { name: "Details needed" })).toBeVisible();
-  expect(screen.queryByRole("button", { name: "Apply" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Mark complete" })).not.toBeInTheDocument();
   expect(screen.getByText(/A change is waiting for details/)).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Reading — History (incomplete)" }));
-  expect(await screen.findByRole("button", { name: "Apply" })).toBeVisible();
+  expect(await screen.findByRole("button", { name: "Mark complete" })).toBeVisible();
   const choiceBody = JSON.parse((fetcher.mock.calls[2][1] as RequestInit).body as string);
   expect(choiceBody).toMatchObject({ prompt: "", pending, choice: { slot: "task_id", value: "b" } });
   expect(screen.queryByText(/A change is waiting for details/)).not.toBeInTheDocument();
@@ -220,7 +248,7 @@ test("a week carryover card lists each task's same-weekday date and unchanged de
     preview: { items: [{ task_id: "t1", title: "Proof", project_name: "Seminar", parent_title: "Assignment", planned_date: "2026-10-20", deadline: "2026-10-30" }] } };
   const applied = { operation_id: "op", kind: "carry_over_week", summary: carry.summary, applied_at: "x", undoable: true, replayed: false };
   const fetcher = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(json(status))
-    .mockResolvedValueOnce(json({ ...reply, sources: [], proposals: [carry] })).mockResolvedValueOnce(json(applied));
+    .mockResolvedValueOnce(json({ ...reply, sources: [], proposals: [carry] })).mockImplementationOnce((_url, init) => Promise.resolve(json({ ...applied, operation_id: JSON.parse(init?.body as string).operation_id })));
   const user = userEvent.setup();
   render(<Assistant visible projectId={null} />);
   await screen.findByRole("option", { name: "qwen3:4b" });
@@ -267,15 +295,15 @@ test("a suggestion asks immediately and keeps any typed draft", async () => {
 test("chats stay in the rail for this page; switching back keeps an applied card applied", async () => {
   const applied = { operation_id: "op", kind: "complete_task", summary: 'Mark "Essay" complete', applied_at: "x", undoable: true, replayed: false };
   const fetcher = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(json(status)).mockResolvedValueOnce(json(proposing))
-    .mockResolvedValueOnce(json(applied)).mockResolvedValueOnce(json({ ...reply, answer: "Second answer." }));
+    .mockImplementationOnce((_url, init) => Promise.resolve(json({ ...applied, operation_id: JSON.parse(init?.body as string).operation_id }))).mockResolvedValueOnce(json({ ...reply, answer: "Second answer." }));
   const user = userEvent.setup();
   render(<Assistant visible projectId={null} />);
   await ask(user);
-  await user.click(screen.getByRole("button", { name: "Apply" }));
-  expect(await screen.findByText("Applied.")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Mark complete" }));
+  expect(await screen.findByText("Task completed. Any matching active countdown was closed and confirmed time saved.")).toBeVisible();
   const rail = within(screen.getByRole("complementary", { name: "Chats" }));
   await user.click(rail.getByRole("button", { name: "New chat" }));
-  expect(screen.queryByText("Applied.")).not.toBeInTheDocument();
+  expect(screen.queryByText("Task completed. Any matching active countdown was closed and confirmed time saved.")).not.toBeInTheDocument();
   expect(screen.getByText("Ask about your plan, your deadlines or what to do next. For example:")).toBeVisible();
   await user.type(screen.getByRole("textbox", { name: "Question" }), "Another question");
   await user.click(screen.getByRole("button", { name: "Ask" }));
@@ -284,8 +312,8 @@ test("chats stay in the rail for this page; switching back keeps an applied card
   const rows = rail.getAllByRole("button").filter((button) => button.classList.contains("ask-chat-row"));
   expect(rows.map((row) => row.textContent)).toEqual(["Another question", "Complete Essay"]);
   await user.click(rail.getByRole("button", { name: "Complete Essay" }));
-  expect(screen.getByText("Applied.")).toBeVisible();
-  expect(screen.queryByRole("button", { name: "Apply" })).not.toBeInTheDocument();
+  expect(screen.getByText("Task completed. Any matching active countdown was closed and confirmed time saved.")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Mark complete" })).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Undo" })).toBeVisible();
   expect(fetcher).toHaveBeenCalledTimes(4);
 });
@@ -411,21 +439,21 @@ test("search matches a custom chat name", async () => {
 
 test("renaming leaves messages and an applied proposal card unchanged", async () => {
   const applied = { operation_id: "op", kind: "complete_task", summary: 'Mark "Essay" complete', applied_at: "x", undoable: true, replayed: false };
-  vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(json(status)).mockResolvedValueOnce(json(proposing)).mockResolvedValueOnce(json(applied));
+  vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(json(status)).mockResolvedValueOnce(json(proposing)).mockImplementationOnce((_url, init) => Promise.resolve(json({ ...applied, operation_id: JSON.parse(init?.body as string).operation_id })));
   const user = userEvent.setup();
   render(<Assistant visible projectId={null} />);
   await ask(user);
-  await user.click(screen.getByRole("button", { name: "Apply" }));
-  expect(await screen.findByText("Applied.")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Mark complete" }));
+  expect(await screen.findByText("Task completed. Any matching active countdown was closed and confirmed time saved.")).toBeVisible();
   const rail = within(screen.getByRole("complementary", { name: "Chats" }));
   await user.click(rail.getByRole("button", { name: "Rename chat Complete Essay" }));
   await user.clear(rail.getByRole("textbox", { name: "Name for chat Complete Essay" }));
   await user.type(rail.getByRole("textbox", { name: "Name for chat Complete Essay" }), "Essay wrap-up{Enter}");
   expect(screen.getByRole("heading", { level: 2, name: "Essay wrap-up" })).toBeVisible();
-  expect(screen.getByText("A model reply.")).toBeVisible();
-  expect(screen.getByText("Applied.")).toBeVisible();
+  expect(screen.queryByText("A model reply.")).toBeNull();
+  expect(screen.getByText("Task completed. Any matching active countdown was closed and confirmed time saved.")).toBeVisible();
   expect(screen.getByRole("button", { name: "Undo" })).toBeVisible();
-  expect(screen.queryByRole("button", { name: "Apply" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Mark complete" })).not.toBeInTheDocument();
 });
 
 test("the open chat heading can rename; blur saves and names are capped at 80 characters", async () => {
@@ -443,4 +471,78 @@ test("the open chat heading can rename; blur saves and names are capped at 80 ch
   await user.click(screen.getByRole("textbox", { name: "Question" }));
   expect(screen.getByRole("heading", { level: 2, name: "N".repeat(80) })).toBeVisible();
   expect(within(screen.getByRole("complementary", { name: "Chats" })).getByRole("button", { name: "N".repeat(80) })).toBeVisible();
+});
+
+test.each([
+  ["start_timer", "Start now"], ["finish_timer", "Stop & save"], ["pause_timer", "Pause now"], ["resume_timer", "Resume now"],
+])("%s offers its typed approval and Cancel remains a keyboard no-op", async (kind, label) => {
+  const fetcher = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(json(status)).mockResolvedValueOnce(json({ ...proposing, proposals: [{ ...proposal, kind }] }));
+  const changed = vi.fn(); const pending = vi.fn();
+  const user = userEvent.setup(); render(<Assistant visible projectId={null} onChanged={changed} onPendingChanged={pending} />);
+  await ask(user);
+  expect(screen.getByRole("button", { name: label })).toBeEnabled();
+  const cancel = screen.getByRole("button", { name: "Cancel" }); cancel.focus(); await user.keyboard("{Enter}");
+  const notice = screen.getByText("Cancelled. Nothing was changed."); expect(notice).toHaveFocus();
+  expect(fetcher).toHaveBeenCalledTimes(2); expect(changed).not.toHaveBeenCalled(); expect(pending).not.toHaveBeenCalled();
+});
+
+test.each([0, 500, 408])("unknown save (%s) preserves identity and disables misleading cancellation", async code => {
+  const fetcher = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(json(status)).mockResolvedValueOnce(json(proposing));
+  if (code) fetcher.mockResolvedValueOnce(json({ error: { code: "server_error", message: "Response unavailable" } }, code));
+  else fetcher.mockRejectedValueOnce(new TypeError("lost response"));
+  const pending = vi.fn(); const changed = vi.fn(); const user = userEvent.setup();
+  render(<Assistant visible projectId={null} onChanged={changed} onPendingChanged={pending} />); await ask(user);
+  await user.click(screen.getByRole("button", { name: "Mark complete" })); await screen.findByRole("alert");
+  const request = JSON.parse((fetcher.mock.calls[2][1] as RequestInit).body as string);
+  expect(pending).toHaveBeenCalledExactlyOnceWith(request.operation_id, proposal);
+  expect(changed).not.toHaveBeenCalled(); expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+  expect(screen.getByText(/Save result unverified/)).toBeVisible();
+});
+
+test("an unrelated server receipt never announces success or animates", async () => {
+  vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(json(status)).mockResolvedValueOnce(json(proposing))
+    .mockResolvedValueOnce(json({ operation_id: "someone-else", kind: "complete_task", undoable: true }));
+  const changed = vi.fn(); const user = userEvent.setup(); render(<Assistant visible projectId={null} onChanged={changed} />); await ask(user);
+  await user.click(screen.getByRole("button", { name: "Mark complete" }));
+  await screen.findByRole("alert"); expect(changed).not.toHaveBeenCalled();
+  expect(screen.queryByText(/^Task completed\./)).toBeNull(); expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+});
+
+test.each([
+  [742, 781, 41],
+  [634, 673, 0],
+])("completion focus at y=%s clears the measured composer only when needed", async (top, bottom, expectedScroll) => {
+  const bounds = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function(this: HTMLElement) {
+    if (this.matches(".ask-proposal-meta[role=status]")) return new DOMRect(456, top, 474, bottom - top);
+    if (this.matches(".ask-form")) return new DOMRect(376, 748, 780, 68);
+    return new DOMRect(400, 640, 550, 100);
+  });
+  const scroll = vi.spyOn(window, "scrollBy").mockImplementation(() => {});
+  const fetcher = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(json(status)).mockResolvedValueOnce(json(proposing))
+    .mockImplementationOnce((_url, init) => Promise.resolve(json({ kind: "complete_task", summary: proposal.summary, applied_at: "x", undoable: true, replayed: false, operation_id: JSON.parse(init?.body as string).operation_id })));
+  try {
+    const user = userEvent.setup(); render(<Assistant visible projectId={null} />); const card = await ask(user);
+    await user.click(within(card).getByRole("button", { name: "Mark complete" }));
+    const receipt = await within(card).findByRole("status"); expect(receipt).toHaveFocus();
+    if (expectedScroll) expect(scroll).toHaveBeenCalledExactlyOnceWith({ top: expectedScroll, behavior: "instant" });
+    else expect(scroll).not.toHaveBeenCalled();
+    expect(fetcher).toHaveBeenCalledTimes(3);
+  } finally { bounds.mockRestore(); scroll.mockRestore(); }
+});
+
+test("a delayed completion does not steal focus or scroll once the user moves to the composer", async () => {
+  let finish: (() => void) | undefined;
+  vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(json(status)).mockResolvedValueOnce(json(proposing))
+    .mockImplementationOnce((_url, init) => new Promise(resolve => {
+      finish = () => resolve(json({ kind: "complete_task", summary: proposal.summary, applied_at: "x", undoable: true, replayed: false, operation_id: JSON.parse(init?.body as string).operation_id }));
+    }));
+  const scroll = vi.spyOn(window, "scrollBy").mockImplementation(() => {});
+  try {
+    const user = userEvent.setup(); render(<Assistant visible projectId={null} />); const card = await ask(user);
+    await user.click(within(card).getByRole("button", { name: "Mark complete" }));
+    const question = screen.getByRole("textbox", { name: "Question" }); question.focus();
+    await act(async () => finish?.());
+    expect(await within(card).findByRole("status")).toHaveTextContent("Task completed.");
+    expect(question).toHaveFocus(); expect(scroll).not.toHaveBeenCalled();
+  } finally { scroll.mockRestore(); }
 });

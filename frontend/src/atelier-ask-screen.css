@@ -184,3 +184,8 @@
 @media (prefers-reduced-motion: reduce) {
   .ask-sources > summary .icon { transition: none; }
 }
+
+/* Proposal cancellation dims only the receipt; it never moves or mutates work. */
+.ask-proposal { transition: opacity 120ms ease; }
+.ask-proposal:focus-visible, .ask-proposal-meta:focus-visible, .live-wrap:focus-visible { outline: 2px solid var(--color-accent-ink); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { .ask-proposal { transition: none; } }

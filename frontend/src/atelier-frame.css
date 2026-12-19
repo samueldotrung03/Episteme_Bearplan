@@ -109,10 +109,11 @@
 
 /* The live focus bar, pinned just under the top of the window while you scroll */
 .live-wrap { position: sticky; top: 8px; z-index: 30; display: flex; justify-content: center; padding: 0 0 8px; pointer-events: none; }
-.live-wrap:empty { padding: 0; }
+.live-wrap.is-empty { padding: 0; }
 .live-bar {
   pointer-events: auto;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   width: min(100%, 640px);
@@ -125,15 +126,15 @@
   -webkit-backdrop-filter: blur(14px) saturate(1.2);
   backdrop-filter: blur(14px) saturate(1.2);
   box-shadow: 0 12px 32px light-dark(color-mix(in srgb, var(--color-accent) 12%, transparent), rgb(0 0 0 / 0.4)), 0 2px 6px light-dark(rgb(27 26 23 / 0.06), transparent);
-  animation: live-in 360ms cubic-bezier(0.22, 1, 0.36, 1);
+
 }
-@keyframes live-in { from { opacity: 0; transform: translateY(-6px); } }
-.live-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--color-accent-ink); animation: live-breathe 2.4s ease-in-out infinite; }
+
+.live-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--color-accent-ink); transition: opacity 140ms ease; }
 .live-bar.is-paused .live-dot, .live-bar.is-review .live-dot { background: var(--color-sepia); animation: none; }
-@keyframes live-breathe { 50% { opacity: 0.35; transform: scale(0.8); } }
+
 .live-state { flex: none; font-size: 0.8125rem; font-weight: 600; color: var(--color-accent-ink); }
 .live-bar.is-paused .live-state, .live-bar.is-review .live-state { color: var(--color-sepia); }
-.live-task { display: grid; flex: 1; min-width: 0; line-height: 1.25; }
+.live-task { display: grid; flex: 1 1 8rem; min-width: 0; line-height: 1.25; }
 .live-title { overflow: hidden; font-size: 0.875rem; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .live-course { overflow: hidden; font-size: 0.8125rem; color: var(--color-ink-muted); text-overflow: ellipsis; white-space: nowrap; }
 .live-time { flex: none; font-size: 1rem; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -148,7 +149,9 @@
   .live-bar, .live-dot { animation: none; }
 }
 
-/* The celebration when the bar pops */
+.live-bar.is-confirming .live-state { display: block; flex-basis: 100%; }
+
+/* The celebration only after confirmed completion */
 .celebrate { position: fixed; z-index: 70; width: 0; height: 0; pointer-events: none; }
 .celebrate-ring { position: absolute; left: 0; top: 0; width: 56px; height: 56px; border: 2px solid color-mix(in srgb, var(--color-accent-ink) 58%, transparent); border-radius: 50%; }
 .celebrate-bit { position: absolute; left: 0; top: 0; width: 7px; height: 7px; border-radius: 50%; }

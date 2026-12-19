@@ -23,6 +23,7 @@ import { useResolvedAppearance } from "./appearance";
 import { PRIMARY_BRAND_LOGOS } from "./assets/logos";
 import { AtelierScene } from "./AtelierScene";
 import { LiveSlot } from "./LiveBar";
+import { carriesCountdownMotion, type AppliedAssistantAction, type PendingAssistantAction } from "./assistantActionPresentation";
 import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassTabs } from "@/components/liquid-glass";
 import { GLASS_ACCENT, GLASS_ACCENT_PALE, GLASS_HIGHLIGHT, GLASS_SURFACE } from "./glassTheme";
 import { NavigationTrack } from "./NavigationTrack";
@@ -85,6 +86,8 @@ function BrandMark() {
 export default function App() {
   const planning = usePlanning();
   const timer = useCountdown();
+  const [assistantAction, setAssistantAction] = useState<AppliedAssistantAction | null>(null);
+  const [pendingActions, setPendingActions] = useState<PendingAssistantAction[]>([]);
   const [screen, setScreen] = useState(readScreen);
   const navCurrent = NAV_DESTINATIONS.some((item) => item.id === screen) ? screen : MORE_SCREENS.includes(screen) ? "more" : null;
   const [board, setBoard] = useState<"today" | "week">("today");
@@ -540,7 +543,7 @@ export default function App() {
       </header>
 
       {timer.error ? <p role="alert" className="error timer-error">{timer.error}{" "}<button type="button" className="link" onClick={timer.refresh}>Refresh timer</button></p> : null}
-      <LiveSlot timer={timer} hidden={screen === "track"} onOpen={() => openTrack()} />
+      <LiveSlot timer={timer} action={assistantAction} pending={pendingActions} hidden={screen === "track"} onOpen={() => openTrack()} />
       {screen === "feed" ? <Feed visible plan={planning.plan} projects={projects ?? []} loading={planning.loading} error={planning.error} onRetry={() => planning.refresh()} onOpenTask={openTaskFromFeed} /> : null}
       <TrackScreen timer={timer} plan={planning.plan} projects={projects ?? []} requestedTaskId={trackingTaskId} requestToken={trackingRequest} visible={screen === "track"} planError={planning.error} onRefreshTasks={() => void planning.refresh()}
         onTaskChanged={() => { void planning.refresh(); if (selectedId) void refreshTasks(selectedId); void refreshAllTasks(selectedId); }}
@@ -549,7 +552,10 @@ export default function App() {
       <Statistics visible={screen === "stats"} />
       <Study visible={screen === "study"} />
       <Assistant visible={screen === "assistant"} projectId={selectedId} projectName={selected?.name ?? null} date={planning.plan?.week_start} onOpenSettings={openSettings}
-        onChanged={() => { if (selectedId) void refreshTasks(selectedId); void refreshAllTasks(selectedId); void planning.refresh(); void timer.refresh(); }} />
+        onPendingChanged={(operationId, proposal) => setPendingActions((current) => [
+          ...current.filter((item) => item.operationId !== operationId), ...(proposal ? [{ operationId, proposal }] : []),
+        ])}
+        onChanged={(action) => { if (action && carriesCountdownMotion(action)) setAssistantAction(action); if (selectedId) void refreshTasks(selectedId); void refreshAllTasks(selectedId); void planning.refresh(); void timer.refresh(); }} />
 
       <SettingsScreen visible={screen === "settings"} reviewVisible={screen === "bcourses"} headingRef={settingsHeading}
         onBack={backToWork} onOpenSettings={openSettings} onReviewAssignments={openAssignmentReview}

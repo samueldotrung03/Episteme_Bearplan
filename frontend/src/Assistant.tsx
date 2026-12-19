@@ -3,6 +3,7 @@ import {
   ApiError, applyAssistantAction, askAssistant, getAssistantStatus, undoAssistantAction,
   type AssistantActionResult, type AssistantProposal, type AssistantReply, type AssistantSource, type AssistantStatus,
 } from "./api";
+import { actionPresentation, type AppliedAssistantAction } from "./assistantActionPresentation";
 import { savedDuration } from "./savedTime";
 import "./atelier-ask-screen.css";
 import { GlassButton } from "@/components/liquid-glass";
@@ -12,16 +13,28 @@ import { GlassInput } from "@/components/liquid-glass/glass-input";
 const labels: Record<string, string> = {
   get_day_plan: "Day plan", get_week_plan: "Week plan", search_tasks: "Task search", list_tasks: "Task list",
   get_task: "Task details", get_time_summary: "Saved time and completion",
+  get_study_due_summary: "Study review queue",
 };
 
-const SUGGESTIONS = ["What should I focus on today?", "What's due this week?", "Which task keeps slipping?"];
+const SUGGESTIONS = [
+  { label: "What should I focus on today?" },
+  { label: "What's due this week?" },
+  { label: "Study reviews and today's plan", prompt: "What's due in Study and how does it fit into today's plan?" },
+];
 
 function Source({ source }: { source: AssistantSource }) {
   const data = source.data;
+  // Keep the timestamp's own offset, including a repeated hour after DST.
+  const studyTime = typeof data.next_due_today === "string" ? data.next_due_today.slice(11) : "";
+  const studyOffset = studyTime.match(/[+-].*$/)?.[0];
   const items = (data.items ?? data.tasks ?? (data.task ? [data.task] : [])) as Record<string, unknown>[];
   return <details className="ask-source" open>
     <summary>{labels[source.tool] ?? "Saved records"}</summary>
-    {typeof data.active_microseconds === "number" ? <>
+    {source.tool === "get_study_due_summary" ? <>
+      <p><strong>{String(data.due_now)} due now · {String(data.due_later_today)} more due later today</strong></p>
+      <p>{String(data.today)} · {String(data.timezone)}</p>
+      {studyOffset ? <p>Next later review: {studyTime.slice(0, 5)} (UTC{studyOffset})</p> : null}
+    </> : typeof data.active_microseconds === "number" ? <>
       <p><strong>All-time saved active time: {savedDuration(data.active_microseconds)}</strong></p>
       <p>{String(data.session_count)} saved sessions · {String(data.timezone)}</p>
       <p>Current leaf completion: {String((data.completion as Record<string, unknown>).completed)} of {String((data.completion as Record<string, unknown>).total)}</p>
@@ -48,6 +61,8 @@ function Source({ source }: { source: AssistantSource }) {
 interface CardState {
   phase: "ready" | "applying" | "applied" | "undoing" | "undone" | "dismissed";
   error?: string;
+  uncertain?: boolean;
+  undoUncertain?: boolean;
   // Keys persist across retries so a lost response replays instead of repeating.
   applyKey?: string;
   undoKey?: string;
@@ -56,57 +71,105 @@ interface CardState {
 
 const READY: CardState = { phase: "ready" };
 
+/** Restore the newly focused completion status, not the whole conversation. The
+ * native scrollport does not account for the Assistant's sticky composer. */
+function keepCompletionReceiptVisible(receipt: HTMLParagraphElement) {
+  const box = receipt.getBoundingClientRect();
+  if (document.activeElement !== receipt || !box.height) return;
+  const composer = receipt.closest(".ask-screen")?.querySelector(".ask-form")?.getBoundingClientRect();
+  const viewportBottom = window.visualViewport?.height ?? window.innerHeight;
+  const sharesRow = composer && box.left < composer.right && box.right > composer.left;
+  const visibleBottom = sharesRow ? Math.min(viewportBottom, composer.top) : viewportBottom;
+  // Leave room for the focus outline without snapping content already in view.
+  const clearance = Math.ceil(box.bottom + 8 - visibleBottom);
+  if (visibleBottom > 0 && clearance > 0) window.scrollBy({ top: clearance, behavior: "instant" });
+}
+
 /** A proposed change shown as the answer's task card. Its state lives in the parent so
  *  switching chats can never reset an applied card back to Apply. */
-function Proposal({ proposal, state, update, onChanged }: {
-  proposal: AssistantProposal; state: CardState; update: (next: (current: CardState) => CardState) => void; onChanged?: () => void;
+function Proposal({ proposal, state, update, onChanged, onPendingChanged }: {
+  proposal: AssistantProposal; state: CardState; update: (next: (current: CardState) => CardState) => void; onChanged?: (action?: AppliedAssistantAction) => void; onPendingChanged?: (operationId: string, proposal: AssistantProposal | null) => void;
 }) {
+  const card = useRef<HTMLElement>(null);
+  const outcome = useRef<HTMLParagraphElement>(null);
+  const inFlight = useRef(false);
+  const restoreFocus = useRef(false);
+  const presentation = actionPresentation(proposal);
+  useEffect(() => {
+    if (!restoreFocus.current || state.phase === "applying" || state.phase === "undoing") return;
+    // Don't pull focus back if the person moved elsewhere while waiting.
+    if (document.activeElement === document.body || card.current?.contains(document.activeElement)) {
+      const receipt = outcome.current;
+      (receipt ?? card.current)?.focus({ preventScroll: true });
+      if (receipt && state.phase === "applied" && proposal.kind === "complete_task"
+        && proposal.arguments.complete === true) keepCompletionReceiptVisible(receipt);
+    }
+    restoreFocus.current = false;
+  }, [state.phase]);
   const failure = (caught: unknown) => !(caught instanceof ApiError) ? "The request could not finish. Try again."
     : caught.status === undefined ? `${caught.message} Trying again safely repeats the same request; it is never applied twice.`
     : caught.message;
 
+  const uncertainFailure = (caught: unknown) => !(caught instanceof ApiError) || caught.status === undefined || caught.status >= 500 || caught.status === 408;
+
   async function apply() {
+    if (inFlight.current || state.phase !== "ready") return;
+    inFlight.current = true;
+    restoreFocus.current = true;
+    const rect = card.current?.getBoundingClientRect();
+    const origin = rect ? { top: rect.top, left: rect.left, width: rect.width, height: rect.height } : undefined;
     const applyKey = state.applyKey ?? crypto.randomUUID();
+    onPendingChanged?.(applyKey, proposal);
     update((current) => ({ ...current, phase: "applying", applyKey, error: undefined }));
     try {
       const result = await applyAssistantAction(proposal, applyKey);
-      update((current) => ({ ...current, phase: "applied", result }));
-      onChanged?.();
+      if (result.operation_id !== applyKey || result.kind !== proposal.kind) {
+        throw new Error("Unmatched action receipt");
+      }
+      update((current) => ({ ...current, phase: "applied", result, uncertain: false }));
+      onChanged?.({ proposal, result, origin });
+      onPendingChanged?.(applyKey, null);
     } catch (caught) {
-      update((current) => ({ ...current, phase: "ready", error: failure(caught) }));
-    }
+      const uncertain = Boolean(state.uncertain || uncertainFailure(caught));
+      if (!uncertain) onPendingChanged?.(applyKey, null);
+      update((current) => ({ ...current, phase: "ready", uncertain, error: failure(caught) }));
+    } finally { inFlight.current = false; }
   }
 
   async function undo() {
-    if (!state.result) return;
+    if (!state.result || inFlight.current) return;
+    inFlight.current = true;
+    restoreFocus.current = true;
     const result = state.result;
     const undoKey = state.undoKey ?? crypto.randomUUID();
     update((current) => ({ ...current, phase: "undoing", undoKey, error: undefined }));
     try {
       await undoAssistantAction(result.operation_id, undoKey);
-      update((current) => ({ ...current, phase: "undone" }));
+      update((current) => ({ ...current, phase: "undone", undoUncertain: false }));
       onChanged?.();
     } catch (caught) {
-      update((current) => ({ ...current, phase: "applied", error: failure(caught) }));
-    }
+      update((current) => ({ ...current, phase: "applied", undoUncertain: current.undoUncertain || uncertainFailure(caught), error: failure(caught) }));
+    } finally { inFlight.current = false; }
   }
 
   const { phase } = state;
   const open = phase === "ready" || phase === "applying";
   const applied = phase === "applied" || phase === "undoing";
-  return <article className={`ask-proposal is-${phase}`} aria-label={`Proposed change: ${proposal.summary}`}>
+  return <article ref={card} tabIndex={-1} className={`ask-proposal is-${phase}`} aria-label={`Proposed change: ${proposal.summary}`}>
     <div className="ask-proposal-row">
       <span className="ask-proposal-tile" aria-hidden="true"><span className="icon icon-sparkle" /></span>
       <div className="ask-proposal-text">
         <p className="ask-proposal-title">{proposal.summary}</p>
-        {open ? <p className="ask-proposal-meta">Not applied. Review it, then choose Apply.{proposal.undoable ? "" : " Timer changes cannot be undone here; use Track afterward."}</p> : null}
-        {applied ? <p className="ask-proposal-meta" role="status">Applied.{state.result?.undoable ? "" : " Use Track to change this countdown."}</p> : null}
-        {phase === "undone" ? <p className="ask-proposal-meta" role="status">Undone. The earlier saved state was restored.</p> : null}
-        {phase === "dismissed" ? <p className="ask-proposal-meta">Dismissed. Nothing was changed.</p> : null}
+        {open ? <p className="ask-proposal-meta">{state.uncertain ? "Save result unverified. Retry this same action to check it. Cancel cannot undo a submitted request."
+          : phase === "applying" ? `${presentation.pending} Waiting for BearPlans to confirm.`
+          : `Not applied. Review it, then choose ${presentation.confirm}. ${presentation.detail}`}{proposal.undoable ? "" : " Timer changes cannot be undone here; use Track afterward."}</p> : null}
+        {applied ? <p ref={outcome} tabIndex={-1} className="ask-proposal-meta" role="status">{state.undoUncertain ? "Undo result unverified. Retry Undo to check the saved state." : presentation.saved}{state.result?.undoable ? "" : " Use Track to change this countdown."}</p> : null}
+        {phase === "undone" ? <p ref={outcome} tabIndex={-1} className="ask-proposal-meta" role="status">Undone. The earlier saved state was restored.</p> : null}
+        {phase === "dismissed" ? <p ref={outcome} tabIndex={-1} className="ask-proposal-meta" role="status">Cancelled. Nothing was changed.</p> : null}
       </div>
       {open ? <div className="ask-proposal-actions">
-        <GlassButton material="tinted" className={GLASS_ACCENT_PALE} disabled={phase === "applying"} onClick={() => update(() => ({ phase: "dismissed" }))}>Dismiss</GlassButton>
-        <GlassButton material="tinted" className={GLASS_ACCENT} disabled={phase === "applying"} onClick={() => void apply()}>{phase === "applying" ? "Applying…" : "Apply"}</GlassButton>
+        <GlassButton material="tinted" className={GLASS_ACCENT_PALE} disabled={phase === "applying" || state.uncertain} onClick={() => { restoreFocus.current = true; update(() => ({ phase: "dismissed" })); }}>Cancel</GlassButton>
+        <GlassButton material="tinted" className={GLASS_ACCENT} disabled={phase === "applying"} onClick={() => void apply()}>{phase === "applying" ? presentation.pending : presentation.confirm}</GlassButton>
       </div> : null}
       {applied && state.result?.undoable ? <div className="ask-proposal-actions">
         <GlassButton material="tinted" className={GLASS_ACCENT_PALE} disabled={phase === "undoing"} onClick={() => void undo()}>{phase === "undoing" ? "Undoing…" : "Undo"}</GlassButton>
@@ -206,8 +269,8 @@ function splitAnswer(answer: string): [string | null, string | null] {
   return text.length <= 110 && !text.includes("\n") ? [text, null] : [null, text];
 }
 
-export function Assistant({ visible, projectId, date, onChanged, onOpenSettings }: {
-  visible: boolean; projectId: string | null; date?: string; projectName?: string | null; onChanged?: () => void;
+export function Assistant({ visible, projectId, date, onChanged, onPendingChanged, onOpenSettings }: {
+  visible: boolean; projectId: string | null; date?: string; projectName?: string | null; onChanged?: (action?: AppliedAssistantAction) => void; onPendingChanged?: (operationId: string, proposal: AssistantProposal | null) => void;
   onOpenSettings?: (event: MouseEvent<HTMLAnchorElement>) => void;
 }) {
   const [status, setStatus] = useState<AssistantStatus | null>(null);
@@ -479,14 +542,14 @@ export function Assistant({ visible, projectId, date, onChanged, onOpenSettings 
               return <div key={turn.id} className="ask-turn" ref={last ? lastTurn : undefined}>
                 <p className="ask-question">{turn.question}</p>
                 {turn.reply ? <Reply reply={turn.reply} turnId={turn.id} open={last && Boolean(active.pending)} busy={busy} cards={cards} updateCard={updateCard}
-                  onChanged={onChanged} onChoice={(slot, value, label) => void send("", { choice: { slot, value }, label })} />
+                  onChanged={onChanged} onPendingChanged={onPendingChanged} onChoice={(slot, value, label) => void send("", { choice: { slot, value }, label })} />
                   : <p className="ask-thinking" role="status">Reading saved records… You can still use Plan, Track and Stats.</p>}
               </div>;
             })}
           </div> : unavailable ? null : <div className="ask-start">
             <p>Ask about your plan, your deadlines or what to do next. For example:</p>
             <div className="ask-pills">
-              {SUGGESTIONS.map((text) => <GlassButton key={text} material="tinted" className={GLASS_ACCENT_PALE} disabled={!ready || busy} onClick={() => void send(text)}>{text}</GlassButton>)}
+              {SUGGESTIONS.map(({ label, prompt }) => <GlassButton key={label} material="tinted" className={GLASS_ACCENT_PALE} disabled={!ready || busy} onClick={() => void send(prompt ?? label)}>{label}</GlassButton>)}
             </div>
           </div>}
         </section>
@@ -519,12 +582,15 @@ export function Assistant({ visible, projectId, date, onChanged, onOpenSettings 
   </section>;
 }
 
-function Reply({ reply, turnId, open, busy, cards, updateCard, onChanged, onChoice }: {
+function Reply({ reply, turnId, open, busy, cards, updateCard, onChanged, onPendingChanged, onChoice }: {
   reply: AssistantReply; turnId: string; open: boolean; busy: boolean; cards: Record<string, CardState>;
-  updateCard: (key: string) => (next: (current: CardState) => CardState) => void; onChanged?: () => void;
+  updateCard: (key: string) => (next: (current: CardState) => CardState) => void; onChanged?: (action?: AppliedAssistantAction) => void; onPendingChanged?: (operationId: string, proposal: AssistantProposal | null) => void;
   onChoice: (slot: string, value: string, label: string) => void;
 }) {
-  const [lead, body] = reply.kind !== "clarify" ? splitAnswer(reply.answer) : [null, null];
+  // The validated action card owns the instruction and live outcome. Do not keep
+  // a frozen model/pipeline instruction saying "Apply / nothing changed" above it.
+  const typedAction = reply.proposals?.some((p) => ["start_timer", "pause_timer", "resume_timer", "finish_timer", "complete_task"].includes(p.kind));
+  const [lead, body] = reply.kind !== "clarify" && !typedAction ? splitAnswer(reply.answer) : [null, null];
   const questions = reply.clarification?.questions ?? [];
   return <div className="ask-reply">
     {lead || body ? <div className="ask-answer">
@@ -540,7 +606,7 @@ function Reply({ reply, turnId, open, busy, cards, updateCard, onChanged, onChoi
     </div> : <div className="ask-answer"><p className="ask-answer-body">{questions.join(" ")}</p></div> : null}
     {reply.proposals?.map((proposal, index) => {
       const key = `${turnId}:${index}`;
-      return <Proposal key={key} proposal={proposal} state={cards[key] ?? READY} update={updateCard(key)} onChanged={onChanged} />;
+      return <Proposal key={key} proposal={proposal} state={cards[key] ?? READY} update={updateCard(key)} onChanged={onChanged} onPendingChanged={onPendingChanged} />;
     })}
     {!reply.kind || reply.kind === "answer" ? reply.sources.length ? <details className="ask-sources">
       <summary><span className="icon icon-chevron" aria-hidden="true" />Sources used · {reply.sources.length}</summary>
@@ -550,7 +616,7 @@ function Reply({ reply, turnId, open, busy, cards, updateCard, onChanged, onChoi
       <p className="ask-sources-label">Sources · none matched</p>
       <p>No saved records were read for this reply.</p>
     </div> : null}
-    <p className="ask-meta">{reply.model} · {reply.elapsed_seconds} s · {reply.proposals?.length ? "Changes wait for Apply" : "Read only"}{reply.route ? ` · ${reply.route.agents.join(" → ")}` : ""}</p>
+    <p className="ask-meta">{reply.model} · {reply.elapsed_seconds} s · {reply.proposals?.length ? "Action cards" : "Read only"}{reply.route ? ` · ${reply.route.agents.join(" → ")}` : ""}</p>
   </div>;
 }
 

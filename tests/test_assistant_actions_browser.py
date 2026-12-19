@@ -84,7 +84,7 @@ def test_choice_proposal_apply_undo_and_dismiss(browser, evidence, tmp_path, mon
 
         card = page.get_by_role("article", name=f"Proposed change: {proposal['proposals'][0]['summary']}")
         expect(card).to_be_visible()
-        expect(card.get_by_text("Not applied. Review it, then choose Apply.")).to_be_visible()
+        expect(card.get_by_text("Not applied. Review it, then choose Mark complete.", exact=False)).to_be_visible()
         assert requests[1]["choice"] == {"slot": slot, "value": picked["value"]} and requests[1]["pending"]
         assert all_rows(db) == before  # Showing a proposal changes nothing.
         no_horizontal_overflow(page)
@@ -101,8 +101,8 @@ def test_choice_proposal_apply_undo_and_dismiss(browser, evidence, tmp_path, mon
         page.set_viewport_size({"width": 1440, "height": 1000})
         page.screenshot(path=str(evidence / "assistant-actions-02-proposal.png"), full_page=True)
 
-        card.get_by_role("button", name="Apply", exact=True).click()
-        expect(card.get_by_role("status")).to_contain_text("Applied.")
+        card.get_by_role("button", name="Mark complete", exact=True).click()
+        expect(card.get_by_role("status")).to_contain_text("Task completed.")
         tasks = {t["id"]: t for t in http_json("GET", app.url + "/api/planning")[1]["tasks"]}
         assert tasks[target.id]["completed"] and not any(
             t["completed"] for t in tasks.values() if t["id"] != target.id)
@@ -117,8 +117,8 @@ def test_choice_proposal_apply_undo_and_dismiss(browser, evidence, tmp_path, mon
         page.get_by_label("Question", exact=True).fill("Complete Lab report")
         page.get_by_role("button", name="Ask", exact=True).click()
         other = page.get_by_role("article", name=f"Proposed change: {dismissable['proposals'][0]['summary']}")
-        other.get_by_role("button", name="Dismiss", exact=True).click()
-        expect(other.get_by_text("Dismissed. Nothing was changed.")).to_be_visible()
+        other.get_by_role("button", name="Cancel", exact=True).click()
+        expect(other.get_by_text("Cancelled. Nothing was changed.")).to_be_visible()
         no_horizontal_overflow(page)
         page.screenshot(path=str(evidence / "assistant-actions-04-dismissed-narrow.png"), full_page=True)
         tasks = http_json("GET", app.url + "/api/planning")[1]["tasks"]
