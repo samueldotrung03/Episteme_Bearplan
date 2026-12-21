@@ -259,7 +259,7 @@ Every call writes a `tool_events` row with its actor. The router's week speciali
 Focused days (4-5 hours), "gut → doubled" [earlier: scores/02 C5, scores/07 C5]. A delivery that leaves a hands-on check open adds a gate row in `docs/GATES.md`; no new build starts while more than three user-owned gates sit in its two blocking tables [repo: AGENTS.md "Open gates and the limit on waiting work"]. So W5 keeps to two migrations (fewer gate rows) and waits while the limit is hit.
 
 **W5-M0: Sunday script (0 build days; Dec 19-Jan 3)**
-- [ ] Write the 5-step Sunday script (section 5) in a note.
+- [x] Write the 5-step Sunday script (section 5) in a note: [../sunday-review-script.md](../sunday-review-script.md) (Dec 21).
 - [ ] Run it Dec 27 and Jan 3; record planned, done, carried counts and focus hours.
 Done when: two baseline rows (Dec 21-27, Dec 28-Jan 3) with all four numbers exist in the note.
 

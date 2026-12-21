@@ -188,7 +188,7 @@ St 7  W4-M6, W4-M8, W4-M9;  W6-M5 (W6-M1, W6-M3);  W6-M8 (CLI tiers), then W2-M8
 
 **What this means.** Core path (Stages 0-3) without the internship: Aug-Nov 2027. Stages 4-7 fall in 2028-2029, possibly after graduation [inferred]: a menu, not a promise.
 
-**Built out of order (updated Dec 19 to match the Dec 18 code).** Part of W3-M1 (manual cards, due queue, local FSRS review; migration 0028) shipped on branch `review/dec18-atelier-rewards`, before W1-M8a, W4-M1 and the Phase 1 registry; it is not merged, and its owner check G-20 is deferred. Accept the order: I5-2 no longer blocks. W3-M1's remainder (about 5-8 days: topics, kinds, status, CSV, intervals, S33) still follows W1-M8a and W4-M1.
+**Built out of order (updated Dec 19 to match the Dec 18 code).** Part of W3-M1 (manual cards, due queue, local FSRS review; migration 0028) shipped on branch `review/dec18-atelier-rewards`, before W1-M8a, W4-M1 and the Phase 1 registry; it is not merged, and its owner check G-20 is deferred. Accept the order: I5-2 no longer blocks. W3-M1's remainder (about 5-8 days: topics, kinds, status, CSV, intervals, S33) still follows W1-M8a and W4-M1. On Dec 21 a read-only slice of W4-M1 followed (`GET /api/chain`: 25 minutes or one saved review, two passes a week, no migration); rest days, repair and pauses still need `streak_marks`.
 
 **Stage 1 budget.** 22.5-30 days (plus G3, G4: 1.5), about 19.5-27 left after the Dec 18 slice, against about 22 by Mar 7, 30 by Mar 28. At the top, W4-M3 slips to spring break, and with it the recall check and W3-M2's sessions; cards and the chain are protected for midterms.
 

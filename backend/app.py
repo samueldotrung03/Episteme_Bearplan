@@ -29,7 +29,7 @@ from backend.domain.rewards import RewardConfig, ShopConflict, ShopService
 from backend.domain.streaks import StreakDataError
 from backend.domain.study import StudyConflict, StudyNotFound, StudyService
 from backend.domain.timer import Clock, TimerConflict, TimerService
-from backend.routes import assistant, bcourses, connections, corrections, extension, forest, google, planning, profile, projects, shop, statistics, streaks, study, tasks, timer, weeks
+from backend.routes import assistant, bcourses, chain, connections, corrections, extension, forest, google, planning, profile, projects, shop, statistics, streaks, study, tasks, timer, weeks
 from backend.storage.db import Database, StorageError
 
 LOCAL_HOSTNAMES = frozenset({"127.0.0.1", "localhost", "[::1]"})
@@ -367,6 +367,7 @@ def create_app(
     app.include_router(forest.router)
     app.include_router(shop.router)
     app.include_router(streaks.router)
+    app.include_router(chain.router)
     app.include_router(study.router)
     app.include_router(statistics.router)
     app.include_router(corrections.router)

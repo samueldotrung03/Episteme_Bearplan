@@ -514,6 +514,32 @@ export function getStreaks(signal?: AbortSignal): Promise<StreakState> {
   return request<StreakState>("/api/streaks", { signal });
 }
 
+export interface ChainDay {
+  date: string;
+  active_microseconds: number;
+  reviews: number;
+  active: boolean;
+  passed: boolean;
+}
+
+/** Forgiving daily chain: 25 focus minutes or one Study review, two free passes each Monday-Sunday week. */
+export interface ChainState {
+  today: string;
+  timezone: string;
+  focus_goal_microseconds: number;
+  free_passes_per_week: number;
+  chain_days: number;
+  chain_through: string | null;
+  passes_left_this_week: number;
+  today_active: boolean;
+  active_days_total: number;
+  days: ChainDay[];
+}
+
+export function getChain(signal?: AbortSignal): Promise<ChainState> {
+  return request<ChainState>("/api/chain", { signal });
+}
+
 export function purchaseSpecies(species: TreeSpecies, expectedPrice: number, operationId: string): Promise<{ operation_id: string; species: TreeSpecies; price: number; balance: number }> {
   return request("/api/shop/purchases", json("POST", { species, expected_price: expectedPrice, operation_id: operationId }));
 }

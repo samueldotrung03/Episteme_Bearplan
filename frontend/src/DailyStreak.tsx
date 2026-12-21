@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { ApiError, getStreaks, type StreakState } from "./api";
+import { ApiError, getChain, getStreaks, type ChainState, type StreakState } from "./api";
 import { GlassCard } from "@/components/liquid-glass";
 import { EmptyState } from "./EmptyState";
 import { useRewardsHidden } from "./rewardVisibility";
@@ -63,16 +63,19 @@ export function StreakCard({ state, loading, error, onRefresh }: ActivityProps) 
   </GlassCard>;
 }
 
-export function DailyStreak({ visible, lastSessionId, compact = false, variant }: { visible: boolean; lastSessionId: string | null; compact?: boolean; variant?: "full" | "compact" | "card" }) {
-  const [state, setState] = useState<StreakState | null>(null);
+type ServiceRead<T> = { state: T | null; error: string | null; loading: boolean; refresh: () => Promise<void> };
+
+/** Reads a local-service view while visible, on focus, each minute (to cross midnight) and after a saved session. */
+function useServiceRead<T>(load: (signal: AbortSignal) => Promise<T>, valid: (value: T) => boolean, failure: string, visible: boolean, lastSessionId: string | null): ServiceRead<T> {
+  const [state, setState] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const request = useRef<AbortController | null>(null);
   const generation = useRef(0);
   const visibleRef = useRef(visible);
   visibleRef.current = visible;
-  const progressId = useId();
-  const rewardsHidden = useRewardsHidden();
+  const reader = useRef({ load, valid, failure });
+  reader.current = { load, valid, failure };
 
   const refresh = useCallback(async () => {
     if (!visibleRef.current || document.visibilityState === "hidden") return;
@@ -83,13 +86,13 @@ export function DailyStreak({ visible, lastSessionId, compact = false, variant }
     setLoading(true);
     setError(null);
     try {
-      const loaded = await getStreaks(controller.signal);
-      if (!loaded || !Array.isArray(loaded.days) || typeof loaded.today !== "string" || typeof loaded.current_streak !== "number" || typeof loaded.threshold_microseconds !== "number" || loaded.threshold_microseconds <= 0) throw new Error("Invalid streak response");
+      const loaded = await reader.current.load(controller.signal);
+      if (!loaded || !reader.current.valid(loaded)) throw new Error("Invalid response");
       if (!controller.signal.aborted && current === generation.current) setState(loaded);
     } catch (caught) {
       if (!controller.signal.aborted && current === generation.current) setError(caught instanceof ApiError && caught.status === 404
         ? "Focus activity needs the updated local service. Restart BearPlans, then refresh."
-        : `${caught instanceof ApiError ? caught.message : "Could not load your focus activity."}`);
+        : `${caught instanceof ApiError ? caught.message : reader.current.failure}`);
     } finally {
       if (!controller.signal.aborted && current === generation.current) setLoading(false);
     }
@@ -118,12 +121,52 @@ export function DailyStreak({ visible, lastSessionId, compact = false, variant }
     };
   }, [visible, lastSessionId, refresh]);
 
+  return { state, error, loading, refresh };
+}
+
+const validActivity = (value: StreakState) => Array.isArray(value.days) && typeof value.today === "string";
+const validChain = (value: ChainState) => Array.isArray(value.days) && typeof value.today === "string"
+  && typeof value.chain_days === "number" && typeof value.focus_goal_microseconds === "number" && value.focus_goal_microseconds > 0;
+
+type StreakProps = { visible: boolean; lastSessionId: string | null; compact?: boolean; variant?: "full" | "compact" | "card" };
+
+export function DailyStreak({ visible, lastSessionId, compact = false, variant }: StreakProps) {
+  const rewardsHidden = useRewardsHidden();
+  if (variant !== "card" && (rewardsHidden || compact || variant === "compact")) return <FocusActivity visible={visible} lastSessionId={lastSessionId} variant="compact" />;
+  if (variant === "card") return <FocusActivity visible={visible} lastSessionId={lastSessionId} variant="card" />;
+  return <DailyChain visible={visible} lastSessionId={lastSessionId} />;
+}
+
+function FocusActivity({ visible, lastSessionId, variant }: { visible: boolean; lastSessionId: string | null; variant: "compact" | "card" }) {
+  const { state, error, loading, refresh } = useServiceRead(getStreaks, validActivity, "Could not load your focus activity.", visible, lastSessionId);
+  const props = { state, loading, error, onRefresh: () => void refresh() };
+  return variant === "card" ? <StreakCard {...props} /> : <CompactStreak {...props} />;
+}
+
+function passesText(left: number): string {
+  if (left <= 0) return "This week’s free passes are used. Next week starts with two again.";
+  return `${left} free ${left === 1 ? "pass" : "passes"} left this week.`;
+}
+
+function dayResult(day: ChainState["days"][number], isToday: boolean): string {
+  if (day.active) return "✓ Counted";
+  if (day.passed) return "Free pass";
+  return isToday ? "Still open" : "Quiet day";
+}
+
+function reviewText(count: number): string {
+  return count > 0 ? ` · ${count} ${count === 1 ? "review" : "reviews"}` : "";
+}
+
+/** The forgiving chain: a quiet day uses a free pass instead of resetting the count. */
+export function DailyChain({ visible, lastSessionId }: { visible: boolean; lastSessionId: string | null }) {
+  const { state, error, loading, refresh } = useServiceRead(getChain, validChain, "Could not load your daily streak.", visible, lastSessionId);
+  const progressId = useId();
   const today = state?.days.find((day) => day.date === state.today);
   const active = today?.active_microseconds ?? 0;
-  const recorded = Boolean(state && (state.current_streak > 0 || state.days.some((day) => day.active_microseconds > 0)));
-
-  if (variant === "card") return <StreakCard state={state} loading={loading} error={error} onRefresh={() => void refresh()} />;
-  if (rewardsHidden || compact || variant === "compact") return <CompactStreak state={state} loading={loading} error={error} onRefresh={() => void refresh()} />;
+  const goal = state?.focus_goal_microseconds ?? 0;
+  const goalMinutes = Math.floor(goal / 60_000_000);
+  const recorded = Boolean(state && state.active_days_total > 0);
 
   return <section className="daily-streak" aria-label="Daily streak" aria-busy={loading}>
     <div className="forest-heading">
@@ -132,25 +175,29 @@ export function DailyStreak({ visible, lastSessionId, compact = false, variant }
     </div>
     {loading ? <p className="muted" role="status">Loading daily streak…</p> : null}
     {error ? <p className="error" role="alert">{error}{state ? " Showing the last loaded progress." : ""}</p> : null}
-    {state && !recorded && !loading ? <EmptyState hint="Finish a focus session to start your streak." /> : null}
+    {state && !recorded && !loading ? <EmptyState hint={`Start a streak today: ${goalMinutes} minutes of focus or one review.`} /> : null}
     {state && recorded ? <>
-      <p><strong>{activeDays(state)}</strong> {activeDays(state) === 1 ? "day" : "days"} with saved focus in the last 7 days, even if they aren’t in a row.</p>
-      <p className="streak-count"><strong>{state.current_streak}</strong> {state.current_streak === 1 ? "day" : "days"} in your current streak</p>
-      <p className="muted">{state.streak_through ? <>Through <time dateTime={state.streak_through}>{dayLabel.format(asDate(state.streak_through))}</time>. </> : null}
-        {today?.qualified ? "Today qualifies." : state.current_streak > 0 ? "Today can still qualify; your streak through yesterday stays intact." : "Save 60 active minutes in a day to begin a streak."}</p>
+      {state.chain_days > 0
+        ? <p className="streak-count"><strong>{state.chain_days}</strong> {state.chain_days === 1 ? "day" : "days"} in your streak</p>
+        : <p className="streak-count">Start a new streak today: {goalMinutes} minutes of focus or one review.</p>}
+      <p className="muted">
+        {state.today_active ? "Today counts. " : state.chain_through ? <>Today is still open. Your streak through <time dateTime={state.chain_through}>{dayLabel.format(asDate(state.chain_through))}</time> is safe. </> : null}
+        {passesText(state.passes_left_this_week)}
+      </p>
       <label id={progressId} className="streak-progress-label" htmlFor={`${progressId}-bar`}>
-        Today · <time dateTime={state.today}>{dayLabel.format(asDate(state.today))}</time>: {savedTime(active)} of 60 min saved
+        Today · <time dateTime={state.today}>{dayLabel.format(asDate(state.today))}</time>: {savedTime(active)} focused of {goalMinutes} min{reviewText(today?.reviews ?? 0)}
       </label>
-      <progress id={`${progressId}-bar`} aria-labelledby={progressId} value={Math.min(active, state.threshold_microseconds)} max={state.threshold_microseconds} />
+      <progress id={`${progressId}-bar`} aria-labelledby={progressId} value={Math.min(active, goal)} max={goal} />
       <ul className="streak-days" aria-label="Last seven days">
-        {state.days.map((day) => <li key={day.date} className={day.qualified ? "streak-day qualified" : "streak-day"} aria-current={day.date === state.today ? "date" : undefined}>
+        {state.days.map((day) => <li key={day.date} className={day.active ? "streak-day qualified" : "streak-day"} aria-current={day.date === state.today ? "date" : undefined}>
           <time dateTime={day.date}><span>{weekdayLabel.format(asDate(day.date))}</span>{dayLabel.format(asDate(day.date))}</time>
-          <span className="streak-day-result">{day.qualified ? "✓ Qualified" : day.date === state.today ? "In progress" : "Below goal"}</span>
-          <span>{savedTime(day.active_microseconds)}</span>
+          <span className="streak-day-result">{dayResult(day, day.date === state.today)}</span>
+          <span>{savedTime(day.active_microseconds)}{reviewText(day.reviews)}</span>
         </li>)}
       </ul>
+      <p className="muted">{state.active_days_total} active {state.active_days_total === 1 ? "day" : "days"} so far. This total never resets.</p>
       <p className="muted">Dates use {state.timezone} from your local service. Changing the service timezone recalculates the days for saved work.</p>
     </> : null}
-    <p className="muted">Reach 60 saved active minutes per day. Saved sessions count, including earlier sessions, early finishes and confirmed work from resolved interruptions. Running, paused and Needs review sessions count once saved. Pauses and uncertain gaps never count.</p>
+    <p className="muted">A day counts with {goalMinutes || 25} saved focus minutes or one Study review. Each week gives two free passes for quiet days, so one busy day never resets your streak. Saved sessions count, including earlier sessions, early finishes and confirmed work from resolved interruptions. Pauses and uncertain gaps never count.</p>
   </section>;
 }

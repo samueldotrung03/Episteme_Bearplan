@@ -72,7 +72,8 @@ def test_saved_streak_progress_finish_retry_timezone_and_restart(browser, eviden
         assert initial["today"] == today.isoformat() and initial["current_streak"] == 2
         assert initial["days"][-1]["active_microseconds"] == 1_800_000_000
         assert not initial["days"][-1]["qualified"]
-        expect(streak.get_by_role("progressbar")).to_have_attribute("value", "1800000000")
+        expect(streak.get_by_role("progressbar")).to_have_attribute("value", "1500000000")
+        expect(streak).to_contain_text("30 min focused of 25 min")
         page.screenshot(path=evidence / "streak-01-partial-wide.png", full_page=True)
         streak.screenshot(path=evidence / "streak-01-partial-section.png")
 
@@ -80,7 +81,7 @@ def test_saved_streak_progress_finish_retry_timezone_and_restart(browser, eviden
         def fail_read(route):
             route.fulfill(status=503, json={"error": {"code": "storage_unavailable", "message": "Synthetic streak read unavailable."}})
 
-        page.route("**/api/streaks", fail_read)
+        page.route("**/api/chain", fail_read)
         refresh = streak.get_by_role("button", name="Refresh streak", exact=True)
         refresh.focus()
         page.keyboard.press("Enter")
@@ -88,7 +89,7 @@ def test_saved_streak_progress_finish_retry_timezone_and_restart(browser, eviden
         page.set_viewport_size({"width": 375, "height": 850})
         assert no_horizontal_overflow(page)
         page.screenshot(path=evidence / "streak-02-retry-narrow.png", full_page=True)
-        page.unroute("**/api/streaks", fail_read)
+        page.unroute("**/api/chain", fail_read)
         refresh.focus()
         page.keyboard.press("Enter")
         expect(streak.get_by_role("alert")).to_have_count(0)
@@ -104,7 +105,7 @@ def test_saved_streak_progress_finish_retry_timezone_and_restart(browser, eviden
 
         page.route(f"**/api/timer/{session.id}/finish", lose_finish)
         page.get_by_role("region", name="Current session", exact=True).get_by_role("button", name="Finish early", exact=True).click()
-        expect(streak.get_by_role("progressbar")).to_have_attribute("value", "3600000000")
+        expect(streak).to_contain_text("60 min focused of 25 min")
         assert len(payloads) == 1
         assert http_json("POST", f"{service.url}/api/timer/{session.id}/finish", payloads[0])[0] == 200
         final = http_json("GET", service.url + "/api/streaks")[1]
@@ -115,7 +116,7 @@ def test_saved_streak_progress_finish_retry_timezone_and_restart(browser, eviden
         page.get_by_role("button", name="Refresh timer", exact=True).click()
         page.reload()
         open_track_panel(page, "Streak details")
-        expect(streak.get_by_role("progressbar")).to_have_attribute("value", "3600000000")
+        expect(streak).to_contain_text("60 min focused of 25 min")
         page.set_viewport_size({"width": 1440, "height": 1000})
         page.screenshot(path=evidence / "streak-03-qualified-wide.png", full_page=True)
         page.set_viewport_size({"width": 375, "height": 850})
@@ -138,7 +139,7 @@ def test_saved_streak_progress_finish_retry_timezone_and_restart(browser, eviden
         page = context.new_page()
         page.goto(service.url + "/#track")
         open_track_panel(page, "Streak details")
-        expect(page.get_by_role("region", name="Daily streak", exact=True).get_by_role("progressbar")).to_have_attribute("value", "3600000000")
+        expect(page.get_by_role("region", name="Daily streak", exact=True)).to_contain_text("60 min focused of 25 min")
         with db.read() as conn:
             assert conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
             assert conn.execute("PRAGMA foreign_key_check").fetchall() == []

@@ -33,7 +33,7 @@ BearPlans AI system design, workstream W4, 2026-12-18, round 2 (matches 01-contr
 ### 3.1 What exists today (read from the repo)
 
 - **Streak:** a day counts at exactly 60 min of saved focus (`THRESHOLD_MICROSECONDS`), computed, never stored [repo: backend/domain/streaks.py]; the UI shows "{n}-day streak" and `missed` dots [repo: frontend/src/DailyStreak.tsx]. A rigid goal with reset to 0 gives the worst rebound after a miss (37% vs 55% with a weekly reserve) [earlier: findings/04 2.5].
-- **Dec 18 branch (updated Dec 19 to match the Dec 18 code).** The compact and Stats cards now say "N days focused, last 7 days": any saved focus > 0 counts, days need not be in a row, "0 days focused" can show, and study reviews do not count. The full card and the backend keep the 60-minute streak and "Below goal". A Hide rewards switch (Settings → Appearance) is stored only in browser `localStorage` [repo: branch review/dec18-atelier-rewards, frontend/src/DailyStreak.tsx, rewardVisibility.ts].
+- **Dec 18 branch (updated Dec 19 to match the Dec 18 code).** The compact and Stats cards now say "N days focused, last 7 days": any saved focus > 0 counts, days need not be in a row, "0 days focused" can show, and study reviews do not count. The full card and the backend keep the 60-minute streak and "Below goal" (Dec 21: the full card in Track's Streak details now shows the chain from `GET /api/chain`; `/api/streaks` is unchanged). A Hide rewards switch (Settings → Appearance) is stored only in browser `localStorage` [repo: branch review/dec18-atelier-rewards, frontend/src/DailyStreak.tsx, rewardVisibility.ts].
 - **Coins:** 1 per confirmed minute, paid at timer finish (`award_session`) [repo: backend/domain/rewards.py]: pay for time on task, though real harm is probably smaller than d = -0.40 [earlier: scores/04].
 - **Ledger:** `coin_ledger` allows only `session_award` and `purchase`; corrections go to unchangeable `coin_adjustments` [repo: backend/storage/migrations/0010, 0013]. New kinds need a careful rebuild.
 - **Shop and trees:** Pine free, Birch 30, Oak 60, Cherry 120; one tree per countdown, `mature` or `unfinished` [repo: rewards.py; backend/domain/forest.py]. 3.5 hours buys everything [earlier: findings/04 5.1].
@@ -226,9 +226,9 @@ Done when: `docs/reviews/YYYY-MM-DD-motivation-baseline.md` holds 60 dated rows 
 
 **W4-M1 Chain fix (6-8 days).** (updated Dec 19 to match the Dec 18 code) "Days focused, last 7 days" is interim; the chain replaces it and the 60-minute streak, so one active-day rule shows. Depends on: W4-M0; W3 `get_study_stats` (until then focus alone counts); Phase 1 registry; W1 receipts in Phase 2 (for proposal Undo).
 - [ ] `streak_marks` migration + gate row; `mark_rest_day`, `set_pause` as clicks with "Remove mark" until W1 receipts land, then proposal kinds with Undo.
-- [ ] Chain engine over daily minutes, review sessions, marks and settings, reusing `allocate_confirmed_time`.
-- [ ] `/api/streaks` v2 (old fields kept one release); `chain` card; Today and Stats UI with new dots, "active days this term", no `missed` dots.
-- [ ] Copy check test for banned strings ("0-day", "0 days", "broke", "lost your", "failed", "you must", "missed").
+- [x] Chain engine over daily minutes and saved Study reviews, reusing `allocate_confirmed_time` (Dec 21 slice: `backend/domain/chain.py`; marks and settings still to add). Until review sessions exist, one saved review counts for the day.
+- [ ] `/api/streaks` v2 (old fields kept one release); `chain` card; Today and Stats UI with new dots, "active days this term", no `missed` dots. Dec 21 slice: new read-only `GET /api/chain` beside the unchanged `/api/streaks`; Track's Streak details uses it and shows "active days so far" (term dates do not exist yet). Today's card and Stats still read `/api/streaks`.
+- [x] Copy check test for banned strings ("0-day", "0 days", "broke", "lost your", "failed", "you must", "missed") on the streak view (Dec 21: `tests/test_chain.py`, `DailyStreak.test.tsx`).
 - [ ] When Phase 1 lands: `get_streak` registry entry (kind R, tier B).
 Done when: S43 chain fixture (21 days: 2-pass week, repair, pause, rest) gives the expected state every day; the copy check finds 0 banned strings; `python3 tools/check.py` passes; after Phase 1, the registry test lists `get_streak` (ui, cli, local_model, job).
 
