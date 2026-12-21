@@ -511,8 +511,7 @@ test("removal needs an explicit action and restores parent completion control", 
   const user = userEvent.setup();
   render(<App />);
   fireEvent.click(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "Projects" }));
-  await screen.findByText("Done");
-  await user.click(screen.getByLabelText("Done"));
+  await user.click(await screen.findByRole("checkbox", { name: "Done" }));
   await waitFor(() => expect(screen.getByLabelText("Done")).not.toBeChecked());
   await user.click(screen.getAllByRole("button", { name: /^Edit$/ })[1]);
   await user.click(screen.getByRole("button", { name: "Remove subtask" }));
@@ -1249,4 +1248,18 @@ test("reviewing a pending save does not offer the project picker", async () => {
   const review = screen.getByRole("region", { name: "Pending task save" });
   expect(within(review).queryByRole("combobox", { name: "Project" })).not.toBeInTheDocument();
   expect(within(review).getByText("Math 55")).toBeInTheDocument();
+});
+
+test("Escape closes the New task dialog and keeps the draft", async () => {
+  fakeService([project(MATH, "Math 55", true)], []);
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "Projects" }));
+  const opener = await screen.findByRole("button", { name: "+ Add task" });
+  await user.click(opener);
+  await user.type(screen.getByLabelText("Title"), "Draft by keyboard");
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "New task" })).not.toBeInTheDocument());
+  await user.click(screen.getByRole("button", { name: "Continue task draft" }));
+  expect(await screen.findByLabelText("Title")).toHaveValue("Draft by keyboard");
 });

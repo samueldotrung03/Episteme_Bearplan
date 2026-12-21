@@ -26,6 +26,7 @@ import { GLASS_ACCENT, GLASS_ACCENT_PALE, GLASS_HIGHLIGHT } from "./glassTheme";
 import { TintedButton } from "./TintedButton";
 import { GlassTextField } from "./GlassTextField";
 import { DIALOG_CANCEL } from "./TaskCaptureForm";
+import { OPAQUE_GLASS, useReducedTransparency } from "./materialPreference";
 
 const PROJECT_LIST_OPTIONS = [{ value: "active", label: "Active" }, { value: "done", label: "Done" }] as const;
 type ListMode = (typeof PROJECT_LIST_OPTIONS)[number]["value"];
@@ -294,6 +295,7 @@ function TaskEditorDialog({ target, drafts, onDraft, task, parent, onClose, onSa
   onAddSubtask: (parent: Task, edit: TaskEdit & { title?: string }) => Promise<void>;
   onRemove: (task: Task) => Promise<void>;
 }) {
+  const reduceTransparency = useReducedTransparency();
   const busy = useRef(false);
   // The pane sinks away over a moment; keep what it showed until it has gone.
   const last = useRef<{ target: EditorTarget; task: Task | null; parent: Task | null } | null>(null);
@@ -303,7 +305,7 @@ function TaskEditorDialog({ target, drafts, onDraft, task, parent, onClose, onSa
   const isStep = shown?.target.kind === "subtask" || Boolean(shown?.task?.parent_id);
   const title = shown?.target.kind === "subtask" ? "New subtask" : isStep ? "Edit subtask" : "Edit task";
   return <GlassDialog open={open} onOpenChange={(next) => { if (!next && !busy.current) onClose(); }}>
-    <GlassDialogContent className="project-dialog" initialFocus="input:not(:disabled)">
+    <GlassDialogContent {...(reduceTransparency ? OPAQUE_GLASS : {})} className="project-dialog" initialFocus="input:not(:disabled)">
       <GlassDialogTitle>{title}</GlassDialogTitle>
       {shown?.parent ? <GlassDialogDescription>A subtask of {shown.parent.title}.</GlassDialogDescription> : null}
       <div className="project-dialog-body">
@@ -630,13 +632,27 @@ function TextForm({
  * "Keep draft", and it cannot be dismissed while a save is in flight.
  */
 export function TaskCaptureDialog({ projectId, open, onKeep, children }: { projectId: string; open: boolean; onKeep: () => void; children: ReactNode }) {
+  const reduceTransparency = useReducedTransparency();
   const body = useRef<HTMLDivElement>(null);
+  // The dialog closes on Escape itself while focus is inside it; when focus has slipped to the page
+  // behind (after a click on the backdrop edge, say) Escape still closes it and keeps the draft.
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (event.target instanceof Node && body.current?.closest("[role=dialog]")?.contains(event.target)) return;
+      if (body.current?.querySelector('[data-busy="true"]')) return;
+      onKeep();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onKeep]);
   return <GlassDialog open={open} onOpenChange={(next) => {
     if (next) return;
     if (body.current?.querySelector('[data-busy="true"]')) return;
     onKeep();
   }}>
-    <GlassDialogContent className="project-dialog capture-dialog" keepMounted initialFocus={() => body.current?.querySelector<HTMLElement>("input:not(:disabled)") ?? body.current?.querySelector<HTMLElement>("form button:not(:disabled)")} finalFocus="none" data-capture-project={projectId}>
+    <GlassDialogContent {...(reduceTransparency ? OPAQUE_GLASS : {})} className="project-dialog capture-dialog" keepMounted initialFocus={() => body.current?.querySelector<HTMLElement>("input:not(:disabled)") ?? body.current?.querySelector<HTMLElement>("form button:not(:disabled)")} finalFocus="none" data-capture-project={projectId}>
       <GlassDialogTitle>New task</GlassDialogTitle>
       <div ref={body} className="project-dialog-body">{children}</div>
     </GlassDialogContent>

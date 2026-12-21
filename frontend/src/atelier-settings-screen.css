@@ -11,7 +11,7 @@ section.settings-shell:not([hidden]) { padding-top: 0; gap: 0; margin: 0 0 24px;
 
 /* ---- Head: the title, then the six section tabs (a list on a phone) and Back to work ---- */
 .set-head { margin: 0 0 16px; padding-top: 0; align-items: flex-end; }
-.settings-shell .set-title { margin: 2px 0 0; font-size: 40px; font-weight: 600; line-height: 1.1; letter-spacing: -0.025em; }
+.settings-shell .set-title { margin: 2px 0 0; font-size: 2.5rem; font-weight: 600; line-height: 1.1; letter-spacing: -0.025em; }
 .settings-shell .set-head-controls { flex-wrap: wrap; justify-content: flex-end; min-width: 0; }
 .set-nav { min-width: 0; }
 .set-picker { display: none; }
@@ -26,15 +26,15 @@ section.settings-shell:not([hidden]) { padding-top: 0; gap: 0; margin: 0 0 24px;
 }
 :root:not([data-theme="light"]) .settings-shell .settings-pane { -webkit-backdrop-filter: blur(18px) saturate(1.1); backdrop-filter: blur(18px) saturate(1.1); }
 .settings-shell .settings-pane-body { gap: 12px; }
-.settings-shell .settings-pane-title { font-size: 15px; font-weight: 600; letter-spacing: 0; line-height: 1.5; }
+.settings-shell .settings-pane-title { font-size: 1rem; font-weight: 600; letter-spacing: 0; line-height: 1.5; }
 .settings-shell .settings-pane .settings-group { gap: 8px; }
 :root .settings-shell .settings-pane .settings-rows { border: 0; border-radius: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
 .settings-shell .settings-pane .settings-rows > li:not(:last-child)::after { left: 0; }
 .settings-shell .settings-pane .settings-row { min-height: 0; padding: 12px 0; }
 .settings-shell .settings-pane .settings-tile { display: none; }
-.settings-shell .settings-pane .settings-row-title { font-size: 15px; font-weight: 500; }
-.settings-shell .settings-pane .settings-row-detail { font-size: 14px; line-height: 1.4; }
-.settings-shell .settings-pane .settings-group-footer { font-size: 13px; }
+.settings-shell .settings-pane .settings-row-title { font-size: 1rem; font-weight: 500; }
+.settings-shell .settings-pane .settings-row-detail { font-size: 0.875rem; line-height: 1.4; }
+.settings-shell .settings-pane .settings-group-footer { font-size: 0.8125rem; }
 .settings-shell .settings-pane a.settings-row-link:hover { background: transparent; }
 :root:root:root:root:root .settings-shell .profile-pane .profile-card {
   padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none;
@@ -62,23 +62,23 @@ section.settings-shell:not([hidden]) { padding-top: 0; gap: 0; margin: 0 0 24px;
 
 /* ---- Shortcuts: groups in the one panel, split by hairlines ---- */
 .set-shortcuts { gap: 12px; }
-.set-lead { margin: 0; font-size: 14px; color: var(--color-ink-muted); }
+.set-lead { margin: 0; font-size: 0.875rem; color: var(--color-ink-muted); }
 .settings-shell .set-shortcuts .panel.set-keys { padding: 0; border: 0; border-radius: 0; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
 .settings-shell .set-shortcuts .set-keys + .set-keys { margin-top: 0; padding-top: 12px; border-top: 1px solid light-dark(var(--color-line), rgb(255 255 255 / 0.12)); }
-.set-keys-area { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--color-ink-muted); }
+.set-keys-area { margin: 0 0 6px; font-size: 0.8125rem; font-weight: 600; color: var(--color-ink-muted); }
 .set-key-list { display: grid; gap: 8px; margin: 0; padding: 0; }
 .set-key-row { display: grid; grid-template-columns: minmax(150px, 220px) 1fr; gap: 12px; align-items: baseline; padding: 0; }
 .set-key-row dt { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; margin: 0; }
-.set-key-row dd { margin: 0; font-size: 15px; color: var(--color-ink); }
+.set-key-row dd { margin: 0; font-size: 1rem; color: var(--color-ink); }
 .set-key-combo { display: inline-flex; align-items: baseline; gap: 4px; }
-.set-key-or, .set-key-plus { margin: 0; font-size: 12px; color: var(--color-ink-muted); }
+.set-key-or, .set-key-plus { margin: 0; font-size: 0.8125rem; color: var(--color-ink-muted); }
 .set-keys kbd {
   display: inline-block; min-width: 24px; padding: 2px 7px; box-sizing: border-box; text-align: center;
-  font: inherit; font-size: 13px; font-weight: 500; line-height: 1.4; color: var(--color-ink);
+  font: inherit; font-size: 0.8125rem; font-weight: 500; line-height: 1.4; color: var(--color-ink);
   border: 1px solid light-dark(var(--color-line), rgb(255 255 255 / 0.2)); border-bottom-width: 2px; border-radius: 6px;
   background: linear-gradient(light-dark(rgb(255 255 255 / 0.7), rgb(255 255 255 / 0.08)), light-dark(rgb(255 255 255 / 0.7), rgb(255 255 255 / 0.08)));
 }
-.set-keys .muted { margin-top: 8px; font-size: 13px; }
+.set-keys .muted { margin-top: 8px; font-size: 0.8125rem; }
 
 /* ---- Reflow ---- */
 @media (max-width: 720px) {
@@ -88,6 +88,6 @@ section.settings-shell:not([hidden]) { padding-top: 0; gap: 0; margin: 0 0 24px;
   .set-nav { flex: 1 1 0; }
 }
 @media (max-width: 640px) {
-  .settings-shell .set-title { font-size: 30px; }
+  .settings-shell .set-title { font-size: 1.875rem; }
   .set-key-row { grid-template-columns: minmax(0, 1fr); gap: 2px; }
 }

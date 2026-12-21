@@ -23,14 +23,22 @@ import { useResolvedAppearance } from "./appearance";
 import { PRIMARY_BRAND_LOGOS } from "./assets/logos";
 import { AtelierScene } from "./AtelierScene";
 import { LiveSlot } from "./LiveBar";
+import { carriesCountdownMotion, type AppliedAssistantAction, type PendingAssistantAction } from "./assistantActionPresentation";
 import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassTabs } from "@/components/liquid-glass";
 import { GLASS_ACCENT, GLASS_ACCENT_PALE, GLASS_HIGHLIGHT, GLASS_SURFACE } from "./glassTheme";
 import { NavigationTrack } from "./NavigationTrack";
+import { More } from "./More";
+import { Study } from "./Study";
 
 const NAV_DESTINATIONS = [
   { id: "feed", label: "Feed" }, { id: "plan", label: "Plan" }, { id: "track", label: "Track" },
-  { id: "projects", label: "Projects" }, { id: "stats", label: "Stats" }, { id: "assistant", label: "Assistant" },
+  { id: "projects", label: "Projects" }, { id: "study", label: "Study" }, { id: "stats", label: "Stats" }, { id: "assistant", label: "Assistant" },
+  { id: "more", label: "More" },
 ] as const;
+// On a phone the bar holds Feed, Plan, Track, Projects and More; wide screens hide More and show the rest.
+const PHONE_ONLY = "more";
+const WIDE_ONLY = ["study", "stats", "assistant"];
+const MORE_SCREENS = ["more", "study", "stats", "assistant", "settings", "bcourses"];
 const PLAN_VIEW_OPTIONS = [{ value: "today", label: "Today" }, { value: "week", label: "Week" }] as const;
 
 const planDateLabel = new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });
@@ -63,6 +71,8 @@ function readScreen() {
     case "#track": return "track";
     case "#projects": return "projects";
     case "#stats": return "stats";
+    case "#study": return "study";
+    case "#more": return "more";
     case "#bcourses": return "bcourses";
     default: return "feed";
   }
@@ -76,8 +86,10 @@ function BrandMark() {
 export default function App() {
   const planning = usePlanning();
   const timer = useCountdown();
+  const [assistantAction, setAssistantAction] = useState<AppliedAssistantAction | null>(null);
+  const [pendingActions, setPendingActions] = useState<PendingAssistantAction[]>([]);
   const [screen, setScreen] = useState(readScreen);
-  const navCurrent = NAV_DESTINATIONS.some((item) => item.id === screen) ? screen : null;
+  const navCurrent = NAV_DESTINATIONS.some((item) => item.id === screen) ? screen : MORE_SCREENS.includes(screen) ? "more" : null;
   const [board, setBoard] = useState<"today" | "week">("today");
   const [feedFocus, setFeedFocus] = useState<{ taskId: string; date: string; nonce: number } | null>(null);
   // One header stays mounted for Today and Week. Keep the page from scrolling the
@@ -447,22 +459,22 @@ export default function App() {
   }
   function planHeading() {
     const plan = planning.plan;
-    // Prototype head: "Plan › Today" above, the date (or the week) as the page title, counts below.
+    // "Plan" is the page title, like the other screens; the date (or the week) and the counts sit below it.
     if (board === "week") {
       return <div className="plan-heading-block">
-        <p className="crumb" aria-hidden="true">Plan › Week</p>
-        <h2 id="planning-heading" className="plan-title plan-context-heading">
+        <h2 id="planning-heading" className="plan-title plan-context-heading" tabIndex={-1}>Plan</h2>
+        <p id="planning-context" className="plan-context">
           {plan ? <span className="week-range">{weekRange(plan.week_start, plan.week_end)}</span> : "Loading week…"}
-        </h2>
+        </p>
         {plan ? <p className="sub plan-week-sub">{weekSummary(plan)}</p> : null}
       </div>;
     }
     return <div className="plan-heading-block">
-      <p className="crumb" aria-hidden="true">Plan › Today</p>
-      <h2 className="plan-title plan-context-heading">
+      <h2 id="planning-heading" className="plan-title plan-context-heading" tabIndex={-1}>Plan</h2>
+      <p id="planning-context" className="plan-context">
         <span id="today-heading" className="visually-hidden">Today </span>
         {plan ? <time dateTime={plan.today}>{planDateLabel.format(new Date(`${plan.today}T00:00:00Z`))}</time> : "Today"}
-      </h2>
+      </p>
       {plan ? <p className="sub">{todaySummary(plan)}</p> : null}
     </div>;
   }
@@ -513,9 +525,9 @@ export default function App() {
         <nav className="main-navigation" aria-label="Main navigation">
           <NavigationTrack current={navCurrent}>
             {NAV_DESTINATIONS.map(({ id, label }) => {
-              const current = navCurrent === id;
+              const current = navCurrent === id || (screen === id) || (id === PHONE_ONLY && MORE_SCREENS.includes(screen));
               return <a key={id} href={`#${id}`} draggable={false} aria-current={current ? "page" : undefined}
-                className="main-navigation-tab relative"
+                className={`main-navigation-tab relative${id === PHONE_ONLY ? " nav-phone-only" : ""}${WIDE_ONLY.includes(id) ? " nav-wide-only" : ""}`}
                 onClick={event => {
                   if (id !== "track") return followNav(event, `#${id}`);
                   if (plainClick(event)) { event.preventDefault(); openTrack(); }
@@ -531,14 +543,19 @@ export default function App() {
       </header>
 
       {timer.error ? <p role="alert" className="error timer-error">{timer.error}{" "}<button type="button" className="link" onClick={timer.refresh}>Refresh timer</button></p> : null}
-      <LiveSlot timer={timer} hidden={screen === "track"} onOpen={() => openTrack()} />
+      <LiveSlot timer={timer} action={assistantAction} pending={pendingActions} hidden={screen === "track"} onOpen={() => openTrack()} />
       {screen === "feed" ? <Feed visible plan={planning.plan} projects={projects ?? []} loading={planning.loading} error={planning.error} onRetry={() => planning.refresh()} onOpenTask={openTaskFromFeed} /> : null}
       <TrackScreen timer={timer} plan={planning.plan} projects={projects ?? []} requestedTaskId={trackingTaskId} requestToken={trackingRequest} visible={screen === "track"} planError={planning.error} onRefreshTasks={() => void planning.refresh()}
         onTaskChanged={() => { void planning.refresh(); if (selectedId) void refreshTasks(selectedId); void refreshAllTasks(selectedId); }}
         onBackToToday={() => { if (window.location.hash !== "#plan") window.location.hash = "plan"; setScreen("plan"); showBoard("today"); }} />
+      <More visible={screen === "more"} onNavigate={(event, hash) => hash === "#settings" ? openSettings(event) : followNav(event, hash)} />
       <Statistics visible={screen === "stats"} />
+      <Study visible={screen === "study"} />
       <Assistant visible={screen === "assistant"} projectId={selectedId} projectName={selected?.name ?? null} date={planning.plan?.week_start} onOpenSettings={openSettings}
-        onChanged={() => { if (selectedId) void refreshTasks(selectedId); void refreshAllTasks(selectedId); void planning.refresh(); void timer.refresh(); }} />
+        onPendingChanged={(operationId, proposal) => setPendingActions((current) => [
+          ...current.filter((item) => item.operationId !== operationId), ...(proposal ? [{ operationId, proposal }] : []),
+        ])}
+        onChanged={(action) => { if (action && carriesCountdownMotion(action)) setAssistantAction(action); if (selectedId) void refreshTasks(selectedId); void refreshAllTasks(selectedId); void planning.refresh(); void timer.refresh(); }} />
 
       <SettingsScreen visible={screen === "settings"} reviewVisible={screen === "bcourses"} headingRef={settingsHeading}
         onBack={backToWork} onOpenSettings={openSettings} onReviewAssignments={openAssignmentReview}
@@ -571,13 +588,13 @@ export default function App() {
 
       <div hidden={screen !== "plan"}>
 
-      <header className="plan-page-header">
+      <header className="plan-page-header" data-board={board}>
         <div className="plan-header-grid">
           <nav className="plan-navigation" aria-label="Plan views">
-            {viewSwitch()}
             <div className="plan-header-actions">
               {addTaskButton()}
             </div>
+            {viewSwitch()}
           </nav>
           {planHeading()}
           {weekNavigation()}

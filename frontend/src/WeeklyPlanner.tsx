@@ -8,10 +8,12 @@ import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassLens } from "
 import { GlassDateReel } from "@/components/liquid-glass/glass-date-reel";
 import { GlassSelect } from "@/components/liquid-glass/glass-select";
 import { GLASS_ACCENT_PALE, GLASS_SURFACE } from "./glassTheme";
+import { spanStart, visibleDayCount } from "./weekSpan";
 
 const fullDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeZone: "UTC" });
 const dayName = new Intl.DateTimeFormat(undefined, { weekday: "long", timeZone: "UTC" });
 const weekdayShort = new Intl.DateTimeFormat(undefined, { weekday: "short", timeZone: "UTC" });
+const spanLabel = new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 const plainDate = (date: string) => new Date(`${date}T00:00:00Z`);
 const dayOfMonth = (date: string) => String(plainDate(date).getUTCDate());
 
@@ -266,7 +268,7 @@ function PlannedCard({ task, placement, context, onRun, locked, onTrack, drag, o
   return (
     <li className={`wk-task${task.completed ? " is-done" : ""}${reorderOver ? " reorder-over" : ""}`} data-task-id={task.id} data-planned-date={placement.planned_date} tabIndex={-1} onKeyDown={(event) => onNeighborReorderKey(event, order)} onDragStart={(event) => {
       if (!(event.target instanceof Element) || !event.target.closest(".placement-drag-handle")) event.preventDefault();
-    }} onDragOver={(event) => drag.overCard(event, placement)} onDrop={(event) => drag.dropCard(event, placement)}>
+    }} onDragEnter={(event) => drag.overCard(event, placement)} onDragOver={(event) => drag.overCard(event, placement)} onDrop={(event) => drag.dropCard(event, placement)}>
       <div className="wk-task-title task-check">
         <PlanCheckbox boxRef={checkboxRef} size="sm" label={`${task.title}, planned ${showDate(placement.planned_date)}`} checked={task.completed} disabled={busy || locked} describedBy={[task.completed ? `${id}-context` : "", error ? `${id}-error` : ""].filter(Boolean).join(" ") || undefined} onChange={async (complete) => {
           const restoreFocus = document.activeElement instanceof Element && Boolean(checkboxRef.current?.contains(document.activeElement));
@@ -370,6 +372,31 @@ export function WeeklyPlanner({ state, projects, onRun, locked, onTrack, focusFr
     column?.focus({ preventScroll: true });
   }, [focusFromFeed, plan]);
   const days = plan ? Array.from({ length: 7 }, (_, index) => addDays(plan.week_start, index)) : [];
+  // The planner's own width decides how many day columns fit: 7, 5, 3, or one day with a picker.
+  const rootRef = useRef<HTMLElement | null>(null);
+  const [width, setWidth] = useState(0);
+  const [manualStart, setManualStart] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const measure = () => setWidth(Math.round(root.getBoundingClientRect().width));
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(root);
+    return () => observer.disconnect();
+  }, []);
+  useEffect(() => setManualStart(null), [plan?.week_start]);
+  const dayCount = visibleDayCount(width);
+  const selectedIndex = days.indexOf(selectedDay) >= 0 ? days.indexOf(selectedDay) : plan ? Math.max(0, days.indexOf(plan.today)) : 0;
+  const firstShown = spanStart(dayCount, selectedIndex, manualStart);
+  const shownDays = dayCount === 1 ? days : days.slice(firstShown, firstShown + dayCount);
+  const moveSpan = (direction: -1 | 1) => {
+    const next = Math.min(7 - dayCount, Math.max(0, firstShown + direction * dayCount));
+    setManualStart(next);
+    if (selectedIndex < next) setSelectedDay(days[next]);
+    else if (selectedIndex >= next + dayCount) setSelectedDay(days[next + dayCount - 1]);
+  };
   // Events from the user's followed Google calendars (read-only), sent with the week.
   const events = plan?.calendar_events ?? [];
   const tasksById = new Map(plan?.tasks.map((task) => [task.id, task]) ?? []);
@@ -484,7 +511,7 @@ export function WeeklyPlanner({ state, projects, onRun, locked, onTrack, focusFr
   const reordering = Boolean(overPlacement && dragged && overPlacement !== dragged.placement.id && overDay === dragged.placement.planned_date);
   const percent = total ? Math.round(completed / total * 100) : 0;
   return (
-    <section className={`weekly-planner wk${closed ? " weekly-planner-closed" : ""}`} aria-label="Weekly plan" aria-busy={loading}>
+    <section ref={rootRef} className={`weekly-planner wk${closed ? " weekly-planner-closed" : ""}`} data-days={dayCount} aria-label="Weekly plan" aria-busy={loading}>
       {plan ? <div className="wk-status" role="note">
         <strong className={`wk-badge${closed ? " is-closed" : ""}`}>{closed ? "Closed week · read-only history" : "Open week"}</strong>
         <p className="wk-progress-label">{closed ? "At closure: " : "Weekly completion: "}{completed} of {total} work items complete ({percent}%).</p>
@@ -514,6 +541,11 @@ export function WeeklyPlanner({ state, projects, onRun, locked, onTrack, focusFr
               </button>;
             })}
           </div>
+          {dayCount === 3 || dayCount === 5 ? <div className="wk-span" role="group" aria-label="Days shown">
+            <GlassButton material="tinted" className={`wk-span-btn ${GLASS_ACCENT_PALE}`} aria-label="Earlier days" disabled={firstShown === 0} onClick={() => moveSpan(-1)}>‹ Earlier</GlassButton>
+            <p className="wk-span-label" aria-live="polite">{spanLabel.format(plainDate(shownDays[0]))} – {spanLabel.format(plainDate(shownDays[shownDays.length - 1]))}</p>
+            <GlassButton material="tinted" className={`wk-span-btn ${GLASS_ACCENT_PALE}`} aria-label="Later days" disabled={firstShown + dayCount >= 7} onClick={() => moveSpan(1)}>Later ›</GlassButton>
+          </div> : null}
           <div className="wk-board">
             {days.map((date) => {
               const placements = visiblePlacements.filter((placement) => placement.planned_date === date);
@@ -524,7 +556,7 @@ export function WeeklyPlanner({ state, projects, onRun, locked, onTrack, focusFr
               const allDone = !closed && dayTasks.length > 0 && dayTasks.every((task) => task.completed);
               const isToday = date === plan.today;
               return (
-                <section key={date} className={`wk-day${selectedDay === date ? " is-selected" : ""}${isToday ? " is-today" : ""}${destinationClass(date)}`} data-day={date} tabIndex={-1} onDragOver={(event) => dragOver(event, date)} onDrop={(event) => void drop(event, date)} aria-label={`${dayName.format(plainDate(date))}, ${showDate(date)}`}>
+                <section key={date} className={`wk-day${shownDays.includes(date) ? "" : " is-off"}${selectedDay === date ? " is-selected" : ""}${isToday ? " is-today" : ""}${destinationClass(date)}`} data-day={date} tabIndex={-1} onDragOver={(event) => dragOver(event, date)} onDrop={(event) => void drop(event, date)} aria-label={`${dayName.format(plainDate(date))}, ${showDate(date)}`}>
                   <h3 className="wk-day-head">
                     <button type="button" className="wk-day-label" aria-pressed={selectedDay === date} aria-label={`${dayName.format(plainDate(date))}, ${showDate(date)}${isToday ? ", Today" : ""}`} onClick={() => setSelectedDay(date)}>
                       {weekdayShort.format(plainDate(date))} <span className="wk-day-num">{dayOfMonth(date)}</span>

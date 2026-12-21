@@ -156,9 +156,21 @@ def test_weekly_assignment_movement_completion_and_recovery(browser, evidence, t
         page.reload()
         page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Plan", exact=True).click()
         page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Week", exact=True).click()
-        page.locator(".wk-board button.wk-day-label").filter(has_text=re.compile(r"^Tue\b")).click()
+        expect(page.get_by_role("region", name="Weekly plan")).to_have_attribute("data-days", "5")
+        tuesday_button = page.locator(".wk-board button.wk-day-label").filter(has_text=re.compile(r"^Tue\b"))
+        # A late-week Today selection centres the five-day span on Wed–Sun.
+        # Reach Tuesday through the same Earlier control a person uses, rather
+        # than attempting to click the deliberately hidden column.
+        for _ in range(2):
+            if tuesday_button.is_visible():
+                break
+            earlier = page.get_by_role("button", name="Earlier days", exact=True)
+            expect(earlier).to_be_enabled()
+            earlier.click()
+        expect(tuesday_button).to_be_visible()
+        tuesday_button.click()
         expect(page.locator(".wk-board .wk-task:visible")).to_have_count(1)
-        expect(page.locator(".wk-board .wk-day:visible")).to_have_count(7)
+        expect(page.locator(".wk-board .wk-day:visible")).to_have_count(5)  # 1024px: five days around the selected one
         expect(page.locator(".wk-board .wk-day.is-selected")).to_have_count(1)
         assert no_horizontal_overflow(page)
         page.screenshot(path=evidence / "single-day-03-laptop.png", full_page=True)

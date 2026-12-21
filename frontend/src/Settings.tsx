@@ -18,6 +18,7 @@ import { guardProfileLeave, isProfileDirty } from "./profileLeave";
 import { Row, Rows, SettingsGroup, Tile, RowText, syncedAt } from "./SettingsRows";
 import "./atelier-settings.css";
 import { ShortcutsPane } from "./SettingsShortcuts";
+import { setRewardsHidden, useRewardsHidden } from "./rewardVisibility";
 import { TintedButton } from "./TintedButton";
 import { SettingsButton } from "./SettingsRows";
 
@@ -110,6 +111,8 @@ function AppearancePane({ headingRef }: { headingRef: React.Ref<HTMLHeadingEleme
     return () => window.removeEventListener("storage", sync);
   }, []);
   const [motion, setMotion] = useState<GlassMotion>(() => readGlassMotion());
+  const rewardsHidden = useRewardsHidden();
+  const [rewardsVisitOnly, setRewardsVisitOnly] = useState(false);
   const choose = (next: Appearance) => {
     setChoice(next);
     applyAppearance(next);
@@ -134,6 +137,14 @@ function AppearancePane({ headingRef }: { headingRef: React.Ref<HTMLHeadingEleme
         <Switch label="Always animate glass" description="Selections slide between tabs and buttons swell when pressed."
           checked={motion === "always"} onChange={chooseMotion} theme={resolvedAppearance()} color={accentToken()} />
       </div>
+    </SettingsGroup>
+    <SettingsGroup footer="This changes what you see in this app. Your recorded focus, trees, and coin balance stay the same.">
+      <div className="set-appearance-motion">
+        <Switch label="Hide rewards" description="Hide coins, the tree shop and collection, and celebratory effects."
+          checked={rewardsHidden} onChange={(hidden) => setRewardsVisitOnly(!setRewardsHidden(hidden))}
+          theme={resolvedAppearance()} color={accentToken()} />
+      </div>
+      {rewardsVisitOnly ? <p role="status" className="muted">Browser storage is unavailable. This choice lasts for this visit only.</p> : null}
     </SettingsGroup>
   </div>;
 }

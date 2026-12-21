@@ -3,9 +3,14 @@ import type { ForestTree } from "./api";
 /**
  * Fixed isometric forest. X runs across a plot, Z runs toward the viewer,
  * and Y is up. Slots are oldest-first and never move: a later planting
- * takes the next square. Four columns keep the ground a rectangle.
+ * takes the next square. The land is a square n×n grid sized to the trees
+ * (n = max(2, ceil(sqrt(trees)))); slots fill row by row, so while n stays
+ * the same no tree moves, and when n grows the order stays row-major.
  */
-export const FOREST_COLUMNS = 4;
+export const MIN_GRID = 2;
+export function gridSize(treeCount: number): number {
+  return Math.max(MIN_GRID, Math.ceil(Math.sqrt(Math.max(0, treeCount))));
+}
 /** Screen scale of one ground step. Large enough that a seedling stays legible at 1:1. */
 export const HALF_W = 116;
 export const HALF_D = 58;
@@ -77,9 +82,10 @@ export function placeForest(trees: ForestTree[]): ForestPlot[] {
     if (delta !== 0 && !Number.isNaN(delta)) return delta;
     return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
   });
+  const size = gridSize(ordered.length);
   return ordered.map((tree, slot) => {
-    const x = slot % FOREST_COLUMNS;
-    const z = Math.floor(slot / FOREST_COLUMNS);
+    const x = slot % size;
+    const z = Math.floor(slot / size);
     const ground = project(x + 0.5, 0, z + 0.5);
     return { tree, slot, x, z, y: stageHeight(tree.stage), ground };
   });
@@ -106,8 +112,8 @@ function slab(yTop: number, yBottom: number, columns: number, rows: number, name
 }
 
 export function sceneLayout(plots: ForestPlot[]): ForestScene {
-  const columns = FOREST_COLUMNS;
-  const rows = Math.max(1, Math.ceil(plots.length / FOREST_COLUMNS));
+  const columns = gridSize(plots.length);
+  const rows = columns;
   const soilTop = -TOP_DEPTH;
   const soilBottom = -(TOP_DEPTH + SOIL_DEPTH);
   const faces = [

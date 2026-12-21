@@ -163,7 +163,10 @@ def test_closed_week_and_reviewed_carryover_survive_changes_restart_and_lost_res
         page.set_viewport_size({"width": 1024, "height": 900})
         page.locator(".wk-board button.wk-day-label").filter(has_text=re.compile(r"^Thu\b")).click()
         expect(board.locator(".wk-task:visible")).to_have_count(1)
-        expect(board.locator(".wk-day:visible")).to_have_count(7)
+        # A 1024px window shows five days at a time; the other two are off-span (Earlier/Later days).
+        expect(page.locator(".weekly-planner")).to_have_attribute("data-days", "5")
+        expect(board.locator(".wk-day:visible")).to_have_count(5)
+        expect(board.locator(".wk-day.is-off")).to_have_count(2)
         assert no_horizontal_overflow(page)
         page.screenshot(path=evidence / "history-04-destination-laptop.png", full_page=True)
         page.get_by_role("combobox", name="Closed-week history", exact=True).click()

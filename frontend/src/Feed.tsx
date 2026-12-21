@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { Planning, Project, Task } from "./api";
 import { feedTargetDay, needsReview, REVIEW_GROUP_LABEL, todaySummary, todayTaskCount, type ReviewItem } from "./feedModel";
 import { runFeedSync, type FeedSyncResult } from "./feedSync";
-import { GlassActionButton, GlassButton, GlassCard } from "@/components/liquid-glass";
+import { GlassActionButton, GlassButton } from "@/components/liquid-glass";
 import { GLASS_ACCENT, GLASS_ACCENT_PALE } from "./glassTheme";
 
 const weekdayOn = new Intl.DateTimeFormat(undefined, { weekday: "long", timeZone: "UTC" });
@@ -123,10 +123,10 @@ export function Feed({
         </div>
       </div>
       <div className="columns fd-grid">
-        <GlassCard live role="region" className="fd-sync rounded-[24px]" aria-label="Sync" aria-busy={busy}>
+        <section className="panel fd-sync" aria-label="Sync" aria-busy={busy}>
           <div className="panel-head"><h3>Sync</h3></div>
           <p className="muted">Bring in new work from bCourses and Google Calendar.</p>
-          <GlassActionButton material="tinted" className={`fd-sync-button ${GLASS_ACCENT}`} onAction={run} pendingLabel="Syncing" successLabel="Synced" resetAfter={1600}>
+          <GlassActionButton material="tinted" className={`fd-sync-button ${GLASS_ACCENT}`} aria-label="Sync" onAction={run} pendingLabel="Syncing" successLabel="Synced" resetAfter={1600}>
             Sync
           </GlassActionButton>
           <div className="fd-results" role="status" aria-live="polite" aria-label="Sync results">
@@ -138,7 +138,7 @@ export function Feed({
             ))}
             {!busy && !results ? <p className="note">{lastSynced ? `last synced at ${syncedAt.format(lastSynced)}` : "not synced yet today"}</p> : null}
           </div>
-        </GlassCard>
+        </section>
         <div className="fd-main">
           {loading && !plan ? <section className="panel" aria-busy="true"><p className="muted" role="status">Loading feed…</p></section> : null}
           {error ? (

@@ -3,6 +3,7 @@ import { ApiError, controlTimer, getTimer, recoverTimer, setTaskCompletion, star
 import { SessionTree, TreeArtwork } from "./Tree";
 import { TreeShop, useShop } from "./Shop";
 import { DailyStreak } from "./DailyStreak";
+import { useRewardsHidden } from "./rewardVisibility";
 import "./atelier-track.css";
 import { GlassSelect } from "@/components/liquid-glass/glass-select";
 import { OPEN_DIALOG } from "./openDialog";
@@ -209,6 +210,7 @@ export function TrackScreen({ timer, plan, projects, requestedTaskId, requestTok
   const [toast, setToast] = useState<{ id: string; title: string } | null>(null);
   const [panels, setPanels] = useState({ streak: false, shop: false });
   const shop = useShop(visible, timer.state?.last_session?.id ?? null);
+  const rewardsHidden = useRewardsHidden();
   const heading = useRef<HTMLHeadingElement>(null);
   const card = useRef<HTMLElement | null>(null);
   const setCard = (node: HTMLElement | null) => { card.current = node; };
@@ -456,7 +458,7 @@ export function TrackScreen({ timer, plan, projects, requestedTaskId, requestTok
         <circle cx="110" cy="110" r={R} className="dial-fill" strokeDasharray={C} strokeDashoffset={C * (1 - fill)} transform="rotate(-90 110 110)" />
       </svg>
       <div className="dial-center">
-        {tree ? <div className="dial-tree"><TreeArtwork tree={tree} /></div> : null}
+        {tree && !rewardsHidden ? <div className="dial-tree"><TreeArtwork tree={tree} /></div> : null}
         {active && view !== "recovery"
           ? <p className="dial-time" role="timer" aria-label="Time remaining">{time}</p>
           : <p className="dial-time" aria-label={view === "recovery" ? "Confirmed focus" : finished ? "Saved focus" : "Countdown length"}>{time}</p>}
@@ -472,18 +474,18 @@ export function TrackScreen({ timer, plan, projects, requestedTaskId, requestTok
     {view === "failed" ? <p className="track-copy track-failed">BearPlans couldn't save this finish yet. The session is still open, so no confirmed time is lost. Try again to save it.</p> : null}
     {finished ? <div className="track-copy track-outcome">
       <p>{outcome} · {formatActive(finished.active_seconds)} active time of {finished.duration_minutes} {finished.duration_minutes === 1 ? "minute" : "minutes"}.</p>
-      {finished.coin_award !== null && finished.coin_award !== undefined ? <p className="session-coins">Earned {finished.coin_award} {finished.coin_award === 1 ? "coin" : "coins"} from confirmed active time.</p> : null}
+      {!rewardsHidden && finished.coin_award !== null && finished.coin_award !== undefined ? <p className="session-coins">Earned {finished.coin_award} {finished.coin_award === 1 ? "coin" : "coins"} from confirmed active time.</p> : null}
       <p className="visually-hidden">Started {formatStamp(finished.started_at)}{finished.finished_at ? ` · Finished ${formatStamp(finished.finished_at)}` : ""}.</p>
     </div> : null}
     <div className="track-actions">{actions()}</div>
     {!active && !finished ? choices() : null}
     {!active && !finished && !validDuration ? <p className="track-hint is-error" aria-hidden="true">Whole minutes from 1 to 180.</p> : null}
     {completionError ? <p className="error track-hint" role="alert">{completionError}</p> : null}
-    {active ? active.tree ? <div className="track-tree-note">
+    {!rewardsHidden && (active ? active.tree ? <div className="track-tree-note">
       <SessionTree tree={active.tree} state={active.state} art={false} />
       <p className="track-species-note">This countdown keeps its chosen species. Choose a different tree before your next countdown.</p>
     </div> : <p className="track-tree-note track-legacy-note">This session began before trees were available. Your next countdown can grow a tree.</p>
-      : finished?.tree ? <div className="track-tree-note"><SessionTree tree={finished.tree} state={finished.state} art={false} /></div> : null}
+      : finished?.tree ? <div className="track-tree-note"><SessionTree tree={finished.tree} state={finished.state} art={false} /></div> : null)}
   </>;
 
   // Countdown length and species for the next session, under its Start button.
@@ -496,13 +498,13 @@ export function TrackScreen({ timer, plan, projects, requestedTaskId, requestTok
         <span className="track-duration-unit" aria-hidden="true">min</span>
         <span id="duration-hint" className="visually-hidden">Whole minutes from 1 to 180.</span>
       </div>
-      <div className="track-species">
+      {!rewardsHidden ? <div className="track-species">
         <label htmlFor="tracking-species"><span className="icon icon-tree" aria-hidden="true" /><span className="visually-hidden">Tree species</span></label>
         <select id="tracking-species" value={species} disabled={timer.busy || shop.loading} onChange={(event) => setSpecies(event.target.value as TreeSpecies)} aria-describedby="species-hint">
           {shop.state ? shop.state.species.filter((item) => item.owned).map((item) => <option key={item.id} value={item.id}>{item.name}{item.price === 0 ? " · Free" : ""}</option>) : <option value="pine">Pine · Free</option>}
         </select>
         <span id="species-hint" className="visually-hidden">Your choice stays with this countdown. Unlock more species in the tree shop.</span>
-      </div>
+      </div> : null}
     </div>;
   }
 
@@ -540,7 +542,7 @@ export function TrackScreen({ timer, plan, projects, requestedTaskId, requestTok
   }
 
   // An uncertain purchase keeps the shop open, including after it resolves.
-  const shopOpen = panels.shop || Boolean(shop.pending);
+  const shopOpen = Boolean(shop.pending) || (!rewardsHidden && panels.shop);
   useEffect(() => { if (shop.pending) setPanels((current) => current.shop ? current : { ...current, shop: true }); }, [shop.pending]);
   const toggle = (name: keyof typeof panels) => setPanels((current) => ({ ...current, [name]: !current[name] }));
 
@@ -551,8 +553,8 @@ export function TrackScreen({ timer, plan, projects, requestedTaskId, requestTok
   return <section className="track-screen track-page" aria-label="Track">
     <div className="screen-head track-head">
       <div>
-        <p className="crumb" aria-hidden="true">Track</p>
-        <h2 id="track-heading" className="track-heading" ref={heading} tabIndex={-1}>{session || selectedTask ? title : "Focus"}</h2>
+        <h2 id="track-heading" className="track-heading" ref={heading} tabIndex={-1}>Track</h2>
+        {session || selectedTask ? <p className="track-task">{title}</p> : null}
         {(session || selectedTask) && context ? <p className="sub">{context}</p> : null}
       </div>
     </div>
@@ -593,8 +595,8 @@ export function TrackScreen({ timer, plan, projects, requestedTaskId, requestTok
     </section> : null}
 
     <div className="track-more" role="group" aria-label="More on Track">
-      <button type="button" className="text-link" aria-expanded={panels.streak} aria-controls="track-panel-streak" onClick={() => toggle("streak")}>Streak details</button>
-      <button type="button" className="text-link" aria-expanded={shopOpen} aria-controls="track-panel-shop" disabled={Boolean(shop.pending)} onClick={() => toggle("shop")}>Tree shop</button>
+      <button type="button" className="text-link" aria-expanded={panels.streak} aria-controls="track-panel-streak" onClick={() => toggle("streak")}>{rewardsHidden ? "Focus activity" : "Streak details"}</button>
+      {!rewardsHidden || shop.pending ? <button type="button" className="text-link" aria-expanded={shopOpen} aria-controls="track-panel-shop" disabled={Boolean(shop.pending)} onClick={() => toggle("shop")}>Tree shop</button> : null}
     </div>
     <div id="track-panel-streak" className="track-panel" hidden={!panels.streak}>{panels.streak ? <DailyStreak visible={visible} lastSessionId={lastSession?.id ?? null} /> : null}</div>
     <div id="track-panel-shop" className="track-panel" hidden={!shopOpen}>{shopOpen ? <TreeShop shop={shop} /> : null}</div>

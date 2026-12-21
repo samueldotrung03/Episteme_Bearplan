@@ -10,7 +10,8 @@ follow-ups and gates"), the historical snapshot `605826e:docs/PROGRESS.md`
 start. *Blocks the alpha*: must pass, or the feature must be left out, before the
 personal alpha decision (target Nov 24). *Accepted as unverified*: the user
 chose not to require the check; it blocks nothing and has not passed.
-Time estimates are rough and unverified. No gate here has passed. The limit
+Time estimates are rough and unverified. No gate here has passed. A build-only deferral postpones hands-on checks; it
+never substitutes for owner evaluation or operational acceptance. The limit
 on waiting work is in [AGENTS.md](../AGENTS.md#open-gates-and-the-limit-on-waiting-work):
 no new build while more than three user-owned gates block the trial or the alpha
 (four on November 11: G-03 to G-06; three from November 14 after G-03 passed; four again after G-14 opened the same day; six after G-15 to G-18 opened and G-15/G-17 passed on November 14: G-14, G-16, G-18, G-04, G-05, G-06).
@@ -19,22 +20,16 @@ no new build while more than three user-owned gates block the trial or the alpha
 
 | ID | What must be checked | Owner | What to do, roughly how long | Blocks | Evidence | Opened |
 | --- | --- | --- | --- | --- | --- | --- |
-| G-14 | You accept the Atelier Today dashboard and new app bar (A0 + A1) | User | Open the app on disposable data, add two or three tasks for today (one with a start time), then look at Today in light and dark mode: use ↑/↓, Enter, X, N, W, P, open Completed, and check bCourses/Google are reachable from Settings. Say "accept" or what is wrong; about 15 minutes. Review Nov 14 (user): header, streak dots, rows, dark mode and narrow window good. Findings: Start should default the Track countdown to the task estimate; shortcuts stop working after clicking a button and should also work as Ctrl+N/T/W/P from any screen; hide the bottom status line; Assistant layout shifts left after narrow → wide (not reproduced yet); widen Track. Fixes in [review](reviews/2026-11-14-g14-g16-fixes.md); recheck those items | Closing the Atelier A0 + A1 slice and the RF-04 trial candidate; the next Atelier slice (A2) | [Review](reviews/2026-11-14-atelier-today.md) | Nov 14 |
-| G-16 | You accept Earlier unfinished on Today (B1 backend + Today frontend) | User | After the Today frontend shows it: on disposable data, plan tasks in the past, today/future and a closed week, then check the Earlier unfinished list and its controls; about 10 minutes. Cannot be checked until the frontend is connected. Review Nov 14 (user): list and "Move to today" good. Finding: saved time records on Track show seconds; show hours and minutes only. Fixed (see [review](reviews/2026-11-14-g14-g16-fixes.md)); recheck | Acceptance of the integrated Today slice with Earlier unfinished | [B1 review](reviews/2026-11-14-b1-earlier-unfinished.md); future frontend review | Nov 14 |
-| G-18 | You accept within-day ordering (B3 backend + frontend drag) | User | After the frontend connects it: on disposable data, reorder timed and untimed rows in a day, move a task across days, cancel a drag, try a stale view (change order in a second window first) and check that a closed week keeps its order; about 15 minutes. Cannot be checked until the frontend is connected | Acceptance of integrated within-day ordering | [B3 review](reviews/2026-11-14-b3-placement-order.md); future frontend review | Nov 14 |
 
 ## Gates that block the alpha
 
 | ID | What must be checked | Owner | What to do, roughly how long | Blocks | Evidence | Opened |
 | --- | --- | --- | --- | --- | --- | --- |
-| G-04 | Seven days of real use of the core app | User | After RF-04 names a new candidate: follow the [trial guide](CORE_TRIAL_CHECKLIST.md), report Day 1 (date, data folder, backup result), then short daily notes and a closing review; about 30 minutes to start, 5 minutes a day | The alpha (M4 release). The Nov 1 candidate folder is superseded by RF-04 | [Trial guide](CORE_TRIAL_CHECKLIST.md) | Nov 1 |
-| G-05 | End-of-week carryover, the Stats "Missed" count and the Assistant carryover command work in the app on real data | User | Run End Week once in the app, check the carried tasks and the Missed count, try the Assistant carryover command and Undo; about 15 minutes. Can be done during the trial | Carryover in the alpha | [Carryover review](reviews/2026-11-01-end-week-carryover.md); prototype walkthrough only in [UX-R23](reviews/2026-11-02-ux-r23-walkthrough.md) | Nov 1 |
-| G-06 | Assistant daily writes beyond the scenarios already tried (create, Apply/Undo, completion) | User, then Agent | **Partly tried Nov 11: not passed.** Six requests, four defects (A-01–A-05 below). The agent fixes A-01–A-05 with tests; the user then retries the [six requests](reviews/2026-11-11-assistant-user-testing.md#results) plus edit and finish, with Apply and Undo; about 20 minutes | Assistant writes in the alpha | [Actions review](reviews/2026-11-01-assistant-actions.md); [Nov 11 walkthrough](COMPLETED.md#november-11-2026--assistant-create--apply--undo-walkthrough); [Nov 11 user testing](reviews/2026-11-11-assistant-user-testing.md) | Nov 1 |
 
 ### Planned fixes from G-06 testing (Nov 11)
 
-Agent-owned work, not separate gates; G-06 stays open until the user's retry
-passes. Order: A-04 first (it can change the wrong record), then A-05, A-02,
+Agent-owned work, not separate gates; G-06 remains unverified until the user's
+retry passes. Order: A-04 first (it can change the wrong record), then A-05, A-02,
 A-03, A-01. Each fix gets backend tests that replay the user's exact wording;
 the full `python3 tools/check.py` run is required before handoff.
 
@@ -66,6 +61,40 @@ Rows are kept so the check can still be run later; a later pass moves the row to
 | G-10 | The app behaves well when the whole Mac is offline | User | Turn off Wi-Fi, use the app and the Settings connections, turn it back on; about 15 minutes | Connections in the alpha | [Settings handoff](../frontend/plans/settings-connections/IMPLEMENTATION_HANDOFF.md) | Nov 6 | Accepted as unverified, Nov 11 |
 | G-11 | Known risk: continuing an interrupted Google create can make a duplicate remote item | User decides | Decide whether to accept this known limitation; 1 minute | Google sync in the alpha | [Create-guard review](reviews/2026-11-06-google-create-guard.md) | Nov 6 | Accepted as unverified, Nov 11 |
 
+### December 18 build-only deferral
+
+After seeing the six owner checks, the user said on December 18, 2026:
+> you can tell the team to go ahead, test and work on all the features, they don't need me until everything are built so I can check and evaluate the app.
+
+The six rows below are **deferred and unverified**, not passed or waived.
+They don't count against the current build's waiting-work limit. All six
+come due at the integrated owner evaluation; their original release
+conditions still apply. Keep G-04 as a seven-day trial, and preserve
+G-06's agent regressions plus the owner retry. No automated safety,
+privacy, schema, browser or release check was deferred. G-12 and G-19
+stay in the evaluation checklist as before.
+
+| ID | What must be checked | Owner | What to do, roughly how long | Original blocks at evaluation | Evidence | Opened | User decision |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| G-14 | You accept the Atelier Today dashboard and new app bar (A0 + A1) | User | Open the app on disposable data, add two or three tasks for today (one with a start time), then look at Today in light and dark mode: use ↑/↓, Enter, X, N, W, P, open Completed, and check bCourses/Google are reachable from Settings. Say "accept" or what is wrong; about 15 minutes. Review Nov 14 (user): header, streak dots, rows, dark mode and narrow window good. Findings: Start should default the Track countdown to the task estimate; shortcuts stop working after clicking a button and should also work as Ctrl+N/T/W/P from any screen; hide the bottom status line; Assistant layout shifts left after narrow → wide (not reproduced yet); widen Track. Fixes in [review](reviews/2026-11-14-g14-g16-fixes.md); recheck those items | Closing the Atelier A0 + A1 slice and the RF-04 trial candidate; the next Atelier slice (A2) | [Review](reviews/2026-11-14-atelier-today.md) | Nov 14  Deferred to integrated evaluation; unverified, Dec 18, 2026. See [decision](#december-18-build-only-deferral) |
+| G-16 | You accept Earlier unfinished on Today (B1 backend + Today frontend) | User | After the Today frontend shows it: on disposable data, plan tasks in the past, today/future and a closed week, then check the Earlier unfinished list and its controls; about 10 minutes. Cannot be checked until the frontend is connected. Review Nov 14 (user): list and "Move to today" good. Finding: saved time records on Track show seconds; show hours and minutes only. Fixed (see [review](reviews/2026-11-14-g14-g16-fixes.md)); recheck | Acceptance of the integrated Today slice with Earlier unfinished | [B1 review](reviews/2026-11-14-b1-earlier-unfinished.md); future frontend review | Nov 14  Deferred to integrated evaluation; unverified, Dec 18, 2026. See [decision](#december-18-build-only-deferral) |
+| G-18 | You accept within-day ordering (B3 backend + frontend drag) | User | After the frontend connects it: on disposable data, reorder timed and untimed rows in a day, move a task across days, cancel a drag, try a stale view (change order in a second window first) and check that a closed week keeps its order; about 15 minutes. Cannot be checked until the frontend is connected | Acceptance of integrated within-day ordering | [B3 review](reviews/2026-11-14-b3-placement-order.md); future frontend review | Nov 14  Deferred to integrated evaluation; unverified, Dec 18, 2026. See [decision](#december-18-build-only-deferral) |
+| G-04 | Seven days of real use of the core app | User | After RF-04 names a new candidate: follow the [trial guide](CORE_TRIAL_CHECKLIST.md), report Day 1 (date, data folder, backup result), then short daily notes and a closing review; about 30 minutes to start, 5 minutes a day | The alpha (M4 release). The Nov 1 candidate folder is superseded by RF-04 | [Trial guide](CORE_TRIAL_CHECKLIST.md) | Nov 1  Deferred to integrated evaluation; unverified, Dec 18, 2026. See [decision](#december-18-build-only-deferral) |
+| G-05 | End-of-week carryover, the Stats "Missed" count and the Assistant carryover command work in the app on real data | User | Run End Week once in the app, check the carried tasks and the Missed count, try the Assistant carryover command and Undo; about 15 minutes. Can be done during the trial | Carryover in the alpha | [Carryover review](reviews/2026-11-01-end-week-carryover.md); prototype walkthrough only in [UX-R23](reviews/2026-11-02-ux-r23-walkthrough.md) | Nov 1  Deferred to integrated evaluation; unverified, Dec 18, 2026. See [decision](#december-18-build-only-deferral) |
+| G-06 | Assistant daily writes beyond the scenarios already tried (create, Apply/Undo, completion) | User, then Agent | **Partly tried Nov 11: not passed.** Six requests, four defects (A-01–A-05 below). The agent fixes A-01–A-05 with tests; the user then retries the [six requests](reviews/2026-11-11-assistant-user-testing.md#results) plus edit and finish, with Apply and Undo; about 20 minutes | Assistant writes in the alpha | [Actions review](reviews/2026-11-01-assistant-actions.md); [Nov 11 walkthrough](COMPLETED.md#november-11-2026--assistant-create--apply--undo-walkthrough); [Nov 11 user testing](reviews/2026-11-11-assistant-user-testing.md) | Nov 1  Deferred to integrated evaluation; unverified, Dec 18, 2026. See [decision](#december-18-build-only-deferral) |
+
+
+### Study S1 owner acceptance
+
+Deferred and unverified until the integrated owner review. This is separate
+from the six earlier checks and does not pass or defer any automated release
+requirement.
+
+| ID | What must be checked | Owner | What to do, roughly how long | Original blocks at evaluation | Evidence | Opened | User decision |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| G-20 | Accept manual cards and spaced review | User | In a disposable review profile, confirm a pre-upgrade backup for any upgrade test. Create a card, reveal and rate it, archive and restore it, then restart and verify the saved review and unchanged existing tasks. About 15 minutes | Study acceptance for release; not the core trial | [S1 review](reviews/2026-12-18-study-s1-replay.md) | Dec 18 | Deferred to the integrated owner evaluation, unverified; no installation or release authorized |
+
+
 ## Gates that can wait
 
 Not blocking the trial or the alpha, and not counted in the limit. **User decision,
@@ -76,6 +105,7 @@ blocking gate; the user reviews them together at the end.
 | ID | What must be checked | Owner | What to do, roughly how long | Blocks | Evidence | Opened | User decision |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | G-12 | Design and runtime acceptance of the rest of the UX redesign (UX-06–36: Plan, Week, history and secondary screens) | User and Agent | Review all restyle-only Atelier screens together at the end, on disposable data, light and dark, wide and narrow. Per-screen checks are listed below the table; hours in total | The finished redesign, not the alpha | [PROGRESS](PROGRESS.md) "Open follow-ups and gates" | Nov 2 | Moved here from "accepted as unverified" by the user, Nov 15: "Add each screen's acceptance check to G-12 in the \"can wait\" table, and I will review them together at the end" |
+| G-19 | Accept the optional Hide rewards view and focus activity summary | User | On disposable data in the review build, save focus on two nonconsecutive days. In Settings → Appearance toggle Hide rewards, reload, then check Plan, Track, and Stats. Toggle it back and check the same shop balance and tree collection; about 10 minutes | Acceptance of this optional display slice, not the core trial or alpha | [Rewards display review](reviews/2026-12-18-rewards-display.md) | Dec 18 | Not yet reviewed |
 
 ### G-12 per-screen checks (restyle-only Atelier screens)
 
@@ -96,6 +126,7 @@ light and dark, wide (1440) and narrow (640).
 | Dark palette and gilt accent | Dec 7 | Appearance Dark: night canvas, gilt Run/Start/progress/links/radios/focus (`#f5c451`), dark ink on those buttons. Feed wood rows stay brown and distinct from gilt and from muted text. Selected nav and chips stay cream, not gilt. Light accent stays green `#2f6b4f`, and the Light radio is that green rather than the browser's blue. About 10 minutes | [Palette](reviews/2026-12-05-dark-palette-from-logo.md); [combine](reviews/2026-12-07-combine-dec5-gilt.md) |
 | Atelier look (phases 1–5) | Dec 11 | Light and Dark on every destination: daylight canvas with a quiet sky and slow clouds (they stop under Reduce Motion), Inter, 40 px page titles (30 px at 640), lapis only on the forward action (Start, Next) with white text, lapis links, sepia wood rows, transparent gray panels in Dark whose glass controls stay dark. Forest pines stay green. The Assistant's chat search shows no blue disc; its Clear droplet appears only with text. Supersedes the gilt check above; 15 minutes | [Plan](plans/2026-12-11-atelier-live-app.md), [comparison](reviews/2026-12-11-prototype-comparison.md) |
 | Prototype frame (slice 1) | Dec 11 | Every destination at 1280 and 390, light and dark: brand left, sections centred, gear right; on phones the sections sit at the bottom and nothing hides behind them. Start a session, go to Plan: the live bar shows the task and time; Pause and Resume work from it; Open Track opens Track, where the bar is hidden. Let a session end away from Track: the bar draws in, pops and celebrates (a fade with Reduce Motion); 10 minutes | [Plan](plans/2026-12-11-prototype-becomes-app.md) |
+| Atelier accessibility | Dec 18 | In light and dark, turn on Reduce Transparency and check the app bar, More, Track, Forest and task entry. Enlarge text and use the keyboard to reach both ends of navigation. About 10 minutes. | [Scoped review](reviews/2026-12-18-atelier-accessibility.md) |
 
 ## Found in the same lists but not gates
 
@@ -107,7 +138,7 @@ Recorded so nothing is lost; they are tracked elsewhere.
   planned-week Done and within-day ordering. Product work, not checks.
 - **Documentation map** (frontend/backend/shared-tests ownership): RF-07.
 - **Housekeeping**: Codex's project registration still names the old nested
-  folder; the user reopens `/Users/hiberkeley/Desktop/Projects/Episteme_Bearplan`.
+  folder; the user reopens `~/Desktop/Projects/Episteme_Bearplan`.
 
 ## How to update this file
 

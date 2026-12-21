@@ -514,6 +514,32 @@ export function getStreaks(signal?: AbortSignal): Promise<StreakState> {
   return request<StreakState>("/api/streaks", { signal });
 }
 
+export interface ChainDay {
+  date: string;
+  active_microseconds: number;
+  reviews: number;
+  active: boolean;
+  passed: boolean;
+}
+
+/** Forgiving daily chain: 25 focus minutes or one Study review, two free passes each Monday-Sunday week. */
+export interface ChainState {
+  today: string;
+  timezone: string;
+  focus_goal_microseconds: number;
+  free_passes_per_week: number;
+  chain_days: number;
+  chain_through: string | null;
+  passes_left_this_week: number;
+  today_active: boolean;
+  active_days_total: number;
+  days: ChainDay[];
+}
+
+export function getChain(signal?: AbortSignal): Promise<ChainState> {
+  return request<ChainState>("/api/chain", { signal });
+}
+
 export function purchaseSpecies(species: TreeSpecies, expectedPrice: number, operationId: string): Promise<{ operation_id: string; species: TreeSpecies; price: number; balance: number }> {
   return request("/api/shop/purchases", json("POST", { species, expected_price: expectedPrice, operation_id: operationId }));
 }
@@ -910,4 +936,40 @@ export function pairExtension(): Promise<ExtensionPairingToken> {
 
 export async function unpairExtension(): Promise<void> {
   await request<unknown>("/api/extension/pairing", { method: "DELETE" });
+}
+
+// Manual Study workspace. Queue payloads intentionally omit answers until reveal.
+export type StudyRating = "again" | "hard" | "good" | "easy";
+export interface StudyCard {
+  id: string; front: string; back: string; due_at: string; revision: number;
+  archived: boolean; created_at: string; updated_at: string;
+}
+export type DueStudyCard = Pick<StudyCard, "id" | "front" | "due_at" | "revision">;
+export interface StudyQueue { cards: DueStudyCard[]; total_due: number; as_of: string }
+export interface StudyReview {
+  id: string; card_id: string; rating: StudyRating; reviewed_at: string;
+  previous_due_at: string; next_due_at: string; predicted_recall: number | null;
+}
+export interface StudyCardDraft { front: string; back: string; operation_id: string }
+export interface StudyCardPatch {
+  expected_revision: number; operation_id: string; front?: string; back?: string; archived?: boolean;
+}
+export interface StudyReviewDraft { expected_revision: number; operation_id: string; rating: StudyRating }
+export async function listStudyCards(signal?: AbortSignal): Promise<StudyCard[]> {
+  return (await request<{cards: StudyCard[]}>("/api/study/cards", { signal, cache: "no-store" })).cards;
+}
+export function createStudyCard(draft: StudyCardDraft): Promise<StudyCard> {
+  return request<StudyCard>("/api/study/cards", json("POST", draft));
+}
+export function updateStudyCard(id: string, patch: StudyCardPatch): Promise<StudyCard> {
+  return request<StudyCard>(`/api/study/cards/${encodeURIComponent(id)}`, json("PATCH", patch));
+}
+export function getStudyQueue(signal?: AbortSignal): Promise<StudyQueue> {
+  return request<StudyQueue>("/api/study/queue", { signal, cache: "no-store" });
+}
+export function revealStudyAnswer(id: string, revision: number): Promise<{card_id: string; revision: number; back: string}> {
+  return request(`/api/study/cards/${encodeURIComponent(id)}/answer?revision=${encodeURIComponent(revision)}`, { cache: "no-store" });
+}
+export function reviewStudyCard(id: string, draft: StudyReviewDraft): Promise<{card: StudyCard; review: StudyReview}> {
+  return request(`/api/study/cards/${encodeURIComponent(id)}/reviews`, json("POST", draft));
 }

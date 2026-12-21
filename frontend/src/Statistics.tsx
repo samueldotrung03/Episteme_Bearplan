@@ -13,6 +13,7 @@ import { GlassButton, GlassCard, GlassTabs } from "@/components/liquid-glass";
 import { GlassSelect } from "@/components/liquid-glass/glass-select";
 import { GLASS_ACCENT_PALE, GLASS_HIGHLIGHT } from "./glassTheme";
 import { TintedButton } from "./TintedButton";
+import { useRewardsHidden } from "./rewardVisibility";
 
 const STATS_VIEW_OPTIONS = [{ value: "dashboard", label: "Dashboard" }, { value: "forest", label: "Forest" }] as const;
 const RANGE_OPTIONS = [
@@ -61,7 +62,9 @@ export function Statistics({ visible }: { visible: boolean }) {
   const [streakError, setStreakError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [view, setView] = useState<"dashboard" | "forest">("dashboard");
+  const [chosenView, setView] = useState<"dashboard" | "forest">("dashboard");
+  const rewardsHidden = useRewardsHidden();
+  const view = rewardsHidden ? "dashboard" : chosenView;
   const [preset, setPreset] = useState<Preset>("week");
   const [manual, setManual] = useState<Range | null>(null);
   const [projectIds, setProjectIds] = useState<string[] | null>(null);
@@ -91,7 +94,7 @@ export function Statistics({ visible }: { visible: boolean }) {
     setLoading(true);
     setError(null);
     const [stats, streakResult] = await Promise.allSettled([
-      getStatistics(signal), getStreaks(signal).then(validStreak)]);
+      getStatistics(signal), rewardsHidden ? Promise.resolve(null) : getStreaks(signal).then(validStreak)]);
     if (!live()) return;
     setStreakError(streakResult.status === "rejected" ? "Could not load your daily streak." : null);
     if (streakResult.status === "fulfilled") setStreak(streakResult.value);
@@ -113,7 +116,7 @@ export function Statistics({ visible }: { visible: boolean }) {
       setError(failureText(caught));
     }
     setLoading(false);
-  }, [begin]);
+  }, [begin, rewardsHidden]);
 
   const reloadFiltered = useCallback(async () => {
     const stats = baseRef.current;
@@ -209,7 +212,7 @@ export function Statistics({ visible }: { visible: boolean }) {
         <h2 id="stats-heading" className="ins-title">Stats</h2>
         {subLine ? <p className="sub">{subLine}</p> : null}
       </div>
-      <div className="head-controls">
+      {!rewardsHidden ? <div className="head-controls">
         <GlassTabs
           aria-label="Stats view"
           className="ins-switch"
@@ -218,7 +221,7 @@ export function Statistics({ visible }: { visible: boolean }) {
           onValueChange={setView}
           options={STATS_VIEW_OPTIONS}
         />
-      </div>
+      </div> : null}
     </div>
     <div className="ins-top">
       {base && liveRange ? <section className="panel ins-filters" aria-label="Filters">
@@ -234,10 +237,10 @@ export function Statistics({ visible }: { visible: boolean }) {
             }}
             options={[...RANGE_OPTIONS]}
           />
-        </div>
         {preset === "manual" && manual ? <TintedButton tone="surface" className="ins-dates" onClick={(event) => openCalendar(event.currentTarget)}>
           {manual.start === manual.end ? formatLongDay(manual.start) : formatLongRange(manual.start, manual.end)}
         </TintedButton> : null}
+        </div>
         <ProjectMenu projects={projects} projectIds={projectIds} label={scopeText} onToggle={toggleProject} onAll={() => setProjectIds(null)} />
         <p className={`note ins-scope${projectIds ? "" : " is-all"}`}>{scopeText}</p>
       </section> : null}
@@ -256,8 +259,8 @@ export function Statistics({ visible }: { visible: boolean }) {
 
     {base ? <div className="ins-stage">
       {(view === "dashboard" && shown) || (view === "forest" && liveRange) ? <div className="ins-stage-body">
-        {view === "dashboard" && shown ? <Dashboard base={base} shown={shown} streak={streak} visible={visible} preset={preset} allProjects={projectIds === null}
-          streakFailed={streakError !== null && !streak}
+        {view === "dashboard" && shown ? <Dashboard base={base} shown={shown} streak={rewardsHidden ? null : streak} visible={visible} preset={preset} allProjects={projectIds === null}
+          streakFailed={!rewardsHidden && streakError !== null && !streak}
           includeSession={(session) => inScope(session.project_name, serviceDay(session.finished_at, base.timezone))}
           onApplied={() => void refresh()} /> : null}
         {view === "forest" && liveRange ? <ForestCollection visible={visible} lastSessionId={null}
@@ -382,6 +385,7 @@ function Dashboard({ base, shown, streak, streakFailed, visible, preset, allProj
   const weekChart = shown.range.start === week.start && shown.range.end === week.end;
   const goal = streak ? wholeMinutes(streak.threshold_microseconds) : null;
   const pastDays = eachDay(shown.range.start, shown.range.end).filter((date) => date <= base.today);
+  const focusedDays = pastDays.filter((date) => (saved.get(date) ?? 0) > 0).length;
   const goalDays = goal === null ? 0 : pastDays.filter((date) => wholeMinutes(saved.get(date) ?? 0) >= goal).length;
   const { completed, total } = shown.report.completion;
   // The streak counts every project up to today, so the figure shows only for All projects when today is in range.
@@ -389,6 +393,7 @@ function Dashboard({ base, shown, streak, streakFailed, visible, preset, allProj
   return <>
     <GlassCard live role="region" className="ins-summary" aria-label="Summary">
       <Tile hero label={FOCUS_LABEL[preset]} value={compactDuration(focused)} exact={savedDuration(focused)} />
+      <Tile label="Days with saved focus" value={String(focusedDays)} />
       {goal !== null && pastDays.length ? <Tile label="Goal met" value={`${goalDays} of ${pastDays.length} ${pastDays.length === 1 ? "day" : "days"}`} /> : null}
       <Tile label="Tasks done" value={total > 0 ? `${completed} of ${total} planned` : "None planned"} />
       {total > 0 ? <Tile label="Completion rate" value={`${Math.round((completed / total) * 100)}%`} /> : null}

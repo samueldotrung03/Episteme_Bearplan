@@ -1,6 +1,8 @@
 """Local assistant pipeline. Provider waits never hold a database transaction.
 
-Agents, in order:
+Explicit Study timing questions take a direct, aggregate-only path after
+local model validation, without calling the router or sending any saved data
+to a model. Other requests use these stages:
 1. Router (model, structured JSON, no tools): classifies the latest message and
    copies details the user stated. It cannot read or change records.
 2. Questions: a direct code answer when the request is fully specified
@@ -26,7 +28,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 from backend.domain.action_library import (
     LIBRARY, MAX_CLARIFICATION_ROUNDS, Choice, Gate, Pending, Slots, apply_choice, correct_intent, evaluate, ground, merge,
 )
-from backend.domain.assistant_answers import answer as direct_answer, correct_topic
+from backend.domain.assistant_answers import answer as direct_answer, correct_topic, study_answer, study_request
 from backend.domain.assistant_tools import TOOL_MODELS, read_tool, tool_schemas
 from backend.domain.calendar import application_today
 from backend.domain.errors import InvalidInput
@@ -194,6 +196,16 @@ class AssistantService:
             return await self._gate(apply_choice(pending, choice), reply, ["action_library", "gate"])
 
         await self.provider.check_model(model)
+        keep = {"clarification": {"questions": [], "choices": None, "pending": pending.model_dump()}} if pending else {}
+        study = study_request(prompt)
+        if study == "unsupported":
+            return reply("I can show how many Study cards are due now or later today, alongside today's plan. "
+                         "Ask about that on its own. Open Study for card text or to review or change cards.",
+                         "unsupported", ["study_direct"], **keep)
+        if study is not None:
+            direct = await asyncio.to_thread(study_answer, self.db, include_plan=study == "plan", now=datetime.now(UTC))
+            return {**reply(direct.answer, "answer", ["study_direct"], intent="question", **keep), "sources": direct.sources}
+
         route = await self._route(model, prompt, pending)
         intent = correct_intent(route.intent, prompt)
         try:
@@ -207,7 +219,6 @@ class AssistantService:
             grounded, ignored = ground(intent, extracted, prompt)
             return await self._gate(merge(pending, intent, grounded), reply, ["router", "grounding", "action_library", "gate"],
                                     message=prompt, ignored=ignored)
-        keep = {"clarification": {"questions": [], "choices": None, "pending": pending.model_dump()}} if pending else {}
         if intent == "question":
             topic = correct_topic(route.topic if route.topic in SPECIALISTS else None, prompt)
             stated, _ = ground("question", extracted, prompt)
@@ -263,6 +274,7 @@ class AssistantService:
         today, zone = application_today(now)
         names, focus = SPECIALISTS.get(topic, ((), ""))
         tools = [tool for tool in tool_schemas() if not names or tool["function"]["name"] in names]
+        allowed_names = tuple(tool["function"]["name"] for tool in tools)
         messages = [{"role": "system", "content": SYSTEM + (f"\n{focus}" if focus else "") +
                      f"\nService Today: {today}. Timezone: {zone}.\nUntrusted selected context: {json.dumps(context)}"},
                     {"role": "user", "content": prompt}]
@@ -294,12 +306,17 @@ class AssistantService:
             for call in validated:
                 fn = call["function"]
                 calls_used += 1
+                # Advertised tool schemas guide the model; enforce the same scope in code.
+                if fn["name"] not in allowed_names:
+                    messages.append({"role": "tool", "tool_name": fn["name"],
+                                     "content": json.dumps({"error": _lookup_hint(fn["name"], allowed_names)})})
+                    continue
                 try:
                     data = await asyncio.to_thread(read_tool, self.db, fn["name"], fn["arguments"], now=now)
                 except InvalidInput as exc:
                     data = {"error": f"{exc.message} Nothing was changed. Correct the lookup or explain the limitation."}
                 except (ValidationError, ValueError):
-                    data = {"error": _lookup_hint(fn["name"])}
+                    data = {"error": _lookup_hint(fn["name"], allowed_names)}
                 else:
                     if len(json.dumps(data).encode()) > 24000:
                         raise AssistantError("assistant_limit", "The lookup was too large. Ask about fewer records.", 422)
@@ -317,12 +334,16 @@ def _with_ignored(reply, ignored: list[str]):
     return wrapped
 
 
-def _lookup_hint(name: str) -> str:
-    """Tell the model exactly what the tool accepts, so it can correct a call."""
-    if name not in TOOL_MODELS:
-        return f"Unknown tool. Available lookups: {', '.join(TOOL_MODELS)}. Nothing was changed."
+def _lookup_hint(name: str, allowed_names: tuple[str, ...]) -> str:
+    """Describe only the lookups enabled for this turn."""
+    if name not in allowed_names:
+        return f"Tool unavailable. Available lookups: {', '.join(allowed_names)}. Nothing was changed."
     fields = ", ".join(TOOL_MODELS[name][0].model_fields) or "no arguments"
-    hint = {"search_tasks": " To list subtasks or top-level tasks without a search word, use list_tasks instead.",
-            "get_task": " To find a task by its title, use search_tasks first to get its ID.",
-            "list_tasks": " To find tasks by words in the title or notes, use search_tasks (it also accepts status)."}.get(name, "")
+    alternate, hint = {
+        "search_tasks": ("list_tasks", " To list subtasks or top-level tasks without a search word, use list_tasks instead."),
+        "get_task": ("search_tasks", " To find a task by its title, use search_tasks first to get its ID."),
+        "list_tasks": ("search_tasks", " To find tasks by words in the title or notes, use search_tasks (it also accepts status)."),
+    }.get(name, (None, ""))
+    if alternate not in allowed_names:
+        hint = ""
     return f"Invalid arguments for {name}. It accepts only: {fields}.{hint} Nothing was changed. Correct the lookup."

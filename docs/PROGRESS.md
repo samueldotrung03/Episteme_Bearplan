@@ -4,6 +4,66 @@ Updated December 15, 2026. Read [AGENTS.md](../AGENTS.md) before resuming.
 Finished work and evidence are in [COMPLETED.md](COMPLETED.md); this file is the
 single current handoff.
 
+## Manual Study S1 authorization (Dec 18, review only)
+
+After hearing the six waiting owner checks, the user chose on December 18,
+2026 at 9:34 a.m. Pacific: **“Override for manual study cards and spaced
+review only”**. This covers S1 on disposable test data and a review branch.
+It does not cover later features, native installation, provider/account
+activation, real records, or release approval. Existing deferred checks
+remain unverified and are due at integrated evaluation. The assembled
+implementation passed scoped Linux and Chromium tests; see the [S1
+review](reviews/2026-12-18-study-s1-replay.md). Owner acceptance
+[G-20](GATES.md#study-s1-owner-acceptance) is deferred and unverified.
+Rollback to the prior build requires a verified pre-upgrade backup.
+
+## Integrated build intake (Dec 18, 2026)
+
+**In progress; no new slice has passed at this checkpoint.** Review baseline:
+`bf1efa1f6f404daf1840b1df0ffd514d58108c31`, tree
+`0254290bb38bd57160b4165492321c44f32dbf38`.
+
+After being told six owner checks were waiting, the user said on December 18:
+> you can tell the team to go ahead, test and work on all the features, they don't need me until everything are built so I can check and evaluate the app.
+
+G-14/G-16/G-18 and G-04/G-05/G-06 are [deferred, not passed](GATES.md#december-18-build-only-deferral)
+during this build, and all six are due again at integrated evaluation.
+The build intake is S1 manual cards, Phase 0/1 read-only local CLI
+(status/tasks), and a synthetic Phase C source proof. Each lane retains
+its own review record; see the [intake checklist](reviews/2026-12-18-integrated-build-checkpoint.md).
+No native install, merge to main, live provider consent, account access or
+new release has been verified. Automated acceptance requirements remain.
+
+## Rewards display and focus activity (Dec 18, review candidate)
+
+Six user-owned trial/alpha gates remained open (G-14, G-16, G-18, G-04, G-05,
+G-06). After being told the count, the user chose **“Override for rewards/streak
+only”** on December 18, 2026. This override covers this display-only build,
+not later reward policy, study, schema, account, or integration work.
+
+Settings → Appearance now offers Hide rewards. Focus activity counts days with
+confirmed focus without requiring consecutive days. The preference changes
+presentation only; it does not change the existing streak, ledger, timer, or
+forest data. See the [review](reviews/2026-12-18-rewards-display.md).
+The optional display check remains open as G-19. At this earlier checkpoint, the six existing trial/alpha checks were
+unchanged; their later build-only deferral is recorded above.
+
+## Design rules (Apple HIG) and the user's notes (Dec 15, branch `design-rules`, in progress)
+
+`DESIGN_RULES.md` added (setup skill checklist plus BearPlans rules; the kit's own dialogs are an allowed glass-on-glass exception). Audit: [2026-12-15-design-rules-audit](reviews/2026-12-15-design-rules-audit.md). The user approved all fixes, including visible ones. Done by Sonnet 5.5 agents:
+
+- **Text and contrast:** all font sizes in rem; body text and titles 16 px, meta 13–14 px, nothing under 12 px; darker sepia and muted greys; a `--color-control-edge` for checkbox and field edges.
+- **Touch and focus:** 44 px hit areas on every control (visibly 44 px on phones), 8 px between glass buttons, a focus ring on every control including kit glass buttons.
+- **Phone tab bar:** Feed, Plan, Track, Projects, More (`#more` lists Stats, Assistant, Settings); `viewport-fit=cover` and safe-area padding; Escape closes New task from anywhere; Feed Sync card is a CSS panel (no glass on glass).
+- **User's notes:** "Plan" and "Track" are the big titles (date / task name smaller below); the Stats manual date sits inside the Time box; Forest land is an n×n square (n = max(2, ceil(√trees))) that fits its frame; Week breaks out of the 1080 px column (up to 1680 px) and shows 7 / 5 / 3 / 1 days by width, with Earlier/Later days buttons, and the Plan header aligns with it.
+- **Dark mode to Apple's guidance:** neutral base `#121214`, elevated `#1c1c1f`, raised `#2a2a2e`; three text levels (≥ 7:1); accent `#3c66d4` with accent-ink `#9db8f5`; sepia `#d9bc94`; Forest and sky adjusted; `prefers-contrast: more` and `prefers-reduced-transparency` supported. The in-app System/Light/Dark setting is kept although Apple advises against it.
+- **Checks:** tsc clean, vitest 420 passed / 1 skipped, build passes, kit diff only LICENSE. Browser tests: the first-round run had 10 failures (old sizes, new bottom bar); a full run on the final state is in progress and its failures still need fixing. Not yet re-audited.
+
+### Resume here
+1. Browser tests updated for the new design (Dec 16): one app fix (Week card reorder needed `onDragEnter`), 12 tests updated to the new layout (phones reach Stats/Assistant via More; `open_screen` helper in `tests/test_e2e_browser.py`). Every changed file passes alone; a 14-file combined run had 10 timeouts while the machine was under heavy load. Run one clean `tools/check.py` on a quiet machine to confirm.
+2. Re-run the design-rules audit; look at the dim reorder arrows in dark and the kit glass buttons' contrast.
+3. Local only, never commit: `frontend/vite.swarm.config.ts`.
+
 ## Swarm refinement to match the 5180 prototype (Dec 13–15, Claude + Sonnet 5.5 agents, uncommitted)
 
 The user asked to keep refining the live app until it matches the prototype on port 5180, using many agents and asking only on true obstacles. Five rounds of Sonnet 5.5 agents, each owning separate files in this worktree, with two screenshot audits (1280 and 390, light and dark) between rounds. All on top of `a46e932`, uncommitted.

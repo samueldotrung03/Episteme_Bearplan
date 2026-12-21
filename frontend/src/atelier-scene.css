@@ -8,19 +8,19 @@
   --scene-sketch: 0.55;
 }
 :root[data-theme="dark"] {
-  --scene-sky: linear-gradient(175deg, #171b27 0%, var(--color-canvas) 55%, #1c170f 100%);
-  --scene-haze: rgb(70 92 150 / 0.22);
-  --scene-cloud: rgb(239 233 220 / 0.06);
-  --scene-light: rgb(255 186 112 / 0.1);
+  --scene-sky: linear-gradient(175deg, #14161c 0%, var(--color-canvas) 55%, #151412 100%);
+  --scene-haze: rgb(80 100 160 / 0.16);
+  --scene-cloud: rgb(255 255 255 / 0.05);
+  --scene-light: rgb(255 214 170 / 0.06);
   --scene-grain: 0.07;
   --scene-sketch: 0.32;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --scene-sky: linear-gradient(175deg, #171b27 0%, var(--color-canvas) 55%, #1c170f 100%);
-    --scene-haze: rgb(70 92 150 / 0.22);
-    --scene-cloud: rgb(239 233 220 / 0.06);
-    --scene-light: rgb(255 186 112 / 0.1);
+    --scene-sky: linear-gradient(175deg, #14161c 0%, var(--color-canvas) 55%, #151412 100%);
+    --scene-haze: rgb(80 100 160 / 0.16);
+    --scene-cloud: rgb(255 255 255 / 0.05);
+    --scene-light: rgb(255 214 170 / 0.06);
     --scene-grain: 0.07;
     --scene-sketch: 0.32;
   }

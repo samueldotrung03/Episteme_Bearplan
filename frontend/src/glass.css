@@ -20,9 +20,9 @@
    the raised surface sits too close to the track, so the pill lifts further. */
 /* The prototype's pill is flat: white in daylight, neutral-700 in the dark. */
 :root { --glass-pill: #fff; }
-:root[data-theme="dark"] { --glass-pill: #404040; }
+:root[data-theme="dark"] { --glass-pill: #48484c; }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme]) { --glass-pill: #404040; }
+  :root:not([data-theme]) { --glass-pill: #48484c; }
 }
 
 /* The slice of Tailwind's preflight the kit relies on, scoped to kit elements
@@ -115,6 +115,16 @@ body {
   background-image: linear-gradient(180deg, color-mix(in srgb, #9cc3d6 22%, transparent), transparent 55%);
 }
 
+/* Forest at night: a deep, cool sky wash and soil that sits quietly under the trees. */
+:root[data-theme="dark"]:root:root:root:root .forest-scene-frame {
+  background-image: linear-gradient(180deg, color-mix(in srgb, #5a7aa8 22%, transparent), transparent 60%);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]):root:root:root:root .forest-scene-frame {
+    background-image: linear-gradient(180deg, color-mix(in srgb, #5a7aa8 22%, transparent), transparent 60%);
+  }
+}
+
 /* Settings > Appearance: the theme tabs and the motion switch sit on the group's leading edge. */
 .appearance-tabs { margin: var(--space-2) 0; }
 
@@ -204,13 +214,13 @@ body {
 /* Page titles (Atelier, Dec 11): large enough to anchor each screen; 30 px on phones.
    The project drawer's title is a panel heading, not a page title, so it keeps its size. */
 :root:root :is(.plan-title:not(.projects-drawer .plan-title), .settings-heading h2) {
-  font-size: 40px;
+  font-size: 2.5rem;
   font-weight: 600;
   line-height: 1.1;
   letter-spacing: -0.025em;
 }
 @media (max-width: 640px) {
-  :root:root :is(.plan-title:not(.projects-drawer .plan-title), .settings-heading h2) { font-size: 30px; }
+  :root:root :is(.plan-title:not(.projects-drawer .plan-title), .settings-heading h2) { font-size: 1.875rem; }
 }
 
 /* Buttons the kit draws inside its own glass (GlassInput's clear droplet) carry no data-slot, so the
@@ -221,4 +231,188 @@ body {
   border-radius: 9999px;
   background: transparent;
   color: inherit;
+}
+
+/* ---- Contrast tokens -------------------------------------------------------------
+   The kit's inactive labels (tabs, segmented controls) and captions use neutral-500 /
+   neutral-400, which measure 3.7-4.3:1 on glass. Re-point both at warm greys that hold
+   4.5:1 on the groove and on the frosted panels, in light and in dark. */
+:root {
+  --color-neutral-500: light-dark(#55524b, #c9c8c4);
+  --color-neutral-400: light-dark(#6a665d, #c9c8c4);
+  --color-control-edge: light-dark(rgb(27 26 23 / 0.56), rgb(255 255 255 / 0.55));
+}
+
+/* ---- Control edges ---------------------------------------------------------------
+   A control's edge must read at 3:1 against what is behind it. The kit's hairline
+   (black at 10%) does not, so the checkbox and the text-like fields add one ring. */
+.plan-check [role="checkbox"]:not([aria-checked="true"]):not(:focus-visible) { outline: 2px solid var(--color-control-edge); outline-offset: 1px; }
+:root .app-text-field,
+:root .ask-form,
+:root .ask-screen .ask-model-picker select,
+:root .task-form :is(input, textarea, select):not([type="checkbox"]),
+:root .text-form input { border-color: var(--color-control-edge); }
+:root [data-glass-host]:has(> input[type="search"], > input[type="text"]) { border-color: var(--color-control-edge); }
+
+/* ---- Touch targets, hit areas and focus ---------------------------------------------
+   Every control answers to a 44 x 44 hit area. On phones and coarse pointers the
+   controls themselves are 44 px tall; with a fine pointer they keep their size and a
+   transparent ::after reaches 44 px, never taking a click from the control next to it.
+   Disabled and read-only states keep the same geometry. */
+
+/* The hit area: only the side shorter than 44 px grows, evenly. */
+:root :is(
+  button[data-slot],
+  button[data-glass-host],
+  [role="toolbar"] button,
+  [role="tablist"] button,
+  a[data-glass-host],
+  [role="tab"],
+  button.link,
+  button.text-link,
+  .panel-disclosure,
+  .wk-day-label,
+  .ins-session-edit,
+  .ins-forest-refresh,
+  .fd-item,
+  summary
+) {
+  position: relative;
+}
+:root :is(
+  button[data-slot],
+  button[data-glass-host],
+  [role="toolbar"] button,
+  [role="tablist"] button,
+  [role="tab"],
+  a[data-glass-host],
+  button.link,
+  button.text-link,
+  .panel-disclosure,
+  .wk-day-label,
+  .ins-session-edit,
+  .ins-forest-refresh,
+  summary
+)::after {
+  content: "";
+  position: absolute;
+  inset-block: min(0px, calc((100% - 44px) / 2));
+  inset-inline: min(0px, calc((100% - 44px) / 2));
+}
+/* Order arrows and other toolbar buttons sit side by side: each is 44 wide so their areas meet, not overlap. */
+:root [role="toolbar"][data-glass-host] button { min-width: 44px; }
+/* A segmented control's track is 44 px, so its buttons reach 44 px inside it. */
+:root :is([role="tablist"], [role="toolbar"])[data-glass-host] { min-height: 44px; align-items: center; }
+/* Selects and text fields cannot carry a pseudo-element: they are 44 px tall themselves. */
+:root :is(select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="hidden"], [role="spinbutton"])):not([data-slot="input"]) { min-height: 44px; box-sizing: border-box; }
+:root [data-glass-host]:has(> input[data-slot="input"]) { min-height: 46px; }
+/* The kit's checkbox, radio and switch are drawn small; the area around them is theirs too. */
+:root :is([role="checkbox"], [role="radio"], [role="switch"])[data-slot]::after {
+  content: "";
+  position: absolute;
+  inset: min(0px, calc((100% - 44px) / 2));
+}
+/* Native check boxes and radios: the label is the hit area. */
+:root label:has(> input:is([type="checkbox"], [type="radio"])) { min-height: 44px; display: inline-flex; align-items: center; gap: 8px; }
+
+@media (max-width: 640px), (pointer: coarse) {
+  /* Glass buttons, text links, disclosures and row pills are visibly 44 px tall. */
+  :root:root .wk-pick { min-height: 44px; }
+  :root:root :is(
+    button[data-glass-host],
+    a[data-glass-host],
+    button.link,
+    button.text-link,
+    .panel-disclosure,
+    .wk-day-label,
+    .ins-session-edit,
+    .ins-forest-refresh,
+    summary
+  ) {
+    min-height: 44px !important;
+    box-sizing: border-box;
+  }
+  :root:root :is(button[data-glass-host], a[data-glass-host]) { min-width: 44px; }
+  :root:root :is(button.link, button.text-link, .panel-disclosure, .wk-day-label, .ins-forest-refresh) { display: inline-flex; align-items: center; }
+  :root:root :is(summary) { display: inline-flex; align-items: center; }
+  :root:root .ins-session-edit { min-width: 44px; justify-content: center; }
+  /* Tab and toolbar buttons sit in a 44 px track. */
+  :root:root :is([role="tablist"], [role="toolbar"])[data-glass-host] > :is(button[data-slot], .relative) button[data-slot],
+  :root:root :is([role="tablist"], [role="toolbar"])[data-glass-host] > button[data-slot] { min-height: 36px !important; }
+}
+
+/* ---- Focus ------------------------------------------------------------------------
+   Kit glass buttons, tabs, switches and fields draw only the kit's thin ring, which
+   the glass can hide. Every focusable control shows the same 2 px ring. */
+:root :is(
+  button[data-slot],
+  button[data-glass-host],
+  a[data-glass-host],
+  [data-glass-host][tabindex],
+  [role="tab"],
+  [role="switch"],
+  [role="radio"],
+  [role="checkbox"],
+  [role="spinbutton"],
+  summary,
+  select
+):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+[data-glass-host]:has(> input:focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+:root { --focus-ring: light-dark(var(--color-accent), var(--color-accent-focus, #8fb2ff)); }
+
+/* ---- Accessibility preferences (both themes) ---------------------------------------
+   prefers-contrast: more strengthens text levels, hairlines and control edges.
+   prefers-reduced-transparency: reduce paints frosted panels, popovers and dialogs opaque,
+   with no blur, using the elevated surface. These rules only change values, so the layout
+   stays the same. The WebGL glass buttons keep their own rendering. */
+@media (prefers-contrast: more) {
+  :root:root {
+    --color-ink-muted: light-dark(#3a3832, #e4e3df);
+    --color-ink-tertiary: light-dark(#4d4a43, #cfcec9);
+    --color-line: light-dark(rgb(27 26 23 / 0.45), rgb(255 255 255 / 0.5));
+    --color-line-strong: light-dark(rgb(27 26 23 / 0.7), rgb(255 255 255 / 0.75));
+    --color-control-edge: light-dark(rgb(27 26 23 / 0.8), rgb(255 255 255 / 0.85));
+    --color-neutral-500: light-dark(#3a3832, #e4e3df);
+    --color-neutral-400: light-dark(#4d4a43, #cfcec9);
+  }
+}
+@media (prefers-contrast: more) and (prefers-color-scheme: dark) {
+  :root:root:not([data-theme="light"]) {
+    --color-accent-ink: #bdd0ff;
+    --color-accent-focus: #bdd0ff;
+    --color-sepia: #e6cfae;
+  }
+}
+@media (prefers-contrast: more) {
+  :root:root[data-theme="dark"] {
+    --color-accent-ink: #bdd0ff;
+    --color-accent-focus: #bdd0ff;
+    --color-sepia: #e6cfae;
+    --color-ink-muted: #e4e3df;
+    --color-ink-tertiary: #cfcec9;
+    --color-line: rgb(255 255 255 / 0.5);
+    --color-line-strong: rgb(255 255 255 / 0.75);
+    --color-control-edge: rgb(255 255 255 / 0.85);
+  }
+  :root:root:root :is(.panel, .settings-shell, .settings-pane, .wk-day, .track-card, .settings-rows, .forest-scene-frame, .forest-tree-popup, .connection-dialog, .atelier-dialog, [class*="panel"], [class*="-card"]) {
+    border-color: var(--color-control-edge);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  /* Outrank the Forest's explicit theme wash (five :root + theme selector).
+     These are app-owned surfaces, not a replacement for the kit renderer. */
+  :root:root:root:root:root:root :is(.panel, .settings-shell, .settings-pane, .wk-day, .track-card, .settings-rows, .forest-scene-frame, .forest-tree-popup, .connection-dialog, .atelier-dialog, .ins-projects-menu, .ins-popover, .more-link, .live-bar, .track-duration, .track-species, .main-navigation-track, .app-text-field, [class*="panel"], [class*="-card"]) {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background-image: none;
+    background-color: var(--color-surface);
+  }
+  dialog::backdrop { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgb(0 0 0 / 0.6); }
+  .main-navigation, .main-navigation-track { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .atelier-cloud, .atelier-scene-grain { display: none; }
 }

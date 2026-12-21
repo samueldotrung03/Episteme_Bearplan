@@ -3,6 +3,7 @@
 import asyncio
 from contextlib import contextmanager
 
+import pytest
 from fastapi.testclient import TestClient
 
 from backend.app import create_app
@@ -295,7 +296,10 @@ def test_complete_reuses_the_ollama_client_and_drops_reasoning():
 
     async def response(method, path, payload, **kwargs):
         sent.append((method, path, payload, kwargs))
-        return {"message": {"content": "  Drafted answer.  ", "thinking": "hidden reasoning"}}
+        return {
+            "done": True, "done_reason": "stop",
+            "message": {"content": "  Drafted answer.  ", "thinking": "hidden reasoning"},
+        }
 
     provider._json = response
     text = asyncio.run(provider.complete("qwen3:8b", [{"role": "user", "content": "Hi"}], max_tokens=100, timeout=90))
@@ -306,3 +310,31 @@ def test_complete_reuses_the_ollama_client_and_drops_reasoning():
     assert payload["model"] == "qwen3:8b"
     assert kwargs["timeout"] == 90
     assert "hidden reasoning" not in text
+
+
+@pytest.mark.parametrize("completion", [
+    pytest.param({}, id="missing-done"),
+    pytest.param({"done": False}, id="unfinished"),
+    pytest.param({"done": True, "done_reason": "length"}, id="token-limit"),
+])
+def test_draft_route_rejects_partial_ollama_completions(db, monkeypatch, completion):
+    provider = OllamaProvider()
+
+    async def response(method, path, payload=None, *, timeout=5):
+        if (method, path) == ("GET", "/api/tags"):
+            return {"models": [{"name": "qwen3:8b"}]}
+        if (method, path) == ("POST", "/api/show"):
+            return {"capabilities": ["tools"]}
+        assert (method, path) == ("POST", "/api/chat")
+        return {**completion, "message": {"content": "This appears to be a complete answer."}}
+
+    monkeypatch.setattr(provider, "_json", response)
+    client = app_client(db, provider)
+    token = pair(client)["token"]
+    result = client.post("/api/extension/draft", headers=headers(token), json={"page": PAGE, "field": FIELD})
+
+    assert result.status_code == 502
+    assert result.json() == {"error": {
+        "code": "ai_incomplete",
+        "message": "The local model did not finish the draft. Try a shorter instruction. Nothing was saved.",
+    }}

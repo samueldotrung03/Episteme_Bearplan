@@ -12,11 +12,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, datetime
 import re
-from typing import Any
+from typing import Any, Literal
 
 from backend.domain.action_library import parse_day, parse_week
 from backend.domain.assistant_tools import read_tool
 from backend.domain.errors import InvalidInput
+from backend.domain.study import due_summary
 from backend.storage.db import Database
 
 _WEEK = re.compile(r"\bweek(ly)?\b")
@@ -48,6 +49,62 @@ def correct_topic(topic: str | None, message: str) -> str | None:
 class Direct:
     answer: str
     sources: list[dict[str, Any]]
+
+
+# Explicit Study timing requests only. A recognized stem with an unsupported
+# date, action or extra instruction must not fall through to task proposals.
+_STUDY_STEM = re.compile(
+    r"^(?:what(?:'s| is) due (?:in study|for study(?: review)?|for review in study)"
+    r"|(?:what|how many) (?:study cards|flashcards) are due)\b"
+)
+_STUDY_WHEN = re.compile(r"(?: for review)?(?: today| now)?")
+_STUDY_PLAN = re.compile(
+    r"(?: for review)?(?: today| now)? and how "
+    r"(?:does it|do (?:they|reviews)) fit (?:in|into) today(?:'s plan)?"
+)
+_STUDY_CHANGE = re.compile(
+    r"^(?:please )?(?:mark|rate|review|archive|reveal|create|schedule|edit|show|list|delete|answer)\b"
+    r"\s+(?:(?:my|the|our|a|all|due|these|those|this|that|some|new)\s+)*"
+    r"(?:study cards?|flashcards?)\b"
+)
+
+
+def study_request(message: str) -> Literal["due", "plan", "unsupported"] | None:
+    """Recognize a small no-action path without handing Study to the model."""
+    said = " ".join(message.casefold().replace("’", "'").strip().rstrip("?.").split())
+    stem = _STUDY_STEM.match(said)
+    if not stem:
+        return "unsupported" if _STUDY_CHANGE.match(said) else None
+    tail = said[stem.end():]
+    if _STUDY_WHEN.fullmatch(tail):
+        return "due"
+    if _STUDY_PLAN.fullmatch(tail):
+        return "plan"
+    return "unsupported"
+
+
+def study_answer(db: Database, *, include_plan: bool, now: datetime) -> Direct:
+    summary = due_summary(db, now=now)
+    sources = _source("get_study_due_summary", {}, summary.model_dump())
+    lines = [
+        f"Study: {_count(summary.due_now, 'card')} due now; "
+        f"{summary.due_later_today} more due later today.",
+    ]
+    if summary.next_due_today:
+        next_due = datetime.fromisoformat(summary.next_due_today)
+        clock_and_offset = next_due.isoformat(timespec="minutes").split("T", 1)[1]
+        # At a DST transition the later card can have a different offset
+        # from the as-of instant's service-local timezone label.
+        lines.append(f"Next later review: {clock_and_offset[:5]} (UTC{clock_and_offset[5:]}).")
+    if include_plan:
+        plan = _plan(db, "today", "today", now)
+        if plan is not None:
+            sources += plan.sources
+            lines.append(plan.answer)
+        if summary.due_now or summary.due_later_today:
+            lines.append("If you want to review today, set aside a separate block around your planned work. "
+                         "I haven't changed the plan or checked for free time.")
+    return Direct("\n".join(lines), sources)
 
 
 def duration(microseconds: int) -> str:

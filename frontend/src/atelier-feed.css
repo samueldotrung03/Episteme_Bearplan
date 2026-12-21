@@ -7,21 +7,19 @@
 .feed-screen[hidden] { display: none; }
 .feed-screen p { margin: 0; }
 .fd-head { margin: 0 0 16px; }
-.fd-title { margin: 2px 0 0; font-size: 40px; font-weight: 600; line-height: 1.1; letter-spacing: -0.025em; }
-.feed-screen .sub { margin: 4px 0 0; font-size: 14px; color: var(--color-ink-muted); }
+.fd-title { margin: 2px 0 0; font-size: 2.5rem; font-weight: 600; line-height: 1.1; letter-spacing: -0.025em; }
+.feed-screen .sub { margin: 4px 0 0; font-size: 0.875rem; color: var(--color-ink-muted); }
 
 .fd-grid { grid-template-areas: "main side"; }
 .fd-main { grid-area: main; min-width: 0; }
 .fd-sync { grid-area: side; }
-.fd-main .panel-head h3, .fd-sync h3 { margin: 0; font-size: 15px; font-weight: 600; }
+.fd-main .panel-head h3, .fd-sync h3 { margin: 0; font-size: 1rem; font-weight: 600; }
 
-/* The one focal card: kit GlassCard, as in the prototype */
-.fd-sync { padding: 20px; }
-.fd-sync .muted { margin: 0 0 14px; font-size: 14px; color: var(--color-ink-muted); }
-.fd-results { margin-top: 14px; display: grid; gap: 6px; font-size: 14px; }
-/* The Sync card is a glass host, and glass.css resets any plain button inside one to transparent with zero
-   padding at (0,2,1); [data-glass-host] twice keeps the kit button's tint and padding. */
-.fd-sync[data-glass-host][data-glass-host] .fd-sync-button { padding-left: 16px; background-color: var(--color-accent); color: var(--color-on-accent); } /* the kit pads the label 20px on the left but ~15px before the droplet: even it out, as in the prototype */
+/* The one focal card: a frosted CSS panel (a kit glass button may not sit inside a kit glass host) */
+.fd-sync { padding: 20px; border-radius: 24px; }
+.fd-sync .muted { margin: 0 0 14px; font-size: 0.875rem; color: var(--color-ink-muted); }
+.fd-results { margin-top: 14px; display: grid; gap: 6px; font-size: 0.875rem; }
+.fd-sync .fd-sync-button { padding-left: 16px; background-color: var(--color-accent); color: var(--color-on-accent); } /* the kit pads the label 20px on the left but ~15px before the droplet: even it out, as in the prototype */
 .fd-result.is-error { color: var(--color-ink); }
 .fd-result a { color: var(--color-accent-ink); }
 
@@ -48,5 +46,5 @@
   .fd-grid { grid-template-areas: "side" "main"; grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 640px) {
-  .fd-title { font-size: 30px; }
+  .fd-title { font-size: 1.875rem; }
 }

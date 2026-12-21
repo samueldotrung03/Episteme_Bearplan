@@ -41,6 +41,10 @@ describe("plan presentation and loopback calls", () => {
     expect(explainFailure(504, "ai_timeout", "timeout")).toMatch(/too long/i);
   });
 
+  it("helps the user recover from an incomplete model draft", () => {
+    expect(explainFailure(502, "ai_incomplete")).toMatch(/did not finish.*shorter instruction/i);
+  });
+
   it("never builds a URL that is not loopback extension API", () => {
     expect(endpoint(8823, "/api/extension/status")).toBe("http://127.0.0.1:8823/api/extension/status");
     expect(endpoint(8771, "/api/profile")).toBeNull();

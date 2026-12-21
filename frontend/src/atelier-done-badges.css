@@ -4,7 +4,7 @@
    and .week-group come from atelier-today.css and atelier-projects.css. */
 .done-view { display: block; min-width: 0; }
 .done-view .week-group + .week-group { margin-top: 12px; }
-.done-view .week-group h3 { margin: 4px 0 2px; font-size: 13px; font-weight: 600; color: var(--color-ink-muted); }
+.done-view .week-group h3 { margin: 4px 0 2px; font-size: 0.8125rem; font-weight: 600; color: var(--color-ink-muted); }
 .done-row .done-row-error { margin: 4px 0 0; }
 .done-load-error p { margin: 0; }
 
@@ -13,7 +13,7 @@
   flex: 1 1 10rem;
   min-width: 0;
   color: var(--error, #a4262c);
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
@@ -33,7 +33,7 @@
   border-radius: var(--radius-pill, 999px);
   background: var(--color-ink, #1b1a17);
   color: var(--color-ink-inverse, #fbf8f1);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 500;
   line-height: 1;
   white-space: nowrap;
@@ -89,7 +89,7 @@
   border-radius: var(--radius-pill, 999px);
   background: var(--color-surface-sunken, #efeae0);
   color: var(--color-ink-muted, #55524b);
-  font-size: 12px;
+  font-size: 0.8125rem;
   font-weight: 500;
   line-height: 1.4;
 }
@@ -116,7 +116,7 @@
   border-radius: var(--radius-pill, 999px);
   background: color-mix(in srgb, var(--color-warning, #c98a1b) 18%, var(--color-surface-raised, #ffffff));
   color: var(--color-ink, #1b1a17);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 500;
   line-height: 1.3;
   white-space: normal;
@@ -157,7 +157,7 @@
 
 .bcourses-change-popover p {
   margin: 0;
-  font-size: 14px;
+  font-size: 0.875rem;
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
@@ -186,7 +186,7 @@
   margin: 0;
   flex: 1 1 12rem;
   min-width: 0;
-  font-size: 14px;
+  font-size: 0.875rem;
   line-height: 1.4;
   overflow-wrap: anywhere;
 }

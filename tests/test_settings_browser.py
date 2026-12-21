@@ -12,7 +12,7 @@ from backend.storage.db import open_database
 
 from backend.platform.paths import FRONTEND_DIST
 from tests.conftest import free_port, http_json
-from tests.test_e2e_browser import browser, evidence, frontend_dist, no_horizontal_overflow, playwright_sync
+from tests.test_e2e_browser import browser, evidence, frontend_dist, no_horizontal_overflow, open_screen, playwright_sync
 
 pytestmark = [
     pytest.mark.e2e,
@@ -37,6 +37,12 @@ def settings_url(tmp_path):
     finally:
         server.should_exit = True
         thread.join(10)
+
+
+def current_link(nav, name):
+    """The tab marked current for a screen: its own link, or More on phones where it lives."""
+    link = nav.get_by_role("link", name=name, exact=True)
+    return link if link.is_visible() else nav.get_by_role("link", name="More", exact=True)
 
 
 def test_settings_returns_to_work_and_preserves_countdown(browser, evidence, settings_url):
@@ -77,9 +83,17 @@ def test_settings_returns_to_work_and_preserves_countdown(browser, evidence, set
         page.get_by_role("button", name="Next week").click()
         expect(page.get_by_role("button", name="Next week")).to_be_enabled()
         week = page.locator(".week-range").inner_text()
-        day = page.get_by_role("tablist", name="Selected day").get_by_role("tab").last
+        # At 640px the week shows three days; below that a picker holds one. Reach the last day either way.
+        later = page.get_by_role("button", name="Later days")
+        while later.count() and later.is_enabled():
+            later.click()
+        picker = page.get_by_role("tablist", name="Selected day").get_by_role("tab").last
+        if picker.is_visible():
+            day, selected = picker, "aria-selected"
+        else:
+            day, selected = page.locator(".wk-day .wk-day-label").last, "aria-pressed"
         day.click()
-        expect(day).to_have_attribute("aria-selected", "true")
+        expect(day).to_have_attribute(selected, "true")
 
         to_projects.click()
         # The closed dialog no longer supplies page height; create scrollable
@@ -105,7 +119,7 @@ def test_settings_returns_to_work_and_preserves_countdown(browser, evidence, set
         to_plan.click()
         views.get_by_role("radio", name="Week").click()
         expect(page.locator(".week-range")).to_have_text(week)
-        expect(day).to_have_attribute("aria-selected", "true")
+        expect(day).to_have_attribute(selected, "true")
         to_projects.click()
 
         page.get_by_role("button", name="Start tracking", exact=True).click()
@@ -125,8 +139,8 @@ def test_settings_returns_to_work_and_preserves_countdown(browser, evidence, set
         paused = http_json("GET", settings_url + "/api/timer")[1]["active_session"]
 
         for origin in ("Track", "Stats", "Assistant"):
-            link = nav.get_by_role("link", name=origin)
-            link.click()
+            open_screen(page, origin)
+            link = current_link(nav, origin)
             settings.focus()
             page.keyboard.press("Enter")
             expect(heading).to_be_focused()
@@ -151,7 +165,7 @@ def test_settings_returns_to_work_and_preserves_countdown(browser, evidence, set
             assert no_horizontal_overflow(page)
             page.screenshot(path=evidence / f"settings-{width}-dark.png")
             page.go_back()
-            expect(nav.get_by_role("link", name="Assistant")).to_have_attribute("aria-current", "page")
+            expect(current_link(nav, "Assistant")).to_have_attribute("aria-current", "page")
         page.go_forward()
         expect(heading).to_be_focused()
         # A connection row opens its pane in place and moves focus to the pane heading.
@@ -167,7 +181,7 @@ def test_settings_returns_to_work_and_preserves_countdown(browser, evidence, set
         expect(page.locator(".settings-pane-title", has_text="Google Calendar")).to_be_visible()
         # Switching panes replaces the history entry, so Back still returns to the origin screen.
         page.go_back()
-        expect(nav.get_by_role("link", name="Assistant")).to_have_attribute("aria-current", "page")
+        expect(current_link(nav, "Assistant")).to_have_attribute("aria-current", "page")
         page.go_forward()
         expect(page.get_by_role("region", name="Google Calendar")).to_be_visible()
         for target, title in (("#settings/assistant", "Assistant"), ("#settings/data", "Data"), ("#settings/bcourses", "bCourses")):

@@ -163,6 +163,8 @@ function TreePopup({ tree, onClose }: { tree: ForestTree; onClose: () => void })
   </div>;
 }
 
+const SKY_HEIGHT = 150;
+
 function skyTransform(viewBox: string): string {
   const [minX, minY, width] = viewBox.split(" ").map(Number);
   return `translate(${(minX + width - 64).toFixed(2)} ${(minY - 78).toFixed(2)})`;
@@ -170,7 +172,7 @@ function skyTransform(viewBox: string): string {
 
 function sceneViewBox(viewBox: string): string {
   const [minX, minY, width, height] = viewBox.split(" ").map(Number);
-  const sky = 150;
+  const sky = SKY_HEIGHT;
   return `${minX.toFixed(2)} ${(minY - sky).toFixed(2)} ${width.toFixed(2)} ${(height + sky).toFixed(2)}`;
 }
 
@@ -181,11 +183,8 @@ function ForestScene({ trees, selectedId, onSelect }: { trees: ForestTree[]; sel
   const sunGlow = `forest-sun-glow-${skyKey}`;
   const moonShade = `forest-moon-shade-${skyKey}`;
   const moonGlow = `forest-moon-glow-${skyKey}`;
-  const frameRef = useRef<HTMLDivElement>(null);
-  // The plot is taller than its frame: open where the trees stand.
-  useLayoutEffect(() => { const frame = frameRef.current; if (frame) frame.scrollTop = (frame.scrollHeight - frame.clientHeight) * 0.3; }, []);
   const moon = "M12.5,-15.61 A20,20 0 1 0 12.5,15.61 A16,16 0 1 1 12.5,-15.61 Z";
-  return <div ref={frameRef} className="forest-scene-frame" style={{ "--forest-scene-width": `${Math.ceil(layout.width)}px` } as CSSProperties}>
+  return <div className="forest-scene-frame" style={{ "--forest-scene-width": Math.ceil(layout.width), "--forest-scene-height": Math.ceil(layout.height + SKY_HEIGHT) } as CSSProperties}>
     <svg className="forest-scene" viewBox={sceneViewBox(layout.viewBox)} role="group" aria-label="Isometric forest">
       <g className="forest-sky" aria-hidden="true" transform={skyTransform(layout.viewBox)}>
         <defs>

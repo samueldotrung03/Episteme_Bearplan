@@ -12,6 +12,8 @@ click==8.5.0
     # via uvicorn
 fastapi==0.143.0
     # via bearplans (pyproject.toml)
+fsrs==6.3.4
+    # via bearplans (pyproject.toml)
 h11==0.16.0
     # via
     #   httpcore2
@@ -42,6 +44,7 @@ typing-extensions==4.16.0
     # via
     #   anyio
     #   fastapi
+    #   fsrs
     #   httpx2
     #   opentelemetry-api
     #   pydantic
