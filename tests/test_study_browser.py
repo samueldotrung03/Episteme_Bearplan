@@ -62,7 +62,7 @@ def test_manual_study_round_trip_keeps_existing_work(browser, evidence, tmp_path
         expect(nav.get_by_role("link", name=current_label, exact=True)).to_have_attribute("aria-current", "page")
         assert all(not url.endswith("/api/study/cards") for _, url in study_requests)
 
-        region.get_by_role("button", name="Cards", exact=True).click()
+        region.get_by_role("radio", name="Cards", exact=True).click()
         question = region.get_by_label("Question", exact=False)
         answer = region.get_by_label("Answer", exact=False)
         prompt, reply = "What is active recall?", "Retrieve an idea from memory before checking."
@@ -82,7 +82,7 @@ def test_manual_study_round_trip_keeps_existing_work(browser, evidence, tmp_path
         question.fill(prompt)
         region.get_by_role("button", name="Save changes").click()
         expect(region.get_by_text("Card updated.")).to_be_visible()
-        region.get_by_role("button", name="Review", exact=True).click()
+        region.get_by_role("radio", name="Review", exact=True).click()
         expect(region.get_by_role("heading", name=prompt)).to_be_visible()
         expect(region.get_by_text(reply)).to_have_count(0)
         assert not any("/answer?" in url for _, url in study_requests)
@@ -110,7 +110,7 @@ def test_manual_study_round_trip_keeps_existing_work(browser, evidence, tmp_path
         expect(region.get_by_text("Review saved. Next review:", exact=False)).to_be_visible()
         expect(region.get_by_role("heading", name="All caught up for now")).to_be_focused()
 
-        region.get_by_role("button", name="Cards", exact=True).click()
+        region.get_by_role("radio", name="Cards", exact=True).click()
         region.get_by_role("button", name=f"Archive card: {prompt}").click()
         expect(region.get_by_text("Card archived. Its review history is kept.")).to_be_visible()
         expect(region.get_by_role("heading", name=prompt)).to_have_count(0)
@@ -158,7 +158,7 @@ def test_lost_study_create_response_replays_exactly_once_after_page_reload(brows
         page = context.new_page()
         page.goto(service.url + "/#study")
         region = page.get_by_role("region", name="Study", exact=True)
-        region.get_by_role("button", name="Cards", exact=True).click()
+        region.get_by_role("radio", name="Cards", exact=True).click()
         region.get_by_label("Question", exact=False).fill("One durable synthetic question")
         region.get_by_label("Answer", exact=False).fill("One answer")
         region.get_by_role("button", name="Create card", exact=True).click()

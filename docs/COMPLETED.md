@@ -1,5 +1,24 @@
 # BearPlans — completed work log
 
+## 2026-12-22 — Mac design in the app: Study
+
+Task 7 of [the plan](plans/2026-12-22-mac-design-into-app.md). The due count sits under the title and
+Review | Cards is one switch. The recall card shows question, answer and four ratings (two by two at
+640 px and below). Cards has the editor left and saved cards right; Edit and Archive show on hover or
+focus, always on touch. The recovery note shows only while a save is unconfirmed, and the character
+count only from 90% of the limit. Refresh buttons went: the page rechecks quietly when the window
+regains focus, never over a revealed answer, a draft or a save. Files: `Study.tsx`, `study.css`.
+Checks: typecheck, build and the frontend suite passed; the 3 Study browser tests passed. G-12 row
+added; G-20 stays open.
+
+## 2026-12-22 — Mac design in the app: Feed
+
+Task 6 of [the plan](plans/2026-12-22-mac-design-into-app.md). The heading shows how many tasks are
+listed ("5 tasks to review", hidden at none). Rows end with an arrow and lose the sepia edge. After
+Sync each service has its own block: "Synced at 11:32 AM", its own error, or "Not connected" with
+Open Settings. Files: `Feed.tsx`, `atelier-feed.css`. Checks: typecheck, build and the frontend suite
+(487 passed, 1 skipped) passed; the 4 Feed browser tests passed. G-12 row added.
+
 ## 2026-12-22 — Mac design in the app: Projects
 
 Task 5 of [the plan](plans/2026-12-22-mac-design-into-app.md). A row shows its title, one line

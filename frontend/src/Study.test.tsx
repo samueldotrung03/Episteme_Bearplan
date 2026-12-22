@@ -23,8 +23,9 @@ beforeEach(() => {
   vi.spyOn(api, "reviewStudyCard").mockResolvedValue(receipt);
 });
 async function openCards() {
-  await userEvent.click(screen.getByRole("button", {name: "Cards"}));
-  await screen.findByRole("heading", {name: "Saved cards · 1 active"});
+  await userEvent.click(screen.getByRole("radio", {name: "Cards"}));
+  await screen.findByRole("heading", {name: "Saved cards"});
+  await screen.findByText("1 card");
 }
 async function fill() {
   await userEvent.type(screen.getByLabelText("Question", {exact: false}), "  Explain spacing  ");
@@ -65,7 +66,7 @@ test("uncertain review retries retain the exact operation, rating and revision; 
   await userEvent.click(await screen.findByRole("button", {name: /Good: I recalled it/}));
   expect(await screen.findByRole("alert")).toHaveTextContent("could not be confirmed");
   expect(screen.getByRole("button", {name: /Easy: I recalled it/})).toBeDisabled();
-  expect(screen.getByRole("button", {name: "Cards"})).toBeDisabled();
+  expect(screen.getByRole("radio", {name: "Cards"})).toBeDisabled();
   const first = vi.mocked(api.reviewStudyCard).mock.calls[0];
   await userEvent.click(screen.getByRole("button", {name: "Retry same save"}));
   await screen.findByRole("heading", {name: "All caught up for now"});
@@ -135,7 +136,7 @@ test("archives reversibly with a revision and exposes archived cards only when a
   await userEvent.click(screen.getByRole("button", {name: `Archive card: ${card.front}`}));
   expect(api.updateStudyCard).toHaveBeenCalledWith(card.id, {expected_revision:1, operation_id: expect.any(String), archived:true});
   await screen.findByText("Card archived. Its review history is kept.");
-  await waitFor(() => expect(screen.getByRole("heading", {name:"Saved cards · 0 active"})).toHaveFocus());
+  await waitFor(() => expect(screen.getByRole("heading", {name:"Saved cards"})).toHaveFocus());
   expect(screen.queryByRole("button", {name: `Restore card: ${card.front}`})).not.toBeInTheDocument();
   await userEvent.click(screen.getByLabelText("Show archived cards"));
   await userEvent.click(screen.getByRole("button", {name: `Restore card: ${card.front}`}));
@@ -274,4 +275,81 @@ test("oversized local recovery is ignored without any write", async () => {
   await screen.findByText(card.front);
   expect(screen.queryByRole("button", {name:"Retry same save"})).not.toBeInTheDocument();
   expect(api.createStudyCard).not.toHaveBeenCalled();
+});
+
+const again = () => act(async () => { window.dispatchEvent(new Event("focus")); });
+
+test("the count under the title follows the view and is singular for one", async () => {
+  vi.mocked(api.getStudyQueue).mockResolvedValue(queue([card, {...card, id: "second"}]));
+  render(<Study visible />);
+  expect(await screen.findByText("2 cards due now")).toBeVisible();
+  await openCards();
+  expect(screen.queryByText("2 cards due now")).not.toBeInTheDocument();
+});
+
+test("an unconfirmed save keeps its note and Retry same save; other times the note is absent", async () => {
+  vi.mocked(api.createStudyCard).mockRejectedValueOnce(new api.ApiError("Unknown receipt", undefined, 503));
+  render(<Study visible />); await openCards(); await fill();
+  expect(screen.queryByText(/keeps the text from an unconfirmed save/)).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", {name: "Create card"}));
+  expect(await screen.findByText(/keeps the text from an unconfirmed save/)).toBeVisible();
+  await again();
+  expect(api.listStudyCards).toHaveBeenCalledTimes(1);
+  await userEvent.click(screen.getByRole("button", {name: "Retry same save"}));
+  await screen.findByText("Card created. It is ready to review.");
+  expect(screen.queryByText(/keeps the text from an unconfirmed save/)).not.toBeInTheDocument();
+});
+
+test("window focus refreshes the due cards without a loading message", async () => {
+  render(<Study visible />);
+  await screen.findByText(card.front);
+  vi.mocked(api.getStudyQueue).mockResolvedValueOnce(queue([{...card, id: "second", front: "What is spacing?"}]));
+  await again();
+  expect(await screen.findByText("What is spacing?")).toBeVisible();
+  expect(api.getStudyQueue).toHaveBeenCalledTimes(2);
+});
+
+test("window focus does not replace a revealed answer", async () => {
+  render(<Study visible />);
+  await userEvent.click(await screen.findByRole("button", {name: "Reveal answer"}));
+  await screen.findByText(card.back);
+  await again();
+  expect(api.getStudyQueue).toHaveBeenCalledTimes(1);
+  expect(screen.getByText(card.back)).toBeVisible();
+});
+
+test("a refresh still on its way cannot hide an answer revealed meanwhile", async () => {
+  let finish!: (value: api.StudyQueue) => void;
+  render(<Study visible />);
+  const reveal = await screen.findByRole("button", {name: "Reveal answer"});
+  vi.mocked(api.getStudyQueue).mockReturnValueOnce(new Promise(resolve => {finish = resolve;}));
+  await again();
+  await userEvent.click(reveal);
+  await screen.findByText(card.back);
+  await act(async () => finish(queue([])));
+  expect(screen.getByText(card.back)).toBeVisible();
+});
+
+test("window focus keeps a draft", async () => {
+  render(<Study visible />); await openCards(); await fill();
+  await again();
+  expect(api.listStudyCards).toHaveBeenCalledTimes(1);
+  expect(screen.getByLabelText("Question", {exact:false})).toHaveValue("  Explain spacing  ");
+});
+
+test("the limit appears at 900 of 1,000 characters", async () => {
+  render(<Study visible />); await openCards();
+  const question = screen.getByLabelText("Question", {exact:false});
+  await userEvent.click(question); await userEvent.paste("a".repeat(899));
+  expect(screen.queryByText(/of 1,000 characters/)).not.toBeInTheDocument();
+  await userEvent.type(question, "b");
+  expect(screen.getByText("900 of 1,000 characters")).toBeVisible();
+  expect(question).toHaveAccessibleDescription("900 of 1,000 characters");
+});
+
+test("Archive is reachable by keyboard", async () => {
+  render(<Study visible />); await openCards();
+  screen.getByRole("button", {name: `Edit card: ${card.front}`}).focus();
+  await userEvent.tab();
+  expect(screen.getByRole("button", {name: `Archive card: ${card.front}`})).toHaveFocus();
 });
