@@ -1,5 +1,7 @@
 # BearPlans local AI and CLI assistant plan
 
+> **December 21 revision.** The [milestone crosswalk](README.md) and [master plan](../../../BearPlans_Build_Plan.md) govern delivery. Treat earlier scope, dates and external Tasks-page instructions below as historical. W1 owns internal task review.
+
 Dec 18, 2026 · @Samuel Do
 
 This is a detailed, trackable plan for turning a local AI model (Qwen3 4B and 8B through Ollama) and a command line into BearPlans’ assistant. It goes with the [BearPlans second brain overview](overview.md). Research and planning only: no code was changed.

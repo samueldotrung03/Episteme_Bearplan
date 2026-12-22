@@ -1,3 +1,113 @@
+# BearPlans — delivery roadmap
+
+December 21, 2026 · [Master plan](BearPlans_Build_Plan.md) · [Dispatch rules](docs/plans/executive-assistant/ORCHESTRATOR.md) · [Actual status](docs/PROGRESS.md)
+
+## Reading the roadmap
+
+R0–R7 are proposed review increments. Each row is an ordered work package to split into small lane tickets. The first W number owns the outcome and the others supply inputs. A row depends on its listed predecessors and the common R0 baseline. Use pinned synthetic fixtures to develop producers and consumers independently once their written contract passes. A fixture cannot certify its provider. Do not start a new build from this document alone.
+
+Prioritize the first usable path (R0 → R1 → R2 → R3 → R4). R4 ranking can be tested after R1 using fixture calendars. R5 and R6 need the relevant earlier contracts, not every live provider. R7 integrates all included capabilities. Reforecast after the first accepted journey using observed build, review and repair time. Historical effort estimates cover different scope. Reserve a full check, repair and clean demo for every increment. Track readiness and deferrals only in [Progress](docs/PROGRESS.md) and [Gates](docs/GATES.md).
+
+## R0 · Reproduce a trustworthy baseline
+
+| ID | Owner | Depends on | Deliverable and exit test |
+| --- | --- | --- | --- |
+| R0a | W1 | Authorized evaluation | Pin both worktrees, actual schema and clean disposable profile. Inventory tasks, capture, calendar, Feed, job helper, Study, CLI, Assistant and timer. Run full checks. Reproduce any failure before changing it. |
+| R0b | W4 + W3 | R0a | Restart and restore a disposable backup containing a planned leaf, interrupted timer and reviewed card. Verify no extra time, duplicate rating or lost plan. Distinguish Track's 25-minute-or-review chain from the legacy 60-minute metric. |
+| R0c | W6 + W2 | R0a | Document the boundary between existing connectors, synthetic source proof, CLI reads and live consent. With model and providers unavailable, manual capture and planning still work and Assistant reads cause no sync. |
+
+**Review** from a fresh profile, then a restored profile. Attach actual OS, failures and outstanding owner, trial, hardware, model and provider evidence. Resolve reproducible baseline regressions before building on them.
+
+## R1 · One place for everything
+
+| ID | Owner | Depends on | Deliverable and exit test |
+| --- | --- | --- | --- |
+| R1a | W1 | R0a–c | Prove one offline capture → review → existing leaf → Today path. Retry a lost response, reload and show exactly one item. Failed saves retain text. |
+| R1b | W1 | R1a | Add editable classification, split suggestions, links, references and parked ideas. Link a duplicate to an existing task. Cancelling a split leaves the original intact. No external Tasks-page step. |
+| R1c | W4 + W1 | R1a | Save a next step and materials for a leaf. Resume after restart without auto-starting a timer. Reopen the same task without altering finalized time. |
+| R1d | W5 + W1 | R1b, R1c | Offer a rule-based next action from eligible work, an alternative, a smaller step and a quiet single-action view. An empty day permits capture. A parked idea never outranks homework. |
+
+**Review** by capturing “Finish Q3, ask about lab, save coding idea” offline. Plan Q3, leave the lab item visible and the idea parked. Resume after a failed save and restart.
+
+## R2 · Initialize a semester
+
+| ID | Owner | Depends on | Deliverable and exit test |
+| --- | --- | --- | --- |
+| R2a | W6 | R1a | Extend synthetic bCourses intake with followed course and term scopes, assignments, announcements, materials, update versions and links. Replay a repeated page. Reject a different account. |
+| R2b | W3 + W2 | R2a fixture | Import a selected syllabus manually first. Propose classes, assessment weights, grading exceptions, readings, office hours and cutoffs with page evidence. Leave unreadable pages and contradictory dates for review. |
+| R2c | W6 + W5 | R1a | Provide read-only Google busy intervals and freshness. Handle all-day events, overlap, cancellations and daylight-saving changes. A failed refresh retains last known context with a warning. |
+| R2d | W1 + W3, W5 | R2a–c | Review a semester map, course goals, overlapping exams and assignment lead times. Accept one correction. Reimport produces no duplicate. Conflicting syllabus and announcement dates leave the saved deadline unchanged until resolved. |
+
+**Review** a synthetic midterm, homework change and overlapping interview in one week. Show original evidence, unresolved uncertainty and one proposed earlier start. Grade calculations wait for verified rules.
+
+### From source fixtures to live use · R2 and R3
+
+For each requested source, split the parent package into a fixture ticket, a read-adapter ticket and an operator check. First verify supported access, minimum scope, account separation, consent, retention and disconnect behavior. Then test pagination, saved cursors, rate limits, interrupted refresh, replay and expired credentials against a fake provider. Keep the provider disabled until separately authorized. With consent, compare a small known sample against the source, repeat refresh, verify revocation and redact evidence. Report coverage per account. Scheduled refresh must respect offline state, pause, backoff and last successful sync. Do not treat a sleeping Mac as a continuously running service.
+
+Prioritize bCourses and Google Calendar, then Berkeley and personal mail independently, then Ed and Slack. Keep Gradescope submission and occasional LinkedIn discovery user-directed. If a provider blocks access, support manual intake and report that live scope as blocked. A manual fallback cannot close a promised live gate.
+
+## R3 · One actionable inbox
+
+| ID | Owner | Depends on | Deliverable and exit test |
+| --- | --- | --- | --- |
+| R3a | W6 | R2a | Prove one scoped mailbox fixture, then independent Berkeley and personal account identities, cursors, retention and revocation. Confirm each actual provider before selecting an adapter. Disconnect one without exposing or deleting the other's data. |
+| R3b | W2 + W6 | R3a fixture | Extract response requests, events, deadlines, opportunities and informational items locally. Evaluate a labeled set including false urgency, quoted old dates and embedded instructions. Publish misses and false positives. Fall back to manual triage. |
+| R3c | W1 + W6 | R3a–b, R2d | Group likely cross-source duplicates with both references. Offer link, correct, dismiss and defer. A forwarded assignment cannot create a second task silently. Expose last successful sync per account. |
+| R3d | W6 | R3c | Verify feasibility individually for Ed instructor updates, selected Slack team commitments, Gradescope submission links and saved LinkedIn postings. Provide explicit link or selected notification import where access is absent. No scraping, submission or inferred completion. |
+
+**Review** a recruiter request, changed assignment and redundant notification with one account offline. Show exactly which sources are stale. Separate optional adapter feasibility from any promised live integration.
+
+## R4 · A realistic day that can change
+
+| ID | Owner | Depends on | Deliverable and exit test |
+| --- | --- | --- | --- |
+| R4a | W5 + W4 | R1d, R2c | Compute usable time, work remaining, latest feasible starts and shortfalls. Test overlapping events and unknown estimates. Show why an upcoming exam needs work today. |
+| R4b | W5 + W1 | R4a, R2d, R3c | Generate a daily draft with fixed, protected, locked and flexible intervals. Allow edits, snooze and replan. Preview moved items, unchanged deadlines and work that does not fit. |
+| R4c | W5 | R4b | Specify and test an atomic internal plan operation, receipt, replay, conflict and safe reversal. A changed calendar, task or lock invalidates the preview. A failed write changes nothing. No bulk Assistant action. |
+| R4d | W1 + W4, W5 | R4c | Add Semester Mode, voluntary project budgets, quiet mode and idea parking. On an overrun offer a shorter next step while protecting breaks. Let the user override. Track no application activity. |
+
+**Review** with 90 minutes free and two hours of required work. Report a 30-minute gap. Lock a block after preview and reject stale Apply. Recompute, apply once and reproduce after restart. Automatic writes to flexible internal blocks require a later opt-in contract with audit, reversal, pause and cutoff rules. Draft generation remains useful without them.
+
+## R5 · Study for performance
+
+| ID | Owner | Depends on | Deliverable and exit test |
+| --- | --- | --- | --- |
+| R5a | W3 + W2 | R1c, R2b | Link lectures to selected slides, iPad PDF exports and pasted GPT explanations. Preserve page references. Unclear handwriting requires manual correction. Review a proposed recall question without changing the existing card queue automatically. |
+| R5b | W3 + W4 | R5a | Add optional post-focus recall, independent problem attempts and a mistake bank. Reattempt a missed problem and retain both attempts. Review retries never double-count. No elapsed-time mastery score. |
+| R5c | W3 + W5 | R5b, R4b | Plan readings, practice, office hours, mock exams and light review around verified exams. Rescheduling an exam updates the draft without erasing study history. Show grade scenarios only with sufficient verified weights and policies. |
+
+**Review** a lecture → failed problem → independent retry → exam preparation journey. Missing grade rules yield an explicit unknown. Keep manual Study available without AI.
+
+## R6 · Internships and research
+
+| ID | Owner | Depends on | Deliverable and exit test |
+| --- | --- | --- | --- |
+| R6a | W1 + W6 | R1b, R3c | Link an opportunity to its original source, stage, deadline and next action. Support save, decline and reopen. A saved posting alone never implies an application. Reuse existing job helper boundaries. |
+| R6b | W1 + W5 | R6a, R4b | Track applications, interviews, preparation and follow-up. A rescheduled interview replans preparation once and surfaces an exam conflict. Do not answer a recruiter. |
+| R6c | W1 + W3 | R6a, R5a | Link labs, faculty, papers, prerequisites, questions and outreach status. Distinguish confirmed requirements from model suggestions. An unverified deadline stays unresolved. |
+
+**Review** one recruiter message and a lab announcement. Retain one record per opportunity on replay. Show how to reserve prep time without sacrificing a fixed class or sending anything.
+
+## R7 · Review and adapt
+
+| ID | Owner | Depends on | Deliverable and exit test |
+| --- | --- | --- | --- |
+| R7a | W5 + W4 | R4d | Compare two voluntary weekly baselines with corrected time and estimates. Explain missing observations. Preview one budget adjustment without rewriting a frozen week. |
+| R7b | W2 + W1 | R5c, R6b–c, R7a | Explain a pattern using cited supporting records. Reject invented numbers and show deterministic facts without a model. Surface overdue opportunities and weak topics without exposing raw mailbox content. |
+| R7c | W1 + all | R7b | Rehearse the whole authorized product from empty and upgraded profiles, then offline and after restart. Run the integrated review below. |
+
+**Review** the changed week, choose one adjustment and preview carryover. Declining all suggestions preserves the plan. Treat new sources, autonomous policy changes and broader model permissions as separate decisions.
+
+## Integrated review rehearsal
+
+Use invented data and a fixed service clock. Capture Q3 and park a coding idea. Import a syllabus and conflicting announcement twice. Resolve the date, add a recruiter request, a lab lead and a locked class. Prove one assignment, visible provenance and a feasible next step. Save progress, record a missed question, retry it, overrun a block and replan. Demonstrate stale preview rejection, replay after a lost response, restart, offline fallback and weekly review. Confirm no changed external record, no invented focus credit and no duplicate commitment. Attach clause-level evidence to the [review contract](BearPlans_Build_Review_Plan.md). A narrower authorized increment runs its applicable clauses and names the remaining scope.
+
+---
+
+## Archived November schedule
+
+The original one-day dates and “current” labels below are historical. Preserve the original checks and dependencies wherever applicable.
+
 # BearPlans — One-Day Feature Roadmap
 
 Last updated November 11, 2026 (rebaselined under refinement ticket RF-01).

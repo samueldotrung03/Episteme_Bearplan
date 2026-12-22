@@ -1,5 +1,22 @@
 # BearPlans — Review Plan for Every Build
 
+## Integrated product review contract · December 21, 2026
+
+Applies to the [delivery roadmap](BearPlans_Dated_Roadmap.md). The [orchestrator](docs/plans/executive-assistant/ORCHESTRATOR.md) keeps the repair loop open until every required clause for the authorized scope passes on the combined candidate. A team receipt is input to review. Only the integration lead reports readiness.
+
+| Check | Evidence required before inviting product review |
+| --- | --- |
+| Scope and identity | Frozen package list, OS, starting and final revisions plus any working diff, clean-start procedure and synthetic data. Account for every clause as pass, fail, blocked or previously excluded. |
+| Behavior | Repeat applicable roadmap journeys on one candidate. Record expected versus observed results, invalid input, recovery, offline fallback, restart and replay. For UI include keyboard, focus, failed saves, narrow/wide widths and both themes. |
+| Integrity | Verify upgrade and backup restoration for storage changes, no duplicate or partial effects, no unauthorized writes or personal content in logs. Preserve timers, corrected history, closed weeks and legacy plans. |
+| Regression | Full `python3 tools/check.py` on each changed code branch and again on integrated main. Attach summary lines, relevant additional suites and every skip. Explain unrelated skips. A missing required check blocks readiness. Documentation-only work uses content, link and diff checks. |
+| Challenge | Review the final diff, reproduce negative cases independently where available and rerun after repairs. Label self-review and synthetic provider or model evidence. Record unresolved risks and any mandated independent check still missing. |
+| Handoff | Give a reproducible demonstration, reset or recovery procedure, limitations and a short list of owner decisions. Update the appropriate review, Progress, Completed and Gates under the single-writer rules. |
+
+**Ready for product review** means all required implementation checks pass and no required integration or repair remains. Pending hands-on owner evaluation may be the purpose of the review. A fixture-only candidate must be labeled as such. It cannot satisfy a required live check. Record Pass / Pass with follow-ups / Fail under the existing review rules. Follow-ups cannot conceal unfinished scope. Owner acceptance, a passed trial and release readiness are separate decisions.
+
+## Original review framework
+
 Prepared October 13, 2026. Companion to the local laptop implementation plan. This defines proposed review and release gates; it does not report tests of an existing application.
 
 ## 1. Review at three levels
