@@ -4,7 +4,7 @@ Updated December 22, 2026. Read [AGENTS.md](../AGENTS.md) before resuming.
 Finished work and evidence are in [COMPLETED.md](COMPLETED.md); this file is the
 single current handoff.
 
-## macOS 27 Figma design (Dec 22, Claude, Today and Week samples, Week awaiting review)
+## macOS 27 Figma design (Dec 22, Claude, Today, Week and Track samples, Track awaiting review)
 
 The user asked to set the Figma design up on Apple's official macOS 27 kit and
 chose **"Apple kit, Atelier look"**: Apple's components with the Atelier colours
@@ -47,7 +47,19 @@ and type. Figma only; no app code changed.
   events read "3 events" instead of "From your calendar (3)", and the completion
   sentence is reduced to counts and a bar. The time zone line, closed weeks, Due
   items and drag states are not drawn.
-- Next: the user reviews Week; other screens wait for approval.
+- The user then asked to "Design Track next". Track is drawn at 1280 by 832 in two
+  states: choosing a task (light `235:554`, dark `235:916`) and a running session
+  (light `235:755`, dark `235:1117`). New parts: pine sapling `234:520` (the app's own
+  artwork, with seven tree colour variables), dial `234:575`, pop-up button `234:605`,
+  number field `234:629`, up next row `234:632`. Checked by screenshot in both modes;
+  no text overflows its box.
+- Track differences from the app to settle before a build: the timer and the task list
+  sit side by side (the app stacks them), a running session uses the task name as the
+  page title, Streak details and Tree shop sit beside the title instead of at the
+  bottom, "Refresh task choices" is left out, and the running tree note is two lines.
+  Not drawn as windows: ready, paused (dial part only), saving, recovery, failed and
+  finished states, the opened streak and shop panels, and the hidden-rewards version.
+- Next: the user reviews Track; other screens wait for approval.
 
 ## Manual Study S1 authorization (Dec 18, review only)
 
