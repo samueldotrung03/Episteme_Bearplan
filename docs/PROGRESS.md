@@ -4,7 +4,7 @@ Updated December 22, 2026. Read [AGENTS.md](../AGENTS.md) before resuming.
 Finished work and evidence are in [COMPLETED.md](COMPLETED.md); this file is the
 single current handoff.
 
-## macOS 27 Figma design (Dec 22, Claude, Today, Week, Track, Projects and Study samples, Study awaiting review)
+## macOS 27 Figma design (Dec 22, Claude, Today, Week, Track, Projects, Study and Stats samples, Stats awaiting review)
 
 The user asked to set the Figma design up on Apple's official macOS 27 kit and
 chose **"Apple kit, Atelier look"**: Apple's components with the Atelier colours
@@ -82,7 +82,22 @@ and type. Figma only; no app code changed.
   caption is shorter; due cards read "Due now" and review dates drop the time. Not
   drawn: the question before Reveal answer, all caught up, editing a card, archived
   cards, save errors and retry, loading and empty states.
-- Next: the user reviews Study; other screens wait for approval.
+- The user then asked to "Design Stats next". Stats is drawn at 1280 by 900 as the
+  dashboard (light `243:1400`, dark `243:1770`) and the forest (light `243:1656`, dark
+  `243:2024`). New parts: stat tile `242:1404`, project share row `242:1407`, session
+  row `242:1431`. The forest is the app's own artwork rendered with made-up trees and
+  uploaded as vectors; its colours are fixed per mode, not variables. The user allowed
+  `mcp.figma.com` in the cloud environment for that upload. Checked by screenshot in
+  both modes; no text overflows its box.
+- Stats differences from the app to settle before a build: filters sit beside the view
+  switch instead of in their own panel; panels sit two across; chart bars are solid
+  lapis with minute labels at the side (the app uses faded ink bars); the Streak tile is
+  left out to match Today's "days focused"; closed weeks show open, without the missed
+  total or the note on how missed is counted; session correction appears on hover;
+  the correction lead-in line and both Refresh buttons are left out. Not drawn: other time
+  ranges, the calendar, the project menu, a selected tree's details, the correction
+  form, hidden rewards, empty, loading and error states.
+- Next: the user reviews Stats; other screens wait for approval.
 
 ## Manual Study S1 authorization (Dec 18, review only)
 
