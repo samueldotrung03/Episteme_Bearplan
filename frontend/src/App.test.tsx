@@ -11,6 +11,7 @@ beforeEach(() => {
 import App from "./App";
 import type { Placement, Project, Task } from "./api";
 import { addDays } from "./WeeklyPlanner";
+import { chooseRowAction } from "./test-rowMenu";
 
 const MATH = "00000000-0000-4000-8000-00000000aaaa";
 const CS = "00000000-0000-4000-8000-00000000bbbb";
@@ -660,7 +661,7 @@ test("moving across weeks keeps one planned day, preserves the task and leaves o
   fireEvent.click(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "Projects" }));
   await board().findByLabelText("Read, planned Oct 15, 2026");
   const thursday = within(board().getByRole("region", { name: "Thursday, Oct 15, 2026" }));
-  await user.click(thursday.getByText("Move or remove"));
+  await chooseRowAction(user, "Read", "Move or remove…", board().getByRole("region", { name: "Thursday, Oct 15, 2026" }));
   fireEvent.change(thursday.getByLabelText("Move “Read” from Oct 15, 2026 to"), { target: { value: "2026-10-23" } });
   await user.click(thursday.getByRole("button", { name: "Move placement" }));
   await waitFor(() => expect(placements[0].planned_date).toBe("2026-10-23"));
@@ -690,7 +691,7 @@ test("a failed move preserves the existing plan and the attempted destination fo
   fireEvent.click(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "Projects" }));
   await board().findByLabelText("Read, planned Oct 15, 2026");
   const thursday = within(board().getByRole("region", { name: "Thursday, Oct 15, 2026" }));
-  await user.click(thursday.getByText("Move or remove"));
+  await chooseRowAction(user, "Read", "Move or remove…", board().getByRole("region", { name: "Thursday, Oct 15, 2026" }));
   const date = thursday.getByLabelText("Move “Read” from Oct 15, 2026 to");
   fireEvent.change(date, { target: { value: "2026-10-16" } });
   await user.click(thursday.getByRole("button", { name: "Move placement" }));
@@ -709,7 +710,7 @@ test("removing a placement keeps its task accessible and never calls task deleti
   fireEvent.click(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "Projects" }));
   await board().findByLabelText("Keep this task, planned Oct 15, 2026");
   const thursday = within(board().getByRole("region", { name: "Thursday, Oct 15, 2026" }));
-  await user.click(thursday.getByText("Move or remove"));
+  await chooseRowAction(user, "Keep this task", "Move or remove…", board().getByRole("region", { name: "Thursday, Oct 15, 2026" }));
   await user.click(thursday.getByRole("button", { name: "Remove from plan" }));
   expect(await taskPlanner("Keep this task").findByText("Unscheduled")).toBeInTheDocument();
   expect(screen.getByLabelText("Keep this task")).toBeInTheDocument();
@@ -900,12 +901,12 @@ test("existing multiple dates remain editable without Add controls and synchroni
   expect(placements[0]).toEqual(placement("p1", existing.id, "2026-10-17"));
   expect(placements[1]).toEqual(placement("p2", existing.id, "2026-10-16"));
   expect(existing).toEqual(original);
-  expect(board().getByText("Weekly completion: 0 of 1 work items complete (0%).")).toBeInTheDocument();
+  expect(screen.getByRole("progressbar", { name: "Weekly completion: 0 of 1 work items complete (0%).", hidden: true })).toBeInTheDocument();
   expect(calls.filter((call) => call.method !== "GET").map((call) => call.url)).toEqual(["/api/placements/p1"]);
   await user.click(board().getByLabelText("Read, planned Oct 16, 2026"));
   await waitFor(() => expect(board().getByLabelText("Read, planned Oct 17, 2026")).toBeChecked());
   expect(board().getByLabelText("Read, planned Oct 16, 2026")).toBeChecked();
-  expect(board().getByText("Weekly completion: 1 of 1 work items complete (100%).")).toBeInTheDocument();
+  expect(screen.getByRole("progressbar", { name: "Weekly completion: 1 of 1 work items complete (100%).", hidden: true })).toBeInTheDocument();
 });
 
 test("project creation cannot be dismissed while its save is pending", async () => {

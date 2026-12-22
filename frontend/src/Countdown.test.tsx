@@ -203,8 +203,9 @@ test("a weekly card opens Track by keyboard with the same task and existing dura
   await user.click(screen.getByRole("link", { name: "Plan" }));
   fireEvent.click(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("radio", { name: "Week" }));
   const friday = await screen.findByRole("region", { name: /Friday,/ });
-  const start = within(friday).getByRole("button", { name: "Start tracking" });
-  start.focus();
+  within(friday).getByRole("button", { name: /^More actions for Unscheduled reading/ }).focus();
+  await user.keyboard("{Enter}");
+  await screen.findByRole("menuitem", { name: "Start tracking" });
   await user.keyboard("{Enter}");
   expect(taskPicker()).toHaveTextContent("Seminar / Unscheduled reading");
   expect(screen.getByLabelText("Duration (minutes)")).toHaveValue(9);

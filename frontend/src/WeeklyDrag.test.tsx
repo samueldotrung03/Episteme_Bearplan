@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { vi } from "vitest";
 import type { Placement, Planning, Task } from "./api";
 import { WeeklyPlanner, type usePlanning } from "./WeeklyPlanner";
+import { chooseRowAction } from "./test-rowMenu";
 
 const at = "2026-10-16T16:00:00.000000Z";
 const task: Task = { id: "leaf", project_id: "project", parent_id: null, title: "Read chapter", notes: "Keep notes", deadline: "2026-10-25", estimate_minutes: 30, completed: false, completed_at: null, subtask_count: 0, completed_subtask_count: 0, created_at: at, updated_at: at, revision: 1 };
@@ -147,13 +148,12 @@ test("card controls cannot initiate drag and still work independently", async ()
   vi.spyOn(globalThis, "fetch").mockResolvedValue(json({ ...task, completed: true }));
   const { onTrack } = setup();
   const checkbox = screen.getByRole("checkbox");
-  const tracking = screen.getByRole("button", { name: "Start tracking" });
-  const summary = screen.getByText("Move or remove");
-  for (const control of [checkbox, tracking, summary, screen.getByText("Read chapter")]) {
+  const menu = screen.getByRole("button", { name: /^More actions for Read chapter/ });
+  for (const control of [checkbox, menu, screen.getByText("Read chapter")]) {
     expect(fireEvent.dragStart(control, { dataTransfer: transfer() })).toBe(false);
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
   }
-  await userEvent.setup().click(tracking);
+  await chooseRowAction(userEvent.setup(), "Read chapter", "Start tracking");
   expect(onTrack).toHaveBeenCalledWith(task.id);
   await userEvent.setup().click(checkbox);
   await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledWith("/api/tasks/leaf/completion", expect.objectContaining({ method: "PUT" })));
@@ -164,7 +164,7 @@ test("keyboard date form moves a card without dragging or adding another date", 
   setup();
   const user = userEvent.setup();
   expect(screen.queryByText("Add another planned day")).not.toBeInTheDocument();
-  await user.click(screen.getByText("Move or remove"));
+  await chooseRowAction(user, "Read chapter", "Move or remove…");
   const date = screen.getByLabelText("Move “Read chapter” from Oct 15, 2026 to");
   expect(date).toHaveValue("2026-10-15");
   fireEvent.change(date, { target: { value: "2026-10-16" } });
@@ -185,8 +185,10 @@ test("within-day reorder uses the order route and leaves start times in place", 
   setup([timed, second], { tasks: [task, other] });
   expect(screen.getByText(/9:15|09:15/)).toBeInTheDocument();
   expect(screen.getByText(/2:30|14:30/)).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Move “Read chapter” earlier on Oct 15, 2026" })).toHaveAttribute("aria-disabled", "true");
-  await userEvent.setup().click(screen.getByRole("button", { name: "Move “Read chapter” later on Oct 15, 2026" }));
+  await userEvent.setup().click(screen.getByRole("button", { name: /^More actions for Read chapter/ }));
+  expect(await screen.findByRole("menuitem", { name: "Move earlier" })).toHaveAttribute("aria-disabled", "true");
+  await userEvent.setup().keyboard("{Escape}");
+  await chooseRowAction(userEvent.setup(), "Read chapter", "Move later");
   expect(screen.getByText("Saving order…")).toBeInTheDocument();
   const order = [{ id: "p1", revision: 1 }, { id: "p2", revision: 2 }];
   expect(fetch).toHaveBeenCalledWith("/api/placements/p1/order", expect.objectContaining({
@@ -222,7 +224,7 @@ test("an order conflict refreshes the week and tells the person to try again", a
   }, 409));
   const other: Task = { ...task, id: "other", title: "Write notes" };
   const { state } = setup([source, { ...source, id: "p2", task_id: "other" }], { tasks: [task, other] });
-  await userEvent.setup().click(screen.getByRole("button", { name: "Move “Read chapter” later on Oct 15, 2026" }));
+  await chooseRowAction(userEvent.setup(), "Read chapter", "Move later");
   expect(await screen.findByRole("alert")).toHaveTextContent("The plan was refreshed");
   expect(screen.getByRole("alert")).toHaveTextContent("Try the move again");
   expect(state.refresh).toHaveBeenCalledTimes(1);
@@ -240,7 +242,7 @@ test("a closed week with two tasks on one day has no reorder controls", () => {
     },
   });
   expect(screen.queryByRole("img", { name: /Move|Reorder/ })).not.toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: /earlier on|later on/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /^More actions/ })).not.toBeInTheDocument();
   fireEvent.drop(thursday(), { dataTransfer: transfer() });
   expect(fetch).not.toHaveBeenCalled();
   fireEvent.keyDown(thursday(), { key: "ArrowDown", altKey: true });

@@ -4,6 +4,7 @@ from datetime import date, timedelta
 import re
 
 from tests.conftest import Service, free_port, http_json
+from tests.row_actions import row_action
 from tests.test_e2e_browser import browser, evidence, no_horizontal_overflow, playwright_sync
 
 import pytest
@@ -111,7 +112,7 @@ def test_weekly_assignment_movement_completion_and_recovery(browser, evidence, t
         monday_card = page.locator(".wk-board .wk-task").filter(has=page.get_by_role("checkbox", name=f"Draft proof, planned {display(monday)}", exact=True))
         monday_card.get_by_role("checkbox").click()
         expect(monday_card.get_by_role("checkbox")).not_to_be_checked()
-        monday_card.get_by_text("Move or remove", exact=True).click()
+        row_action(page, monday_card, "Move or remove…")
         monday_card.get_by_label(f'Move “Draft proof” from {display(monday)} to').fill(next_monday.isoformat())
         monday_card.get_by_role("button", name="Move placement", exact=True).click()
         expect(page.locator(".wk-board .wk-task")).to_have_count(1)
@@ -122,7 +123,7 @@ def test_weekly_assignment_movement_completion_and_recovery(browser, evidence, t
         moved_card = page.locator(".wk-board .wk-task")
         expect(moved_card).to_have_count(1)
         expect(moved_card.get_by_role("checkbox")).not_to_be_checked()
-        moved_card.get_by_text("Move or remove", exact=True).click()
+        row_action(page, moved_card, "Move or remove…")
         move_input = moved_card.get_by_label(f'Move “Draft proof” from {display(next_monday)} to')
         move_input.fill(tuesday.isoformat())
         moved_card.get_by_role("button", name="Move placement", exact=True).click()
@@ -135,7 +136,7 @@ def test_weekly_assignment_movement_completion_and_recovery(browser, evidence, t
         page.get_by_role("button", name="Previous week", exact=True).click()
         moved_card = page.locator(".wk-board .wk-task").filter(has=page.get_by_role("checkbox", name=f"Draft proof, planned {display(tuesday)}", exact=True))
         expect(moved_card.get_by_role("checkbox")).not_to_be_checked()
-        moved_card.get_by_text("Move or remove", exact=True).click()
+        row_action(page, moved_card, "Move or remove…")
         moved_card.get_by_role("button", name="Remove from plan", exact=True).click()
         expect(page.locator(".wk-board .wk-task")).to_have_count(1)
         _, after_remove = http_json("GET", service.url + "/api/planning")
@@ -250,14 +251,14 @@ def test_within_day_keyboard_order_preserves_start_time(browser, tmp_path):
             assert no_horizontal_overflow(page)
         page.set_viewport_size({"width": 1440, "height": 1000})
         shown = f"{monday:%b} {monday.day}, {monday.year}"
-        page.get_by_role("button", name=f"Move “Morning reading” later on {shown}", exact=True).click()
-        expect(page.get_by_role("button", name=f"Move “Morning reading” earlier on {shown}", exact=True)).to_be_enabled()
+        column = page.get_by_role("region", name=f"{monday:%A}, {shown}", exact=True)
+        row_action(page, column.locator(".wk-task", has_text="Morning reading"), "Move later")
+        expect(column.locator(".wk-task").first).to_contain_text("Afternoon reading")
         ordered = {item["id"]: item for item in http_json("GET", service.url + "/api/planning")[1]["placements"]}
         assert ordered[morning["id"]]["position"] == 1 and ordered[morning["id"]]["start_time"] == "09:15"
         assert ordered[afternoon["id"]]["position"] == 0 and ordered[afternoon["id"]]["start_time"] == "14:30"
-        column = page.get_by_role("region", name=f"{monday:%A}, {shown}", exact=True)
         card = column.locator(".wk-task").filter(has_text="Morning reading")
-        card.get_by_text("Move or remove", exact=True).click()
+        row_action(page, card, "Move or remove…")
         date_input = card.get_by_label(f"Move “Morning reading” from {shown} to")
         date_input.fill(tuesday.isoformat())
         move_button = card.get_by_role("button", name="Move placement", exact=True)

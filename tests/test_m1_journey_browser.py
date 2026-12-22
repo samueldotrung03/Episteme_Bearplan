@@ -6,6 +6,7 @@ import re
 import pytest
 
 from tests.conftest import Service, free_port, http_json
+from tests.row_actions import row_action
 from tests.test_e2e_browser import browser, evidence, no_horizontal_overflow, playwright_sync
 
 pytestmark = pytest.mark.e2e
@@ -67,7 +68,7 @@ def test_m1_create_plan_move_close_revisit_and_carry_same_work(browser, evidence
         page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Plan", exact=True).click()
         page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Week").click()
         draft_card = page.locator(".wk-board .wk-task").filter(has_text="Draft the argument")
-        draft_card.get_by_text("Move or remove", exact=True).click()
+        row_action(page, draft_card, "Move or remove…")
         draft_card.locator(".planning-form").filter(has=page.get_by_role("button", name="Move placement", exact=True)).locator('input[type="date"]').fill(friday.isoformat())
         draft_card.get_by_role("button", name="Move placement", exact=True).click()
         expect(draft_card.get_by_role("checkbox", name=f"Draft the argument, planned {friday:%b} {friday.day}, {friday.year}", exact=True)).to_be_visible()

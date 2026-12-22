@@ -21,6 +21,7 @@ from backend.platform.google import GoogleUnavailable
 from backend.platform.paths import FRONTEND_DIST
 from backend.storage.db import open_database
 from tests.conftest import free_port
+from tests.row_actions import row_action
 from tests.test_e2e_browser import browser, evidence, frontend_dist, no_horizontal_overflow, playwright_sync
 from tests.test_google_calendar import FakeCalendar
 from tests.test_google_controls import _signed_in
@@ -109,7 +110,7 @@ def test_calendars_events_start_time_and_ticks_from_google(browser, evidence, se
         events = page.locator(".wk-events")
         expect(events).to_have_count(1)
         expect(events.get_by_text("Office hours")).not_to_be_visible()  # closed until opened
-        events.get_by_text("From your calendar (1)").click()
+        events.get_by_text("1 event", exact=True).click()
         expect(events).to_contain_text("Office hours")
         expect(events).to_contain_text("Me · Soda 283")
         assert no_horizontal_overflow(page)
@@ -121,7 +122,7 @@ def test_calendars_events_start_time_and_ticks_from_google(browser, evidence, se
         [task] = [t for t in list_tasks(db) if t.title == "Office hours"]
         assert task.estimate_minutes == 45 and "Where: Soda 283" in task.notes
 
-        card.get_by_text("Move or remove").click()
+        row_action(page, card, "Move or remove…")
         reel = card.get_by_role("group", name=re.compile("Start time on"))
         reel.get_by_role("spinbutton", name="hour").press_sequentially("11")
         minute = reel.get_by_role("spinbutton", name="minute")

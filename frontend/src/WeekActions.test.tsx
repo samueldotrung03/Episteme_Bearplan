@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { vi } from "vitest";
 import { type CarryoverOptions, type ClosedWeek, type HistoricalTask, type Placement, type Planning, type Task } from "./api";
 import { WeekActions } from "./WeekActions";
-import { TaskPlanning, WeeklyPlanner, type usePlanning } from "./WeeklyPlanner";
+import { TaskPlanning, WeekProgress, WeeklyPlanner, type usePlanning } from "./WeeklyPlanner";
 
 const at = "2026-10-18T21:00:00.000000Z";
 function task(id = "leaf", over: Partial<Task> = {}): Task {
@@ -93,15 +93,14 @@ test("the closed board uses frozen details with separate current status and no s
   expect(screen.queryByText("Changed later")).not.toBeInTheDocument();
   expect(screen.queryByText("New notes")).not.toBeInTheDocument();
   expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
-  expect(screen.queryByText("Move or remove")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /^More actions/ })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "End Week" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "Start tracking" })).not.toBeInTheDocument();
 });
 
 test("a completed weekly card hides secondary controls", () => {
   const onTrack = vi.fn();
   render(<WeeklyPlanner state={boardState(planning({ tasks: [task("leaf", { completed: true })] }))} projects={[]} onRun={run} locked={false} onTrack={onTrack} />);
-  expect(screen.queryByRole("button", { name: "Start tracking" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /^More actions/ })).not.toBeInTheDocument();
   expect(screen.queryByText("Reopen this task to start a new session. An existing session continues.")).not.toBeInTheDocument();
   expect(onTrack).not.toHaveBeenCalled();
 });
@@ -109,8 +108,8 @@ test("a completed weekly card hides secondary controls", () => {
 test("closed history navigates to the selected snapshot and an open board counts unique leaves once", async () => {
   const state = boardState(planning({ tasks: [task("leaf", { completed: true }), task("parent", { subtask_count: 2 })], placements: [placement(), placement("p2", "leaf", "2026-10-16"), placement("p3", "parent")], closed_weeks: [{ week_start: "2026-10-05", week_end: "2026-10-11", closed_at: at, completed: 0, total: 0 }] }));
   render(<WeeklyPlanner state={state} projects={[]} onRun={run} locked={false} />);
-  expect(screen.getByText("Weekly completion: 1 of 1 work items complete (100%).")).toBeInTheDocument();
-  expect(screen.getByRole("progressbar", { name: "Weekly completion" })).toHaveValue(100);
+  render(<WeekProgress plan={state.plan!} />);
+  expect(screen.getByRole("progressbar", { name: "Weekly completion: 1 of 1 work items complete (100%)." })).toHaveValue(100);
   const user = userEvent.setup();
   await user.click(screen.getByRole("combobox", { name: "Closed-week history" }));
   await user.click(await screen.findByRole("option", { name: /Oct 5, 2026 – Oct 11, 2026/, hidden: true }));
@@ -118,9 +117,8 @@ test("closed history navigates to the selected snapshot and an open board counts
 });
 
 test("an empty weekly board reports zero progress", () => {
-  render(<WeeklyPlanner state={boardState(planning({ tasks: [], placements: [] }))} projects={[]} onRun={run} locked={false} />);
-  expect(screen.getByText("Weekly completion: 0 of 0 work items complete (0%).")).toBeInTheDocument();
-  expect(screen.getByRole("progressbar", { name: "Weekly completion" })).toHaveValue(0);
+  render(<WeekProgress plan={planning({ tasks: [], placements: [] })} />);
+  expect(screen.getByRole("progressbar", { name: "Weekly completion: 0 of 0 work items complete (0%)." })).toHaveValue(0);
 });
 
 test("selecting a weekday keeps every day's tasks on the week board", async () => {

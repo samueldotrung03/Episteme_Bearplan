@@ -1,5 +1,17 @@
 # BearPlans — completed work log
 
+## 2026-12-22 — Mac design in the app: Week
+
+Task 3 of [the plan](plans/2026-12-22-mac-design-into-app.md). An open week shows its counts and a
+slim bar beside the title; the "Open week" badge and completion sentence are gone (the sentence is
+the bar's name). A card has its title, one line (time, project, estimate, due date) and a "…" menu
+with Start tracking, Move earlier, Move later and Move or remove…, which opens the same form as
+before. Events read "3 events". Closed weeks are unchanged. The board keeps its wide layout from
+1200 px. Files: `WeeklyPlanner.tsx`, `App.tsx`, `atelier-week.css`, `atelier-plan-order.css`.
+No data or API change. Checks: typecheck and build passed; frontend 484 passed, 1 skipped; the Week,
+drag, Google, first-journey and timer-choice browser tests passed with waits lengthened for this
+container. G-12 row added; the user has not looked at it yet.
+
 ## 2026-12-22 — Mac design in the app: row menu, Plan heading and Today
 
 Tasks 1 and 2 of [the plan](plans/2026-12-22-mac-design-into-app.md). The date (or week range) is

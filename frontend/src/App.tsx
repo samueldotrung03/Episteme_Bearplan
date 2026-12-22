@@ -5,7 +5,7 @@ import {
   type Project,
   type Task,
 } from "./api";
-import { WeeklyPlanner, addDays, usePlanning, weekRange, weekSummary } from "./WeeklyPlanner";
+import { WeekProgress, WeeklyPlanner, addDays, usePlanning, weekRange, weekSummary } from "./WeeklyPlanner";
 import { TrackScreen, formatRemaining, useCountdown } from "./Countdown";
 import { Statistics } from "./Statistics";
 import { Today, todaySummary } from "./Today";
@@ -473,7 +473,7 @@ export default function App() {
             </>}
         </span>
       </h2>
-      {plan ? <p className={week ? "sub plan-week-sub" : "sub"}>{week ? weekSummary(plan) : todaySummary(plan)}</p> : null}
+      {plan ? <p className={week ? "sub plan-week-sub" : "sub"}>{week ? <><span>{weekSummary(plan)}</span><WeekProgress plan={plan} /></> : todaySummary(plan)}</p> : null}
     </div>;
   }
   function weekNavigation() {

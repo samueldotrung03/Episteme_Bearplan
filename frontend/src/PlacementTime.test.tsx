@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { TaskPlanning, WeeklyPlanner, type usePlanning } from "./WeeklyPlanner";
 import type { Placement, Planning, Task } from "./api";
+import { chooseRowAction } from "./test-rowMenu";
 
 const task: Task = {
   id: "t1", project_id: "p1", parent_id: null, title: "Problem set", notes: "", deadline: null, estimate_minutes: null,
@@ -73,7 +74,7 @@ it("keeps a start time when the placement moves to another day or changes order"
   expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toEqual({ planned_date: "2026-11-06" });
   expect(screen.getByText(/9:00/)).toBeTruthy();
   fetch.mockClear();
-  await userEvent.click(screen.getByRole("button", { name: "Move “Problem set” later on Nov 5, 2026" }));
+  await chooseRowAction(userEvent.setup(), "Problem set", "Move later");
   const body = JSON.parse(String(fetch.mock.calls[0][1]?.body));
   expect(String(fetch.mock.calls[0][0])).toBe("/api/placements/pl1/order");
   expect(body).toEqual({

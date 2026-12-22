@@ -1,4 +1,5 @@
 """Completed weekly task rows, with only disposable data."""
+import re
 import pytest
 from tests.conftest import Service, free_port, http_json
 from tests.test_e2e_browser import browser, evidence, no_horizontal_overflow, playwright_sync
@@ -29,10 +30,10 @@ def test_compact_week_reopen_failure_retry(browser, evidence, tmp_path, width, t
         card = page.locator(".wk-task").filter(has_text="Read primary source")
         checkbox = card.get_by_role("checkbox")
         expect(checkbox).to_be_checked()
-        expect(checkbox).to_have_accessible_description("Inbox")
+        expect(checkbox).to_have_accessible_description(re.compile("^Inbox"))
         expect(card.locator(".wk-task-head")).to_be_hidden()
         expect(card.get_by_text("Due Dec 1, 2099")).to_be_hidden()
-        expect(card.get_by_text("Move or remove")).to_be_hidden()
+        expect(card.get_by_role("button", name=re.compile("^More actions for"))).to_have_count(0)
         assert no_horizontal_overflow(page)
         card.scroll_into_view_if_needed()
         page.screenshot(path=str(evidence / f"completed-week-{width}-{theme}.png"))
@@ -45,10 +46,10 @@ def test_compact_week_reopen_failure_retry(browser, evidence, tmp_path, width, t
         expect(checkbox).not_to_be_checked()
         expect(checkbox).to_be_focused()
         expect(card.get_by_text("Due Dec 1, 2099")).to_be_visible()
-        expect(card.get_by_text("Move or remove")).to_be_visible()
-        expect(card.get_by_text("30 min estimated")).to_be_visible()
+        expect(card.get_by_role("button", name=re.compile("^More actions for"))).to_be_visible()
+        expect(card.get_by_text("30 min")).to_be_visible()
         if width == 640:
-            assert card.get_by_text("Due Dec 1, 2099").bounding_box()["y"] == card.get_by_text("30 min estimated").bounding_box()["y"]
+            assert card.get_by_text("Due Dec 1, 2099").bounding_box()["y"] == card.get_by_text("30 min").bounding_box()["y"]
         assert no_horizontal_overflow(page)
         page.screenshot(path=str(evidence / f"active-week-{width}-{theme}.png"))
     finally:

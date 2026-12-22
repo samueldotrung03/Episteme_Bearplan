@@ -37,7 +37,7 @@ def test_week_footer_and_cancel(browser, evidence, tmp_path, width, theme):
         preview.get_by_role("button", name="Cancel", exact=True).click()
         expect(preview).to_have_count(0)
         expect(button).to_be_focused()
-        expect(page.get_by_text("Open week", exact=True)).to_be_visible()
+        expect(page.get_by_role("progressbar", name="Weekly completion")).to_be_visible()
     finally:
         page.close()
         service.stop()
