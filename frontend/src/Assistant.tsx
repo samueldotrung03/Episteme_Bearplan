@@ -7,7 +7,8 @@ import { actionPresentation, type AppliedAssistantAction } from "./assistantActi
 import { savedDuration } from "./savedTime";
 import "./atelier-ask-screen.css";
 import { GlassButton } from "@/components/liquid-glass";
-import { GLASS_ACCENT, GLASS_ACCENT_PALE } from "./glassTheme";
+import { GLASS_ACCENT, GLASS_ACCENT_PALE, GLASS_SURFACE } from "./glassTheme";
+import { TintedButton } from "./TintedButton";
 import { GlassInput } from "@/components/liquid-glass/glass-input";
 
 const labels: Record<string, string> = {
@@ -22,12 +23,20 @@ const SUGGESTIONS = [
   { label: "Study reviews and today's plan", prompt: "What's due in Study and how does it fit into today's plan?" },
 ];
 
+/** The records a source lists; saved time and the Study queue are totals and list none. */
+const sourceRecords = ({ data }: AssistantSource) => (data.items ?? data.tasks ?? (data.task ? [data.task] : [])) as Record<string, unknown>[];
+
+function sourcesLabel(sources: AssistantSource[]) {
+  const used = new Set(sources.flatMap((source) => sourceRecords(source).map((item) => String(item.task_id ?? item.id)))).size;
+  return used ? `${used} ${used === 1 ? "record" : "records"} used` : `Sources used · ${sources.length}`;
+}
+
 function Source({ source }: { source: AssistantSource }) {
   const data = source.data;
   // Keep the timestamp's own offset, including a repeated hour after DST.
   const studyTime = typeof data.next_due_today === "string" ? data.next_due_today.slice(11) : "";
   const studyOffset = studyTime.match(/[+-].*$/)?.[0];
-  const items = (data.items ?? data.tasks ?? (data.task ? [data.task] : [])) as Record<string, unknown>[];
+  const items = sourceRecords(source);
   return <details className="ask-source" open>
     <summary>{labels[source.tool] ?? "Saved records"}</summary>
     {source.tool === "get_study_due_summary" ? <>
@@ -71,18 +80,26 @@ interface CardState {
 
 const READY: CardState = { phase: "ready" };
 
-/** Restore the newly focused completion status, not the whole conversation. The
- * native scrollport does not account for the Assistant's sticky composer. */
+/** Bring the newly focused completion status into view. The transcript scrolls inside its own
+ * panel; the page itself scrolls only when the window is shorter than the screen's least height. */
 function keepCompletionReceiptVisible(receipt: HTMLParagraphElement) {
   const box = receipt.getBoundingClientRect();
-  if (document.activeElement !== receipt || !box.height) return;
-  const composer = receipt.closest(".ask-screen")?.querySelector(".ask-form")?.getBoundingClientRect();
-  const viewportBottom = window.visualViewport?.height ?? window.innerHeight;
-  const sharesRow = composer && box.left < composer.right && box.right > composer.left;
-  const visibleBottom = sharesRow ? Math.min(viewportBottom, composer.top) : viewportBottom;
+  const transcript = receipt.closest<HTMLElement>(".ask-transcript");
+  if (document.activeElement !== receipt || !box.height || !transcript) return;
   // Leave room for the focus outline without snapping content already in view.
-  const clearance = Math.ceil(box.bottom + 8 - visibleBottom);
-  if (visibleBottom > 0 && clearance > 0) window.scrollBy({ top: clearance, behavior: "instant" });
+  const hidden = Math.max(0, Math.ceil(box.bottom + 8 - transcript.getBoundingClientRect().bottom));
+  if (hidden) transcript.scrollTop += hidden;
+  const below = Math.ceil(box.bottom + 8 - hidden - (window.visualViewport?.height ?? window.innerHeight));
+  if (below > 0) window.scrollBy({ top: below, behavior: "instant" });
+}
+
+/** Show the end of the newest turn, unless that would hide its start: then show the start. */
+function showTurn(turn: HTMLElement | null) {
+  const transcript = turn?.closest<HTMLElement>(".ask-transcript");
+  if (!turn || !transcript) return;
+  const frame = transcript.getBoundingClientRect();
+  const box = turn.getBoundingClientRect();
+  transcript.scrollTop += Math.min(box.top - frame.top, Math.max(0, box.bottom - frame.bottom));
 }
 
 /** A proposed change shown as the answer's task card. Its state lives in the parent so
@@ -162,17 +179,17 @@ function Proposal({ proposal, state, update, onChanged, onPendingChanged }: {
         <p className="ask-proposal-title">{proposal.summary}</p>
         {open ? <p className="ask-proposal-meta">{state.uncertain ? "Save result unverified. Retry this same action to check it. Cancel cannot undo a submitted request."
           : phase === "applying" ? `${presentation.pending} Waiting for BearPlans to confirm.`
-          : `Not applied. Review it, then choose ${presentation.confirm}. ${presentation.detail}`}{proposal.undoable ? "" : " Timer changes cannot be undone here; use Track afterward."}</p> : null}
+          : ["Not applied yet", presentation.detail].filter(Boolean).join(". ")}{proposal.undoable ? "" : `${!state.uncertain && phase === "ready" && !presentation.detail ? "." : ""} Timer changes cannot be undone here; use Track afterward.`}</p> : null}
         {applied ? <p ref={outcome} tabIndex={-1} className="ask-proposal-meta" role="status">{state.undoUncertain ? "Undo result unverified. Retry Undo to check the saved state." : presentation.saved}{state.result?.undoable ? "" : " Use Track to change this countdown."}</p> : null}
         {phase === "undone" ? <p ref={outcome} tabIndex={-1} className="ask-proposal-meta" role="status">Undone. The earlier saved state was restored.</p> : null}
         {phase === "dismissed" ? <p ref={outcome} tabIndex={-1} className="ask-proposal-meta" role="status">Cancelled. Nothing was changed.</p> : null}
       </div>
       {open ? <div className="ask-proposal-actions">
-        <GlassButton material="tinted" className={GLASS_ACCENT_PALE} disabled={phase === "applying" || state.uncertain} onClick={() => { restoreFocus.current = true; update(() => ({ phase: "dismissed" })); }}>Cancel</GlassButton>
+        <TintedButton tone="surface" disabled={phase === "applying" || state.uncertain} onClick={() => { restoreFocus.current = true; update(() => ({ phase: "dismissed" })); }}>Cancel</TintedButton>
         <GlassButton material="tinted" className={GLASS_ACCENT} disabled={phase === "applying"} onClick={() => void apply()}>{phase === "applying" ? presentation.pending : presentation.confirm}</GlassButton>
       </div> : null}
       {applied && state.result?.undoable ? <div className="ask-proposal-actions">
-        <GlassButton material="tinted" className={GLASS_ACCENT_PALE} disabled={phase === "undoing"} onClick={() => void undo()}>{phase === "undoing" ? "Undoing…" : "Undo"}</GlassButton>
+        <TintedButton tone="surface" disabled={phase === "undoing"} onClick={() => void undo()}>{phase === "undoing" ? "Undoing…" : "Undo"}</TintedButton>
       </div> : null}
     </div>
     {proposal.kind === "carry_over_week" ? <CarryList items={proposal.preview.items} /> : null}
@@ -248,12 +265,12 @@ function ChatRow({ chat, current, snippet, renaming, draft, onOpen, onBeginRenam
     </li>;
   }
   return <li>
-    <div className={`ask-chat-item${current ? " is-current" : ""}`}>
+    <div className={`ask-chat-item has-row-reveal${current ? " is-current" : ""}`}>
       <button type="button" className={`ask-chat-row${snippet ? " ask-chat-result" : ""}`} aria-current={current ? "true" : undefined} onClick={onOpen}>
         <span className="ask-chat-title">{title}</span>
         {snippet ? <span className="ask-chat-snippet">{snippet}</span> : null}
       </button>
-      <button type="button" className="ask-chat-rename ask-rail-rename" data-rename-chat={chat.id}
+      <button type="button" className="ask-chat-rename ask-rail-rename row-reveal" data-rename-chat={chat.id}
         aria-label={`Rename chat ${title}`} title="Rename" onClick={onBeginRename}>
         <span className="icon icon-pencil" aria-hidden="true" />
       </button>
@@ -354,7 +371,8 @@ export function Assistant({ visible, projectId, date, onChanged, onPendingChange
   }, [visible, busy]);
 
   const turnCount = active?.turns.length ?? 0;
-  useEffect(() => { lastTurn.current?.scrollIntoView?.({ block: "nearest" }); }, [turnCount, activeId]);
+  const answered = Boolean(active?.turns.at(-1)?.reply);
+  useEffect(() => { showTurn(lastTurn.current); }, [turnCount, activeId, answered]);
 
   async function send(text: string, options: { choice?: { slot: string; value: string }; label?: string; fromComposer?: boolean } = {}) {
     if (busy || !model) return;
@@ -482,20 +500,20 @@ export function Assistant({ visible, projectId, date, onChanged, onPendingChange
         <h2 className="ask-title">Assistant</h2>
       </div>
       <div className="head-controls">
-        <GlassButton ref={railToggle} material="tinted" className={`ask-rail-toggle ${GLASS_ACCENT_PALE}`} aria-controls="assistant-chats" aria-expanded={railOpen}
+        <TintedButton ref={railToggle} tone="surface" className="ask-rail-toggle" aria-controls="assistant-chats" aria-expanded={railOpen}
           aria-label={railOpen ? "Hide chats" : "Show chats"} title={railOpen ? "Hide chats" : "Show chats"} onClick={() => railOpen ? closeRail() : setRailOpen(true)}>
           {railOpen ? "Hide Chats" : "Chats"}
-        </GlassButton>
+        </TintedButton>
       </div>
     </div>
 
     <div className="ask-layout">
       <aside id="assistant-chats" className="panel ask-rail" aria-label="Chats"
         onKeyDown={(event) => { if (event.key === "Escape" && railOpen) { event.preventDefault(); event.stopPropagation(); closeRail(); } }}>
-        <GlassButton ref={newChatButton} material="tinted" className={`ask-new-chat ${GLASS_ACCENT_PALE}`} onClick={() => openChat(null)}>New chat</GlassButton>
-        <GlassInput className="ask-search w-full" size="sm" start={<span className="icon icon-search" aria-hidden="true" />} clearLabel="Clear search"
+        <TintedButton ref={newChatButton} tone="surface" className="ask-new-chat" icon={<span className="icon icon-plus" aria-hidden="true" />} iconPosition="start" onClick={() => openChat(null)}>New chat</TintedButton>
+        {chats.length ? <GlassInput className="ask-search w-full" size="sm" start={<span className="icon icon-search" aria-hidden="true" />} clearLabel="Clear search"
           type="search" aria-label="Search chats" placeholder="Search chats" value={query} onChange={(event) => setQuery(event.target.value)}
-          onKeyDown={(event) => { if (event.key === "Escape" && query) { event.preventDefault(); event.stopPropagation(); setQuery(""); } }} />
+          onKeyDown={(event) => { if (event.key === "Escape" && query) { event.preventDefault(); event.stopPropagation(); setQuery(""); } }} /> : null}
         <div className="ask-rail-list">
           {results ? <>
             {results.length ? <>
@@ -511,7 +529,7 @@ export function Assistant({ visible, projectId, date, onChanged, onPendingChange
               renaming={renamingId === chat.id && renameSource === "rail"} draft={renameDraft}
               onOpen={() => openChat(chat.id)} onBeginRename={() => beginRename(chat, "rail")}
               onDraft={updateRenameDraft} onCommit={() => endRename(true)} onCancel={() => endRename(false)} />)}</ul>
-          </div>) : <p className="muted ask-rail-note">Your chats will appear here.</p>}
+          </div>) : <p className="note ask-rail-note">your chats will appear here</p>}
         </div>
       </aside>
 
@@ -523,8 +541,8 @@ export function Assistant({ visible, projectId, date, onChanged, onPendingChange
                 onCommit={() => endRename(true)} onCancel={() => endRename(false)} />
               : <>
                 <h2>{heading}</h2>
-                <button type="button" className="text-link ask-rename ask-head-rename" data-rename-chat={active.id}
-                  aria-label={`Rename chat ${chatTitle(active)}`} title="Rename" onClick={() => beginRename(active, "heading")}>Rename</button>
+                <TintedButton tone="surface" size="sm" className="ask-head-rename" data-rename-chat={active.id}
+                  aria-label={`Rename chat ${chatTitle(active)}`} onClick={() => beginRename(active, "heading")}>Rename</TintedButton>
               </>}
           </header> : null}
 
@@ -536,7 +554,7 @@ export function Assistant({ visible, projectId, date, onChanged, onPendingChange
             </div>
           </div> : null}
 
-          {active ? <div className="ask-transcript" aria-live="polite">
+          {active ? <div className="ask-transcript" aria-live="polite" role="region" aria-label="Conversation" tabIndex={0}>
             {active.turns.map((turn, index) => {
               const last = index === active.turns.length - 1;
               return <div key={turn.id} className="ask-turn" ref={last ? lastTurn : undefined}>
@@ -547,7 +565,7 @@ export function Assistant({ visible, projectId, date, onChanged, onPendingChange
               </div>;
             })}
           </div> : unavailable ? null : <div className="ask-start">
-            <p>Ask about your plan, your deadlines or what to do next. For example:</p>
+            <h3>What do you want to know?</h3>
             <div className="ask-pills">
               {SUGGESTIONS.map(({ label, prompt }) => <GlassButton key={label} material="tinted" className={GLASS_ACCENT_PALE} disabled={!ready || busy} onClick={() => void send(prompt ?? label)}>{label}</GlassButton>)}
             </div>
@@ -573,7 +591,7 @@ export function Assistant({ visible, projectId, date, onChanged, onPendingChange
                 </span>
               </p>
               : <p className="ask-model is-offline"><span className="icon icon-alert" aria-hidden="true" />{noModels ? "Local model isn’t installed" : offline ? "Local model isn’t running" : "Local assistant unavailable"}</p>}
-            {busy ? <GlassButton key="stop" type="button" material="tinted" className={GLASS_ACCENT_PALE} aria-label="Stop answering" title="Stop answering" onClick={stop}>Stop</GlassButton>
+            {busy ? <GlassButton key="stop" type="button" material="tinted" className={GLASS_SURFACE} aria-label="Stop answering" title="Stop answering" onClick={stop}>Stop</GlassButton>
               : <GlassButton key="ask" type="submit" material="tinted" className={GLASS_ACCENT} disabled={!ready || !prompt.trim()}>Ask</GlassButton>}
           </div>
         </form>
@@ -592,6 +610,8 @@ function Reply({ reply, turnId, open, busy, cards, updateCard, onChanged, onPend
   const typedAction = reply.proposals?.some((p) => ["start_timer", "pause_timer", "resume_timer", "finish_timer", "complete_task"].includes(p.kind));
   const [lead, body] = reply.kind !== "clarify" && !typedAction ? splitAnswer(reply.answer) : [null, null];
   const questions = reply.clarification?.questions ?? [];
+  const isAnswer = !reply.kind || reply.kind === "answer";
+  const meta = <p className="ask-meta">{reply.model} · {reply.elapsed_seconds} s · {reply.proposals?.length ? "Action cards" : "Read only"}{reply.route ? ` · ${reply.route.agents.join(" → ")}` : ""}</p>;
   return <div className="ask-reply">
     {lead || body ? <div className="ask-answer">
       {lead ? <p className="ask-answer-lead">{lead}</p> : null}
@@ -608,15 +628,16 @@ function Reply({ reply, turnId, open, busy, cards, updateCard, onChanged, onPend
       const key = `${turnId}:${index}`;
       return <Proposal key={key} proposal={proposal} state={cards[key] ?? READY} update={updateCard(key)} onChanged={onChanged} onPendingChanged={onPendingChanged} />;
     })}
-    {!reply.kind || reply.kind === "answer" ? reply.sources.length ? <details className="ask-sources">
-      <summary><span className="icon icon-chevron" aria-hidden="true" />Sources used · {reply.sources.length}</summary>
+    {isAnswer ? reply.sources.length ? <details className="ask-sources">
+      <summary><span className="icon icon-chevron" aria-hidden="true" />{sourcesLabel(reply.sources)}</summary>
       <p className="ask-sources-note">These values come directly from BearPlans. Check them when a model's wording is unclear.</p>
       {reply.sources.map((source, index) => <Source key={index} source={source} />)}
+      {meta}
     </details> : <div className="ask-sources-none">
       <p className="ask-sources-label">Sources · none matched</p>
       <p>No saved records were read for this reply.</p>
     </div> : null}
-    <p className="ask-meta">{reply.model} · {reply.elapsed_seconds} s · {reply.proposals?.length ? "Action cards" : "Read only"}{reply.route ? ` · ${reply.route.agents.join(" → ")}` : ""}</p>
+    {isAnswer && reply.sources.length ? null : meta}
   </div>;
 }
 

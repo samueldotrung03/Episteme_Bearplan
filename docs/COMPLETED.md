@@ -1,5 +1,18 @@
 # BearPlans — completed work log
 
+## 2026-12-22 — Mac design in the app: Assistant
+
+Task 9 of [the plan](plans/2026-12-22-mac-design-into-app.md). The chats list and the conversation fill
+the window; each scrolls inside its panel and the question box stays at the bottom. The start screen
+asks "What do you want to know?" with the three suggestions. A change card says "Not applied yet" with
+what it does and, for timers, that it cannot be undone here; the unverified messages are unchanged.
+Sources start closed as "4 records used" and end with the model and seconds. Search appears after the
+first chat, Rename is a button and the pencil shows on hover, focus or touch. Files: `Assistant.tsx`,
+`atelier-ask-screen.css`. Checks: typecheck, build, the frontend suite, `test_assistant_browser`,
+`test_assistant_actions_browser` passed. `test_wide_layout_browser` passes again: it had measured a
+paragraph that is only there with Ollama running, and now measures the offline message with a fixed
+reply. Answers in these checks came from fixed replies, not a real model. G-12 row added.
+
 ## 2026-12-22 — Mac design in the app: Stats
 
 Task 8 of [the plan](plans/2026-12-22-mac-design-into-app.md). Time, project and Dashboard | Forest sit

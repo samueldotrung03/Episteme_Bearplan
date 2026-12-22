@@ -134,6 +134,7 @@ light and dark, wide (1440) and narrow (640).
 | Mac design: Feed | Dec 22 | Feed: the count under the title matches the rows; open one; press Sync and read each service's own result; 5 minutes | [Plan](plans/2026-12-22-mac-design-into-app.md), [screenshots](reviews/evidence/2026-12-22-mac-design/) |
 | Mac design: Study | Dec 22 | Study: switch between Review and Cards, make a card, reveal and rate it, archive one; leave the window and come back mid-answer; 5 minutes. This does not close G-20 | [Plan](plans/2026-12-22-mac-design-into-app.md), [screenshots](reviews/evidence/2026-12-22-mac-design/) |
 | Mac design: Stats | Dec 22 | Stats: change time and project beside the title, read the chart scale, press Correct on a session, open Forest and a tree; 5 minutes | [Plan](plans/2026-12-22-mac-design-into-app.md), [screenshots](reviews/evidence/2026-12-22-mac-design/) |
+| Mac design: Assistant | Dec 22 | Assistant: ask something with Ollama running, scroll a long chat, open the records used, apply and undo a change, rename a chat; 5 minutes | [Plan](plans/2026-12-22-mac-design-into-app.md), [screenshots](reviews/evidence/2026-12-22-mac-design/) |
 
 ## Found in the same lists but not gates
 

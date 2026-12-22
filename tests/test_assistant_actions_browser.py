@@ -84,7 +84,7 @@ def test_choice_proposal_apply_undo_and_dismiss(browser, evidence, tmp_path, mon
 
         card = page.get_by_role("article", name=f"Proposed change: {proposal['proposals'][0]['summary']}")
         expect(card).to_be_visible()
-        expect(card.get_by_text("Not applied. Review it, then choose Mark complete.", exact=False)).to_be_visible()
+        expect(card.get_by_text("Not applied yet. Marks this task complete", exact=False)).to_be_visible()
         assert requests[1]["choice"] == {"slot": slot, "value": picked["value"]} and requests[1]["pending"]
         assert all_rows(db) == before  # Showing a proposal changes nothing.
         no_horizontal_overflow(page)

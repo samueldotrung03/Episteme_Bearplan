@@ -16,13 +16,14 @@ def assert_assistant_layout(page) -> None:
     box = page.evaluate(
         """() => {
           const read = (el) => { if (!el) return null; const r = el.getBoundingClientRect();
-            return {left: r.left, right: r.right, top: r.top, width: r.width, shown: getComputedStyle(el).display !== "none"}; };
+            return {left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, shown: getComputedStyle(el).display !== "none"}; };
           const q = (s) => document.querySelector(s);
           return {
             section: read(q(".ask-screen")), rail: read(q(".ask-rail")), main: read(q(".ask-main")),
             panel: read(q(".ask-panel")), composer: read(q(".ask-form")), head: read(q(".ask-head")),
             page: read(q(".page")), toggle: read(q(".ask-rail-toggle")),
             title: q(".ask-title") ? parseFloat(getComputedStyle(q(".ask-title")).fontSize) : null,
+            pageScrolls: document.documentElement.scrollHeight - innerHeight, height: innerHeight,
             scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth,
           };
         }"""
@@ -39,6 +40,9 @@ def assert_assistant_layout(page) -> None:
         assert not box["rail"]["shown"] and box["toggle"]["shown"], box
     assert abs(box["composer"]["left"] - box["main"]["left"]) <= 1 and abs(box["composer"]["right"] - box["main"]["right"]) <= 1, box
     assert abs(box["panel"]["left"] - box["main"]["left"]) <= 1 and abs(box["panel"]["right"] - box["main"]["right"]) <= 1, box
+    # The screen fills the window: the question box is at the bottom and only the panels scroll.
+    assert box["pageScrolls"] <= 1 and box["panel"]["bottom"] < box["composer"]["top"], box
+    assert box["height"] - 125 <= box["composer"]["bottom"] <= box["height"], box
     assert box["scrollWidth"] <= width + 1, box
 
 
@@ -58,7 +62,7 @@ def test_assistant_sources_keyboard_narrow_failure_and_cancel(browser, evidence,
         page.route("**/api/assistant/chat", lambda route: route.fulfill(json=reply))
         page.goto(service.url + "/#assistant")
         expect(page.get_by_role("complementary", name="Chats")).to_be_visible()
-        expect(page.get_by_text("Your chats will appear here.", exact=True)).to_be_visible()
+        expect(page.get_by_text("your chats will appear here", exact=True)).to_be_visible()
         page.get_by_label("Local model").select_option("fixture:local")
         page.get_by_label("Question", exact=True).fill("What is planned today?")
         page.get_by_role("button", name="Ask", exact=True).focus()
@@ -74,7 +78,7 @@ def test_assistant_sources_keyboard_narrow_failure_and_cancel(browser, evidence,
         expect(rail.get_by_role("button", name="Seminar plan", exact=True)).to_be_visible()
         expect(page.get_by_role("heading", name="Seminar plan", exact=True)).to_be_visible()
         expect(page.get_by_text("Draft proof is planned today.", exact=True)).to_be_visible()
-        page.get_by_text("Sources used · 1", exact=True).click()
+        page.get_by_text("1 record used", exact=True).click()
         expect(page.get_by_text("Incomplete · Due 2026-11-20", exact=True)).to_be_visible()
         no_horizontal_overflow(page)
         page.screenshot(path=str(evidence / "assistant-01-wide.png"), full_page=True)

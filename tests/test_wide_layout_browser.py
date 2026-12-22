@@ -130,7 +130,7 @@ def _read(page):
             shell: box(q("section.settings-shell")),
             nav: box(q(".set-nav")), pane: box(q(".settings-pane")),
             note: box(q(".settings-group-footer")),
-            prose: box(q(".ask-start > p")),
+            prose: box(q(".ask-banner > span")),
           };
         }"""
     )
@@ -147,6 +147,9 @@ def test_wide_layout_uses_the_window_and_keeps_narrow_screens(browser, evidence,
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     samples = []
+    # The Assistant's measured prose is its offline message, so the result cannot depend on Ollama.
+    page.route("**/api/assistant/status", lambda route: route.fulfill(status=503, json={"error": {
+        "code": "ollama_unavailable", "message": "The local assistant is not running. Open Ollama on this computer, then try again."}}))
     try:
         page.goto(wide_url + "/#plan")
         expect(page.locator(".today-view")).to_be_visible()
