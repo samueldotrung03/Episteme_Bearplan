@@ -24,7 +24,10 @@ test("shows service-today leaf work with project and parent, start and compact r
   expect(within(section).getByText("Seminar / Discussion")).toBeVisible();
   // The counts moved to the Plan › Today heading (App); todaySummary builds them.
   expect(todaySummary(plan)).toBe("1 to do · 1 done");
-  expect(within(section).queryByRole("button", { name: /earlier today|later today/ })).not.toBeInTheDocument();
+  await user.click(within(section).getByRole("button", { name: "More actions for Read source" }));
+  expect(await screen.findByRole("menuitem", { name: "Start" })).toBeInTheDocument();
+  expect(screen.queryByRole("menuitem", { name: /Move/ })).not.toBeInTheDocument();
+  await user.keyboard("{Escape}");
   expect(within(section).queryByRole("img", { name: /Reorder/ })).not.toBeInTheDocument();
   expect(within(section).queryByText("Outline")).not.toBeInTheDocument();
   await user.click(within(section).getByRole("button", { name: "Start Read source" }));
@@ -33,6 +36,8 @@ test("shows service-today leaf work with project and parent, start and compact r
   const checkbox = within(section).getByRole("checkbox", { name: "Outline — Seminar / Discussion" });
   expect(checkbox).toBeChecked();
   expect(within(section).getByText("Outline")).toHaveClass("row-title");
+  // A completed row has no menu.
+  expect(within(section).queryByRole("button", { name: "More actions for Outline" })).not.toBeInTheDocument();
 });
 
 test("failed completion keeps the task and offers an actionable error", async () => {
@@ -174,6 +179,12 @@ function twoToday(tasks: Task[], placements: Placement[], onRun = vi.fn(async (w
   return { onRun, onRetry };
 }
 
+async function moveLater(title: string) {
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: `More actions for ${title}` }));
+  await user.click(await screen.findByRole("menuitem", { name: "Move later" }));
+}
+
 const jsonResponse = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
 test("later today sends the full day order and keeps the shown start time", async () => {
@@ -184,8 +195,10 @@ test("later today sends the full day order and keeps the shown start time", asyn
     [placed("placement-child", "child", 1, "14:00"), placed("placement-done", "done", 2), placed("placement-second", "second", 3)],
   );
   expect(screen.getByText("14:00")).toBeVisible();
-  expect(screen.getByRole("button", { name: "Move “Read source” earlier today" })).toHaveAttribute("aria-disabled", "true");
-  await userEvent.setup().click(screen.getByRole("button", { name: "Move “Read source” later today" }));
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "More actions for Read source" }));
+  expect(await screen.findByRole("menuitem", { name: "Move earlier" })).toHaveAttribute("aria-disabled", "true");
+  await user.click(screen.getByRole("menuitem", { name: "Move later" }));
   const order = [
     { id: "placement-child", revision: 1 },
     { id: "placement-done", revision: 2 },
@@ -243,7 +256,7 @@ test("an order conflict refreshes today and tells the person to try again", asyn
   }, 409));
   const second = { ...child, id: "second", title: "Write notes" };
   const { onRetry } = twoToday([parent, child, second], [placed("placement-child", "child"), placed("placement-second", "second")]);
-  await userEvent.setup().click(screen.getByRole("button", { name: "Move “Read source” later today" }));
+  await moveLater("Read source");
   expect(onRetry).toHaveBeenCalled();
   expect(screen.getByRole("alert")).toHaveTextContent("The plan was refreshed");
   expect(screen.getByRole("alert")).toHaveTextContent("Try the move again");
@@ -254,7 +267,7 @@ test("other order failures stay on screen until refresh is chosen", async () => 
   vi.spyOn(globalThis, "fetch").mockImplementation(async () => jsonResponse({ error: { message: "Could not save." } }, 500));
   const second = { ...child, id: "second", title: "Write notes" };
   const { onRetry } = twoToday([parent, child, second], [placed("placement-child", "child"), placed("placement-second", "second")]);
-  await userEvent.setup().click(screen.getByRole("button", { name: "Move “Read source” later today" }));
+  await moveLater("Read source");
   expect(onRetry).not.toHaveBeenCalled();
   expect(screen.getByRole("alert")).toHaveTextContent("Could not save. Try the move again.");
 });
@@ -287,4 +300,19 @@ test("a bCourses marker on a today card opens the bCourses review", async () => 
   await user.click(screen.getByRole("button", { name: "Review in bCourses" }));
   expect(window.location.hash).toBe("#bcourses");
   window.location.hash = "";
+});
+
+test("Start is reachable by keyboard on every row, and keys pressed in an open menu are not shortcuts", async () => {
+  const user = userEvent.setup();
+  const onAddTask = vi.fn();
+  const second = { ...child, id: "second", title: "Write notes" };
+  render(<Today visible lastSessionId={null} plan={{ ...plan, tasks: [parent, child, second], placements: [placed("placement-child", "child"), placed("placement-second", "second", 4)] }}
+    projects={[project]} loading={false} error={null} locked={false} onRun={vi.fn()} onTrack={vi.fn()} onRetry={vi.fn()} onAddTask={onAddTask} />);
+  const reached: string[] = [];
+  for (let step = 0; step < 12; step += 1) { await user.tab(); reached.push(document.activeElement?.getAttribute("aria-label") ?? ""); }
+  expect(reached).toEqual(expect.arrayContaining(["Start Read source", "More actions for Read source", "Start Write notes", "More actions for Write notes"]));
+  await user.click(screen.getByRole("button", { name: "More actions for Write notes" }));
+  await screen.findByRole("menuitem", { name: "Start" });
+  await user.keyboard("n");
+  expect(onAddTask).not.toHaveBeenCalled();
 });

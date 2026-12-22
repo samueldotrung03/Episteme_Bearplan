@@ -1,5 +1,16 @@
 # BearPlans — completed work log
 
+## 2026-12-22 — Mac design in the app: row menu, Plan heading and Today
+
+Tasks 1 and 2 of [the plan](plans/2026-12-22-mac-design-into-app.md). The date (or week range) is
+the Plan title; Today/Week sits left and Add task right. A Today row shows Start, a "…" menu
+(Start, Move earlier, Move later) and its drag handle when pointed at or focused; right-click opens
+the menu; touch always shows Start and the menu. Files: `RowMenu.tsx`, `atelier-rows.css`,
+`App.tsx`, `Today.tsx`, `DailyStreak.tsx`, `openDialog.ts`, `atelier-today.css`. No data or API change.
+Checks: typecheck and build passed; frontend 484 passed, 1 skipped; the Today, Plan header, drag
+and row menu browser tests passed with waits lengthened for this container. G-12 row added; the
+user has not looked at it yet.
+
 ## 2026-12-21 — Personal executive assistant roadmap and orchestration
 
 Updated the [master plan](../BearPlans_Build_Plan.md), [roadmap](../BearPlans_Dated_Roadmap.md), [review contract](../BearPlans_Build_Review_Plan.md), W1–W6 mapping, Sunday workflow and [orchestrator runbook](plans/executive-assistant/ORCHESTRATOR.md) with six scoped team cards. [Documentation review](reviews/2026-12-21-executive-assistant-plan.md) records link, dependency, ownership and whitespace checks on macOS. Documentation only. No application acceptance or gate change.

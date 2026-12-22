@@ -1105,6 +1105,8 @@ test("Today and Week share one header and keep week controls in a stable slot", 
   // Projects is a section in the main navigation, as in the prototype, not a button in this header.
   expect(within(nav()).queryByRole("button", { name: "Projects" })).not.toBeInTheDocument();
   const add = screen.getByRole("button", { name: "Add task" });
+  // The day is the page title; "Plan" stays in it for screen readers.
+  await waitFor(() => expect(within(header as HTMLElement).getByRole("heading", { level: 2 })).toHaveTextContent(/^Plan: Today .*October 15$/));
   expect(header!.contains(today)).toBe(true);
   expect(header!.contains(add)).toBe(true);
   expect(header!.querySelector(".week-navigation")).toHaveAttribute("aria-hidden", "true");
@@ -1117,7 +1119,7 @@ test("Today and Week share one header and keep week controls in a stable slot", 
   const weekControls = screen.getByRole("navigation", { name: "Week navigation" });
   expect(header!.contains(weekControls)).toBe(true);
   expect(header!.contains(screen.getByRole("button", { name: "Add task" }))).toBe(true);
-  expect(header!.querySelector(".week-range")).toBeTruthy();
+  expect(within(header as HTMLElement).getByRole("heading", { level: 2 })).toHaveTextContent(/^Plan: .*October 12 – 18, 2026$/);
   expect(screen.getByRole("region", { name: "Weekly plan" })).toBeVisible();
   expect(screen.queryByRole("region", { name: "Today" })).not.toBeInTheDocument();
 

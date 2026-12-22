@@ -230,8 +230,14 @@ def test_today_reorder_keeps_start_time_and_a_conflict_can_be_retried(browser, t
             page.set_viewport_size({"width": width, "height": 900})
             assert no_horizontal_overflow(page)
         page.set_viewport_size({"width": 1440, "height": 900})
-        today.get_by_role("button", name="Move “Morning reading” later today", exact=True).click()
-        expect(today.get_by_role("button", name="Move “Morning reading” earlier today", exact=True)).to_be_enabled()
+        def move(title, direction):
+            row = today.locator(".today-row", has_text=title)
+            row.hover()
+            row.get_by_role("button", name=f"More actions for {title}", exact=True).click()
+            page.get_by_role("menuitem", name=f"Move {direction}", exact=True).click()
+
+        move("Morning reading", "later")
+        expect(today.locator(".today-row").first).to_contain_text("Afternoon reading")
         ordered = http_json("GET", service.url + "/api/planning")[1]["placements"]
         by_id = {item["id"]: item for item in ordered}
         assert by_id[first["id"]]["position"] == 1 and by_id[first["id"]]["start_time"] == "14:00"
@@ -253,13 +259,13 @@ def test_today_reorder_keeps_start_time_and_a_conflict_can_be_retried(browser, t
                 route.continue_()
 
         page.route("**/api/placements/**/order", fail_order)
-        today.get_by_role("button", name="Move “Afternoon reading” earlier today", exact=True).click()
+        move("Afternoon reading", "earlier")
         expect(page.get_by_role("alert")).to_contain_text("The plan was refreshed")
         expect(page.get_by_role("alert")).to_contain_text("Try the move again")
         held = {item["id"]: item for item in http_json("GET", service.url + "/api/planning")[1]["placements"]}
         assert held[second["id"]]["position"] == 1
         page.unroute("**/api/placements/**/order", fail_order)
-        today.get_by_role("button", name="Move “Afternoon reading” earlier today", exact=True).click()
+        move("Afternoon reading", "earlier")
         expect(page.get_by_role("alert")).to_have_count(0)
         retried = {item["id"]: item for item in http_json("GET", service.url + "/api/planning")[1]["placements"]}
         assert retried[second["id"]]["position"] == 0 and retried[second["id"]]["start_time"] == "09:30"

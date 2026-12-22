@@ -21,6 +21,27 @@
 .row-menu:disabled { cursor: default; opacity: 0.5; }
 .row-menu .icon { width: 16px; height: 16px; }
 
+.row-menu-list {
+  min-width: 176px;
+  margin: 0;
+  padding: 6px;
+  border: 1px solid light-dark(rgb(255 255 255 / 0.9), rgb(255 255 255 / 0.16));
+  border-radius: 16px;
+  background: light-dark(rgb(255 255 255 / 0.86), rgb(40 38 34 / 0.88));
+  -webkit-backdrop-filter: blur(24px) saturate(1.55);
+  backdrop-filter: blur(24px) saturate(1.55);
+  box-shadow: 0 0 0 1px light-dark(rgb(27 26 23 / 0.08), transparent), 0 12px 32px rgb(27 26 23 / 0.18);
+  color: var(--color-ink);
+  font-size: 0.875rem;
+  outline: none;
+}
+.row-menu-item { display: flex; align-items: center; min-height: 36px; padding: 0 12px; border-radius: 10px; font-weight: 500; white-space: nowrap; cursor: pointer; outline: none; user-select: none; }
+.row-menu-item[data-highlighted] { background: var(--color-accent); color: var(--color-on-accent); }
+.row-menu-item[data-disabled] { cursor: default; background: none; color: var(--color-ink-muted); opacity: 0.6; }
+.row-menu-line { height: 1px; margin: 6px 12px; background: light-dark(var(--color-line), rgb(255 255 255 / 0.14)); }
+@media (hover: none) { .row-menu-item { min-height: 44px; } }
+@media (prefers-reduced-transparency: reduce) { .row-menu-list { background: var(--color-surface-raised); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+
 /* Transparent, never display: none, so Tab still reaches them. */
 @media (hover: hover) {
   .has-row-reveal .row-reveal { opacity: 0; transition: opacity 120ms ease-out; }
