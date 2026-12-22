@@ -140,8 +140,8 @@ def test_router_intent_reaches_the_gate_for_this_or_last_week(db, monkeypatch):
     from backend.domain import action_library
     real = action_library.evaluate
 
-    def on_day(db_, timer, pending, today=None, message=""):
-        return real(db_, timer, pending, date(2026, 10, 19), message)
+    def on_day(db_, timer, pending, today=None, *rest):
+        return real(db_, timer, pending, date(2026, 10, 19), *rest)
     monkeypatch.setattr("backend.domain.assistant.evaluate", on_day)
     task = create_task(db, "Essay")
     create_placement(db, task.id, "2026-10-16")  # Friday of the week of Oct 12

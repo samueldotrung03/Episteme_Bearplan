@@ -448,23 +448,29 @@ def _append_position(conn: sqlite3.Connection, placement_id: str, day: str) -> i
 def move_placement(db: Database, placement_id: str, planned_date: str | date) -> Placement:
     day = _planned_date(planned_date)
     with db.write() as conn:
-        row = _require_placement(conn, placement_id)
-        _require_open_week(conn, row["planned_date"])
-        _require_open_week(conn, day)
-        _require_leaf(conn, row["task_id"])
-        _check_already_planned(conn, row["task_id"], day, except_id=placement_id)
-        if row["planned_date"] != day:
-            old_day = row["planned_date"]
-            conn.execute(
-                "UPDATE planned_items SET planned_date = ?, updated_at = ?, revision = revision + 1 WHERE id = ?",
-                (day, utc_now(), placement_id),
-            )
-            if row["position"] is not None:
-                source = [r["id"] for r in _day_order(conn, old_day)]
-                destination = [r["id"] for r in _day_order(conn, day) if r["id"] != placement_id]
-                _save_order(conn, source)
-                _save_order(conn, [*destination, placement_id])
-        return _placement(_require_placement(conn, placement_id))
+        return _move_placement_tx(conn, placement_id, day)
+
+
+def _move_placement_tx(conn: sqlite3.Connection, placement_id: str, planned_date: str | date) -> Placement:
+    """move_placement inside a caller's write transaction (shared with assistant actions)."""
+    day = _planned_date(planned_date)
+    row = _require_placement(conn, placement_id)
+    _require_open_week(conn, row["planned_date"])
+    _require_open_week(conn, day)
+    _require_leaf(conn, row["task_id"])
+    _check_already_planned(conn, row["task_id"], day, except_id=placement_id)
+    if row["planned_date"] != day:
+        old_day = row["planned_date"]
+        conn.execute(
+            "UPDATE planned_items SET planned_date = ?, updated_at = ?, revision = revision + 1 WHERE id = ?",
+            (day, utc_now(), placement_id),
+        )
+        if row["position"] is not None:
+            source = [r["id"] for r in _day_order(conn, old_day)]
+            destination = [r["id"] for r in _day_order(conn, day) if r["id"] != placement_id]
+            _save_order(conn, source)
+            _save_order(conn, [*destination, placement_id])
+    return _placement(_require_placement(conn, placement_id))
 
 
 def _day_order(conn: sqlite3.Connection, day: str) -> list[sqlite3.Row]:

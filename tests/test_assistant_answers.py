@@ -63,12 +63,15 @@ def test_task_lists_and_searches_are_direct(db, data):
     assert found["sources"][0]["tool"] == "search_tasks" and "Reading — History" in found["answer"]
 
 
-def test_all_time_total_is_direct_but_period_totals_go_to_the_time_specialist(db, data):
+def test_all_time_and_week_totals_are_direct_but_other_periods_go_to_the_time_specialist(db, data):
     total, provider = ask(db, {"topic": "time"}, "How much saved active time do I have in total?")
     assert total["route"]["agents"] == ["router", "direct"] and provider.messages == []
     assert total["answer"].startswith("All-time saved active time: 0 s across 0 saved sessions.")
     week, provider = ask(db, {"topic": "time"}, "How much did I work this week?")
-    assert week["route"]["agents"] == ["router", "time_specialist"] and provider.tools == ["search_tasks", "get_time_summary"]
+    assert week["route"]["agents"] == ["router", "direct"] and provider.messages == []
+    assert week["answer"].startswith("This week (Mon ") and "no saved time" in week["answer"]
+    month, provider = ask(db, {"topic": "time"}, "How much did I work this month?")
+    assert month["route"]["agents"] == ["router", "time_specialist"] and provider.tools == ["search_tasks", "get_time_summary"]
 
 
 def test_unclear_questions_fall_back_to_specialists_or_the_general_reader(db, data):
@@ -168,7 +171,8 @@ def test_due_next_week_routed_as_time_still_lists_tasks_but_time_questions_do_no
     due, _ = ask(db, {"topic": "time"}, "what is due next week")  # live router-v9 route
     assert due["route"]["agents"] == ["router", "direct"] and "Due that week" in due["answer"]
     time, provider = ask(db, {"topic": "time"}, "How much time did I spend on tasks this week?")
-    assert time["route"]["agents"] == ["router", "time_specialist"]
+    assert time["route"]["agents"] == ["router", "direct"] and "no saved time" in time["answer"]
+    assert "Due that week" not in time["answer"]
 
 
 def test_plan_for_next_or_last_week_is_answered_directly(db, next_week):

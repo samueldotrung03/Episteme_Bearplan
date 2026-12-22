@@ -41,6 +41,9 @@ class ListArguments(Arguments):
     # Inclusive YYYY-MM-DD range for deadlines, e.g. a Monday–Sunday week.
     due_from: str | None = Field(default=None, max_length=10)
     due_to: str | None = Field(default=None, max_length=10)
+    # Inclusive YYYY-MM-DD range for the service-local day of completion.
+    completed_from: str | None = Field(default=None, max_length=10)
+    completed_to: str | None = Field(default=None, max_length=10)
     order: Literal["created", "deadline"] = "created"
     offset: int = Field(default=0, ge=0, le=10000)
     limit: int = Field(default=20, ge=1, le=20)
@@ -54,9 +57,9 @@ TOOL_MODELS: dict[str, tuple[type[Arguments], str]] = {
     "get_day_plan": (PlanArguments, "Read planned work on a date; omit date for service Today. Includes frozen history for a closed week."),
     "get_week_plan": (PlanArguments, "Read a Monday–Sunday plan containing date; omit date for this service week. Includes frozen history if closed."),
     "search_tasks": (SearchArguments, "Find current tasks by literal case-insensitive title or notes. Optional status (incomplete, complete, any; default any). Optional project (exact name) or project_id limits the search. Returns stable IDs and pagination; duplicate names are distinct."),
-    "list_tasks": (ListArguments, "List current tasks by completion and level without a search word. level: subtasks (tasks with a parent), top_level, work_items (tasks without subtasks) or any. Give project (exact name) or project_id only when the user limits it to one project; omit both for all projects. has_deadline=true with order=deadline lists upcoming deadlines earliest first; due_from/due_to (YYYY-MM-DD, inclusive) limit deadlines to a range. Returns totals and pagination."),
+    "list_tasks": (ListArguments, "List current tasks by completion and level without a search word. level: subtasks (tasks with a parent), top_level, work_items (tasks without subtasks) or any. Give project (exact name) or project_id only when the user limits it to one project; omit both for all projects. has_deadline=true with order=deadline lists upcoming deadlines earliest first; due_from/due_to (YYYY-MM-DD, inclusive) limit deadlines to a range; completed_from/completed_to (with status=complete) limit completion dates the same way. Returns totals and pagination."),
     "get_task": (TaskArguments, "Read one current task by its exact stable ID, including notes, deadline and completion."),
-    "get_time_summary": (Arguments, "Read exact all-time saved active microseconds, current leaf completion and the latest 31 dated totals. Running/uncertain time is excluded."),
+    "get_time_summary": (Arguments, "Read exact all-time saved active time (say active_time, never the microseconds), current leaf completion and the latest 31 dated totals. Running/uncertain time is excluded."),
 }
 
 
@@ -76,6 +79,18 @@ def _project_scope(name: str | None, project_id: str | None, projects: dict[str,
     if project_id is not None and project_id != found[0]:
         raise InvalidInput("project", "project and project_id name different projects. Give only one.")
     return found[0]
+
+
+def duration(microseconds: int) -> str:
+    """Readable saved time; the source card keeps the exact microseconds."""
+    seconds, micros = divmod(microseconds, 1_000_000)
+    hours, rest = divmod(seconds, 3600)
+    minutes, seconds = divmod(rest, 60)
+    if hours:
+        return f"{hours} h {minutes} min"
+    if minutes:
+        return f"{minutes} min {seconds} s" if seconds else f"{minutes} min"
+    return f"{seconds + micros / 1_000_000:g} s"
 
 
 _STAMPS = ("completed_at", "created_at", "updated_at")
@@ -106,9 +121,11 @@ def read_tool(db: Database, name: str, raw: dict, *, now: datetime | None = None
     if name == "get_time_summary":
         report = get_statistics(db, now=instant)
         return {"scope": "all_time_saved", "today": str(report.today), "timezone": report.timezone,
-                "active_microseconds": report.active_microseconds, "session_count": report.session_count,
+                "active_microseconds": report.active_microseconds,
+                "active_time": duration(report.active_microseconds), "session_count": report.session_count,
                 "completion": report.completion.model_dump(),
-                "days": [day.model_dump(mode="json") for day in report.days[-31:]],
+                "days": [{**day.model_dump(mode="json"), "active_time": duration(day.active_microseconds)}
+                         for day in report.days[:31]],
                 "days_truncated": len(report.days) > 31}
     projects = {p.id: p.name for p in list_projects(db)}
     if "project" in args:
@@ -124,16 +141,23 @@ def read_tool(db: Database, name: str, raw: dict, *, now: datetime | None = None
         status = {"incomplete": lambda t: not t.completed, "complete": lambda t: t.completed, "any": lambda t: True}[args["status"]]
         due_from = _date(args["due_from"], "due_from") if args["due_from"] else None
         due_to = _date(args["due_to"], "due_to") if args["due_to"] else None
+        done_from = _date(args["completed_from"], "completed_from") if args["completed_from"] else None
+        done_to = _date(args["completed_to"], "completed_to") if args["completed_to"] else None
+        calendar = ApplicationCalendar.from_environment()
+        done_on = {t.id: calendar.localize(t.completed_at).date() for t in everything if t.completed_at}
         tasks = [t for t in everything if level(t) and status(t)
                  and (args["has_deadline"] is None or (t.deadline is not None) == args["has_deadline"])
                  and (due_from is None or (t.deadline is not None and t.deadline >= due_from))
-                 and (due_to is None or (t.deadline is not None and t.deadline <= due_to))]
+                 and (due_to is None or (t.deadline is not None and t.deadline <= due_to))
+                 and (done_from is None or (t.id in done_on and done_on[t.id] >= done_from))
+                 and (done_to is None or (t.id in done_on and done_on[t.id] <= done_to))]
         if args["order"] == "deadline":
             # Earliest deadline first, then title (A-06); undated tasks last.
             tasks.sort(key=lambda t: (t.deadline is None, t.deadline or date.max, t.title.casefold()))
         page = tasks[args["offset"]:args["offset"] + args["limit"]]
         return {"total": len(tasks), "offset": args["offset"], "status": args["status"], "level": args["level"],
                 "has_deadline": args["has_deadline"], "due_from": args["due_from"], "due_to": args["due_to"],
+                "completed_from": args["completed_from"], "completed_to": args["completed_to"],
                 "order": args["order"],
                 "scope_project_id": args["project_id"], "scope_project_name": projects.get(args["project_id"]),
                 "next_offset": args["offset"] + len(page) if args["offset"] + len(page) < len(tasks) else None,
@@ -165,6 +189,7 @@ def read_tool(db: Database, name: str, raw: dict, *, now: datetime | None = None
     for placement in placements[:50]:
         task = tasks[placement.task_id]
         items.append({"placement_id": placement.id, "planned_date": str(placement.planned_date),
+                      "start_time": placement.start_time,
                       "task_id": task.id, "title": task.title, "project_name": getattr(task, "project_name", projects.get(task.project_id, "")),
                       "parent_title": getattr(task, "parent_title", tasks[task.parent_id].title if task.parent_id in tasks else None),
                       "deadline": str(task.deadline) if task.deadline else None, "completed": task.completed,

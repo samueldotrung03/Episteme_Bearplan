@@ -31,7 +31,6 @@ import tempfile
 import time
 from typing import Any, Callable
 from uuid import uuid4
-from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -39,7 +38,7 @@ from backend.domain.assistant import PROMPT_VERSION, AssistantError, AssistantSe
 from backend.domain.assistant_actions import action_schemas, apply_action, undo_action  # noqa: E402
 from backend.domain.assistant_answers import duration  # noqa: E402
 from backend.domain.assistant_tools import tool_schemas  # noqa: E402
-from backend.domain.calendar import application_today  # noqa: E402
+from backend.domain.calendar import ApplicationCalendar, application_today  # noqa: E402
 from backend.domain.planning import create_placement, list_placements, week_bounds  # noqa: E402
 from backend.domain.projects import create_project  # noqa: E402
 from backend.domain.statistics import get_statistics  # noqa: E402
@@ -131,9 +130,10 @@ def words_for(day: date) -> str:
 def build(model: str) -> World:
     folder = Path(tempfile.mkdtemp(prefix="bearplans-m5-eval-"))
     db = open_database(folder / "eval.sqlite3")
-    today, zone = application_today()
+    today, _ = application_today()
     # Saved sessions at 09:00 service-local today, so "today" totals are deterministic.
-    start = datetime.combine(today, clock_time(9), ZoneInfo(zone)).astimezone(UTC)
+    # Without a configured zone this stays None, and astimezone() then uses the OS rules.
+    start = datetime.combine(today, clock_time(9), ApplicationCalendar.from_environment().zone).astimezone(UTC)
     clock = FrozenClock(start)
     timer = TimerService(db, clock)
     service = AssistantService(db, OllamaProvider(), timer)

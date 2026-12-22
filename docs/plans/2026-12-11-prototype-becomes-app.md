@@ -100,3 +100,32 @@ Follow these in every slice so the screens stay consistent:
 - **Checkboxes stay native** (`.row-check`): the kit Checkbox takes no id, `aria-label` or focus target, and Today's focus return, X shortcut and tests rely on them.
 - **Keyboard hint lines are gone** from Today and Track (the user's rule: shortcuts are listed only in Settings › Shortcuts). Settings has no Shortcuts pane yet: slice 8 must list Today's (Enter, X, N, W, P, ↑/↓, J/K, Alt+↑/↓, Ctrl+N/T/W/P) and Track's (Enter start or save, Space pause/resume, Esc or T back to Today, N next task, Ctrl+Z undo).
 - **Visual-only text** like the dial's "left of 30 min" is `aria-hidden`; the accessible names stay ("Time remaining", "Saved focus").
+
+## After the UI/UX update: update the installed app (deferred by the user, Dec 21)
+
+The user's decision: “I have to update the UI/UX too so no need yet.” The installed app is updated once, after the UI/UX changes are finished, not before. Ask the user before starting.
+
+**Where things stand**
+
+- The user's daily app is `/Applications/BearPlans.app`. It runs a fixed release folder, `~/Desktop/Projects/BearPlans-Releases/2026-12-21-c18dfb7-runtime` (commit `c18dfb7`, database schema 28). It has no Inbox. Restarting it does not load newer code.
+- Main has the Inbox and database schema 32.
+- **Do not run `python3 launch.py` from main on the real data folder before the update.** The first start upgrades the database, and the installed version then refuses to open it (“Database schema version 32 is newer than this BearPlans build supports (28)”). Tested with a synthetic database; the refusal changes nothing.
+- While the installed app is open, `launch.py` from another build stops with “a different build is running”. That is the intended protection.
+- For design work, use a throwaway `BEARPLANS_DATA_DIR` and a separate port.
+
+**Include the Inbox in the UI/UX update**
+
+The Inbox (`frontend/src/Inbox.tsx`, `atelier-inbox.css`) was built on Dec 21 and is not in the 5180 prototype, so it has no prototype design to match. It was looked at in light and dark at 1280 and 390 px and in light at 700 px, in some states only. The user has not reviewed its design yet.
+
+**Steps when the UI/UX is ready**
+
+1. Commit the UI/UX work and pass `python3 tools/check.py` on that commit.
+2. Create a new release folder for that commit in `BearPlans-Releases`, with its own `.venv`, frontend packages and build. Keep the current one.
+3. Build the app from that folder (`npm run package` in `desktop/`). The app remembers the folder it was built from.
+4. Open the new app on a throwaway data folder. Check the main screens, the Inbox, and that quitting stops the service.
+5. Back up the real database with `python -m backend.backup create`, then `inspect` the copy (README, “Back up and restore”). Keep it outside the repository.
+6. Ask the user to quit BearPlans with no focus timer running.
+7. Keep the old app as a fallback, put the new one in Applications and open it. The first start also saves its own pre-upgrade copy in `backups/`, then upgrades to the newest schema.
+8. Check that tasks, history and trees are still there.
+
+**Going back:** the old app needs the pre-update backup restored into a new folder. Anything added after the update would not be in it.

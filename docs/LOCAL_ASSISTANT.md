@@ -26,10 +26,21 @@ one is refused here, in the task form and through the API. Deadlines already
 saved (or imported from Google Tasks or bCourses) stay as they are when other
 fields change.
 
+“Move Lab report to Friday” moves its one planned day and the card shows both
+dates; “Plan Lab report on Friday” adds a day and says which days stay. “By
+Friday” sets a deadline. Close spellings are offered as choices, never used
+directly, and “it” asks which task, because earlier messages are not remembered.
+You can also add to or clear notes, clear a deadline, and write durations as
+“45m”, “1h 30m” or “half an hour”. Say “never mind” to cancel a question and
+“help” for examples. Chat does not delete, take a task off a day, or save a
+start time; the reply names where to do it.
+
 Ask for one change at a time. Day words such as “Tuesday”, “next Friday” or
 “November 12” are converted by BearPlans, not the model; check the weekday on
 the card. A weekday before a date (“Wednesday, Nov 18th 2026”) must agree with
 it, otherwise the Assistant asks. Numeric dates like 11/12 are ambiguous and will be asked.
+“Tonight”, “tmr”, “in 3 days”, “the 15th” and “end of month” also work; “this
+weekend” asks which day.
 “This week”, “next week” and “last week” mean Monday–Sunday. “Check the todos
 for next week” answers, across all projects unless you name one, with two
 labelled lists: what is planned that week and the incomplete tasks due that week.

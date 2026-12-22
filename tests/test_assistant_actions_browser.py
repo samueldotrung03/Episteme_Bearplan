@@ -141,7 +141,7 @@ def test_week_carryover_card_apply_and_undo(browser, evidence, tmp_path, monkeyp
     monkeypatch.setenv("BEARPLANS_TIMEZONE", "America/Los_Angeles")
     real = action_library.evaluate
     monkeypatch.setattr("backend.domain.assistant.evaluate",
-                        lambda db_, timer, pending, today=None, message="": real(db_, timer, pending, date(2026, 10, 19), message))
+                        lambda db_, timer, pending, today=None, *rest: real(db_, timer, pending, date(2026, 10, 19), *rest))
     expect = playwright_sync.expect
     data_dir = tmp_path / "AssistantCarryover"
     data_dir.mkdir()

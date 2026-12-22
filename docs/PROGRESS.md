@@ -1,8 +1,18 @@
 # BearPlans — current progress
 
-Updated December 21, 2026. Read [AGENTS.md](../AGENTS.md) before resuming.
+Updated December 22, 2026. Read [AGENTS.md](../AGENTS.md) before resuming.
 Finished work and evidence are in [COMPLETED.md](COMPLETED.md); this file is the
 single current handoff.
+
+## December 22 · Assistant everyday requests (Claude)
+
+The user asked to check the chat's functions, cover edge cases and research how people rely on chat. Wrong cards, wrong answers and unread dates were repaired, and moving a planned day now really moves it. **G-06 stays open** until the user retries the chat. Details, proposed defaults and known limits: [review record](reviews/2026-12-22-assistant-everyday-requests.md). Research: [how people rely on chat](plans/second-brain/research/chat-reliance/README.md).
+
+**Next:**
+1. The user retries the chat for G-06. The installed app does not have these changes until it is updated.
+2. The user decides on new abilities. Six blocking gates are open and the limit is three, so none was started. Suggested order: remember the last task, take a task off a day, set a start time, several changes in one reviewed list, delete.
+3. The last round of repairs has not been independently reviewed.
+4. `Feed.test.tsx` “a review item opens that task in Plan” can fail on a very busy computer: it checks a highlight that is removed after 1.6 seconds.
 
 ## December 21 · Backend infrastructure and Inbox screen, merged to main
 
@@ -33,8 +43,8 @@ Checks: 1,586 non-browser backend tests passed. Browser suite 107 of 108; the we
 The Forest failure was in the test. With some random tree shapes, a front tree's tip covers the exact centre of the tree behind it, where the test clicked. The test now fixes that arrangement and clicks a visible part, at all three widths.
 
 **Next:**
-1. Done at the user's request: both pieces were committed and merged to local main as `0488893`. `python3 tools/check.py` passed as one command on the identical tree first: 538 frontend, 1,696 backend and browser, and 9 extension browser tests. Not pushed to GitHub.
-2. User: restart BearPlans. The first start saves a copy of the database in `backups/`, then upgrades it from schema 28 to 32. Checked with a synthetic old database.
+1. Done at the user's request: both pieces were committed and merged to local main as `0488893`. `python3 tools/check.py` passed as one command on the identical tree first: 538 frontend, 1,696 backend and browser, and 9 extension browser tests. Pushed to GitHub on Dec 21 at the user's request.
+2. Deferred by the user until the UI/UX update is finished: update the installed app. It runs an older release folder, so a restart does not load the Inbox. Do not launch main on the real data before then: the database upgrade would lock out the installed version. Steps: [after the UI/UX update](plans/2026-12-11-prototype-becomes-app.md#after-the-uiux-update-update-the-installed-app-deferred-by-the-user-dec-21).
 3. Small follow-ups: likely timing gap in `tests/test_weekly_browser.py` near line 208; a stale-calendar warning in day plans; Assistant Undo after a block is locked.
 
 No provider was connected and no real data was used. R2 to R4 have backend support only, so none of R1 to R4 is complete.

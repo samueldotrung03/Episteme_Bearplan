@@ -101,6 +101,8 @@ def test_unknown_names_invalid_dates_and_missing_fields_are_questions(db):
     before = rows(db)
     for route, text in cases:
         said = " ".join(str(value) for key, value in route.items() if key != "intent")
+        if route["intent"] == "complete_task":
+            said = f"complete {said}"  # Completing needs the user's own completion wording.
         reply = ask(db, FakeProvider(routes=[route]), f"please {said}")
         assert reply["kind"] == "clarify" and text in reply["answer"], route
     assert rows(db) == before
@@ -582,8 +584,14 @@ def test_resume_is_blocked_without_a_paused_countdown_or_for_another_task(db, ti
     before = rows(db)
     other = ask(db, FakeProvider(routes=[{"intent": "resume_timer", "task": "Essay"}]), "Resume Essay", timer)
     assert other["kind"] == "blocked" and "is for “Test #1”, not “Essay”" in other["answer"] and rows(db) == before
-    pause_other = ask(db, FakeProvider(routes=[{"intent": "finish_timer", "task": "Essay"}]), "Finish Essay", timer)
-    assert pause_other["kind"] == "blocked" and rows(db) == before
+    # "Finish Essay" completes Essay; the paused countdown belongs to another task and is left alone.
+    essay = next(task for task in list_tasks(db) if task.title == "Essay")
+    finish_other = ask(db, FakeProvider(routes=[{"intent": "finish_timer", "task": "Essay"}]), "Finish Essay", timer)
+    proposal = finish_other["proposals"][0]
+    assert finish_other["kind"] == "proposal" and proposal["kind"] == "complete_task"
+    assert proposal["arguments"] == {"task_id": essay.id, "complete": True}
+    assert proposal["expected"]["session_id"] is None
+    assert rows(db) == before and timer.get().active_session.state == "paused"
 
 
 def test_resume_proposal_is_stale_after_a_change_in_track(db, timer):
