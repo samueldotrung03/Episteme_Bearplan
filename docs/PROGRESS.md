@@ -34,7 +34,7 @@ The Forest failure was in the test. With some random tree shapes, a front tree's
 
 **Next:**
 1. Done at the user's request: both pieces were committed and merged to local main as `0488893`. `python3 tools/check.py` passed as one command on the identical tree first: 538 frontend, 1,696 backend and browser, and 9 extension browser tests. Not pushed to GitHub.
-2. User: back up the data, then restart BearPlans. The first start upgrades the database from schema 28 to 32, and the app does not back it up itself.
+2. User: restart BearPlans. The first start saves a copy of the database in `backups/`, then upgrades it from schema 28 to 32. Checked with a synthetic old database.
 3. Small follow-ups: likely timing gap in `tests/test_weekly_browser.py` near line 208; a stale-calendar warning in day plans; Assistant Undo after a block is locked.
 
 No provider was connected and no real data was used. R2 to R4 have backend support only, so none of R1 to R4 is complete.
