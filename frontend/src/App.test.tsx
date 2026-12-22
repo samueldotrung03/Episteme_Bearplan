@@ -9,6 +9,7 @@ beforeEach(() => {
   Object.defineProperty(navigator, "locks", { configurable: true, value: { request: (_name: string, work: () => Promise<unknown>) => work() } });
 });
 import App from "./App";
+import * as api from "./api";
 import type { Placement, Project, Task } from "./api";
 import { addDays } from "./WeeklyPlanner";
 
@@ -1125,6 +1126,21 @@ test("Today and Week share one header and keep week controls in a stable slot", 
   expect(screen.getByRole("region", { name: "Today" })).toBeVisible();
   expect(header!.querySelector(".week-navigation")).toHaveAttribute("aria-hidden", "true");
   expect(header!.contains(screen.getByRole("button", { name: "Add task" }))).toBe(true);
+});
+
+test("Inbox sits right after Feed, opens at #inbox and asks for its list only then", async () => {
+  fakeService([project(MATH, "Math 55", true)], []);
+  const listed = vi.spyOn(api, "listInboxItems").mockResolvedValue([]);
+  render(<App />);
+  const nav = screen.getByRole("navigation", { name: "Main navigation" });
+  expect(within(nav).getAllByRole("link").map((link) => link.getAttribute("href")).slice(0, 7))
+    .toEqual(["#feed", "#inbox", "#plan", "#track", "#projects", "#study", "#stats"]);
+  expect(listed).not.toHaveBeenCalled();
+  await userEvent.click(within(nav).getByRole("link", { name: "Inbox" }));
+  expect(window.location.hash).toBe("#inbox");
+  expect(await screen.findByText("Nothing to sort")).toBeVisible();
+  expect(screen.getByRole("region", { name: "Inbox" })).toBeVisible();
+  expect(listed).toHaveBeenCalledTimes(1);
 });
 
 test("Projects is a section of its own, reached from the main navigation and the P shortcut", async () => {

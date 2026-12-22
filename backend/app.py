@@ -25,15 +25,21 @@ from backend.domain.errors import AnswerNotFound, InvalidInput, PayloadTooLarge,
 from backend.domain.extension_pairing import EXTENSION_PATHS, MAX_REQUEST_BYTES, PAIRING_PATH, token_matches
 from backend.domain.job_draft import DraftError
 from backend.domain.planning import PlacementConflict, PlacementOrderConflict, WeekConflict
+from backend.domain.academic import academic_needs
+from backend.domain.dayplan import DayPlanService
+from backend.domain.intake import busy_windows
 from backend.domain.rewards import RewardConfig, ShopConflict, ShopService
 from backend.domain.streaks import StreakDataError
 from backend.domain.study import StudyConflict, StudyNotFound, StudyService
 from backend.domain.timer import Clock, TimerConflict, TimerService
-from backend.routes import assistant, bcourses, chain, connections, corrections, extension, forest, google, planning, profile, projects, shop, statistics, streaks, study, tasks, timer, weeks
+from backend.routes import academic, assistant, bcourses, chain, connections, corrections, dayplan, extension, forest, google, inbox, intake, planning, profile, projects, shop, statistics, streaks, study, tasks, timer, weeks
 from backend.storage.db import Database, StorageError
 
 LOCAL_HOSTNAMES = frozenset({"127.0.0.1", "localhost", "[::1]"})
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+# A full page of 100 items is about 13 MB when every character is JSON-escaped.
+MAX_SOURCE_BYTES = 16 * 1024 * 1024
+PRIVATE_PATHS = {"/api/study/": "Study", "/api/inbox/": "Inbox", "/api/intake/": "Source", "/api/academic/": "Course", "/api/dayplan/": "Plan"}
 
 NOT_BUILT_PAGE = """<!doctype html><title>BearPlans</title>
 <p>The BearPlans interface has not been built. Start the app with <code>python3 launch.py</code>,
@@ -60,9 +66,9 @@ def _cross_origin(headers: dict[str, str], host: str) -> bool:
     return cross_site or (origin is not None and origin.lower() != f"http://{host.lower()}")
 
 
-def _body_too_large(headers: dict[str, str]) -> bool:
+def _body_too_large(headers: dict[str, str], limit: int = MAX_REQUEST_BYTES) -> bool:
     raw = headers.get("content-length", "")
-    return bool(raw) and raw.isdigit() and int(raw) > MAX_REQUEST_BYTES
+    return bool(raw) and raw.isdigit() and int(raw) > limit
 
 
 class LocalOnlyMiddleware:
@@ -104,16 +110,17 @@ class LocalOnlyMiddleware:
             return
         # A browser GET from a different localhost port may omit Origin. Its
         # Fetch Metadata still says same-site rather than same-origin.
-        if path.startswith("/api/study/") and (
+        kind = next((name for prefix, name in PRIVATE_PATHS.items() if path.startswith(prefix)), None)
+        if kind and (
             _cross_origin(headers, host) or headers.get("sec-fetch-site") == "same-site"
         ):
-            await _reject(scope, receive, send, 403, "cross_origin", "Study data stays in this app.")
+            await _reject(scope, receive, send, 403, "cross_origin", f"{kind} data stays in this app.")
             return
         if scope["method"] not in SAFE_METHODS:
             if _cross_origin(headers, host):
                 await _reject(scope, receive, send, 403, "cross_origin", "Cross-origin changes are not allowed.")
                 return
-            if _sized_path(path) and _body_too_large(headers):
+            if _sized_path(path) and _body_too_large(headers, _body_limit(path)):
                 await _reject(scope, receive, send, 413, "payload_too_large", "That request is too large.")
                 return
         await self.app(scope, receive, send)
@@ -139,7 +146,13 @@ class LocalOnlyMiddleware:
 
 
 def _sized_path(path: str) -> bool:
-    return path in {"/api/profile", "/api/answers"} or path.startswith(("/api/answers/", "/api/study/"))
+    return path in {"/api/profile", "/api/answers"} or path.startswith(("/api/answers/", *PRIVATE_PATHS))
+
+
+def _body_limit(path: str) -> int:
+    is_page = (path.startswith("/api/intake/accounts/") and path.endswith("/pages")) or (
+        path.startswith("/api/academic/courses/") and path.endswith("/sources"))
+    return MAX_SOURCE_BYTES if is_page else MAX_REQUEST_BYTES
 
 
 async def _reject(scope: Scope, receive: Receive, send: Send, status: int, code: str, message: str) -> None:
@@ -194,6 +207,7 @@ def create_app(
     app.state.shop = ShopService(db, config)
     app.state.study = StudyService(db)
     app.state.assistant = AssistantService(db, assistant_provider or OllamaProvider(), countdown)
+    app.state.dayplan = DayPlanService(db, busy_windows, academic_needs)
     app.state.bcourses_client = bcourses_client  # None: the real client, token from the secrets file
     app.state.bcourses_token_checker = None  # None: check a pasted token with one read-only bCourses request
     app.state.google_auth = auth
@@ -208,9 +222,19 @@ def create_app(
         # It must not wake external sync before explicit Apply (or Undo).
         response = await call_next(request)
         path = request.url.path
-        if path.startswith("/api/study/"):
+        if path.startswith(("/api/study/", "/api/intake/", "/api/academic/")):
             response.headers["Cache-Control"] = "no-store"
             return response
+        if path.startswith("/api/inbox/"):
+            response.headers["Cache-Control"] = "no-store"
+            # Only a decision can add a task; the other Inbox saves never affect Google.
+            if not _request_path(request.scope).endswith("/decide"):
+                return response
+        if path.startswith("/api/dayplan/"):
+            response.headers["Cache-Control"] = "no-store"
+            # Apply and Reverse move planned dates; previews, preferences and blocks stay local.
+            if _request_path(request.scope) not in {"/api/dayplan/apply", "/api/dayplan/reverse"}:
+                return response
         if (request.method not in SAFE_METHODS and response.status_code < 400
                 and path.startswith("/api/") and not path.startswith("/api/google")
                 and not path.startswith("/api/extension") and not path.startswith("/api/answers")
@@ -369,6 +393,10 @@ def create_app(
     app.include_router(streaks.router)
     app.include_router(chain.router)
     app.include_router(study.router)
+    app.include_router(inbox.router)
+    app.include_router(academic.router)
+    app.include_router(dayplan.router)
+    app.include_router(intake.router)
     app.include_router(statistics.router)
     app.include_router(corrections.router)
     app.include_router(assistant.router)

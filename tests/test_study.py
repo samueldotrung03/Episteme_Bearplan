@@ -274,7 +274,7 @@ def test_upgrade_from_27_is_atomic_and_preserves_planning_and_reward_rows(tmp_pa
     assert all_rows(db) == original
 
     upgraded = open_database(db.path)
-    assert current_version(upgraded) == 28
+    assert current_version(upgraded) == len(load_migrations())
     current = all_rows(upgraded)
     for name, rows in original.items():
         if name not in {"schema_migrations", "migration_fingerprints"}:

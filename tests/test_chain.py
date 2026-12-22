@@ -7,6 +7,7 @@ from uuid import uuid4
 import pytest
 
 from backend.domain.chain import FOCUS_GOAL_MICROSECONDS, chain_from_active_days, get_chain
+from backend.domain.streaks import get_streaks
 from tests.test_forest import all_rows
 from tests.test_streaks import HOUR, NOW, iso, saved_interval
 
@@ -86,6 +87,10 @@ def test_view_counts_25_focus_minutes_or_one_review_and_writes_nothing(db):
     saved_review(db, NOW - timedelta(days=2))
     before = all_rows(db)
     view = get_chain(db, now=NOW)
+    # A review or 25 minutes qualifies for Track, never the legacy hour goal.
+    legacy = get_streaks(db, now=NOW)
+    assert legacy.current_streak == 0 and not any(day.qualified for day in legacy.days)
+    assert legacy.days[-1].active_microseconds == 25 * MINUTE
     assert all_rows(db) == before
     by_day = {day.date: day for day in view.days}
     assert [day.date for day in view.days] == [TODAY - timedelta(days=n) for n in reversed(range(7))]

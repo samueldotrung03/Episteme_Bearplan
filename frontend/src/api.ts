@@ -973,3 +973,53 @@ export function revealStudyAnswer(id: string, revision: number): Promise<{card_i
 export function reviewStudyCard(id: string, draft: StudyReviewDraft): Promise<{card: StudyCard; review: StudyReview}> {
   return request(`/api/study/cards/${encodeURIComponent(id)}/reviews`, json("POST", draft));
 }
+
+// Inbox: captured items and one explicit decision at a time. Item text is never put in a URL.
+export const INBOX_TEXT_MAX_LENGTH = 2000;
+export const INBOX_MIN_PARTS = 2;
+export const INBOX_MAX_PARTS = 20;
+export type InboxStatus = "open" | "deferred" | "parked" | "dismissed" | "linked" | "split" | "opportunity";
+export interface InboxItem {
+  id: string; parent_id: string | null; original: string; text: string; status: InboxStatus;
+  until: string | null; task_id: string | null;
+  evidence_id: string | null; evidence_revision: number | null;
+  source_status: "current" | "changed" | "stale" | "unavailable" | null; source_revision: number | null;
+  /** Read-only here: this screen does not create or edit opportunities. */
+  opportunity: { name: string; stage: string } | null;
+  next_action: string | null; revision: number; created_at: string; updated_at: string;
+}
+export interface InboxItemDraft { operation_id: string; text: string }
+export type InboxAction =
+  | { action: "edit"; text: string }
+  | { action: "split"; parts: string[] }
+  | { action: "defer"; until: string }
+  | { action: "create"; title: string; deadline?: string; estimate_minutes?: number; project_id?: string; planned_date?: string }
+  | { action: "link"; task_id: string; task_revision: number }
+  | { action: "refresh"; evidence_revision: number }
+  | { action: "park" | "dismiss" | "reopen" };
+export type InboxDecision = InboxAction & { operation_id: string; expected_revision: number };
+export interface InboxDecisionResult { item: InboxItem; parts: InboxItem[]; task: Task | null; placement: Placement | null }
+
+const isInboxItem = (value: unknown): value is InboxItem => {
+  const item = value as Partial<InboxItem> | null;
+  return !!item && typeof item === "object" && typeof item.id === "string" && typeof item.text === "string"
+    && typeof item.status === "string" && typeof item.revision === "number";
+};
+export async function listInboxItems(signal?: AbortSignal): Promise<InboxItem[]> {
+  const body = await request<{ items?: unknown } | null>("/api/inbox/items", { signal, cache: "no-store" });
+  if (!Array.isArray(body?.items) || !body.items.every(isInboxItem)) throw new ApiError("The Inbox could not be read.");
+  return body.items;
+}
+/** An unreadable success is uncertain: the service may already have saved it. */
+export async function createInboxItem(draft: InboxItemDraft): Promise<InboxItem> {
+  const item = await request<unknown>("/api/inbox/items", json("POST", draft));
+  if (!isInboxItem(item)) throw new ApiError("Could not confirm the saved item.");
+  return item;
+}
+export async function decideInboxItem(id: string, decision: InboxDecision): Promise<InboxDecisionResult> {
+  const result = await request<InboxDecisionResult | null>(`/api/inbox/items/${encodeURIComponent(id)}/decide`, json("POST", decision));
+  if (!isInboxItem(result?.item) || !Array.isArray(result.parts) || !result.parts.every(isInboxItem)) {
+    throw new ApiError("Could not confirm the saved decision.");
+  }
+  return result;
+}
