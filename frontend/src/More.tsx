@@ -1,4 +1,5 @@
 const MORE_LINKS = [
+  { href: "#inbox", label: "Inbox", icon: "icon-inbox" },
   { href: "#study", label: "Study", icon: "icon-study" },
   { href: "#stats", label: "Stats", icon: "icon-stats" },
   { href: "#assistant", label: "Assistant", icon: "icon-assistant" },
