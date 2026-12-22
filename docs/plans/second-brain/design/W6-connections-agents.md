@@ -1,5 +1,7 @@
 # W6: Connections and outside agents
 
+> **December 21 revision.** The [milestone crosswalk](../README.md) and [master plan](../../../../BearPlans_Build_Plan.md) govern delivery. Treat earlier scope, dates and external Tasks-page instructions below as historical. W1 owns internal task review. Use the [W6 assignment card](../../executive-assistant/teams/W6.md).
+
 Workstream W6, 2026-12-18, revised after review round 1. Design only: no code changed, nothing installed, no account opened. Names follow `system/01-contracts.md` (the "contracts file"), which wins. W6 builds on the **connections plan** (Phase C, C.0 to C.7, suites S9 to S15) and the **AI/CLI plan** (Phase 4 "Outside agents"); their decisions stay.
 
 **Glossary** (MCP, allowlist, dedupe key, digest, prompt injection, quarantined extraction: contracts file, section 8)

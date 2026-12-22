@@ -1,5 +1,7 @@
 # W3 Study layer: design for the BearPlans AI system
 
+> **December 21 revision.** The [milestone crosswalk](../README.md) and [master plan](../../../../BearPlans_Build_Plan.md) govern delivery. Treat earlier scope, dates and external Tasks-page instructions below as historical. W1 owns internal task review. Use the [W3 assignment card](../../executive-assistant/teams/W3.md).
+
 2026-12-18, round 2. Design only; no code changed. Names follow `01-contracts.md`. [earlier: findings/03 §x] = `findings/03-study.md`; [earlier: scores/03] = the evaluator verdict `scores/03-study.md`.
 
 ---

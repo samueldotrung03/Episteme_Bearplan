@@ -4,7 +4,7 @@ Updated December 22, 2026. Read [AGENTS.md](../AGENTS.md) before resuming.
 Finished work and evidence are in [COMPLETED.md](COMPLETED.md); this file is the
 single current handoff.
 
-## macOS 27 Figma design (Dec 22, Claude, every main screen drawn; app build plan awaiting approval)
+## macOS 27 Figma design (Dec 22, Claude, every main screen drawn; app build approved and started)
 
 The user asked to set the Figma design up on Apple's official macOS 27 kit and
 chose **"Apple kit, Atelier look"**: Apple's components with the Atelier colours
@@ -124,9 +124,21 @@ and type. Figma only; no app code changed.
   12 tasks (0 to 11), restyle only. Checked on Dec 22 before planning: frontend typecheck passed; unit
   tests 479 passed, 1 skipped. Build, backend and browser tests were not run (no Python
   packages in this container).
-- Next: the user reviews the plan and its four decisions. Seven owner checks are waiting
-  (G-14, G-16, G-18, G-04, G-05, G-06 and G-20), so the build needs the user's own
-  go-ahead after hearing that count.
+- **Approved Dec 22.** After being told that seven owner checks are waiting (G-14, G-16,
+  G-18, G-04, G-05, G-06 and G-20), the user said **"Approve and start"**. This covers
+  this plan only, with its four defaults; the seven checks stay open. The build runs in
+  one session with one independent review at the end.
+- In progress: Task 0 (merge main, baseline checks).
+
+## December 21 · Executive assistant planning handoff
+
+**Planning complete. R0–R7 implementation has not started under this plan.** The user wants one home for todos, calendar-aware editable schedules, academic and email intake, internship and research support, and no passive usage measurement. The [master plan](../BearPlans_Build_Plan.md) supersedes the separate Tasks-page rule and old study-first sequence. See the [28 packages](../BearPlans_Dated_Roadmap.md), [six-stream crosswalk](plans/second-brain/README.md), [orchestrator rules](plans/executive-assistant/ORCHESTRATOR.md) and [documentation review](reviews/2026-12-21-executive-assistant-plan.md).
+
+Reconcile the older intake below with main at `c18dfb7` or its successor. The [Track chain review](reviews/2026-12-21-daily-streak-chain.md) documents a distinct metric. S1, CLI and synthetic source proof are inputs to verify. Previous branch checks do not establish combined readiness. [Gates](GATES.md) has empty trial and alpha blocking tables at this inspection. December 18 deferrals remain unverified and scoped to their original build. No gate or live permission changed.
+
+**Next on implementation authorization** — Recheck worktrees, active slices and gate count, announce the count and pin R0a on disposable data. Keep the single main writer and two engineering lanes. Record future claims here only. Continue repair through combined review within the authorized scope.
+
+## Earlier handoff and evidence
 
 ## Manual Study S1 authorization (Dec 18, review only)
 

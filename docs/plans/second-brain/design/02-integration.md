@@ -1,5 +1,7 @@
 # 02 Integration: how the six workstreams become one BearPlans system (2026-12-18, round 2)
 
+> **December 21 revision.** The [milestone crosswalk](../README.md) and [master plan](../../../../BearPlans_Build_Plan.md) govern delivery. Treat earlier scope, dates and external Tasks-page instructions below as historical. W1 owns internal task review.
+
 Design only. Names follow `01-contracts.md` (with "Round 2 corrections"). Labels: [W1]..[W6], [contracts], [plan] (`local-ai-cli-plan.md`, `connections-plan.md`), [repo: path], [inferred] my judgement.
 
 **Words.** *Focused day*: 4-5 hours of work. *Stage*: milestones that give something usable. *Provider*: a layer's function for Today cards, week facts or a review panel. *Receipt*: saved record of an applied change, for Undo. *Standing target*: focus target with no deadline, never "missed". *Fixture*: made-up test data. *Model lane*: the one queue for local-model calls. *P0-P3*: job priority (chat, he is waiting, background, maintenance). *Evals harness*: W2's runner for test suites. *Tier A/B*: what an outside agent may see; A (default) has no personal data, B is designed but off. Others: contracts section 8.

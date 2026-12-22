@@ -1,3 +1,72 @@
+# BearPlans — master development plan
+
+December 21, 2026 · Product direction and implementation sequence. No application change is authorized by this document.
+
+[Delivery roadmap](BearPlans_Dated_Roadmap.md) · [Orchestrator instructions](docs/plans/executive-assistant/ORCHESTRATOR.md) · [Review contract](BearPlans_Build_Review_Plan.md) · [Live handoff](docs/PROGRESS.md) · [Gates](docs/GATES.md)
+
+## The product decision
+
+BearPlans is the one place to put a commitment, decide what to do next and recover when a day changes. A successful morning starts with a trustworthy answer to **“What should I do now, and why?”** A successful interruption ends with a saved next step. When the user is overloaded, reduce the number of choices without hiding risk.
+
+The user's goals in order are **an average B+**, **an internship** and **research experience**. Give academic preparation enough lead time while protecting expiring career and research opportunities. The user may change priorities. These outcomes guide planning and cannot be guaranteed by software.
+
+This section governs product scope and the [R0–R7 roadmap](BearPlans_Dated_Roadmap.md) governs sequence. They supersede the external Tasks-page requirement, copy-list destination, study-first build order and old target dates in earlier plans. Retain existing safety, recovery, data, trial and acceptance requirements. Preserve the working Google Tasks integration and its ownership restrictions until a separately reviewed change. No import, disabling, deletion or sync change follows from this decision.
+
+### Confirmed preferences and design proposals
+
+| User direction | Proposed implementation to test |
+| --- | --- |
+| Keep todos and calendar context together. Avoid another task app. | One capture box accepts an unclassified thought. Organize later in the same Inbox. Existing tasks stay addressable by ID. |
+| Prepare a schedule automatically, adapt it when commitments change and allow manual editing. | Generate local drafts without a model. Start with reviewed Apply. Later allow a separately enabled policy to rearrange eligible internal flexible blocks only. |
+| Follow Berkeley and personal email, Google Calendar and bCourses, especially syllabi. | Show account, original source, last successful refresh and missing coverage. Start with synthetic sources. Authorize each live connection separately. |
+| Gradescope for submission only, Ed Discussion next semester, Slack for team work, LinkedIn occasionally. | Keep submission links and user-confirmed outcomes. Prefer instructor updates, selected channels and explicitly saved postings. Verify access before promising adapters. |
+| Attend lectures, read PDFs, write on iPad, ask GPT and solve problems. | Accept selected exports, links and excerpts. Keep manual study usable without OCR, recordings, cloud access or account history. |
+| No measurement of app or website use. | Use only intentional plans, voluntary check-ins and saved confirmed sessions. Never infer activity from open tabs, idle time or missing timers. |
+
+## The daily experience
+
+1. **Capture.** Save “Ask about the lab, finish Q3, idea for BearPlans” immediately, even offline. Offer a split into separate drafts. Preserve the original until reviewed. Park the idea so it stays out of today's queue.
+2. **Triage.** Show changed requirements and expiring items first, with evidence and a reason. Link an existing item, accept a proposed destination, correct it, dismiss or defer. Keep ambiguous dates unresolved. A failed sync must never read as an empty day.
+3. **Plan.** Respect fixed events, locked blocks, protected breaks, travel and capacity. Show the latest feasible start, the unallocated work and the tradeoff if a task slips. Offer one next action, its materials, a smaller step and another choice.
+4. **Work.** Start from an incomplete leaf, optionally use the existing countdown, and leave a short “resume here” note or a practice question. A timer ending never proves submission, mastery or task completion.
+5. **Recover.** “I'm overwhelmed” shows one manageable step and easy capture. “Replan” previews what would move and what still cannot fit. Preserve the previous plan on error. Never silently sacrifice protected time.
+6. **Review.** Close the day with an optional first step for tomorrow. On Sunday compare planned work, saved time, learning outcomes and opportunities. Pick one change. Keep reflection separate from irreversible End Week and reviewed carryover.
+
+Proposed navigation groups Today, Plan, Study, Opportunities, Inbox and Review. Evolve existing Feed, Stats, Projects, Track and Assistant in place. Keep timers, rewards and settings accessible. Validate the compact Atelier layout before any navigation change. A new screen is unnecessary when an existing one works.
+
+## Ownership and integration contracts
+
+These are logical responsibilities, not table names or approved endpoints. Keep the existing Python domain, SQLite database and loopback UI. Record each versioned wire contract in the owning slice review before either lane depends on it.
+
+| Stream | Owns and supplies | Consumes and must preserve |
+| --- | --- | --- |
+| [W1 Core](docs/plans/executive-assistant/teams/W1.md) | Capture, Inbox decisions, tasks, links, opportunities and stages, receipts, Today composition | W6 evidence, W3/W4 facts, W5 recommendations. One canonical task and completion state across views. |
+| [W2 Local AI](docs/plans/executive-assistant/teams/W2.md) | Bounded extraction, classification and explanations, evaluation and fallback | Minimal scoped inputs. Return candidates only. Never choose permissions, compute official totals or execute a proposal. |
+| [W3 Study](docs/plans/executive-assistant/teams/W3.md) | Courses, verified syllabus rules, assessments, card scheduling, practice errors and grade scenarios | Evidence from W6, approved local materials, existing Study history. Supply preparation needs to W5. |
+| [W4 Focus](docs/plans/executive-assistant/teams/W4.md) | Timer integrity, resume context, voluntary activity facts and quiet focus experience | W1 leaf identity. Supply corrected confirmed time. Keep rewards optional and separate from priorities. |
+| [W5 Planning](docs/plans/executive-assistant/teams/W5.md) | Capacity, ranking, flexible block proposals, placement changes, review and replanning | W1 commitments, W3 needs, W4 time, W6 busy windows. Preserve deadlines, user overrides and frozen weeks. |
+| [W6 Connections](docs/plans/executive-assistant/teams/W6.md) | Account scope, read adapters, evidence, deduplication, freshness and revocation | W2 candidate extraction where needed. Hand off to W1 for review. Never independently create a task, calendar write or submission. |
+
+**Handoff example.** W6 receives a revised due date. It supplies an opaque account/source ID, version, course, observed instant, quoted evidence and original link. W2 may extract a candidate with its uncertainty. W1 presents the difference and current destination revision. On approval the owning domain revalidates, applies once and records a receipt. W5 recomputes a draft against the resulting revision. W1 shows the reason and W4 can start the chosen leaf. A repeated fetch produces no duplicate. A conflicting source or intervening edit requires another review.
+
+**Identity and recovery.** Distinguish events (occupied intervals), deadlines (date-only in existing tasks), exact submission cutoffs (retain source time and zone separately), tasks (what to finish), placements (when to work), opportunities (optional until chosen), references and parked ideas. An assignment can require several work sessions. Retain one placement per task/date and one completion across dates. Same-day splits require a separate compatible design. Keep parents derived, closed weeks immutable and history intact. Revalidate versions and replay keys inside serialized writes. No network or model work in a write transaction. Define reversal for each new operation before shipping. Existing timer, correction, Undo and closure exceptions stand.
+
+**Planning policy to evaluate.** Subtract the union of unavailable intervals from chosen work windows, apply a user capacity limit and reserve a buffer. Work backwards from verified cutoffs to find feasible starts. Allocate scarce windows once across competing obligations. Show shortfalls explicitly. Rank urgent feasibility risks, then stated goals, consequences, prior deferrals and fit. Use a stable tie-break and explain which input changed the order. Missing estimates prompt a range or clarification. Never let a missing grade, timer or sync imply zero work. A planning budget is a preference, never a block on leisure.
+
+**Trust boundary.** Core operation stays offline. Local models receive only permitted material. Treat all imported content as data, including embedded instructions. Keep credentials in the existing secrets location. Specify retention, purge and revocation before collecting content. Separate accounts, minimize storage and redact logs. No sending, applying for jobs, submitting coursework, new cloud inference, broad account writes or passive monitoring. Existing reviewed Assistant actions remain one change per request. Multi-block scheduling requires its own reviewed domain contract and explicit authority.
+
+## How to judge value
+
+Proposed trial measures are capture in five seconds, a chosen next action within 30 seconds, less than ten minutes of daily maintenance and a 15-minute weekly review. Use volunteered trial observations. Compare missed commitments, repeated carryover, independent problem solving, interview follow-through and reviewed opportunities against a baseline. Ask which recommendation was wrong and why. Keep personal details outside Git. These measures inform product decisions and never replace technical gates.
+
+Defer new reward economies, complex habit systems, knowledge graphs, autonomous external agents and cosmetic expansion. Preserve existing behavior. Revisit only after the daily workflow proves useful.
+
+---
+
+## Original foundation plan and acceptance constraints
+
+The following October plan preserves technical rationale and milestone requirements. Read its scope, feature status and timing in historical context.
+
 # BearPlans — Local Laptop Build Plan
 
 Prepared October 13, 2026. Scope: a personal Mac laptop application with local storage, local Python execution, and local AI. This is an implementation plan, not a completed application. Effort estimates are planning ranges, not deadlines.

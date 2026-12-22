@@ -15,7 +15,9 @@ Paths below are from the repository root.
 | What are the rules for every agent? | [AGENTS.md](../AGENTS.md); additions in [frontend/AGENTS.md](../frontend/AGENTS.md), [backend/AGENTS.md](../backend/AGENTS.md) and [tests/AGENTS.md](../tests/AGENTS.md) |
 | Who edits what when two agents work at once? | "Parallel work" in [AGENTS.md](../AGENTS.md) |
 | How does Claude resume or hand off? | [CLAUDE.md](../CLAUDE.md) |
-| What is the plan and when is each part due? | [BearPlans_Dated_Roadmap.md](../BearPlans_Dated_Roadmap.md) (dates are targets) |
+| What should BearPlans become? | [Master plan and W1–W6 ownership](../BearPlans_Build_Plan.md) |
+| What comes first and how do we prove it works? | [R0–R7 delivery roadmap](../BearPlans_Dated_Roadmap.md) |
+| How do agents divide and integrate work? | [Orchestrator runbook and scoped team briefs](plans/executive-assistant/ORCHESTRATOR.md) |
 | What is the full product and build design? | [BearPlans_Build_Plan.md](../BearPlans_Build_Plan.md) |
 | What must each build pass to be reviewed? | [BearPlans_Build_Review_Plan.md](../BearPlans_Build_Review_Plan.md) |
 | How do I install, launch and use the app? | [README.md](../README.md) |

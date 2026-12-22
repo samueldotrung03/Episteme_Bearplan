@@ -1,5 +1,7 @@
 # BearPlans: local AI and a command line as your assistant
 
+> **December 21 revision.** The [milestone crosswalk](../README.md) and [master plan](../../../../BearPlans_Build_Plan.md) govern delivery. Treat earlier scope, dates and external Tasks-page instructions below as historical. W1 owns internal task review.
+
 A detailed, trackable plan. Written 2026-12-18 for Samuel. Research and planning only: no code was changed.
 
 **How to read this plan.** Sections 1 to 4 explain what exists and what I recommend. Section 5 is the work, split into phases and milestones with checkboxes. Section 12 repeats every milestone as one short checklist you can tick off. Labels used:

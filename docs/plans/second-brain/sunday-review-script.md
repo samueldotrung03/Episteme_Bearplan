@@ -1,6 +1,6 @@
 # Sunday review script (no build needed)
 
-A 5-step weekly review that uses only what BearPlans already has: Stats, Plan → Week → End Week, and the separate Tasks page. Run it on Sunday at 6 PM, starting **December 27, 2026**, and again on **January 3, 2027**. It takes about 15 minutes. The two runs give the first baseline for the guided review planned in [design/W5-planning-review.md](design/W5-planning-review.md) (milestone W5-M0).
+A 5-step weekly review that uses only what BearPlans already has: Stats, Plan → Week → End Week, and BearPlans task capture. Run it on Sunday at 6 PM, starting **December 27, 2026**, and again on **January 3, 2027**. It takes about 15 minutes. The two runs give the first baseline for the guided review planned in [design/W5-planning-review.md](design/W5-planning-review.md) (milestone W5-M0).
 
 ## The 5 steps
 
@@ -10,7 +10,7 @@ A 5-step weekly review that uses only what BearPlans already has: Stats, Plan �
 4. **Answer two questions** (one or two sentences each, in the note below):
    - Which plan held up this week, and which didn't?
    - What is one thing to protect next week?
-5. **Check the Tasks page.** Todos live on the Tasks page, not in BearPlans. Copy any real todo that came out of the review (for example an unfinished item you did not carry) to the Tasks page.
+5. **Check commitments in BearPlans.** Find unfinished tasks in Projects, including those you chose not to carry. Schedule an existing leaf if appropriate. Capture only genuinely new commitments. Never duplicate a task to keep it visible.
 
 ## Baseline note
 
@@ -26,5 +26,5 @@ W5-M0 is done when both rows have all four numbers (focus hours, planned, done, 
 ## What this script does not do yet
 
 - No estimate-versus-actual check: Stats does not show planned minutes against saved minutes yet (W5-M1 adds `placement_minutes`).
-- No reminder at 6 PM inside BearPlans: use a calendar or Tasks-page reminder.
+- No reminder at 6 PM inside BearPlans: use a calendar reminder.
 - No streak step: the daily streak (25 minutes of focus or one Study review, two free passes a week) runs by itself and needs nothing on Sunday.

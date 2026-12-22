@@ -1,5 +1,7 @@
 # W4 Motivation layer: habits, focus sessions and rewards
 
+> **December 21 revision.** The [milestone crosswalk](../README.md) and [master plan](../../../../BearPlans_Build_Plan.md) govern delivery. Treat earlier scope, dates and external Tasks-page instructions below as historical. W1 owns internal task review. Use the [W4 assignment card](../../executive-assistant/teams/W4.md).
+
 BearPlans AI system design, workstream W4, 2026-12-18, round 2 (matches 01-contracts.md). Design only; no code was changed.
 
 ## 1. Summary

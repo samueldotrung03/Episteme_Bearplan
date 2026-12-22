@@ -1,5 +1,7 @@
 # W1 Core spine and surfaces (BearPlans AI system design)
 
+> **December 21 revision.** The [milestone crosswalk](../README.md) and [master plan](../../../../BearPlans_Build_Plan.md) govern delivery. Treat earlier scope, dates and external Tasks-page instructions below as historical. W1 owns internal task review. Use the [W1 assignment card](../../executive-assistant/teams/W1.md).
+
 Written 2026-12-18, revised after review round 1. Design only: no code changed. All names follow `01-contracts.md`.
 
 **Glossary.** *Actor*: who makes a call (section 3.3). *Tool*: one named action with a fixed input shape. *Proposal*: a change saved only when you press Apply; *receipt*: the record of an applied change, used for Undo. *Revision*: a number that goes up on every edit, so a stale change can be refused. *Tier*: how much an outside agent may see (A default, B off; set by W6). *Envelope*: the shared outer form of every inbox item; *payload*: its full content, kept in the producer's table. *Provider*: code that makes Today cards, week facts or inbox items. *Same-origin*: the request comes from the BearPlans page itself. *snake_case*: lower-case names joined by `_`. *Fixture*: saved test data. *PKM*: personal knowledge management (notes and capture). Registry, gateway, dry run, dedupe key, schema, migration, gate row, trigger, read model, allowlist, p95, digest, E-7, FSRS and ABAB are explained in `01-contracts.md` section 8.
