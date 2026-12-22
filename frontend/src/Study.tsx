@@ -264,7 +264,7 @@ export function Study({ visible }: { visible: boolean }) {
     </div>}
     {loadError && <div role="alert" className="study-error"><p>{loadError}</p><button disabled={locked} onClick={() => void refresh(mode)}>Retry loading {mode === "review" ? "due cards" : "cards"}</button></div>}
     {mode === "review" ? <div className="study-review" aria-busy={loading || busy}>
-      {loading ? <p role="status">Loading due cards…</p> : current ? <article className="panel study-recall" aria-label="Current study card">
+      {loading ? <section className="panel"><p role="status" className="muted">Loading due cards…</p></section> : current ? <article className="panel study-recall" aria-label="Current study card">
         <h3 ref={promptRef} tabIndex={-1} className="study-card-text">{current.front}</h3>
         {!revealed ? <TintedButton disabled={locked || staleReview} onClick={() => void reveal()}>{busy ? "Revealing…" : "Reveal answer"}</TintedButton> : <>
           <div className="study-answer"><h4 ref={answerRef} tabIndex={-1}>Answer</h4><p className="study-card-text">{answer.back}</p></div>

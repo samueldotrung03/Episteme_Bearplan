@@ -8,7 +8,7 @@
 .study-caption { color: var(--muted); }
 .study-status:empty { margin: 0; }
 .study-status { margin-block: .75rem; }
-.study-error { padding: 1rem; border: 1px solid var(--border); border-inline-start: 3px solid var(--accent); border-radius: var(--radius-sm); background: var(--surface); margin-block: 1rem; overflow-wrap: anywhere; }
+.study-error { padding: 1rem; border: 1px solid color-mix(in srgb, var(--error) 35%, var(--color-line)); border-radius: 16px; background: linear-gradient(color-mix(in srgb, var(--error) 8%, transparent), color-mix(in srgb, var(--error) 8%, transparent)); margin-block: 0 12px; overflow-wrap: anywhere; }
 .study-error p { margin-block: 0 .75rem; }
 .study-review { max-width: 48rem; margin: 0 auto; }
 .study-screen .study-note { margin: 12px 0 0; text-align: center; }

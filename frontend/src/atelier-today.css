@@ -197,3 +197,6 @@
 
 /* The prototype's Start button is 97 px wide: its play icon is the kit's 16 px, not the 20 px .icon default. */
 .today-row .row-start .icon { width: 16px; height: 16px; }
+
+/* An empty Today is one line in its panel, like Events; older rules boxed it again. */
+:root .today-view .panel .today-empty { margin: 0; padding: 0; border: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; text-align: left; }
