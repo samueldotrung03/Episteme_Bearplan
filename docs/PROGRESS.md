@@ -4,7 +4,7 @@ Updated December 22, 2026. Read [AGENTS.md](../AGENTS.md) before resuming.
 Finished work and evidence are in [COMPLETED.md](COMPLETED.md); this file is the
 single current handoff.
 
-## macOS 27 Figma design (Dec 22, Claude, Today, Week, Track and Projects samples, Projects awaiting review)
+## macOS 27 Figma design (Dec 22, Claude, Today, Week, Track, Projects and Study samples, Study awaiting review)
 
 The user asked to set the Figma design up on Apple's official macOS 27 kit and
 chose **"Apple kit, Atelier look"**: Apple's components with the Atelier colours
@@ -70,7 +70,19 @@ and type. Figma only; no app code changed.
   "done"; notes show only in the editor; a parent task's progress bar sits at the
   right of its row. Not drawn: the Done list, adding or renaming a project, New task,
   subtask editing and removal, bCourses badges, empty, loading and error states.
-- Next: the user reviews Projects; other screens wait for approval.
+- The user then asked to "Design Study next". Study is drawn at 1280 by 832 as Review
+  with the answer revealed (light `241:1228`, dark `241:1505`) and Cards (light
+  `241:1342`, dark `241:1619`). New parts: rating `240:1227`, text area `240:1242`,
+  search field `240:1257`, study card row `240:1278`. Checked by screenshot in both
+  modes; no text overflows its box. This is design only and does not close G-20.
+- Study differences from the app to settle before a build: Edit and Archive appear on
+  hover; due counts sit under the title; the tagline is an italic note under the review
+  card; the "saved in this app, no AI" line, "Recall before you reveal", Refresh
+  buttons, character limits and the unconfirmed-save note are left out; the rating
+  caption is shorter; due cards read "Due now" and review dates drop the time. Not
+  drawn: the question before Reveal answer, all caught up, editing a card, archived
+  cards, save errors and retry, loading and empty states.
+- Next: the user reviews Study; other screens wait for approval.
 
 ## Manual Study S1 authorization (Dec 18, review only)
 
