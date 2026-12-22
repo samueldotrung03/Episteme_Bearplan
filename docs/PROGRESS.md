@@ -129,7 +129,7 @@ and type. Figma only; no app code changed.
   this plan only, with its four defaults; the seven checks stay open. The build runs in
   one session. The user later asked for more agents in parallel, so four independent reviewers, one
   per part of the app, replaced the single review at the end.
-- Done: Tasks 0 to 10 (baseline, row menu, Today, Week, Track, Projects, Feed, Study, Stats and Forest, Assistant, the Mac window). Next: Task 11, final review.
+- **Built: all 12 tasks**, reviewed and fixed ([review](reviews/2026-12-22-mac-design-into-app.md), [final checks](COMPLETED.md)). Waiting on the user: the nine "Mac design" rows under G-12 in [Gates](GATES.md). Not merged; no pull request.
 - Baseline before any app change: on this container the first page load takes 4 to 4.5 s (glass is
   drawn in software), so tests with a 5 s limit fail by timing. **Every browser result in this
   work used 30 s waits**, set outside the repository, so it would not show a page that became slow.

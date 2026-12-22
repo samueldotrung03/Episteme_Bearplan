@@ -1,5 +1,24 @@
 # BearPlans — completed work log
 
+## 2026-12-22 — Mac design in the app: review, fixes and final checks
+
+Task 11 of [the plan](plans/2026-12-22-mac-design-into-app.md); the plan's build is finished. Four
+independent reviewers found nothing critical; [findings and fixes](reviews/2026-12-22-mac-design-into-app.md).
+Commits: `4bf1258` (200% text, controls behind pinned bars), `4694b71` (empty and error boxes),
+`3a32a68` (review fixes). Final checks on `3a32a68`:
+
+- Backend and browser suite: 1466 passed, 2 skipped, 0 failed, with 30 s waits in four groups at once.
+  One skip was `test_calendars_events_start_time_and_ticks_from_google`, which does not run after
+  11 pm in California. It covers calendar events on Plan; its rerun is recorded below.
+- Frontend 531 passed, 1 skipped; typecheck and build clean. Desktop 14 passed. Extension 17 unit
+  tests and 9 browser checks passed, the latter with this machine's own Chromium.
+- These are the steps of `tools/check.py`, run separately; the script itself was not run.
+- Screens looked at by the builder at 390, 640 and 1280 px, light and dark, at 200% text, before the
+  review fixes. Screenshots in the evidence folder also predate those fixes.
+
+**Not checked:** a real Mac window, the Assistant with a real model, a real phone. Browser tests with
+30 s waits would not show a page that became slow.
+
 ## 2026-12-22 — Mac design in the app: Mac window
 
 Task 10 of [the plan](plans/2026-12-22-mac-design-into-app.md). On macOS the desktop app opens with the
