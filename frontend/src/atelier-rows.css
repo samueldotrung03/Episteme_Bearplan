@@ -1,0 +1,31 @@
+/* Row actions from the Mac design (docs/plans/2026-12-22-mac-design-into-app.md): a "…" menu, and
+   actions that show when the row is pointed at or holds focus. Imported after atelier-today.css. */
+.icon-more { --icon: url("./assets/atelier/more.svg"); --icon-size: 16px; }
+.row-menu {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid light-dark(var(--color-line-strong), rgb(255 255 255 / 0.2));
+  border-radius: 50%;
+  background: light-dark(rgb(255 255 255 / 0.7), rgb(255 255 255 / 0.08));
+  color: var(--color-ink);
+  cursor: pointer;
+}
+.row-menu::after { content: ""; position: absolute; inset: -7px; } /* a 44px target around the 32px circle */
+.row-menu:hover, .row-menu[aria-expanded="true"] { background: var(--color-accent-pale); }
+.row-menu:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.row-menu:disabled { cursor: default; opacity: 0.5; }
+.row-menu .icon { width: 16px; height: 16px; }
+
+/* Transparent, never display: none, so Tab still reaches them. */
+@media (hover: hover) {
+  .has-row-reveal .row-reveal { opacity: 0; transition: opacity 120ms ease-out; }
+  .has-row-reveal:hover .row-reveal,
+  .has-row-reveal:focus-within .row-reveal,
+  .has-row-reveal:has([aria-expanded="true"]) .row-reveal { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) { .has-row-reveal .row-reveal { transition: none; } }

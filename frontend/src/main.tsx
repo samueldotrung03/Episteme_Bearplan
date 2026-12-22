@@ -12,6 +12,7 @@ import "./glass.css";
 import "./atelier-frame.css";
 // Screens ported from the prototype load after the frame, so they win over the old screen CSS (deleted in slice 9).
 import "./atelier-today.css";
+import "./atelier-rows.css";
 import "./atelier-focus.css";
 import "./atelier-projects.css";
 import "./atelier-week.css";
