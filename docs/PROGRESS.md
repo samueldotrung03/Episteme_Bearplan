@@ -4,7 +4,7 @@ Updated December 22, 2026. Read [AGENTS.md](../AGENTS.md) before resuming.
 Finished work and evidence are in [COMPLETED.md](COMPLETED.md); this file is the
 single current handoff.
 
-## macOS 27 Figma design (Dec 22, Claude, Today sample awaiting review)
+## macOS 27 Figma design (Dec 22, Claude, Today and Week samples, Week awaiting review)
 
 The user asked to set the Figma design up on Apple's official macOS 27 kit and
 chose **"Apple kit, Atelier look"**: Apple's components with the Atelier colours
@@ -38,7 +38,16 @@ and type. Figma only; no app code changed.
   the current terms.
 - `design-dna.md` lists older dark values (for example canvas `#16140f`); the code
   has `#121214`. The code was followed.
-- Next: the user reviews the Today sample; other screens wait for approval.
+- The user then asked to "Design Week next". Week is drawn in light (`233:302`) and
+  dark (`233:533`), 1280 by 900, with seven days in the app's 1080 px column. New
+  parts: week card `233:258`, day heading `233:273`, disclosure `233:286` and week
+  task menu `233:289`. Checked by screenshot in both modes; no text overflows its box.
+- Differences from the app to settle before a build: the date is the page title (the
+  app shows "Plan" with the date below), card actions appear on hover and in a menu,
+  events read "3 events" instead of "From your calendar (3)", and the completion
+  sentence is reduced to counts and a bar. The time zone line, closed weeks, Due
+  items and drag states are not drawn.
+- Next: the user reviews Week; other screens wait for approval.
 
 ## Manual Study S1 authorization (Dec 18, review only)
 
