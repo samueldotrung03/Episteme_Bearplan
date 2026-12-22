@@ -129,6 +129,7 @@ light and dark, wide (1440) and narrow (640).
 | Atelier accessibility | Dec 18 | In light and dark, turn on Reduce Transparency and check the app bar, More, Track, Forest and task entry. Enlarge text and use the keyboard to reach both ends of navigation. About 10 minutes. | [Scoped review](reviews/2026-12-18-atelier-accessibility.md) |
 | Mac design: Today | Dec 22 | Plan opens on the date as its title, with Today/Week left and Add task right. Point at a task: Start, the "…" menu and the drag handle appear. Right-click a task, use Move later, drag one; repeat by keyboard and at phone width; 5 minutes | [Plan](plans/2026-12-22-mac-design-into-app.md), [screenshots](reviews/evidence/2026-12-22-mac-design/) |
 | Mac design: Week | Dec 22 | Plan → Week: the range is the title with a slim progress bar. Open a task's "…" menu, choose Move or remove…, change its date and time; drag a task to another day; open a day's events; press End Week, then Cancel; 10 minutes | [Plan](plans/2026-12-22-mac-design-into-app.md), [screenshots](reviews/evidence/2026-12-22-mac-design/) |
+| Mac design: Track | Dec 22 | Track with nothing running: timer left, Up next right. Press Start on a row: its name becomes the title; Pause, Resume, Finish early. Open Streak details and Tree shop beside the title; 10 minutes | [Plan](plans/2026-12-22-mac-design-into-app.md), [screenshots](reviews/evidence/2026-12-22-mac-design/) |
 
 ## Found in the same lists but not gates
 

@@ -808,10 +808,6 @@ a:not([class]):not([data-slot]):hover { text-decoration-color: currentColor; }
   overflow-wrap: anywhere;
 }
 
-.refresh-task-choices {
-  align-self: flex-start;
-}
-
 .timer-recovery {
   border-left: 3px solid var(--border);
   padding-left: 1rem;

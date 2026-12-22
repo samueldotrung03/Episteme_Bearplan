@@ -258,9 +258,15 @@ def _screen_track(page, expect, samples, scheme, width) -> None:
     geo = _read(page)
     _shell(page, {"geo": geo})
     rem = geo["rem"]
-    # Prototype Track (Dec 11): a centred card at most 440 px wide; Up next is one list.
+    # Mac design (Dec 22): a card at most 440 px wide, with Up next beside it above 900 px and below it otherwise.
     assert geo["timer"]["width"] <= 440 + 1, geo
-    _near((geo["timer"]["left"] - geo["track"]["left"]), (geo["track"]["right"] - geo["timer"]["right"]), tol=3)
+    chooser = page.locator(".track-choose").bounding_box()
+    if width > 900:
+        _near(geo["timer"]["left"], geo["track"]["left"], tol=3)
+        assert chooser["x"] >= geo["timer"]["right"] + 8, geo
+    else:
+        _near((geo["timer"]["left"] - geo["track"]["left"]), (geo["track"]["right"] - geo["timer"]["right"]), tol=3)
+        assert chooser["x"] < geo["timer"]["right"], geo
     assert geo["upNext"]["display"] != "grid", geo
     assert geo["shopArt"], geo
     # Atelier tree shop (Dec 13): one list row per species with a 56 px picture tile.

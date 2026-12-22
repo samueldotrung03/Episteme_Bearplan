@@ -1,5 +1,17 @@
 # BearPlans — completed work log
 
+## 2026-12-22 — Mac design in the app: Track
+
+Task 4 of [the plan](plans/2026-12-22-mac-design-into-app.md). Choosing puts the timer beside
+"Up next on Today" and the task picker above 900 px, and stacks them below. A session's task is the
+page title (three lines at most). Streak details and Tree shop sit beside the title and open under
+it. "Refresh task choices" is gone: opening Track re-reads the choices once, and a failed load shows
+Retry. The list also stays while a chosen task is ready to start. Timer, recovery and rewards logic
+are unchanged. Files: `Countdown.tsx`, `atelier-focus.css`, `atelier-track.css`, `styles.css`.
+Checks: typecheck and build passed; frontend 486 passed, 1 skipped; the timer, eligibility,
+recovery, streak, shop and hidden-rewards browser tests passed. The wide-layout test still stops at
+the Assistant screen, as it did before this work. G-12 row added.
+
 ## 2026-12-22 — Mac design in the app: Week
 
 Task 3 of [the plan](plans/2026-12-22-mac-design-into-app.md). An open week shows its counts and a

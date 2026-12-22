@@ -238,6 +238,12 @@ export function TrackScreen({ timer, plan, projects, requestedTaskId, requestTok
     if (requestToken > 0) dismissFinished();
   }, [requestedTaskId, requestToken]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (visible) heading.current?.focus({ preventScroll: true }); }, [visible]);
+  // Opening Track re-reads the choices once. A plan that is still loading is already on its way.
+  const refreshTasks = useRef(onRefreshTasks);
+  refreshTasks.current = onRefreshTasks;
+  const planKnown = useRef(false);
+  planKnown.current = Boolean(plan || planError);
+  useEffect(() => { if (visible && planKnown.current) refreshTasks.current?.(); }, [visible]);
   const selectedTask = eligibleTasks.find((task) => task.id === taskId);
   const validDuration = /^\d+$/.test(minutes) && Number(minutes) >= 1 && Number(minutes) <= 180;
   const active = timer.active;
@@ -552,13 +558,20 @@ export function TrackScreen({ timer, plan, projects, requestedTaskId, requestTok
 
   return <section className="track-screen track-page" aria-label="Track">
     <div className="screen-head track-head">
-      <div>
-        <h2 id="track-heading" className="track-heading" ref={heading} tabIndex={-1}>Track</h2>
-        {session || selectedTask ? <p className="track-task">{title}</p> : null}
+      <div className="track-title">
+        <h2 id="track-heading" className="track-heading" ref={heading} tabIndex={-1} title={session ? title : undefined}>{session ? <><span className="visually-hidden">Track: </span>{title}</> : "Track"}</h2>
+        {!session && selectedTask ? <p className="track-task">{title}</p> : null}
         {(session || selectedTask) && context ? <p className="sub">{context}</p> : null}
       </div>
+      <div className="track-more" role="group" aria-label="More on Track">
+        <GlassButton material="tinted" className={GLASS_SURFACE} aria-expanded={panels.streak} aria-controls="track-panel-streak" onClick={() => toggle("streak")}>{rewardsHidden ? "Focus activity" : "Streak details"}</GlassButton>
+        {!rewardsHidden || shop.pending ? <GlassButton material="tinted" className={GLASS_SURFACE} aria-expanded={shopOpen} aria-controls="track-panel-shop" disabled={Boolean(shop.pending)} onClick={() => toggle("shop")}>Tree shop</GlassButton> : null}
+      </div>
     </div>
+    <div id="track-panel-streak" className="track-panel" hidden={!panels.streak}>{panels.streak ? <DailyStreak visible={visible} lastSessionId={lastSession?.id ?? null} /> : null}</div>
+    <div id="track-panel-shop" className="track-panel" hidden={!shopOpen}>{shopOpen ? <TreeShop shop={shop} /> : null}</div>
     {timer.state === null ? <p className="muted track-loading" role="status">Loading timer…</p> : null}
+    <div className={`track-layout${session ? "" : " is-choosing"}`}>
     <div className="track-wrap">
       {active ? <section ref={setCard} className={`track-card is-${view}`} aria-label="Current session" aria-busy={timer.busy}>{cardBody}</section>
         : finished ? <section ref={setCard} className={`track-card is-${view}`} aria-label="Saved session outcome">{cardBody}</section>
@@ -567,10 +580,10 @@ export function TrackScreen({ timer, plan, projects, requestedTaskId, requestTok
     </div>
 
     {!active ? <section className="panel track-choose" aria-label="Choose a task">
-      {view === "no-task" && upNext.length ? <>
+      {!session && upNext.length ? <>
         <h3 className="track-choose-heading">Up next on Today</h3>
         <ul className="list track-next-list">
-          {upNext.map((task) => <li key={task.id} className="row track-next">
+          {upNext.map((task) => <li key={task.id} className="row track-next" aria-current={task.id === taskId || undefined}>
             <button type="button" className="track-next-choose row-main" disabled={timer.busy} onClick={() => pickTask(task.id, true)} onKeyDown={moveInList}>
               <span className="row-title">{task.title}</span>
               <span className="row-meta">{[contextOf(task), task.estimate_minutes ? estimateLabel(task.estimate_minutes) : null].filter(Boolean).join(" · ")}</span>
@@ -588,18 +601,11 @@ export function TrackScreen({ timer, plan, projects, requestedTaskId, requestTok
             const parent = plan?.tasks.find((item) => item.id === task.parent_id);
             return { value: task.id, label: [project?.name, parent?.title, task.title].filter(Boolean).join(" / ") };
           })]} />
-        {onRefreshTasks ? <GlassButton material="tinted" size="lg" className={`refresh-task-choices ${GLASS_SURFACE}`} disabled={timer.busy} onClick={onRefreshTasks}>Refresh task choices</GlassButton> : null}
       </div>
-      {planError ? <p role="alert" className="error">{planError} Refresh task choices to try again.</p> : null}
+      {planError ? <div className="track-plan-error"><p role="alert" className="error">{planError}</p>{onRefreshTasks ? <GlassButton material="tinted" className={GLASS_ACCENT_PALE} disabled={timer.busy} onClick={onRefreshTasks}>Retry</GlassButton> : null}</div> : null}
       {!plan ? <p className="muted">Load the plan to select a task.</p> : eligibleTasks.length === 0 ? <p className="muted">No incomplete tasks to track. Add a task or reopen a completed task in Plan. For a task with subtasks, track an incomplete subtask.</p> : taskId && !selectedTask && !finished ? <p className="error">This task is no longer available for a new session. Choose an incomplete task or reopen it in Plan.</p> : null}
     </section> : null}
-
-    <div className="track-more" role="group" aria-label="More on Track">
-      <button type="button" className="text-link" aria-expanded={panels.streak} aria-controls="track-panel-streak" onClick={() => toggle("streak")}>{rewardsHidden ? "Focus activity" : "Streak details"}</button>
-      {!rewardsHidden || shop.pending ? <button type="button" className="text-link" aria-expanded={shopOpen} aria-controls="track-panel-shop" disabled={Boolean(shop.pending)} onClick={() => toggle("shop")}>Tree shop</button> : null}
     </div>
-    <div id="track-panel-streak" className="track-panel" hidden={!panels.streak}>{panels.streak ? <DailyStreak visible={visible} lastSessionId={lastSession?.id ?? null} /> : null}</div>
-    <div id="track-panel-shop" className="track-panel" hidden={!shopOpen}>{shopOpen ? <TreeShop shop={shop} /> : null}</div>
 
     {toast ? <div className="track-toast" role="status" onFocus={() => setToastHeld(true)} onBlur={() => setToastHeld(false)} onPointerEnter={() => setToastHeld(true)} onPointerLeave={() => setToastHeld(false)}>
       <span>“{toast.title}” marked done</span>

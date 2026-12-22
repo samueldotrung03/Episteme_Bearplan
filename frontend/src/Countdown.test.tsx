@@ -325,13 +325,37 @@ test("direct Track exposes a task-choice load failure and retries without changi
   });
   const user = userEvent.setup();
   render(<App />);
-  expect(await screen.findByRole("alert")).toHaveTextContent("Refresh task choices to try again");
+  expect(await screen.findByRole("alert")).toBeVisible();
   expect(taskPicker()).toBeDisabled();
   fireEvent.change(screen.getByLabelText("Duration (minutes)"), { target: { value: "18" } });
-  await user.click(screen.getByRole("button", { name: "Refresh task choices" }));
+  await user.click(screen.getByRole("button", { name: "Retry" }));
   await waitFor(() => expect(taskPicker()).toBeEnabled());
   expect(screen.getByLabelText("Duration (minutes)")).toHaveValue(18);
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+test("opening Track refreshes the task choices once", async () => {
+  const { calls } = service();
+  window.history.replaceState(null, "", "/#plan");
+  const user = userEvent.setup();
+  render(<App />);
+  await screen.findByRole("navigation", { name: "Plan views" });
+  await waitFor(() => expect(document.querySelector(".plan-headline .sub, .screen-head .sub")).not.toBeNull());
+  const reads = () => calls.filter((call) => call.url.startsWith("/api/planning")).length;
+  const before = reads();
+  await user.click(screen.getByRole("link", { name: "Track" }));
+  await waitFor(() => expect(taskPicker()).toBeEnabled());
+  expect(reads()).toBe(before + 1);
+});
+
+test("a session is titled with its task, whatever its length", async () => {
+  const long = "Read ".repeat(24).trim();
+  service(running({ task_title: long }));
+  window.history.replaceState(null, "", "/#track");
+  render(<App />);
+  await screen.findByRole("region", { name: "Current session" });
+  expect(screen.getByRole("heading", { level: 2, name: (name) => name.replace(/^Track:\s*/, "") === long })).toBe(trackHeading());
+  expect(trackHeading()).toHaveAttribute("title", long);
 });
 
 test("the compact timer remains available while Plan operations are usable", async () => {
