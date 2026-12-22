@@ -480,21 +480,36 @@ def remove_subtask(db: Database, task_id: str) -> Task:
         return _read_task(conn, parent_id)
 
 
+def _has_table(conn: sqlite3.Connection, name: str) -> bool:
+    # planning has the same check, but it imports this module.
+    return conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (name,),
+    ).fetchone() is not None
+
+
 def _delete_unused_task_tx(conn: sqlite3.Connection, task_id: str) -> None:
     """Remove a task nothing depends on, for Undo of an assistant-created task.
 
     General deletion stays deferred. This refuses any task with subtasks, active
-    or closed placements, or countdown history, so no plan, snapshot or recorded
-    work can lose its subject. A removed subtask's parent never regains a stale
+    or closed placements, countdown history, a linked Inbox item or a resume note,
+    so no plan, snapshot or recorded work can lose its subject. A removed subtask's parent never regains a stale
     completion, matching remove_subtask.
     """
     row = _require_task(conn, task_id)
-    dependents = (
+    dependents = [
         ("SELECT 1 FROM tasks WHERE parent_id = ? LIMIT 1", "it now has subtasks"),
         ("SELECT 1 FROM planned_items WHERE task_id = ? LIMIT 1", "it has planned dates"),
         ("SELECT 1 FROM closed_placements WHERE task_id = ? LIMIT 1", "it appears in a closed week"),
         ("SELECT 1 FROM timer_sessions WHERE task_id = ? LIMIT 1", "it has countdown history"),
-    )
+    ]
+    # Databases from before the Inbox do not have these tables.
+    if _has_table(conn, "inbox_items"):
+        dependents.append(("SELECT 1 FROM inbox_items WHERE task_id = ? LIMIT 1", "it is linked to an Inbox item"))
+    if _has_table(conn, "task_resume"):
+        dependents.append((
+            "SELECT 1 FROM task_resume WHERE task_id = ? AND (next_step <> '' OR materials <> '') LIMIT 1",
+            "it has a saved resume note",
+        ))
     for sql, reason in dependents:
         if conn.execute(sql, (task_id,)).fetchone():
             raise InvalidInput("task_id", f"This task can no longer be removed because {reason}. Nothing was changed.")

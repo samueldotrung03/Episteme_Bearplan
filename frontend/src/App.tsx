@@ -11,6 +11,7 @@ import { Statistics } from "./Statistics";
 import { Today, todaySummary } from "./Today";
 import { Assistant } from "./Assistant";
 import { Feed } from "./Feed";
+import { Inbox } from "./Inbox";
 import { feedTargetDay } from "./feedModel";
 import { useGoogleChanges } from "./Google";
 import { readSettingsPane, SettingsScreen } from "./Settings";
@@ -31,14 +32,14 @@ import { More } from "./More";
 import { Study } from "./Study";
 
 const NAV_DESTINATIONS = [
-  { id: "feed", label: "Feed" }, { id: "plan", label: "Plan" }, { id: "track", label: "Track" },
+  { id: "feed", label: "Feed" }, { id: "inbox", label: "Inbox" }, { id: "plan", label: "Plan" }, { id: "track", label: "Track" },
   { id: "projects", label: "Projects" }, { id: "study", label: "Study" }, { id: "stats", label: "Stats" }, { id: "assistant", label: "Assistant" },
   { id: "more", label: "More" },
 ] as const;
 // On a phone the bar holds Feed, Plan, Track, Projects and More; wide screens hide More and show the rest.
 const PHONE_ONLY = "more";
-const WIDE_ONLY = ["study", "stats", "assistant"];
-const MORE_SCREENS = ["more", "study", "stats", "assistant", "settings", "bcourses"];
+const WIDE_ONLY = ["inbox", "study", "stats", "assistant"];
+const MORE_SCREENS = ["more", "inbox", "study", "stats", "assistant", "settings", "bcourses"];
 const PLAN_VIEW_OPTIONS = [{ value: "today", label: "Today" }, { value: "week", label: "Week" }] as const;
 
 const planDateLabel = new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });
@@ -66,6 +67,7 @@ function readScreen() {
   if (readSettingsPane()) return "settings";
   switch (window.location.hash) {
     case "#feed": return "feed";
+    case "#inbox": return "inbox";
     case "#plan": return "plan";
     case "#assistant": return "assistant";
     case "#track": return "track";
@@ -226,6 +228,22 @@ export default function App() {
       setScreen("track");
       if (window.location.hash !== "#track") window.location.hash = "track";
       timer.refresh();
+    });
+  }
+
+  /** The plan knows the day it was read; read it again once this computer has moved to another one. */
+  function checkDay() {
+    const now = new Date();
+    const local = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    if (planning.plan && planning.plan.today !== local && !planning.loading) void planning.refresh();
+  }
+
+  function openTodayFromInbox() {
+    guardProfileLeave(() => {
+      if (window.location.hash !== "#plan") window.location.hash = "plan";
+      setScreen("plan");
+      showBoard("today");
+      requestAnimationFrame(() => document.getElementById("planning-heading")?.focus());
     });
   }
 
@@ -520,6 +538,9 @@ export default function App() {
       {timer.error ? <p role="alert" className="error timer-error">{timer.error}{" "}<button type="button" className="link" onClick={timer.refresh}>Refresh timer</button></p> : null}
       <LiveSlot timer={timer} action={assistantAction} pending={pendingActions} hidden={screen === "track"} onOpen={() => openTrack()} />
       {screen === "feed" ? <Feed visible plan={planning.plan} projects={projects ?? []} loading={planning.loading} error={planning.error} onRetry={() => planning.refresh()} onOpenTask={openTaskFromFeed} /> : null}
+      <Inbox visible={screen === "inbox"} projects={projects ?? []} selectedProjectId={selectedId} today={planning.plan?.today ?? null}
+        tasks={Object.values(tasksByProject).flatMap((project) => project.tasks)} onOpenToday={openTodayFromInbox} onCheckDay={checkDay}
+        onChanged={() => { if (selectedId) void refreshTasks(selectedId); void refreshAllTasks(selectedId); void planning.refresh(); }} />
       <TrackScreen timer={timer} plan={planning.plan} projects={projects ?? []} requestedTaskId={trackingTaskId} requestToken={trackingRequest} visible={screen === "track"} planError={planning.error} onRefreshTasks={() => void planning.refresh()}
         onTaskChanged={() => { void planning.refresh(); if (selectedId) void refreshTasks(selectedId); void refreshAllTasks(selectedId); }}
         onBackToToday={() => { if (window.location.hash !== "#plan") window.location.hash = "plan"; setScreen("plan"); showBoard("today"); }} />

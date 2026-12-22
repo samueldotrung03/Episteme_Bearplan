@@ -9,7 +9,8 @@ import re
 import threading
 import time
 from datetime import UTC, datetime
-from uuid import uuid4
+from unittest.mock import patch
+from uuid import UUID, uuid4
 
 import pytest
 import uvicorn
@@ -39,6 +40,17 @@ def _plant(timer, clock, task, stamp, species, minutes, seconds, early) -> None:
     assert timer.get().active_session is None
 
 
+def _id_with_shape(shape: int) -> UUID:
+    """A random id drawn as shape 0 narrow, 1 balanced or 2 broad (frontend/src/trees/variant.ts)."""
+    while True:
+        value = uuid4()
+        mixed = 0x811C9DC5
+        for char in str(value):
+            mixed = ((mixed ^ ord(char)) * 0x01000193) & 0xFFFFFFFF
+        if mixed % 3 == shape:
+            return value
+
+
 def _seed(path, count: int) -> None:
     db = open_database(path)
     project = create_project(db, "Scene lab")
@@ -48,11 +60,15 @@ def _seed(path, count: int) -> None:
         task = create_task(db, f"Plot {index + 1}", project_id=project.id, estimate_minutes=25)
         # Full countdown is mature. Six minutes of ten is a sapling; two is a seedling.
         seconds = (10 * 60, 6 * 60, 2 * 60)[index % 3]
-        _plant(
-            timer, clock, task,
-            datetime(2026, 10, 1 + index // 24, index % 24, 0, tzinfo=UTC),
-            "pine", 10, seconds, index % 3 != 0,
-        )
+        # Rows run broad, balanced, narrow: a balanced tip then covers the centre of the broad tree behind it.
+        grid = max(2, math.ceil(math.sqrt(count)))
+        shape = (2, 1, 0)[index // grid % 3]
+        with patch("backend.domain.forest.uuid4", lambda shape=shape: _id_with_shape(shape)):
+            _plant(
+                timer, clock, task,
+                datetime(2026, 10, 1 + index // 24, index % 24, 0, tzinfo=UTC),
+                "pine", 10, seconds, index % 3 != 0,
+            )
     create_task(db, "New clearing", project_id=project.id, estimate_minutes=10)
 
 
@@ -88,6 +104,31 @@ def _plots(page):
 def _tree_name(index: int) -> str:
     stage = ("mature", "sapling", "seedling")[index % 3]
     return f"Plot {index + 1}, Pine {stage}"
+
+
+def _click_visible_part(page, name: str) -> None:
+    """Click where the tree can be seen, with a real pointer press.
+
+    Tree shapes follow random ids. A balanced tree's tip can cover the exact centre of
+    the broad tree behind it, so the centre is not always a point a person would press.
+    """
+    tree = page.get_by_role("button", name=name, exact=True)
+    tree.scroll_into_view_if_needed()
+    point = tree.evaluate(
+        """(el) => {
+          const box = el.getBoundingClientRect();
+          const mine = (x, y) => document.elementFromPoint(x, y)?.closest(".tree-art") === el;
+          // The point and its neighbours must all belong to this tree: a target, not a stray pixel.
+          for (let y = box.top + 4; y < box.bottom - 4; y += 2) {
+            for (let x = box.left + 4; x < box.right - 4; x += 2) {
+              if ([[0, 0], [-4, 0], [4, 0], [0, -4], [0, 4]].every(([dx, dy]) => mine(x + dx, y + dy))) return { x, y };
+            }
+          }
+          return null;
+        }"""
+    )
+    assert point is not None, f"{name} has no visible part to press"
+    page.mouse.click(point["x"], point["y"])
 
 
 def _popup_inside(page) -> None:
@@ -316,19 +357,24 @@ def test_a_dense_forest_keeps_every_tree_readable(browser, evidence, tmp_path):
         expect(page.get_by_role("list", name="Saved trees")).to_have_count(0)
         expect(page.locator(".forest-ledger")).to_have_count(0)
         expect(page.get_by_role("region", name="Forest collection")).not_to_contain_text("confirmed active time")
-        page.get_by_role("button", name="Plot 1, Pine mature", exact=True).click()
-        expect(page.get_by_role("dialog")).to_have_count(1)
         for width, scheme in ((640, "dark"), (1440, "light"), (1920, "light")):
             page.set_viewport_size({"width": width, "height": 900})
             page.emulate_media(color_scheme=scheme)
+            _click_visible_part(page, "Plot 1, Pine mature")
+            expect(page.get_by_role("dialog")).to_have_count(1)
             _assert_ground(page, _plots(page), 24)
             _popup_inside(page)
             expect(page.get_by_role("dialog")).to_contain_text("Plot 1")
             expect(page.get_by_role("dialog")).to_contain_text("confirmed active time")
             assert no_horizontal_overflow(page)
+            page.keyboard.press("Escape")
+            expect(page.get_by_role("dialog")).to_have_count(0)
+        _click_visible_part(page, "Plot 1, Pine mature")
+        expect(page.get_by_role("dialog")).to_contain_text("Plot 1")
         expect(page.locator(".forest-scene [role='button']")).to_have_count(24)
         page.set_viewport_size({"width": 1440, "height": 900})
         page.emulate_media(color_scheme="light")
+        _popup_inside(page)
         page.screenshot(path=evidence / "forest-scene-dense-1440.png", full_page=True)
         page.close()
     finally:

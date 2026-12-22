@@ -121,6 +121,10 @@ Checks: typecheck and build passed; frontend 484 passed, 1 skipped; the Today, P
 and row menu browser tests passed with waits lengthened for this container. G-12 row added; the
 user has not looked at it yet.
 
+## 2026-12-21 — Inbox screen and executive assistant services (merged `0488893`)
+
+Inbox screen: capture, one task in Today, edit, split, link, bring back later, park and dismiss, with recovery of unconfirmed saves. Local services for Inbox, reviewed sources, course facts and day planning, with migrations 0029 to 0032 (schema 28 to 32). The Forest browser test now fixes its tree arrangement. Commits `72e269b` (services) and `9b3b5f7` (screen). `python3 tools/check.py` passed on the merged tree: 538 frontend tests (1 skipped), 1,696 backend and browser tests (1 skipped), 9 extension browser tests. Independent review accepted the services and the screen; two small later screen repairs were tested but not reviewed again. No provider, real account or real data was used. R1 is not complete: opportunities, resume notes and next-action suggestions have no screen. Contracts and limits: [infrastructure](reviews/2026-12-21-infrastructure.md), [academic](reviews/2026-12-21-academic.md), [day planning](reviews/2026-12-21-dayplan.md).
+
 ## 2026-12-21 — Personal executive assistant roadmap and orchestration
 
 Updated the [master plan](../BearPlans_Build_Plan.md), [roadmap](../BearPlans_Dated_Roadmap.md), [review contract](../BearPlans_Build_Review_Plan.md), W1–W6 mapping, Sunday workflow and [orchestrator runbook](plans/executive-assistant/ORCHESTRATOR.md) with six scoped team cards. [Documentation review](reviews/2026-12-21-executive-assistant-plan.md) records link, dependency, ownership and whitespace checks on macOS. Documentation only. No application acceptance or gate change.
