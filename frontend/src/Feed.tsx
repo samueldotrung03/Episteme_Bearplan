@@ -3,7 +3,7 @@ import type { Planning, Project, Task } from "./api";
 import { feedTargetDay, needsReview, REVIEW_GROUP_LABEL, todaySummary, todayTaskCount, type ReviewItem } from "./feedModel";
 import { runFeedSync, type FeedSyncResult } from "./feedSync";
 import { GlassActionButton, GlassButton } from "@/components/liquid-glass";
-import { GLASS_ACCENT, GLASS_ACCENT_PALE } from "./glassTheme";
+import { GLASS_ACCENT, GLASS_ACCENT_PALE, GLASS_SURFACE } from "./glassTheme";
 
 const weekdayOn = new Intl.DateTimeFormat(undefined, { weekday: "long", timeZone: "UTC" });
 const fullDayOn = new Intl.DateTimeFormat(undefined, { dateStyle: "full", timeZone: "UTC" });
@@ -36,13 +36,6 @@ function itemMeta(item: ReviewItem, projectName: string | undefined, planned: bo
 function itemLabel(item: ReviewItem, meta: string): string {
   const date = item.group === "earlier_this_week" ? item.plannedDate : item.deadline;
   return `${item.task.title}, ${REVIEW_GROUP_LABEL[item.group]}, ${meta}${date ? `, ${fullDayOn.format(utcDate(date))}` : ""}`;
-}
-
-function resultLine(result: FeedSyncResult) {
-  if (result.status === "not_connected") {
-    return <>{result.label}: {result.message}. <a className="text-link" href={result.settingsHref}>Open Settings</a> to connect.</>;
-  }
-  return <>{result.label}: {result.message}.</>;
 }
 
 const syncedAt = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
@@ -87,12 +80,15 @@ export function Feed({
             <li key={item.task.id}>
               <button
                 type="button"
-                className={`fd-item${item.highlightEarlier ? " is-earlier" : ""}`}
+                className="fd-item"
                 aria-label={itemLabel(item, meta)}
                 onClick={() => openItem(item)}
               >
-                <span className="row-title">{item.task.title}</span>
-                <span className="row-meta">{meta}</span>
+                <span className="fd-item-text">
+                  <span className="row-title">{item.task.title}</span>
+                  <span className="row-meta">{meta}</span>
+                </span>
+                <span className="icon icon-chevron" aria-hidden="true" />
               </button>
             </li>
           );
@@ -119,7 +115,8 @@ export function Feed({
       <div className="screen-head fd-head">
         <div>
           <h2 id="feed-heading" className="fd-title">Feed</h2>
-          {summary ? <p className="sub visually-hidden">{summary}</p> : null}
+          {items.length ? <p className="sub">{items.length} {items.length === 1 ? "task" : "tasks"} to review</p> : null}
+          {summary ? <p className="visually-hidden">{summary}</p> : null}
         </div>
       </div>
       <div className="columns fd-grid">
@@ -130,13 +127,15 @@ export function Feed({
             Sync
           </GlassActionButton>
           <div className="fd-results" role="status" aria-live="polite" aria-label="Sync results">
-            {busy ? <p className="fd-result">Syncing connected services…</p> : null}
+            {busy ? <p>Syncing connected services…</p> : null}
             {results?.map((result) => (
-              <p key={result.service} className={`fd-result${result.status === "error" ? " is-error" : ""}`}>
-                {resultLine(result)}
-              </p>
+              <div key={result.service} className={`fd-result${result.status === "error" ? " is-error" : ""}`}>
+                <p className="fd-service">{result.label}</p>
+                <p>{result.status === "synced" && lastSynced ? `Synced at ${syncedAt.format(lastSynced)}` : result.message}</p>
+                {result.status === "not_connected" ? <GlassButton asChild size="sm" material="tinted" className={GLASS_SURFACE}><a href={result.settingsHref} aria-label={`Open Settings to connect ${result.label}`}>Open Settings</a></GlassButton> : null}
+              </div>
             ))}
-            {!busy && !results ? <p className="note">{lastSynced ? `last synced at ${syncedAt.format(lastSynced)}` : "not synced yet today"}</p> : null}
+            {!busy && !results ? <p className="note">not synced yet today</p> : null}
           </div>
         </section>
         <div className="fd-main">

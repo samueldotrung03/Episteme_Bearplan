@@ -131,6 +131,7 @@ light and dark, wide (1440) and narrow (640).
 | Mac design: Week | Dec 22 | Plan → Week: the range is the title with a slim progress bar. Open a task's "…" menu, choose Move or remove…, change its date and time; drag a task to another day; open a day's events; press End Week, then Cancel; 10 minutes | [Plan](plans/2026-12-22-mac-design-into-app.md), [screenshots](reviews/evidence/2026-12-22-mac-design/) |
 | Mac design: Track | Dec 22 | Track with nothing running: timer left, Up next right. Press Start on a row: its name becomes the title; Pause, Resume, Finish early. Open Streak details and Tree shop beside the title; 10 minutes | [Plan](plans/2026-12-22-mac-design-into-app.md), [screenshots](reviews/evidence/2026-12-22-mac-design/) |
 | Mac design: Projects | Dec 22 | Projects: point at a row to see Start, Edit and the "…" menu; plan a task and add a subtask from the menu; edit a task, close it and see the draft come back; 10 minutes | [Plan](plans/2026-12-22-mac-design-into-app.md), [screenshots](reviews/evidence/2026-12-22-mac-design/) |
+| Mac design: Feed | Dec 22 | Feed: the count under the title matches the rows; open one; press Sync and read each service's own result; 5 minutes | [Plan](plans/2026-12-22-mac-design-into-app.md), [screenshots](reviews/evidence/2026-12-22-mac-design/) |
 
 ## Found in the same lists but not gates
 
