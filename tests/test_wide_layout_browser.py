@@ -167,6 +167,7 @@ def test_wide_layout_uses_the_window_and_keeps_narrow_screens(browser, evidence,
                 _screen_settings(page, expect, samples, scheme, width)
             open_screen(page, "Assistant")
             expect(page.locator(".ask-main")).to_be_visible()
+            expect(page.locator(".ask-banner > span").first).to_be_visible()
             page.set_viewport_size({"width": 640, "height": 900})
             assert_assistant_layout(page)
             page.set_viewport_size({"width": 2560, "height": 1100})
@@ -318,6 +319,8 @@ def _screen_stats(page, expect, samples, scheme, width) -> None:
 
 def _screen_assistant(page, samples, scheme, width) -> None:
     open_screen(page, "Assistant")
+    # The offline message comes with the status reply, a moment after the screen.
+    playwright_sync.expect(page.locator(".ask-banner > span").first).to_be_visible()
     assert_assistant_layout(page)
     geo = _read(page)
     _shell(page, {"geo": geo})

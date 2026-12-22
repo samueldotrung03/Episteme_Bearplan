@@ -1,5 +1,21 @@
 # BearPlans — completed work log
 
+## 2026-12-22 — Main merged into the Mac design branch
+
+`56e72c9` brings in the Inbox screen and the executive assistant services from main at `a7a4af0`. Only
+the two record files conflicted; both sides' entries stay. Inbox needed no change: looked at 1280 px,
+390 px dark, and the Mac layout at 1000 and 700 px, where all eight sections fit the bar.
+
+Checks on `56e72c9`: frontend 590 passed, 1 skipped; typecheck and build clean; desktop 14; extension 17
+and 9. Backend and browser suite: 1707 passed, 2 skipped, 1 failed, with 30 s waits.
+
+- The failure, `test_wide_layout_browser`, was the test: it seeds a task for today in California time and
+  ran across midnight there, when the task rightly leaves Today. It can still fail at that moment.
+- A rerun showed a second fault in the same test: it measured the Assistant's offline message before it
+  arrived. It now waits; 4 of 4 runs passed.
+- `test_calendars_events_start_time_and_ticks_from_google` was skipped (after 11 pm in California), then
+  run after midnight on the merged code: its file passed, 6 of 6. The other skip needs Windows.
+
 ## 2026-12-22 — Mac design in the app: review, fixes and final checks
 
 Task 11 of [the plan](plans/2026-12-22-mac-design-into-app.md); the plan's build is finished. Four
@@ -9,7 +25,7 @@ Commits: `4bf1258` (200% text, controls behind pinned bars), `4694b71` (empty an
 
 - Backend and browser suite: 1466 passed, 2 skipped, 0 failed, with 30 s waits in four groups at once.
   One skip was `test_calendars_events_start_time_and_ticks_from_google`, which does not run after
-  11 pm in California. It covers calendar events on Plan; its rerun is recorded below.
+  11 pm in California. It covers calendar events on Plan; its rerun is recorded in the entry above.
 - Frontend 531 passed, 1 skipped; typecheck and build clean. Desktop 14 passed. Extension 17 unit
   tests and 9 browser checks passed, the latter with this machine's own Chromium.
 - These are the steps of `tools/check.py`, run separately; the script itself was not run.
