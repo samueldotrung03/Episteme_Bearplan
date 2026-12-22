@@ -4,7 +4,7 @@ Updated December 22, 2026. Read [AGENTS.md](../AGENTS.md) before resuming.
 Finished work and evidence are in [COMPLETED.md](COMPLETED.md); this file is the
 single current handoff.
 
-## macOS 27 Figma design (Dec 22, Claude, Today, Week, Track, Projects, Study and Stats samples, Stats awaiting review)
+## macOS 27 Figma design (Dec 22, Claude, Today, Week, Track, Projects, Study, Stats and Feed samples, Feed awaiting review)
 
 The user asked to set the Figma design up on Apple's official macOS 27 kit and
 chose **"Apple kit, Atelier look"**: Apple's components with the Atelier colours
@@ -97,7 +97,16 @@ and type. Figma only; no app code changed.
   the correction lead-in line and both Refresh buttons are left out. Not drawn: other time
   ranges, the calendar, the project menu, a selected tree's details, the correction
   form, hidden rewards, empty, loading and error states.
-- Next: the user reviews Stats; other screens wait for approval.
+- The user then asked to "Design Feed next". Feed is drawn at 1280 by 832 before a sync
+  (light `244:1654`, dark `244:1939`) and after one (light `244:1785`, dark
+  `244:2070`), the second with an unfinished task from earlier in the week. New part:
+  review row `244:1651`. Checked by screenshot in both modes; no text overflows its box.
+- Feed differences from the app to settle before a build: a visible count under the
+  title (the app keeps a summary for screen readers only); an arrow on each row; no
+  sepia edge on earlier tasks; sync results are listed by service with the time, and
+  Open Settings is a button instead of a link. Not drawn: syncing in progress, sync
+  errors, nothing due, loading and load errors.
+- Next: the user reviews Feed; Assistant is the last main screen and waits for approval.
 
 ## Manual Study S1 authorization (Dec 18, review only)
 
