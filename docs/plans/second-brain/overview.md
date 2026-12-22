@@ -1,5 +1,7 @@
 # BearPlans as a second brain: research overview
 
+> **December 21 revision.** The [milestone crosswalk](README.md) and [master plan](../../../BearPlans_Build_Plan.md) govern delivery. Treat earlier scope, dates and external Tasks-page instructions below as historical. W1 owns internal task review.
+
 Dec 18, 2026 · @Samuel Do
 
 ## Summary

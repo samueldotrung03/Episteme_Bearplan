@@ -1,8 +1,18 @@
 # BearPlans — current progress
 
-Updated December 15, 2026. Read [AGENTS.md](../AGENTS.md) before resuming.
+Updated December 21, 2026. Read [AGENTS.md](../AGENTS.md) before resuming.
 Finished work and evidence are in [COMPLETED.md](COMPLETED.md); this file is the
 single current handoff.
+
+## December 21 · Executive assistant planning handoff
+
+**Planning complete. R0–R7 implementation has not started under this plan.** The user wants one home for todos, calendar-aware editable schedules, academic and email intake, internship and research support, and no passive usage measurement. The [master plan](../BearPlans_Build_Plan.md) supersedes the separate Tasks-page rule and old study-first sequence. See the [28 packages](../BearPlans_Dated_Roadmap.md), [six-stream crosswalk](plans/second-brain/README.md), [orchestrator rules](plans/executive-assistant/ORCHESTRATOR.md) and [documentation review](reviews/2026-12-21-executive-assistant-plan.md).
+
+Reconcile the older intake below with main at `c18dfb7` or its successor. The [Track chain review](reviews/2026-12-21-daily-streak-chain.md) documents a distinct metric. S1, CLI and synthetic source proof are inputs to verify. Previous branch checks do not establish combined readiness. [Gates](GATES.md) has empty trial and alpha blocking tables at this inspection. December 18 deferrals remain unverified and scoped to their original build. No gate or live permission changed.
+
+**Next on implementation authorization** — Recheck worktrees, active slices and gate count, announce the count and pin R0a on disposable data. Keep the single main writer and two engineering lanes. Record future claims here only. Continue repair through combined review within the authorized scope.
+
+## Earlier handoff and evidence
 
 ## Manual Study S1 authorization (Dec 18, review only)
 

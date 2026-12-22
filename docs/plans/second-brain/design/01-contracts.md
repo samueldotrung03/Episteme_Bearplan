@@ -1,6 +1,8 @@
 # 01 Contracts: the one source of names for W1-W6 (2026-12-18)
 
-All workstream files are revised to match this file. The brief wins where it speaks; otherwise this file beats any draft.
+> **December 21 revision.** The [milestone crosswalk](../README.md) and [master plan](../../../../BearPlans_Build_Plan.md) govern delivery. Treat earlier scope, dates and external Tasks-page instructions below as historical. W1 owns internal task review.
+
+The following registry is the original design. Retire proposed `get_copy_list`, `add_to_copy_list`, `mark_copy_list_items` and `copy_list_items` from new dispatches. Replace the old S61 destination test with a check that review creates or links one internal task on replay and never writes externally. Keep source evidence separate from decisions. Existing bCourses Add and approved Google behavior remain covered by regression tests. No registry entry here authorizes implementation.
 
 ## 1. Actors
 

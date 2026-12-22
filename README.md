@@ -1,5 +1,7 @@
 # BearPlans
 
+[Master development plan](BearPlans_Build_Plan.md) · [R0–R7 roadmap](BearPlans_Dated_Roadmap.md) · [Orchestrator runbook](docs/plans/executive-assistant/ORCHESTRATOR.md). These describe planned capabilities. See [Progress](docs/PROGRESS.md) for actual delivery.
+
 A personal laptop planner that stores its work locally. Optional connections read bCourses and exchange data with Google.
 Current state: **weekly planning, closed-week history, reviewed carryover and
 countdown tracking with checkpoint recovery, growing trees, a saved forest,

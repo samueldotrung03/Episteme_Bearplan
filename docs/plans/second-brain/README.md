@@ -1,6 +1,21 @@
 # BearPlans as a second brain: research and design
 
-Research and design documents from December 18-19, 2026 for turning BearPlans into a "second brain" for studying, focus and habits, with local Qwen3 models and a `bearplans` CLI as assistants. These are plans: the code they led to is listed under Status. Todos stay on the owner's separate Tasks page.
+## How the original milestones map to the new roadmap
+
+This crosswalk maps design intent, never completion. Reuse verified behavior before adding code. The original research scores and cost estimates remain historical.
+
+| Original milestones | Current destination and changes |
+| --- | --- |
+| W1 M1–M9 | R0 inventories permissions. R1 delivers internal capture, triage and Today. R2–R3 add evidence and R6 opportunities. Keep existing stateless Assistant proposals. A global shortcut, new receipt store or model guessing needs separate scope. |
+| W2 M1–M8 | R0 checks offline fallback. R2–R3 use constrained parsing, local evaluation and scoped jobs only as needed. R5 adds reviewed study drafts and R7 fact-based explanations. Defer MCP, broader CLI and model replacement. |
+| W3 M0–M7 | R0 verifies S1 against migration 0028. R2 brings course facts and exam dates forward. R5 extends manual review into recall, mistakes, selected sources and exam practice. Defer scheduler tuning and optional suspension. |
+| W4 M0–M9 | R0 preserves distinct chain and legacy statistics. R1 adds resume context, R4 voluntary budgets, R7 corrected facts. Keep Hide rewards. Defer new coin rules, habit detection and additional gamification. |
+| W5 M0–M7 | Keep the manual Sunday baseline. R1 gives one next action. R2 brings busy time forward. R4 adds calibration, capacity and safe replanning. R7 integrates facts and reflection. Retain prior prerequisites for optional shutdown automation. |
+| W6 M0–M8 | R0 verifies boundaries. R2–R3 extend synthetic source work to scoped intake, two independent mailbox contexts, retention and consent. R6 uses linked sources. Replace the copy-list destination with W1 internal review. Defer outside agent privileges. |
+
+## Earlier research index
+
+Research and design documents from December 18-19, 2026 for turning BearPlans into a "second brain" for studying, focus and habits, with local Qwen3 models and a `bearplans` CLI as assistants. These are plans: the code they led to is listed under Status. The December 21 [master plan](../../../BearPlans_Build_Plan.md) supersedes the separate Tasks page. Todos belong in BearPlans. Use the [roadmap](../../../BearPlans_Dated_Roadmap.md) for delivery order and the [orchestrator runbook](../executive-assistant/ORCHESTRATOR.md) for assignments.
 
 Start with the three main documents, in this order:
 

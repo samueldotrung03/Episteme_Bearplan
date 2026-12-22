@@ -1,5 +1,7 @@
 # W5: Planning calibration and reflection
 
+> **December 21 revision.** The [milestone crosswalk](../README.md) and [master plan](../../../../BearPlans_Build_Plan.md) govern delivery. Treat earlier scope, dates and external Tasks-page instructions below as historical. W1 owns internal task review. Use the [W5 assignment card](../../executive-assistant/teams/W5.md).
+
 BearPlans AI system design, workstream W5. 2026-12-18, round 2. Design only; the repo was not changed. All names follow `01-contracts.md`.
 
 **Small glossary** (P80, SRBAI, trigger, registry, schema, migration, gate row, digest, n-of-1: see `01-contracts.md` §8)

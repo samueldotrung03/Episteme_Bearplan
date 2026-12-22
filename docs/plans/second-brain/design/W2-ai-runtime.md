@@ -1,5 +1,7 @@
 # W2: AI runtime and interfaces (BearPlans second brain)
 
+> **December 21 revision.** The [milestone crosswalk](../README.md) and [master plan](../../../../BearPlans_Build_Plan.md) govern delivery. Treat earlier scope, dates and external Tasks-page instructions below as historical. W1 owns internal task review. Use the [W2 assignment card](../../executive-assistant/teams/W2.md).
+
 Workstream W2, 2026-12-18, revision 2. Research and design only. Builds on `plans/local-ai-cli-plan.md` ("CLI plan") and `plans/connections-plan.md`. All names follow `system/01-contracts.md` ("the contracts"), which win over this file.
 
 **Words used here** (other terms: contracts section 8 glossary)

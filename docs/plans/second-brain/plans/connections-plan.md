@@ -1,5 +1,7 @@
 # BearPlans: connecting Gmail, Slack and other outside sources ("Phase C")
 
+> **December 21 revision.** The [milestone crosswalk](../README.md) and [master plan](../../../../BearPlans_Build_Plan.md) govern delivery. Treat earlier scope, dates and external Tasks-page instructions below as historical. W1 owns internal task review.
+
 An add-on to `plans/local-ai-cli-plan.md`. Written 2026-12-18 for Samuel. Research and planning only: no code was changed, nothing was installed, and no real Gmail or Slack account was opened.
 
 **What you asked:** "I mean when we connect it with our MCP from google gmail or slack too, as the new connection that we have not declared in our app yet and extract all the information from it."

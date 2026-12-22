@@ -1,10 +1,12 @@
 # BearPlans AI system design
 
+> **December 21 revision.** The [milestone crosswalk](README.md) and [master plan](../../../BearPlans_Build_Plan.md) govern delivery. Treat earlier scope, dates and external Tasks-page instructions below as historical. W1 owns internal task review.
+
 Dec 18, 2026 · @Samuel Do
 
 ## At a glance
 
-BearPlans becomes one local second brain with one door. The app, the `bearplans` CLI, local Qwen3, background jobs, connectors and Claude Code all reach your data only through the BearPlans service and its single tool registry. The AI only drafts: you press Apply, and Undo is always there. Todos stay on your Tasks page; anything todo-like goes to a “Copy to Tasks” list you paste yourself.
+BearPlans becomes one local second brain with one door. The app, the `bearplans` CLI, local Qwen3, background jobs, connectors and Claude Code all reach your data only through the BearPlans service and its single tool registry. The AI drafts for review. Reversal depends on the operation. Todos now stay inside BearPlans.
 
 Each layer feeds the next. A bCourses announcement becomes an exam date, which changes which flashcards are due. Due cards become a Today card, finishing them keeps your chain alive, and all of it lands as real numbers in your Sunday 6 PM review. It should feel calm: one Today screen, one Inbox, one Study screen, a timer, and a review of about 16 minutes.
 
