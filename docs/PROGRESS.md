@@ -4,7 +4,7 @@ Updated December 22, 2026. Read [AGENTS.md](../AGENTS.md) before resuming.
 Finished work and evidence are in [COMPLETED.md](COMPLETED.md); this file is the
 single current handoff.
 
-## macOS 27 Figma design (Dec 22, Claude, Today, Week and Track samples, Track awaiting review)
+## macOS 27 Figma design (Dec 22, Claude, Today, Week, Track and Projects samples, Projects awaiting review)
 
 The user asked to set the Figma design up on Apple's official macOS 27 kit and
 chose **"Apple kit, Atelier look"**: Apple's components with the Atelier colours
@@ -59,7 +59,18 @@ and type. Figma only; no app code changed.
   bottom, "Refresh task choices" is left out, and the running tree note is two lines.
   Not drawn as windows: ready, paused (dial part only), saving, recovery, failed and
   finished states, the opened streak and shop panels, and the hidden-rewards version.
-- Next: the user reviews Track; other screens wait for approval.
+- The user then asked to "Design Projects next". Projects is drawn at 1280 by 900 as
+  the project list (light `238:825`, dark `238:1184`) and the Edit task dialog (light
+  `238:1027`, dark `238:1384`). New parts: project row `237:851`, project task menu
+  `237:854`, field `237:892`, and a `color/scrim` variable behind dialogs. Checked by
+  screenshot in both modes; no text overflows its box.
+- Projects differences from the app to settle before a build: row actions appear on
+  hover, with Add subtask and the planning actions in a menu (the app shows its
+  buttons all the time); "Start tracking" reads "Start"; "work items complete" reads
+  "done"; notes show only in the editor; a parent task's progress bar sits at the
+  right of its row. Not drawn: the Done list, adding or renaming a project, New task,
+  subtask editing and removal, bCourses badges, empty, loading and error states.
+- Next: the user reviews Projects; other screens wait for approval.
 
 ## Manual Study S1 authorization (Dec 18, review only)
 
