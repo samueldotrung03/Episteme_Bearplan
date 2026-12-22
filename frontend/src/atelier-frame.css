@@ -46,6 +46,36 @@
 /* The gear: the prototype's 14px gear, not the sliders. */
 .settings-entry .icon-settings { --icon: url("./assets/atelier/gear.svg"); width: 14px; height: 14px; --icon-size: 14px; }
 
+/* The Mac window (macWindow.ts): one 52 px bar with the traffic lights in it. It stays while the page
+   scrolls and moves the window; links and buttons in it stay clickable. */
+:root[data-window="mac"] { scroll-padding-top: 60px; }
+:root[data-window="mac"] .page-head {
+  position: sticky;
+  top: 0;
+  z-index: 41;
+  height: 52px;
+  padding-block: 0;
+  -webkit-app-region: drag;
+}
+/* On its own layer: a backdrop-filter on the bar itself would hold the phone sections, which are
+   fixed to the bottom of the window, inside the bar. */
+:root[data-window="mac"] .page-head::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-bottom: 1px solid light-dark(rgb(27 26 23 / 0.08), rgb(255 255 255 / 0.1));
+  background: linear-gradient(light-dark(rgb(251 248 241 / 0.72), rgb(22 20 15 / 0.72)), light-dark(rgb(251 248 241 / 0.72), rgb(22 20 15 / 0.72)));
+  -webkit-backdrop-filter: blur(20px) saturate(1.4);
+  backdrop-filter: blur(20px) saturate(1.4);
+}
+/* The traffic lights stand where the brand was: 24 px of padding and this cell make 84 px. */
+:root[data-window="mac"] .page-head .app-brand { width: 60px; }
+:root[data-window="mac"] .page-head .app-brand h1 { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+:root[data-window="mac"] .live-wrap { top: 60px; }
+/* A drag region takes the click from anything drawn over it, whatever its layer. */
+:root[data-window="mac"] :is(a, button, input, select, textarea, dialog, [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], .main-navigation-track, .live-bar) { -webkit-app-region: no-drag; }
+
 /* Phones: the sections move to a bar at the bottom of the screen; the gear stays at the top. */
 @media (max-width: 640px) {
   .page { --page-inline: 16px; padding-bottom: calc(112px + env(safe-area-inset-bottom)); }

@@ -9,15 +9,15 @@ const vm = require("node:vm");
 const tick = () => new Promise(setImmediate);
 const READY = "  open:   http://127.0.0.1:8765/  (Ctrl+C to stop)\n";
 
-async function boot({ pendingDialog = false } = {}) {
+async function boot({ pendingDialog = false, platform = "linux" } = {}) {
   const source = fs.readFileSync(path.join(__dirname, "main.cjs"), "utf8");
   const app = new EventEmitter();
-  const urls = [], dialogs = [], launchers = [], windows = [], signals = [], timers = [];
+  const urls = [], dialogs = [], launchers = [], windows = [], signals = [], timers = [], options = [], opened = [];
   let resolveDialog;
   let quitCompleted = 0;
   class Window extends EventEmitter {
-    webContents = Object.assign(new EventEmitter(), { setWindowOpenHandler() {} });
-    constructor() { super(); windows.push(this); }
+    webContents = Object.assign(new EventEmitter(), { setWindowOpenHandler(handler) { this.openHandler = handler; } });
+    constructor(settings) { super(); windows.push(this); options.push(settings); }
     async loadURL(url) { urls.push(url); }
   }
   app.requestSingleInstanceLock = () => true;
@@ -40,10 +40,10 @@ async function boot({ pendingDialog = false } = {}) {
     return launcher;
   };
   vm.runInNewContext(source, {
-    __dirname, process,
+    __dirname, process: { env: process.env, platform },
     setTimeout(callback, delay) { timers.push({ callback, delay }); return { unref() {} }; },
     require: (name) => ({
-      electron: { app, BrowserWindow: Window, dialog: {
+      electron: { app, BrowserWindow: Window, shell: { openExternal: async (url) => { opened.push(url); } }, dialog: {
         showMessageBox(_, options) {
           dialogs.push(options);
           return pendingDialog
@@ -57,7 +57,7 @@ async function boot({ pendingDialog = false } = {}) {
   });
   await tick();
   return {
-    launcher: launchers[0], app, urls, dialogs, launchers, windows, signals, timers,
+    launcher: launchers[0], app, urls, dialogs, launchers, windows, signals, timers, options, opened,
     resolveDialog: (response) => resolveDialog({ response }),
     get quitCompleted() { return quitCompleted; },
   };
@@ -181,4 +181,46 @@ test("Try Again still starts one new launcher when not quitting", async () => {
   assert.equal(state.urls.at(-1), "http://127.0.0.1:8765/");
   state.launchers[1].stdout.end();
   state.launchers[1].stderr.end();
+});
+
+test("on macOS the window has inset traffic lights and tells the page so", async () => {
+  const { launcher, urls, options } = await boot({ platform: "darwin" });
+  assert.equal(options[0].titleBarStyle, "hiddenInset");
+  assert.match(decodeURIComponent(urls[0]), /-webkit-app-region: drag/); // The start page can be moved too.
+  launcher.stdout.write(READY);
+  assert.equal(urls[1], "http://127.0.0.1:8765/?window=mac");
+});
+
+test("other systems keep their own title bar and the plain address", async () => {
+  const { launcher, urls, options } = await boot();
+  assert.equal("titleBarStyle" in options[0], false);
+  assert.doesNotMatch(decodeURIComponent(urls[0]), /app-region/);
+  launcher.stdout.write(READY);
+  assert.equal(urls[1], "http://127.0.0.1:8765/");
+});
+
+test("on macOS a window reopened from the Dock loads the same address", async () => {
+  const state = await boot({ platform: "darwin" });
+  state.launcher.stdout.write(READY);
+  state.windows[0].emit("closed");
+  state.app.emit("activate");
+  assert.equal(state.windows.length, 2);
+  assert.equal(state.urls.at(-1), "http://127.0.0.1:8765/?window=mac");
+});
+
+test("the window address does not change which links leave the app", async () => {
+  const { launcher, windows, opened } = await boot({ platform: "darwin" });
+  launcher.stdout.write(READY);
+  const go = (url) => {
+    const event = { prevented: false, preventDefault() { this.prevented = true; } };
+    windows[0].webContents.emit("will-navigate", event, url);
+    return event.prevented;
+  };
+  assert.equal(go("http://127.0.0.1:8765/?window=mac#plan"), false);
+  assert.equal(go("http://127.0.0.1:8765/#track"), false);
+  assert.equal(go("https://example.com/"), true);
+  assert.equal(go("http://127.0.0.1:9999/?window=mac"), true);
+  assert.deepEqual(opened, ["https://example.com/", "http://127.0.0.1:9999/?window=mac"]);
+  assert.equal(windows[0].webContents.openHandler({ url: "https://example.com/new" }).action, "deny");
+  assert.equal(opened.at(-1), "https://example.com/new");
 });

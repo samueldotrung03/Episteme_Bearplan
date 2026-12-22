@@ -1,5 +1,16 @@
 # BearPlans — completed work log
 
+## 2026-12-22 — Mac design in the app: Mac window
+
+Task 10 of [the plan](plans/2026-12-22-mac-design-into-app.md). On macOS the desktop app opens with the
+window buttons inside the app's own 52 px bar. The shell adds `?window=mac` to the address; the page
+remembers it for that window, hides the word BearPlans on screen (screen readers still get it), keeps
+the bar in place while scrolling and lets it move the window. Other systems and the browser are
+unchanged. Files: `desktop/main.cjs`, `macWindow.ts`, `main.tsx`, `atelier-frame.css`. Checks: 13
+desktop tests, the new `test_mac_window_browser`, typecheck, build and the frontend suite passed.
+**Not checked:** a real Mac window. Dragging, double-click to zoom, full screen and 640 px need a Mac;
+they are in G-12 for the owner.
+
 ## 2026-12-22 — Mac design in the app: Assistant
 
 Task 9 of [the plan](plans/2026-12-22-mac-design-into-app.md). The chats list and the conversation fill

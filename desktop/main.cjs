@@ -15,6 +15,7 @@ const path = require("node:path");
 const { createInterface } = require("node:readline");
 
 const STOP_GRACE_MS = 20000;
+const onMac = process.platform === "darwin";
 const OUTPUT_LINES = 40;
 
 function readConfig() {
@@ -61,7 +62,7 @@ function page(title, detail) {
   const html = `<!doctype html><meta charset="utf-8"><title>BearPlans</title>
 <style>
   :root { color-scheme: light dark; font: 15px/1.5 -apple-system, system-ui, sans-serif; }
-  body { margin: 0; display: grid; place-items: center; height: 100vh; background: #f3efe9; color: #2a2420; }
+  body { margin: 0; display: grid; place-items: center; height: 100vh; background: #f3efe9; color: #2a2420;${onMac ? " -webkit-app-region: drag;" : ""} }
   main { max-width: 34rem; padding: 2rem; text-align: center; }
   h1 { font-size: 20px; font-weight: 600; margin: 0 0 .5rem; }
   p { margin: 0; color: #6e645b; white-space: pre-wrap; }
@@ -69,6 +70,10 @@ function page(title, detail) {
 </style><main><h1>${title}</h1><p>${detail}</p></main>`;
   return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
 }
+
+// The page draws its own bar around the traffic lights when it is told it is in the Mac window.
+// `serviceUrl` stays without the query, because the external-link rule compares against it.
+const appAddress = () => (onMac ? `${serviceUrl}?window=mac` : serviceUrl);
 
 function createWindow() {
   win = new BrowserWindow({
@@ -79,6 +84,8 @@ function createWindow() {
     title: "BearPlans",
     backgroundColor: "#f3efe9",
     show: false,
+    // Centre the traffic lights in the page's 52 px bar.
+    ...(onMac ? { titleBarStyle: "hiddenInset", trafficLightPosition: { x: 20, y: 19 } } : {}),
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   win.once("ready-to-show", () => win.show());
@@ -97,7 +104,7 @@ function createWindow() {
     }
   });
 
-  void win.loadURL(serviceUrl || page("Starting BearPlans…", "Getting your plan ready. The first start may take a minute while it sets up."));
+  void win.loadURL(serviceUrl ? appAddress() : page("Starting BearPlans…", "Getting your plan ready. The first start may take a minute while it sets up."));
 }
 
 function showApp(url, started) {
@@ -105,7 +112,7 @@ function showApp(url, started) {
   serviceUrl = url;
   ownsService = started;
   if (!win) createWindow();
-  else void win.loadURL(url);
+  else void win.loadURL(appAddress());
 }
 
 function startService() {
