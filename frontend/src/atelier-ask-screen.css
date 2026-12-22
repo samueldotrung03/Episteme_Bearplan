@@ -6,7 +6,7 @@
 
 /* The screen fills the window: the chats list and the transcript scroll inside their panels and the
    question box stays at the bottom. Below the least height the page scrolls as usual. */
-.page:has(> .ask-screen:not([hidden])) { display: flex; flex-direction: column; box-sizing: border-box; height: 100dvh; min-height: 560px;
+.page:has(> .ask-screen:not([hidden])) { display: flex; flex-direction: column; box-sizing: border-box; height: 100dvh; min-height: 35rem;
   /* A glass button draws a little past its box; that must not make the page scroll. */
   overflow-x: visible; overflow-y: clip; }
 .page:has(> .ask-screen:not([hidden])) > * { flex: none; }
@@ -74,7 +74,8 @@
 .ask-chat-head h2 { margin: 0; font-size: 1.125rem; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ask-chat-head .ask-chat-rename-field { flex: 1; width: auto; max-width: 360px; }
 
-.ask-banner { margin-bottom: 16px; padding: 12px 14px; border-radius: 12px; background: color-mix(in srgb, var(--error) 8%, transparent); }
+.ask-panel:has(> .ask-banner) { overflow-y: auto; }
+.ask-banner { flex: none; margin-bottom: 16px; padding: 12px 14px; border-radius: 12px; background: color-mix(in srgb, var(--error) 8%, transparent); }
 .ask-banner > span { flex: 1 1 240px; min-width: 0; max-width: 68ch; line-height: 1.5; overflow-wrap: anywhere; }
 .ask-banner-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .ask-banner-actions .text-link { color: var(--color-accent-ink); }
@@ -182,15 +183,16 @@
   .is-rail-open .ask-rail { display: flex; max-height: 34dvh; }
   .is-rail-open .ask-rail-list { flex: 0 1 auto; }
   .ask-screen .ask-rail-toggle { display: inline-flex; }
-  .screen-head.ask-head { flex-flow: row nowrap; align-items: center; justify-content: space-between; }
+  .screen-head.ask-head { flex-flow: row wrap; align-items: center; justify-content: space-between; }
   .ask-head .head-controls { width: auto; margin: 0; }
 }
 @media (max-width: 640px) {
   .ask-title { font-size: 1.875rem; }
-  /* One row like the prototype: the model picker shrinks to a compact chip beside Ask. */
-  .ask-form { flex-wrap: nowrap; align-items: center; gap: 6px; }
-  .ask-screen .ask-form textarea { flex: 1 1 0; }
-  .ask-form-foot { flex: none; gap: 6px; }
+  /* One row like the prototype: the model picker shrinks to a compact chip beside Ask. Enlarged text
+     or the longer offline message wraps under the question instead of squeezing it. */
+  .ask-form { align-items: center; gap: 6px; }
+  .ask-screen .ask-form textarea { flex: 1 1 7.5rem; }
+  .ask-form-foot { flex-wrap: wrap; gap: 6px; max-width: 100%; }
   .ask-model { flex: 0 1 auto; }
   .ask-screen .ask-model-picker select { max-width: 84px; padding: 0 24px 0 10px; font-size: 0.8125rem; text-overflow: ellipsis; }
   .ask-model-chevron { right: 8px; }

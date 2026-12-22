@@ -306,6 +306,7 @@
 @media (max-width: 640px) {
   .ins-title { font-size: 1.875rem; }
   .ins-controls { flex-wrap: wrap; justify-content: flex-start; }
+  .ins-controls [role="radio"] { padding-inline: min(1.25rem, 5vw); }
   .ins-projects-menu { right: auto; left: 0; }
   .ins-scope { text-align: left; }
   .ins-tile.is-hero { flex: 1 0 100%; }

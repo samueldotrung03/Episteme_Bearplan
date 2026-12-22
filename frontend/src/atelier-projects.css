@@ -10,7 +10,8 @@
 .head-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 @media (max-width: 640px) {
   :root .projects-head .projects-title { font-size: 1.875rem; }
-  .head-controls { width: 100%; flex-wrap: nowrap; justify-content: space-between; }
+  /* One row at the usual text size; enlarged text wraps instead of leaving the screen. */
+  .head-controls { width: 100%; justify-content: space-between; }
   /* The switch, Add project and Add task share one row: Add project shrinks to its plus (its label stays for screen readers). */
   .projects-head .head-controls { gap: 8px; }
   .projects-head .head-controls > :nth-last-child(2) { margin-left: auto; }

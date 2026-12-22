@@ -46,9 +46,14 @@
 /* The gear: the prototype's 14px gear, not the sliders. */
 .settings-entry .icon-settings { --icon: url("./assets/atelier/gear.svg"); width: 14px; height: 14px; --icon-size: 14px; }
 
+/* Moving by keyboard scrolls the focused control clear of the bars pinned over the page. */
+:root:has(.live-bar) { scroll-padding-top: 84px; }
+@media (max-width: 640px) { :root { scroll-padding-bottom: calc(96px + env(safe-area-inset-bottom)); } }
+
 /* The Mac window (macWindow.ts): one 52 px bar with the traffic lights in it. It stays while the page
    scrolls and moves the window; links and buttons in it stay clickable. */
 :root[data-window="mac"] { scroll-padding-top: 60px; }
+:root[data-window="mac"]:has(.live-bar) { scroll-padding-top: 136px; }
 :root[data-window="mac"] .page-head {
   position: sticky;
   top: 0;

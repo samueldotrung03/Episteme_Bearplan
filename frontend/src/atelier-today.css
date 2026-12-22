@@ -160,7 +160,7 @@
   .today-row .row-start:has(.row-start-label) { width: 40px; padding: 0; }
   .today-row .row-start-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .today-row:has(.row-timer) { flex-wrap: wrap; row-gap: 6px; }
-  .today-row:has(.row-timer) .row-actions { flex: 1 0 100%; justify-content: flex-end; }
+  .today-row:has(.row-timer) .row-actions { flex: 1 1 100%; flex-wrap: wrap; justify-content: flex-end; min-width: 0; }
 }
 
 /* ---- Streak card: the one focal frosted card on Today ---- */

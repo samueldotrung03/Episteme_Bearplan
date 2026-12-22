@@ -22,7 +22,8 @@
 .fd-result { display: grid; gap: 2px; justify-items: start; }
 .fd-service { font-weight: 600; color: var(--color-ink); }
 .fd-result > a { margin-top: 6px; text-decoration: none; }
-.fd-sync .fd-sync-button { padding-left: 16px; background-color: var(--color-accent); color: var(--color-on-accent); } /* the kit pads the label 20px on the left but ~15px before the droplet: even it out, as in the prototype */
+/* The kit places this button's droplet in px; spacing that grew with the text would push the label out of the glass. */
+.fd-sync .fd-sync-button { --spacing: 4px; padding-left: 16px; background-color: var(--color-accent); color: var(--color-on-accent); } /* the kit pads the label 20px on the left but ~15px before the droplet: even it out, as in the prototype */
 .fd-result.is-error { color: var(--color-ink); }
 
 /* Review rows: the whole row is the button that opens the task */
