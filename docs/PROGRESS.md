@@ -1,8 +1,33 @@
 # BearPlans — current progress
 
-Updated December 15, 2026. Read [AGENTS.md](../AGENTS.md) before resuming.
+Updated December 22, 2026. Read [AGENTS.md](../AGENTS.md) before resuming.
 Finished work and evidence are in [COMPLETED.md](COMPLETED.md); this file is the
 single current handoff.
+
+## macOS 27 Figma design (Dec 22, Claude, waiting on the user)
+
+The user asked to set the Figma design up on Apple's official macOS 27 kit and
+chose **"Apple kit, Atelier look"**: Apple's components with the Atelier colours
+and type. Figma only; no app code changed.
+
+- File `Sxhit2hudslGGvwqkxpX8G`, new page "macOS 27" (`214:5`): light sheet
+  `214:6`, dark sheet `214:127`.
+- Added collection "Color macOS" (`VariableCollectionId:213:5`, 27 colours, Light
+  and Dark, values from `frontend/src/styles.css`) and eight `Mac/` text styles.
+  The existing "Dimension" collection is reused. Existing screens, components,
+  colours and styles were not edited. Restore point: "Before macOS foundation".
+- Checked: both sheets by screenshot; every swatch and text layer is bound to the
+  new colours and styles. Not checked: contrast ratios.
+- **Blocked:** importing kit components returns "Not permitted to upsert from
+  library". Likely cause: Apple's licence is not accepted in Figma; only the user
+  can accept it.
+- Licence: the 2023 text limits mock-ups to software for Apple systems and bars
+  embedding the resources in products. Keep kit designs to the Mac app, and check
+  the current terms.
+- `design-dna.md` lists older dark values (for example canvas `#16140f`); the code
+  has `#121214`. The code was followed.
+- Next: once the kit imports, build one Today sample from kit components on the
+  new page for the user to approve before any other screen.
 
 ## Manual Study S1 authorization (Dec 18, review only)
 
