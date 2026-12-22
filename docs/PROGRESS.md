@@ -4,7 +4,7 @@ Updated December 22, 2026. Read [AGENTS.md](../AGENTS.md) before resuming.
 Finished work and evidence are in [COMPLETED.md](COMPLETED.md); this file is the
 single current handoff.
 
-## macOS 27 Figma design (Dec 22, Claude, samples of every main screen, Assistant awaiting review)
+## macOS 27 Figma design (Dec 22, Claude, every main screen drawn; app build plan awaiting approval)
 
 The user asked to set the Figma design up on Apple's official macOS 27 kit and
 chose **"Apple kit, Atelier look"**: Apple's components with the Atelier colours
@@ -118,8 +118,15 @@ and type. Figma only; no app code changed.
   under each answer is left out; Rename is a button. The change card's title is sample
   wording. Not drawn: answering in progress, questions back to the user, open sources,
   search results, renaming, no local model, errors, the narrow layout.
-- All seven tabs now have a sample (Plan as Today and Week). Next: the user reviews
-  Assistant, then chooses between the undrawn states and planning an app build.
+- All seven tabs now have a sample (Plan as Today and Week). The user
+  then chose "Plan the app build".
+- Plan written, not started: [Mac design into the app](plans/2026-12-22-mac-design-into-app.md),
+  12 tasks (0 to 11), restyle only. Checked on Dec 22 before planning: frontend typecheck passed; unit
+  tests 479 passed, 1 skipped. Build, backend and browser tests were not run (no Python
+  packages in this container).
+- Next: the user reviews the plan and its four decisions. Seven owner checks are waiting
+  (G-14, G-16, G-18, G-04, G-05, G-06 and G-20), so the build needs the user's own
+  go-ahead after hearing that count.
 
 ## Manual Study S1 authorization (Dec 18, review only)
 
