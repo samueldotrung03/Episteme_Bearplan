@@ -4,7 +4,7 @@ Updated December 22, 2026. Read [AGENTS.md](../AGENTS.md) before resuming.
 Finished work and evidence are in [COMPLETED.md](COMPLETED.md); this file is the
 single current handoff.
 
-## macOS 27 Figma design (Dec 22, Claude, waiting on the user)
+## macOS 27 Figma design (Dec 22, Claude, Today sample awaiting review)
 
 The user asked to set the Figma design up on Apple's official macOS 27 kit and
 chose **"Apple kit, Atelier look"**: Apple's components with the Atelier colours
@@ -17,17 +17,27 @@ and type. Figma only; no app code changed.
   The existing "Dimension" collection is reused. Existing screens, components,
   colours and styles were not edited. Restore point: "Before macOS foundation".
 - Checked: both sheets by screenshot; every swatch and text layer is bound to the
-  new colours and styles. Not checked: contrast ratios.
-- **Blocked:** importing kit components returns "Not permitted to upsert from
-  library". Likely cause: Apple's licence is not accepted in Figma; only the user
-  can accept it.
+  new colours and styles.
+- **Apple's kit still cannot be used from the connected account.** The user reported
+  accepting the licence, the kit was added to the file and Figma was reconnected, but
+  imports still return "Not permitted to upsert from library". A non-Apple community
+  kit imports normally. The user then chose **"Draw Mac-style parts"**: original parts
+  following Mac conventions, not Apple's components.
+- Built from original parts: "Mac parts" (`226:9`) with window controls `226:11`,
+  button `226:92`, segmented control `226:105`, checkbox `226:114`, sidebar item
+  `226:135`, day dot `226:153`, menu item `226:162`, feed icon `229:52`, task row
+  `229:98` and task menu `229:101`; four scene colours; and the Today sample in
+  light (`229:110`) and dark (`229:291`), 1280 by 832, with made-up tasks.
+- Two things differ from the app and need the user's approval before any build: a
+  sidebar replaces the top tabs, and the right-click task menu is new.
+- Checked by screenshot, both modes; computed contrast for main text and buttons is
+  5.1:1 or better. Pale button hover text missed 4.5:1 in lapis, so it uses ink. Not checked: phone width, 200% text, long titles.
 - Licence: the 2023 text limits mock-ups to software for Apple systems and bars
   embedding the resources in products. Keep kit designs to the Mac app, and check
   the current terms.
 - `design-dna.md` lists older dark values (for example canvas `#16140f`); the code
   has `#121214`. The code was followed.
-- Next: once the kit imports, build one Today sample from kit components on the
-  new page for the user to approve before any other screen.
+- Next: the user reviews the Today sample; other screens wait for approval.
 
 ## Manual Study S1 authorization (Dec 18, review only)
 
