@@ -3,6 +3,8 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { createPortal } from "react-dom";
 import { ApiError, applyCorrection, getSavedSessions, previewCorrection, type CorrectionDraft, type CorrectionPreview, type PendingCorrection, type SavedSession } from "./api";
 import { EmptyState } from "./EmptyState";
+import { GLASS_ACCENT_PALE } from "./glassTheme";
+import { GlassButton } from "@/components/liquid-glass";
 import { TintedButton } from "./TintedButton";
 import { savedDuration } from "./savedTime";
 import { compactDuration } from "./statsModel";
@@ -11,12 +13,14 @@ const STORAGE = "bearplans-pending-correction-v1:";
 const TOAST_MS = 10_000;
 const signed = (value: number) => `${value > 0 ? "+" : ""}${value}`;
 const message = (error: unknown) => error instanceof ApiError ? error.message : "Could not complete this request. Try again.";
-const whenFormat = new Intl.DateTimeFormat("en-US", { weekday: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+const clock = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" });
 
-/** "Sun 1 · 10:05" in the browser's zone, like other saved-time stamps. */
+/** "Today, 11:05 AM" or "Dec 21, 10:40 AM" (with the year if it is another one), in the browser's zone like other saved-time stamps. */
 function when(iso: string): string {
-  const parts = Object.fromEntries(whenFormat.formatToParts(new Date(iso)).map((part) => [part.type, part.value]));
-  return `${parts.weekday} ${parts.day} · ${parts.hour}:${parts.minute}`;
+  const date = new Date(iso), now = new Date();
+  const day = date.toDateString() === now.toDateString() ? "Today"
+    : date.toLocaleDateString("en-US", { month: "short", day: "numeric", ...(date.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }) });
+  return `${day}, ${clock.format(date)}`;
 }
 
 function restorePending(): PendingCorrection | null {
@@ -56,7 +60,10 @@ export function Corrections({ visible, onApplied, onReveal, toastVisible = visib
   const [review, setReview] = useState<{ draft: CorrectionDraft; preview: CorrectionPreview } | null>(null);
   const [pending, setPending] = useState<PendingCorrection | null>(restorePending);
   const [rejected, setRejected] = useState<PendingCorrection | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setErrorText] = useState<string | null>(null);
+  // Reading the saved sessions again helps after a failed load or a conflict, not after a typing mistake.
+  const [reloadHelps, setReloadHelps] = useState(false);
+  const setError = useCallback((text: string | null, reload = false) => { setErrorText(text); setReloadHelps(reload); }, []);
   const [toast, setToast] = useState<Toast | null>(null);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -74,12 +81,14 @@ export function Corrections({ visible, onApplied, onReveal, toastVisible = visib
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  const refresh = useCallback(async () => {
+  const quiet = useRef(false);
+  const refresh = useCallback(async (silently = false) => {
     if (!visibleRef.current) return;
     request.current?.abort();
+    quiet.current = silently;
     const controller = new AbortController();
     request.current = controller;
-    setLoading(true);
+    setLoading(!silently);
     try {
       const loaded = await getSavedSessions(controller.signal);
       if (!controller.signal.aborted) {
@@ -88,13 +97,23 @@ export function Corrections({ visible, onApplied, onReveal, toastVisible = visib
       }
     } catch (caught) {
       if (!controller.signal.aborted) setError(caught instanceof ApiError && caught.status === 404
-        ? "Saved session corrections need the updated local service. Restart BearPlans, then refresh saved sessions." : message(caught));
-    } finally { if (!controller.signal.aborted) setLoading(false); }
-  }, []);
+        ? "Saved session corrections need the updated local service. Restart BearPlans, then use Retry." : message(caught), true);
+    } finally { if (!controller.signal.aborted) { quiet.current = false; setLoading(false); } }
+  }, [setError]);
   useEffect(() => {
     if (visible) void refresh();
     return () => request.current?.abort();
   }, [visible, refresh]);
+  // Coming back to the window reads the list again, but never during a correction.
+  const correcting = Boolean(selected || pending || rejected || busy || loading);
+  const recheck = useRef(() => {});
+  recheck.current = () => { if (visible && !correcting && document.visibilityState !== "hidden") void refresh(true); };
+  useEffect(() => {
+    const onReturn = () => recheck.current();
+    window.addEventListener("focus", onReturn);
+    document.addEventListener("visibilitychange", onReturn);
+    return () => { window.removeEventListener("focus", onReturn); document.removeEventListener("visibilitychange", onReturn); };
+  }, []);
   useEffect(() => {
     if (!rejected || !sessions) return;
     const session = sessions.find((row) => row.id === rejected.session_id);
@@ -106,6 +125,7 @@ export function Corrections({ visible, onApplied, onReveal, toastVisible = visib
   }, [rejected, sessions]);
 
   function edit(session: SavedSession, reverse = false) {
+    if (quiet.current) request.current?.abort(); // a late list must not change the record being corrected
     setSelected(session); setReview(null); setError(null); setToast(null);
     const intervals = reverse ? session.history[0].before : session.intervals;
     setValues(Object.fromEntries(intervals.map((row) => [row.id, String(row.active_microseconds / 1_000_000)])));
@@ -123,7 +143,7 @@ export function Corrections({ visible, onApplied, onReveal, toastVisible = visib
         intervals: selected.intervals.map((row) => ({ id: row.id, active_microseconds: parseSeconds(values[row.id] ?? "") })) };
       const loaded = await previewCorrection(selected.id, draft);
       if (mounted.current) setReview({ draft, preview: loaded });
-    } catch (caught) { if (mounted.current) setError(caught instanceof Error ? caught.message : message(caught)); }
+    } catch (caught) { if (mounted.current) setError(caught instanceof Error ? caught.message : message(caught), caught instanceof ApiError && caught.status === 409); }
     finally { if (mounted.current) setBusy(false); }
   }
 
@@ -148,7 +168,7 @@ export function Corrections({ visible, onApplied, onReveal, toastVisible = visib
         localStorage.removeItem(STORAGE + packet.operation_id); setPending(restorePending()); setReview(null);
         setRejected(packet);
       }
-      setError(message(caught));
+      setError(message(caught), caught instanceof ApiError && caught.status === 409);
     } finally { if (mounted.current) setBusy(false); }
   }
 
@@ -170,7 +190,7 @@ export function Corrections({ visible, onApplied, onReveal, toastVisible = visib
     edit(session, true);
   }
 
-  // Opening the editor (pencil, reversal or Undo) moves focus to the first interval field.
+  // Opening the editor (Correct, reversal or Undo) moves focus to the first interval field.
   const selectedId = selected?.id ?? null;
   useEffect(() => {
     if (selectedId) editor.current?.querySelector<HTMLInputElement>("input")?.focus();
@@ -180,11 +200,11 @@ export function Corrections({ visible, onApplied, onReveal, toastVisible = visib
   return <section hidden={!visible} className="panel ins-sessions" aria-label="Saved session corrections">
     <div className="panel-head">
       <h2>{title}</h2>
-      <TintedButton tone="surface" size="sm" type="button" aria-label="Refresh saved sessions" disabled={busy || loading} onClick={() => void refresh()}>Refresh</TintedButton>
     </div>
     <p className="muted ins-sessions-lead">Correct a time here and Stats updates.</p>
     {loading ? <p role="status" className="muted">Loading saved sessions…</p> : null}
-    {error ? <p role="alert" className="ins-sessions-note ins-error">{error} Your inputs are kept. Refresh saved sessions to review current records.</p> : null}
+    {error ? <p role="alert" className="ins-sessions-note ins-error">{error}{selected ? " Your inputs are kept." : ""}
+      {reloadHelps ? <GlassButton material="tinted" size="sm" className={GLASS_ACCENT_PALE} type="button" disabled={busy || loading} onClick={() => void refresh()}>Retry</GlassButton> : null}</p> : null}
     {pending ? <div className="ins-pending" role="region" aria-label="Pending correction">
       <p>A correction request is awaiting a confirmed response. Retry this exact request to check its saved result, including after reload.</p>
       <TintedButton tone="accent" type="button" disabled={busy} onClick={() => void save(pending)}>Retry correction</TintedButton>
@@ -194,13 +214,15 @@ export function Corrections({ visible, onApplied, onReveal, toastVisible = visib
       const open = !pending && selected?.id === session.id;
       const locked = busy || Boolean(pending) || Boolean(selected) || Boolean(session.blocked_reason);
       const started = session.intervals[0]?.started_at ?? session.finished_at;
-      return <li key={session.id} className={`ins-session${open ? " is-editing" : ""}`}>
+      return <li key={session.id} className={`ins-session has-row-reveal${open ? " is-editing" : ""}`}>
         <div className="ins-session-row">
-          <time className="ins-session-when" dateTime={started}>{when(started)}</time>
-          <span className="ins-session-title" title={`${session.project_name}${session.parent_title ? ` / ${session.parent_title}` : ""} / ${session.task_title}`}>{session.task_title}</span>
+          <div className="ins-session-text">
+            <span className="ins-session-title" title={`${session.project_name}${session.parent_title ? ` / ${session.parent_title}` : ""} / ${session.task_title}`}>{session.task_title}</span>
+            <time className="ins-session-when" dateTime={started}>{`${session.project_name} · ${when(started)}`}</time>
+          </div>
+          <button type="button" className="ins-session-edit row-reveal" aria-label="Correct saved time" title={`Correct saved time for ${session.task_title}`}
+            disabled={locked} onClick={() => edit(session)}>Correct</button>
           <span className="ins-session-minutes" title={savedDuration(session.active_microseconds)}>{compactDuration(session.active_microseconds)}</span>
-          <button type="button" className="ins-session-edit" aria-label="Correct saved time" title={`Correct saved time for ${session.task_title}`}
-            disabled={locked} onClick={() => edit(session)}><span className="icon icon-pencil" aria-hidden="true" /></button>
         </div>
         {session.blocked_reason ? <p className="ins-session-detail">{session.blocked_reason}</p> : null}
         {session.history.length ? <details className="ins-session-history"><summary>Correction history ({session.history.length})</summary>

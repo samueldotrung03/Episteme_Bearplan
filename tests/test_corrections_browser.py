@@ -113,7 +113,6 @@ def test_reviewed_correction_lost_response_reload_reversal_and_restart(browser, 
         expect(page.get_by_text("Session correction", exact=True)).to_have_count(1)
         page.get_by_role("link", name="Stats", exact=True).click()
         show_all_history(page)
-        expect(correction.get_by_role("button", name="Refresh saved sessions", exact=True)).to_be_enabled()
         correction.get_by_text("Correction history (1)", exact=True).click()
         correction.get_by_role("button", name="Prepare reversal of latest correction", exact=True).click()
         expect(correction.get_by_label(re.compile("Interval 1 active seconds"))).to_have_value("3600")

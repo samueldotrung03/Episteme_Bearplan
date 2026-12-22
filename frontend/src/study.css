@@ -27,7 +27,7 @@
 .study-ratings button span { font-weight: 400; color: var(--muted); }
 .study-ratings strong { font-size: .9375rem; font-weight: 600; }
 .study-review .study-caption { margin: 12px 0 0; }
-.study-screen .study-card-library { margin-top: 0; }
+.study-screen .study-library > .study-card-library { margin-top: 0; }
 .study-library { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 1.5rem; align-items: start; }
 .study-editor { display: flex; gap: .75rem; flex-direction: column; }
 .study-editor .study-caption { margin: 0; }

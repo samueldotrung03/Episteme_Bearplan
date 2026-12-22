@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, vi } from "vitest";
 import { Corrections } from "./Corrections";
@@ -92,7 +92,7 @@ test("stale apply clears the reviewed request and keeps input for refresh and an
   expect(screen.getByLabelText(/Interval 1 active seconds/)).toHaveValue("1800");
   expect(screen.getByLabelText("Reason for correction")).toHaveValue("Exclude an unattended break");
   expect(localStorage.length).toBe(0); revision = 5;
-  await user.click(screen.getByRole("button", { name: "Refresh saved sessions" }));
+  await user.click(screen.getByRole("button", { name: "Retry" }));
   expect(screen.getByLabelText(/Interval 1 active seconds/)).toHaveValue("1800");
 });
 
@@ -128,10 +128,10 @@ test("loading, older-service failure and empty retry remain usable", async () =>
   vi.spyOn(globalThis, "fetch").mockImplementationOnce(() => new Promise((done) => { resolve = done; }))
     .mockResolvedValueOnce(json({ sessions: [] }));
   const user = userEvent.setup(); render(<Corrections visible onApplied={vi.fn()} />);
-  expect(screen.getByRole("button", { name: "Refresh saved sessions" })).toBeDisabled();
+  expect(screen.getByText("Loading saved sessions…")).toBeVisible();
   await act(async () => resolve(json({}, 404)));
   expect(await screen.findByRole("alert")).toHaveTextContent("Restart BearPlans");
-  await user.click(screen.getByRole("button", { name: "Refresh saved sessions" }));
+  await user.click(screen.getByRole("button", { name: "Retry" }));
   expect(await screen.findByText("No data recorded")).toBeVisible();
   expect(screen.getByText("Finish a focus session to see it here.")).toBeVisible();
 });
@@ -200,4 +200,40 @@ test("rows show compact saved time and the toast Undo prepares a reviewed revers
   await user.keyboard("{Escape}");
   expect(screen.queryByRole("form", { name: "Edit saved session" })).not.toBeInTheDocument();
   expect(fetcher.mock.calls.filter(([path]) => String(path).endsWith("/correction"))).toHaveLength(1);
+});
+
+const comeBack = () => act(async () => { window.dispatchEvent(new Event("focus")); });
+
+test("a row names its project and time, and Correct is reachable by keyboard and opens the same editor", async () => {
+  const started = new Date(); started.setHours(11, 5, 0, 0);
+  const row = session({ intervals: [{ ...session().intervals[0], started_at: started.toISOString() }] });
+  vi.spyOn(globalThis, "fetch").mockResolvedValue(json({ sessions: [row] }));
+  const user = userEvent.setup(); render(<Corrections visible onApplied={vi.fn()} />);
+  const list = await screen.findByRole("list", { name: "Saved sessions" });
+  expect(within(list).getByText(/^Math · Today, 11:05\sAM$/)).toBeVisible();
+  await user.tab();
+  expect(screen.getByRole("button", { name: "Correct saved time" })).toHaveFocus();
+  await user.keyboard("{Enter}");
+  expect(screen.getByRole("form", { name: "Edit saved session" })).toBeVisible();
+});
+
+test("window focus reloads the list but does not close an open correction", async () => {
+  const fetcher = vi.spyOn(globalThis, "fetch").mockImplementation(async () => json({ sessions: [session()] }));
+  const user = userEvent.setup(); render(<Corrections visible onApplied={vi.fn()} />);
+  await screen.findByRole("button", { name: "Correct saved time" });
+  await comeBack();
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  await user.click(screen.getByRole("button", { name: "Correct saved time" }));
+  await user.type(screen.getByLabelText("Reason for correction"), "Lunch");
+  await comeBack();
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  expect(screen.getByLabelText("Reason for correction")).toHaveValue("Lunch");
+});
+
+test("an input mistake offers no Retry", async () => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(async () => json({ sessions: [session()] }));
+  const user = userEvent.setup(); render(<Corrections visible onApplied={vi.fn()} />);
+  await prepare(user, "0.0000001");
+  expect(await screen.findByRole("alert")).toHaveTextContent("at most six decimal places");
+  expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
 });

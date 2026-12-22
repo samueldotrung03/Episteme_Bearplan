@@ -1,5 +1,18 @@
 # BearPlans — completed work log
 
+## 2026-12-22 — Mac design in the app: Stats
+
+Task 8 of [the plan](plans/2026-12-22-mac-design-into-app.md). Time, project and Dashboard | Forest sit
+beside the title. The chart has a side scale, solid accent bars and the dashed goal; a month fits
+without scrolling. Focus per day and Top projects sit side by side, then Sessions and By closed week;
+one column at 900 px and below. By closed week starts open and "How missed is counted" holds the same
+explanation. Sessions show project and time, with Correct on hover or focus. The Refresh buttons
+went: Sessions and Forest read again when the window regains focus, never during a correction, and a
+failed load has Retry. Files: `Statistics.tsx`, `Corrections.tsx`, `Forest.tsx`, `glass.css`,
+`atelier-insights.css`. Checks: typecheck, build and the frontend suite (500 passed, 1 skipped)
+passed; the Stats, correction, forest, rewards and material browser tests passed. The older
+`test_wide_layout_browser` failure (Assistant answer text) is still there; Task 9 looks at it. G-12 row added.
+
 ## 2026-12-22 — Mac design in the app: Study
 
 Task 7 of [the plan](plans/2026-12-22-mac-design-into-app.md). The due count sits under the title and

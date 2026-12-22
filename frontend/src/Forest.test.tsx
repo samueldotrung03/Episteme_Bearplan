@@ -54,10 +54,10 @@ test("forest failures preserve the saved collection and offer a working retry", 
   const user = userEvent.setup();
   render(<ForestCollection visible lastSessionId="session-1" />);
   await screen.findByRole("button", { name: "Reading at session start, Pine mature" });
-  await user.click(screen.getByRole("button", { name: "Refresh forest" }));
+  await act(async () => { window.dispatchEvent(new Event("focus")); });
   expect(await screen.findByRole("alert")).toHaveTextContent("Forest storage is unavailable");
   expect(screen.getByRole("button", { name: "Reading at session start, Pine mature" })).toBeVisible();
-  await user.click(screen.getByRole("button", { name: "Refresh forest" }));
+  await user.click(screen.getByRole("button", { name: "Retry" }));
   expect(await screen.findByRole("button", { name: "New saved work, Pine mature" })).toBeVisible();
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   expect(fetcher).toHaveBeenCalledTimes(3);
@@ -171,7 +171,7 @@ test("a tree opens from the keyboard, closes with Escape or Close, and drops a s
   await user.click(screen.getByRole("button", { name: "Transcribe interviews, Pine mature" }));
   expect(screen.getByRole("dialog", { name: "Transcribe interviews" })).toBeVisible();
   fetcher.mockResolvedValue(json({ trees: [tree({ id: "later", started_at: "2026-10-27T08:10:00.000000Z", stage: "seedling", progress: 0.3, outcome: "unfinished", task_title: "Map the west bed" })] }));
-  await user.click(screen.getByRole("button", { name: "Refresh forest" }));
+  await act(async () => { window.dispatchEvent(new Event("focus")); });
   expect(await screen.findByRole("button", { name: "Map the west bed, Pine seedling" })).toBeVisible();
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(screen.queryByRole("button", { name: "Transcribe interviews, Pine mature" })).not.toBeInTheDocument();

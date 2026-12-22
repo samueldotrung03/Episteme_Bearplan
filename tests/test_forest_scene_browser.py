@@ -220,7 +220,7 @@ def test_six_trees_share_one_plot_and_a_new_session_appends(browser, evidence, t
               window.scrollTo(0, 80);
             }"""
         )
-        forest.get_by_role("button", name="Refresh forest").focus()
+        forest.get_by_role("heading", name="Forest", exact=True).focus()
         page.keyboard.press("Tab")
         plot1 = forest.get_by_role("button", name="Plot 1, Pine mature", exact=True)
         expect(plot1).to_be_focused()
@@ -262,9 +262,9 @@ def test_six_trees_share_one_plot_and_a_new_session_appends(browser, evidence, t
         expect(forest.get_by_role("dialog")).to_have_count(0)
         forest.get_by_role("button", name="Plot 2, Pine sapling", exact=True).click()
         expect(forest.get_by_role("dialog", name="Plot 2", exact=True)).to_contain_text("Unfinished Pine")
-        # A pointer press outside the popup closes it by design, so refresh from the keyboard.
-        forest.get_by_role("button", name="Refresh forest").focus()
-        page.keyboard.press("Enter")
+        # Coming back to the window reads the forest again and keeps the popup.
+        with page.expect_response("**/api/forest"):
+            page.evaluate("window.dispatchEvent(new Event('focus'))")
         expect(forest.get_by_role("dialog", name="Plot 2", exact=True)).to_contain_text("Unfinished Pine")
         page.set_viewport_size({"width": 1440, "height": 900})
         first = next(plot for plot in _plots(page) if plot["slot"] == 0)
@@ -276,7 +276,8 @@ def test_six_trees_share_one_plot_and_a_new_session_appends(browser, evidence, t
             "task_id": clearing["id"], "duration_minutes": 1, "operation_id": str(uuid4()), "species": "pine",
         })
         assert http_json("POST", url + f"/api/timer/{started['active_session']['id']}/finish", {"operation_id": str(uuid4())})[0] == 200
-        page.get_by_role("button", name="Refresh forest").click()
+        with page.expect_response("**/api/forest"):
+            page.evaluate("window.dispatchEvent(new Event('focus'))")
         expect(page.locator(".forest-scene .tree-art")).to_have_count(7)
         after = _plots(page)
         _assert_ground(page, after, 7)
