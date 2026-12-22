@@ -4,7 +4,7 @@ Updated December 22, 2026. Read [AGENTS.md](../AGENTS.md) before resuming.
 Finished work and evidence are in [COMPLETED.md](COMPLETED.md); this file is the
 single current handoff.
 
-## macOS 27 Figma design (Dec 22, Claude, Today, Week, Track, Projects, Study, Stats and Feed samples, Feed awaiting review)
+## macOS 27 Figma design (Dec 22, Claude, samples of every main screen, Assistant awaiting review)
 
 The user asked to set the Figma design up on Apple's official macOS 27 kit and
 chose **"Apple kit, Atelier look"**: Apple's components with the Atelier colours
@@ -106,7 +106,20 @@ and type. Figma only; no app code changed.
   sepia edge on earlier tasks; sync results are listed by service with the time, and
   Open Settings is a button instead of a link. Not drawn: syncing in progress, sync
   errors, nothing due, loading and load errors.
-- Next: the user reviews Feed; Assistant is the last main screen and waits for approval.
+- The user then asked to "Design Assistant next". Assistant is drawn at 1280 by 832 as
+  a fresh start (light `247:1872`, dark `247:2167`) and a chat with an answer and a
+  suggested change (light `247:1999`, dark `247:2294`). New parts: chat row `246:1850`,
+  change card `246:1884`, question box `246:1935`; new text style "Mac/Answer lead".
+  Checked by screenshot in both modes; no text overflows its box.
+- Assistant differences from the app to settle before a build: the start screen asks
+  "What do you want to know?" in the middle instead of an intro sentence; chat search is
+  hidden until there is a chat; the change card says only "Not applied yet"; sources
+  read "5 tasks used" and start closed; the line with model, seconds and "Read only"
+  under each answer is left out; Rename is a button. The change card's title is sample
+  wording. Not drawn: answering in progress, questions back to the user, open sources,
+  search results, renaming, no local model, errors, the narrow layout.
+- All seven tabs now have a sample (Plan as Today and Week). Next: the user reviews
+  Assistant, then chooses between the undrawn states and planning an app build.
 
 ## Manual Study S1 authorization (Dec 18, review only)
 
