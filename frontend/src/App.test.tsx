@@ -203,7 +203,7 @@ test("adds a subtask under its parent", async () => {
   fireEvent.click(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "Projects" }));
   await screen.findByLabelText("Write PS7");
 
-  await user.click(screen.getByRole("button", { name: "Add subtask" }));
+  await chooseRowAction(user, "Write PS7", "Add subtask");
   // Two Title fields are now on screen: the add-task form and the new subtask form.
   await user.type(screen.getAllByLabelText("Title").at(-1)!, "read ch.4");
   await user.click(screen.getAllByRole("button", { name: "Add subtask" }).at(-1)!);
@@ -248,7 +248,7 @@ test("editing a task sends its changed fields", async () => {
   render(<App />);
   fireEvent.click(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "Projects" }));
 
-  await user.click(await screen.findByRole("button", { name: "Edit" }));
+  await user.click(await screen.findByRole("button", { name: /^Edit / }));
   const estimate = screen.getAllByLabelText("Estimate (minutes)").at(-1)!;
   await user.clear(estimate);
   await user.type(estimate, "90");
@@ -273,7 +273,7 @@ test("the editor cannot be dismissed while its save is pending, then closes when
   render(<App />);
   fireEvent.click(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "Projects" }));
   const childRow = (await screen.findByLabelText(child.title)).closest(".project-row") as HTMLElement;
-  await user.click(within(childRow).getByRole("button", { name: "Edit" }));
+  await user.click(within(childRow).getByRole("button", { name: /^Edit / }));
   const dialog = await screen.findByRole("dialog", { name: "Edit subtask" });
   await user.click(within(dialog).getByRole("button", { name: "Save changes" }));
   await user.keyboard("{Escape}");
@@ -288,14 +288,14 @@ test("closing the editor with changes keeps them for the next opening, and Start
   const user = userEvent.setup();
   render(<App />);
   fireEvent.click(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "Projects" }));
-  await user.click(await screen.findByRole("button", { name: "Edit" }));
+  await user.click(await screen.findByRole("button", { name: /^Edit / }));
   let editor = await screen.findByRole("dialog", { name: "Edit task" });
   expect(within(editor).queryByText(/unsaved changes are back/)).not.toBeInTheDocument();
   await user.clear(within(editor).getByLabelText("Title"));
   await user.type(within(editor).getByLabelText("Title"), "Write PS8");
   await user.keyboard("{Escape}");
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-  await user.click(screen.getByRole("button", { name: "Edit" }));
+  await user.click(screen.getByRole("button", { name: /^Edit / }));
   editor = await screen.findByRole("dialog", { name: "Edit task" });
   expect(within(editor).getByText(/unsaved changes are back/)).toBeVisible();
   expect(within(editor).getByLabelText("Title")).toHaveValue("Write PS8");
@@ -303,7 +303,7 @@ test("closing the editor with changes keeps them for the next opening, and Start
   expect(within(editor).getByLabelText("Title")).toHaveValue("Write PS7");
   await user.keyboard("{Escape}");
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-  await user.click(screen.getByRole("button", { name: "Edit" }));
+  await user.click(screen.getByRole("button", { name: /^Edit / }));
   expect(within(await screen.findByRole("dialog", { name: "Edit task" })).queryByText(/unsaved changes are back/)).not.toBeInTheDocument();
 });
 
@@ -501,7 +501,7 @@ test("shows the service's leaf work total without counting the parent", async ()
   fakeService([project(MATH, "Math 55", true)], [parent, child, task("00000000-0000-4000-8000-000000000003", "Standalone")]);
   render(<App />);
   fireEvent.click(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "Projects" }));
-  expect(await screen.findByText("1 of 2 work items complete")).toBeInTheDocument();
+  expect(await screen.findByText("1 of 2 done")).toBeInTheDocument();
 });
 
 
@@ -514,7 +514,7 @@ test("removal needs an explicit action and restores parent completion control", 
   fireEvent.click(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "Projects" }));
   await user.click(await screen.findByRole("checkbox", { name: "Done" }));
   await waitFor(() => expect(screen.getByLabelText("Done")).not.toBeChecked());
-  await user.click(screen.getAllByRole("button", { name: /^Edit$/ })[1]);
+  await user.click(screen.getAllByRole("button", { name: /^Edit / })[1]);
   await user.click(screen.getByRole("button", { name: "Remove subtask" }));
   expect(calls.some((c) => c.method === "DELETE")).toBe(false);
   expect(screen.getByText(/removing the last subtask leaves its parent incomplete/i)).toBeInTheDocument();
@@ -525,7 +525,7 @@ test("removal needs an explicit action and restores parent completion control", 
   await waitFor(() => expect(screen.queryByLabelText("Done")).not.toBeInTheDocument());
   expect(screen.getByLabelText("Container")).toBeEnabled();
   expect(screen.getByLabelText("Container")).not.toBeChecked();
-  expect(screen.getByText("0 of 1 work items complete")).toBeInTheDocument();
+  expect(screen.getByText("0 of 1 done")).toBeInTheDocument();
 });
 
 
@@ -538,7 +538,7 @@ test("a storage save error keeps the edit available for correction or retry", as
   const user = userEvent.setup();
   render(<App />);
   fireEvent.click(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "Projects" }));
-  await user.click(await screen.findByRole("button", { name: /^Edit$/ }));
+  await user.click(await screen.findByRole("button", { name: /^Edit / }));
   const field = screen.getAllByLabelText("Title").at(-1)!;
   await user.clear(field);
   await user.type(field, "Changed");
@@ -550,8 +550,12 @@ test("a storage save error keeps the edit available for correction or retry", as
 
 function taskPlanner(title: string) {
   fireEvent.click(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "Projects" }));
-  return within(screen.getByRole("checkbox", { name: title }).closest(".project-row")!.querySelector(".row-text") as HTMLElement);
+  return within(screen.getByRole("checkbox", { name: title }).closest(".project-row") as HTMLElement);
 }
+
+/** Opens a project row's planning forms from its menu. */
+const openPlanning = (user: ReturnType<typeof userEvent.setup>, title: string, item: "Plan…" | "Move or remove…") =>
+  chooseRowAction(user, title, item, screen.getByRole("checkbox", { name: title }).closest(".project-row") as HTMLElement);
 
 function board() {
   fireEvent.click(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "Plan" }));
@@ -595,7 +599,7 @@ test("assigning existing leaf work preserves its fields and replaces assignment 
   render(<App />);
   fireEvent.click(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "Projects" }));
   await screen.findByLabelText("Problem set");
-  await user.click(taskPlanner("Problem set").getByText("Plan task"));
+  await openPlanning(user, "Problem set", "Plan…");
   const date = taskPlanner("Problem set").getByLabelText("Planned date for “Problem set”");
   fireEvent.change(date, { target: { value: "2026-10-16" } });
   await user.click(taskPlanner("Problem set").getByRole("button", { name: "Add to day" }));
@@ -606,8 +610,7 @@ test("assigning existing leaf work preserves its fields and replaces assignment 
   expect(placements[0].task_id).toBe(existing.id);
   expect(existing).toMatchObject({ notes: "Keep my notes", deadline: "2026-10-20", estimate_minutes: 60, revision: 1 });
   expect(calls.some((call) => call.url.startsWith("/api/tasks") && call.method !== "GET")).toBe(false);
-  expect(taskPlanner("Problem set").getByText("Planned: Oct 16, 2026")).toBeInTheDocument();
-  expect(taskPlanner("Problem set").getByText("Move or remove plan")).toBeInTheDocument();
+  expect(taskPlanner("Problem set").getByText("Planned Fri")).toBeInTheDocument();
   expect(taskPlanner("Problem set").queryByText("Add another planned day")).not.toBeInTheDocument();
   expect(taskPlanner("Problem set").queryByLabelText("Planned date for “Problem set”")).not.toBeInTheDocument();
   expect(taskPlanner("Problem set").getByRole("button", { name: "Move placement" })).toBeDisabled();
@@ -623,7 +626,7 @@ test("a stale assignment form rejects an already occupied date and keeps both re
   render(<App />);
   fireEvent.click(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "Projects" }));
   await screen.findByLabelText("Read");
-  await user.click(taskPlanner("Read").getByText("Plan task"));
+  await openPlanning(user, "Read", "Plan…");
   const date = taskPlanner("Read").getByLabelText("Planned date for “Read”");
   fireEvent.change(date, { target: { value: "2026-10-17" } });
   // Another tab has saved this destination since this view loaded.
@@ -643,9 +646,15 @@ test("parents are context; only leaves get assignment controls", async () => {
   render(<App />);
   fireEvent.click(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "Projects" }));
   await screen.findByLabelText("Homework");
-  expect(taskPlanner("Homework").queryByText("Plan task")).not.toBeInTheDocument();
-  expect(taskPlanner("Homework").getByText("Plan the subtasks below.")).toBeInTheDocument();
-  expect(taskPlanner("Problem 1").getByText("Move or remove plan")).toBeInTheDocument();
+  const user = userEvent.setup();
+  expect(taskPlanner("Homework").queryByRole("button", { name: /^Start/ })).not.toBeInTheDocument();
+  await user.click(taskPlanner("Homework").getByRole("button", { name: "More actions for Homework" }));
+  expect(await screen.findByRole("menuitem", { name: "Add subtask" })).toBeInTheDocument();
+  expect(screen.getAllByRole("menuitem")).toHaveLength(1);
+  await user.keyboard("{Escape}");
+  await user.click(taskPlanner("Problem 1").getByRole("button", { name: "More actions for Problem 1" }));
+  expect(await screen.findByRole("menuitem", { name: "Move or remove…" })).toBeInTheDocument();
+  await user.keyboard("{Escape}");
   expect(taskPlanner("Problem 1").queryByText("Add another planned day")).not.toBeInTheDocument();
   expect(await board().findByText("Math 55 / Homework")).toBeInTheDocument();
 });
@@ -670,8 +679,8 @@ test("moving across weeks keeps one planned day, preserves the task and leaves o
   expect(placements[0].id).toBe("p1");
   expect(existing).toEqual(originalTask);
   expect(calls.find((call) => call.method === "PATCH")?.url).toBe("/api/placements/p1");
-  expect(await taskPlanner("Read").findByText("Planned: Oct 23, 2026")).toBeInTheDocument();
-  await user.click(taskPlanner("Read").getByText("Move or remove plan"));
+  expect(await taskPlanner("Read").findByText("Planned Oct 23")).toBeInTheDocument();
+  await openPlanning(user, "Read", "Move or remove…");
   expect(taskPlanner("Read").queryByText("Add another planned day")).not.toBeInTheDocument();
   expect(taskPlanner("Read").getByLabelText("Move “Read” from Oct 23, 2026 to")).toHaveValue("2026-10-23");
   await user.click(weekNav("Next week"));
@@ -712,7 +721,7 @@ test("removing a placement keeps its task accessible and never calls task deleti
   const thursday = within(board().getByRole("region", { name: "Thursday, Oct 15, 2026" }));
   await chooseRowAction(user, "Keep this task", "Move or remove…", board().getByRole("region", { name: "Thursday, Oct 15, 2026" }));
   await user.click(thursday.getByRole("button", { name: "Remove from plan" }));
-  expect(await taskPlanner("Keep this task").findByText("Unscheduled")).toBeInTheDocument();
+  expect(await taskPlanner("Keep this task").findByText("Not planned")).toBeInTheDocument();
   expect(screen.getByLabelText("Keep this task")).toBeInTheDocument();
   expect(placements).toHaveLength(0);
   expect(calls.filter((call) => call.method === "DELETE").map((call) => call.url)).toEqual(["/api/placements/p1"]);
@@ -740,7 +749,7 @@ test("failed placement saves retain the selected date and explain how to retry",
   render(<App />);
   fireEvent.click(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "Projects" }));
   await screen.findByLabelText("Read");
-  await user.click(taskPlanner("Read").getByText("Plan task"));
+  await openPlanning(user, "Read", "Plan…");
   const date = taskPlanner("Read").getByLabelText("Planned date for “Read”");
   fireEvent.change(date, { target: { value: "2026-11-20" } });
   await user.click(taskPlanner("Read").getByRole("button", { name: "Add to day" }));
@@ -889,7 +898,7 @@ test("existing multiple dates remain editable without Add controls and synchroni
   await board().findByLabelText("Read, planned Oct 15, 2026");
   fireEvent.click(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "Projects" }));
   await screen.findByRole("checkbox", { name: "Read" });
-  await user.click(taskPlanner("Read").getByText("Move or remove plan"));
+  await openPlanning(user, "Read", "Move or remove…");
   expect(screen.queryByText("Add another planned day")).not.toBeInTheDocument();
   expect(taskPlanner("Read").queryByRole("button", { name: "Add to day" })).not.toBeInTheDocument();
   const sourceActions = within(taskPlanner("Read").getByLabelText("Move “Read” from Oct 15, 2026 to").closest("form")!);
@@ -945,11 +954,11 @@ test("completed project leaf rows compact and restore details on reopening", asy
   expect(checkbox).toBeEnabled();
   expect(within(row).queryByText("Important detail")).not.toBeInTheDocument();
   expect(within(row).queryByText(/Due/)).not.toBeInTheDocument();
-  expect(within(row).queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
+  expect(within(row).queryByRole("button")).not.toBeInTheDocument();
   await user.click(checkbox);
   await waitFor(() => expect(checkbox).not.toBeChecked());
   expect(within(row).getByText("Important detail")).toBeInTheDocument();
-  expect(within(row).getByRole("button", { name: "Edit" })).toBeInTheDocument();
+  expect(within(row).getByRole("button", { name: /^Edit / })).toBeInTheDocument();
 });
 
 test("failed reopening leaves the completed row and an actionable error", async () => {

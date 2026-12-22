@@ -45,17 +45,17 @@ def test_weekly_assignment_movement_completion_and_recovery(browser, evidence, t
         page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
         expect(page.get_by_label("Homework", exact=True)).to_be_disabled()
         parent_row = page.locator(".project-task-list > .project-task").filter(has=page.get_by_label("Homework", exact=True))
-        expect(parent_row.get_by_text("Plan the subtasks below.", exact=True)).to_be_visible()
+        expect(parent_row.locator(".project-row").first.get_by_role("button", name=re.compile("^Start "))).to_have_count(0)
         child_row = page.locator(".steps-list > .project-task").filter(has=page.get_by_label("Draft proof", exact=True))
-        child_row.get_by_text("Plan task", exact=True).click()
+        row_action(page, child_row, "Plan…")
         assign = child_row.locator(".planning-form").first
         assign.get_by_label('Planned date for “Draft proof”').fill(monday.isoformat())
         assign.get_by_role("button", name="Add to day", exact=True).click()
         expect(page.locator(".wk-board .wk-task")).to_have_count(1)
-        expect(child_row.get_by_text("Move or remove plan", exact=True)).to_be_visible()
+        expect(child_row.get_by_role("button", name="Move placement", exact=True)).to_be_visible()
         expect(child_row.get_by_role("button", name="Add to day", exact=True)).to_have_count(0)
         other_row = page.locator(".steps-list > .project-task").filter(has=page.get_by_label("Review proof", exact=True))
-        other_row.get_by_text("Plan task", exact=True).click()
+        row_action(page, other_row, "Plan…")
         other_assign = other_row.locator(".planning-form").first
         other_assign.get_by_label('Planned date for “Review proof”').fill(tuesday.isoformat())
         other_assign.get_by_role("button", name="Add to day", exact=True).click()
@@ -74,7 +74,7 @@ def test_weekly_assignment_movement_completion_and_recovery(browser, evidence, t
         # A stale tab cannot add another placement for the same task/date.
         page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
         backlog_row = page.locator(".project-task-list > .project-task").filter(has=page.get_by_label("Unscheduled reading", exact=True))
-        backlog_row.get_by_text("Plan task", exact=True).click()
+        row_action(page, backlog_row, "Plan…")
         backlog_assign = backlog_row.locator(".planning-form").first
         backlog_assign.get_by_label('Planned date for “Unscheduled reading”').fill(next_monday.isoformat())
         _, existing = http_json("POST", service.url + "/api/placements", {"task_id": backlog["id"], "planned_date": next_monday.isoformat()})
@@ -185,7 +185,7 @@ def test_weekly_assignment_movement_completion_and_recovery(browser, evidence, t
         child_row = page.locator(".steps-list > .project-task").filter(has=page.get_by_label("Draft proof", exact=True))
         child_row.get_by_label("Draft proof", exact=True).click()
         expect(child_row.get_by_label("Draft proof", exact=True)).not_to_be_checked()
-        child_row.get_by_text("Plan task", exact=True).click()
+        row_action(page, child_row, "Plan…")
         assign = child_row.locator(".planning-form").first
         assign.get_by_label('Planned date for “Draft proof”').fill(friday.isoformat())
         service.kill()

@@ -89,31 +89,45 @@ export function usePlanning() {
 type Run = (work: () => Promise<unknown>, done: string) => Promise<void>;
 
 /** Kept with the task list, so unscheduled work and dates in other weeks remain accessible. */
-export function TaskPlanning({ task, plan, selectedDay, onRun }: { task: Task; plan: Planning | null; selectedDay: string; onRun: Run }) {
-  if (task.subtask_count > 0) return <p className="planning-hint muted">Plan the subtasks below.</p>;
-  if (!plan) return null;
-  const placements = plan.placements.filter((placement) => placement.task_id === task.id)
-    .sort((a, b) => a.planned_date.localeCompare(b.planned_date));
+const monthDay = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
+/** "Dec 23", with the year only when it isn't this year's. */
+export const shortDate = (date: string, today?: string) => today && today.slice(0, 4) === date.slice(0, 4) ? monthDay.format(plainDate(date)) : showDate(date);
+
+/** "today", "Wed" within the coming week, otherwise the date; with its start time when it has one. */
+function plannedDay({ planned_date: date, start_time: time }: Placement, today: string): string {
+  const day = date === today ? "today" : date > today && date < addDays(today, 7) ? weekdayShort.format(plainDate(date)) : shortDate(date, today);
+  return time ? `${day} at ${showTime(time)}` : day;
+}
+
+const placementsOf = (task: Task, plan: Planning) => plan.placements.filter((placement) => placement.task_id === task.id)
+  .sort((a, b) => a.planned_date.localeCompare(b.planned_date));
+
+/** A project row's plan in words: "Planned today", "Planned Wed · Oct 23" or "Not planned". */
+export function PlanSummary({ task, plan }: { task: Task; plan: Planning }) {
+  const placements = placementsOf(task, plan);
+  return <span className="planning-summary" title={placements.length ? placements.map(showPlanned).join(" · ") : undefined}>
+    {placements.length ? `Planned ${placements.map((placement) => plannedDay(placement, plan.today)).join(" · ")}` : "Not planned"}
+  </span>;
+}
+
+/** The planning forms a project row opens from its menu. */
+export function TaskPlanning({ task, plan, selectedDay, onRun, onClose }: { task: Task; plan: Planning; selectedDay: string; onRun: Run; onClose?: () => void }) {
+  const placements = placementsOf(task, plan);
   return (
-    <div className="task-planning">
-      <p className="planning-summary muted">
-        {placements.length ? `Planned: ${placements.map(showPlanned).join(" · ")}` : "Unscheduled"}
-      </p>
-      <details>
-        <summary>{placements.length ? "Move or remove plan" : "Plan task"}</summary>
-        {!placements.length && !plan.closed_week ? <AssignForm key={selectedDay} task={task} initialDate={selectedDay || plan.today} onRun={onRun} /> : null}
-        {!placements.length && plan.closed_week ? <p className="planning-hint muted">Viewing a closed week. Choose an open week to plan this task.</p> : null}
-        {placements.length ? (
-          <ul className="placement-list">
-            {placements.map((placement) => (
-              <li key={placement.id}>
-                <p>Planned {showPlanned(placement)}</p>
-                <PlacementActions key={`${placement.id}-${placement.planned_date}-${placement.start_time ?? ""}`} task={task} placement={placement} onRun={onRun} />
-              </li>
-            ))}
-          </ul>
-        ) : null}
-      </details>
+    <div className="task-planning" role="group" aria-label={`Plan “${task.title}”`}>
+      {!placements.length && !plan.closed_week ? <AssignForm key={selectedDay} task={task} initialDate={selectedDay || plan.today} onRun={onRun} /> : null}
+      {!placements.length && plan.closed_week ? <p className="planning-hint muted">Viewing a closed week. Choose an open week to plan this task.</p> : null}
+      {placements.length ? (
+        <ul className="placement-list">
+          {placements.map((placement) => (
+            <li key={placement.id}>
+              <p>Planned {showPlanned(placement)}</p>
+              <PlacementActions key={`${placement.id}-${placement.planned_date}-${placement.start_time ?? ""}`} task={task} placement={placement} onRun={onRun} />
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {onClose ? <button type="button" className="text-link" onClick={onClose}>Close</button> : null}
     </div>
   );
 }

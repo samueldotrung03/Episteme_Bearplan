@@ -36,7 +36,7 @@ def test_countdown_navigation_tabs_pause_retry_and_history(browser, evidence, tm
         page.goto(service.url + "/#plan")
         page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
         row = page.locator(".steps-list > .project-task").filter(has=page.get_by_label(child["title"], exact=True))
-        row.get_by_role("button", name="Start tracking", exact=True).click()
+        row.get_by_role("button", name=re.compile("^Start ")).click()
         expect(page.get_by_role("combobox", name="Task to track", exact=True)).to_contain_text(child["title"])
         page.get_by_role("combobox", name="Task to track", exact=True).click()
         options = page.get_by_role("listbox").get_by_role("option")

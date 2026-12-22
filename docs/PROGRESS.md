@@ -128,7 +128,7 @@ and type. Figma only; no app code changed.
   G-18, G-04, G-05, G-06 and G-20), the user said **"Approve and start"**. This covers
   this plan only, with its four defaults; the seven checks stay open. The build runs in
   one session with one independent review at the end.
-- Done: Tasks 0 (baseline), 1 (row menu), 2 (Plan heading and Today), 3 (Week) and 4 (Track). Next: Task 5, Projects.
+- Done: Tasks 0 to 5 (baseline, row menu, Today, Week, Track, Projects). Next: Task 6, Feed.
 - Baseline before any app change: on this container the first page load takes 4 to 4.5 s (glass is
   drawn in software), so tests with a 5 s limit fail by timing. They pass with longer waits. One
   test fails for another reason and did before this work: `test_wide_layout_browser.py` cannot find

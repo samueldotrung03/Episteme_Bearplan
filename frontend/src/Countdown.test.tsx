@@ -154,8 +154,8 @@ test("leaf Start tracking opens Track with that task and keeps the duration acro
   const user = userEvent.setup();
   render(<App />);
   fireEvent.click(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "Projects" }));
-  const start = await screen.findByRole("button", { name: "Start tracking" });
-  expect(screen.getAllByRole("button", { name: "Start tracking" })).toHaveLength(1);
+  const start = await screen.findByRole("button", { name: /^Start (Unscheduled|Review)/ });
+  expect(screen.getAllByRole("button", { name: /^Start (Unscheduled|Review)/ })).toHaveLength(1);
   await user.click(start);
   expect(taskPicker()).toHaveTextContent("Seminar / Unscheduled reading");
   fireEvent.change(screen.getByLabelText("Duration (minutes)"), { target: { value: "12" } });
@@ -190,7 +190,7 @@ test("completed project leaves hide new-session entry", async () => {
   render(<App />);
   fireEvent.click(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "Projects" }));
   expect(await screen.findByLabelText(task.title)).toBeChecked();
-  expect(screen.queryByRole("button", { name: "Start tracking" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /^Start (Unscheduled|Review)/ })).not.toBeInTheDocument();
   expect(calls.some((call) => call.url === "/api/timer/start")).toBe(false);
 });
 
@@ -263,7 +263,7 @@ test.each(["running", "paused", "needs_review"] as const)("completing a task pre
   fireEvent.click(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "Projects" }));
   await user.click(await screen.findByLabelText(task.title));
   await waitFor(() => expect(screen.getByLabelText(task.title)).toBeChecked());
-  expect(screen.queryByRole("button", { name: "Start tracking" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /^Start (Unscheduled|Review)/ })).not.toBeInTheDocument();
   expect(holder.state).toEqual(active);
   expect(compact).toHaveTextContent(task.title);
   await user.click(within(compact).getByRole("button", { name: "Open Track" }));
@@ -307,10 +307,10 @@ test("starting from the same task again reselects it after a different Track cho
   window.history.replaceState(null, "", "/#plan");
   render(<App />);
   fireEvent.click(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "Projects" }));
-  await user.click(await screen.findByRole("button", { name: "Start tracking" }));
+  await user.click(await screen.findByRole("button", { name: /^Start (Unscheduled|Review)/ }));
   await chooseTask(user, /Review notes/);
   await user.click(screen.getByRole("link", { name: "Projects" }));
-  await user.click(screen.getByRole("button", { name: "Start tracking" }));
+  await user.click(screen.getByRole("button", { name: /^Start (Unscheduled|Review)/ }));
   expect(taskPicker()).toHaveTextContent("Seminar / Unscheduled reading");
 });
 

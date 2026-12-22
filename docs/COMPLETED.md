@@ -1,5 +1,16 @@
 # BearPlans — completed work log
 
+## 2026-12-22 — Mac design in the app: Projects
+
+Task 5 of [the plan](plans/2026-12-22-mac-design-into-app.md). A row shows its title, one line
+("Due Jan 8 · 50 min · Planned today") and at most two lines of notes. Start, Edit and a "…" menu
+(Add subtask, Plan… or Move or remove…) show on hover or focus, always on touch. The planning forms
+are the same and open under the row. A parent's progress bar sits at the right. Panel heads read
+"1 of 4 done"; an empty project shows no count. The hint "Plan the subtasks below." is gone.
+Files: `Projects.tsx`, `WeeklyPlanner.tsx` (planning summary and forms), `atelier-projects.css`.
+Checks: typecheck and build passed; frontend 486 passed, 1 skipped; 43 browser tests passed (projects,
+planning, drag, bCourses, timer, first journey, restart). G-12 row added.
+
 ## 2026-12-22 — Mac design in the app: Track
 
 Task 4 of [the plan](plans/2026-12-22-mac-design-into-app.md). Choosing puts the timer beside

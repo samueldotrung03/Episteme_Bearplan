@@ -1,4 +1,5 @@
 """Crowded project task list remains reachable using disposable data."""
+import re
 import pytest
 from tests.conftest import Service, free_port, http_json
 from tests.test_e2e_browser import browser, evidence, no_horizontal_overflow, playwright_sync
@@ -22,7 +23,7 @@ def test_crowded_project_scroll_and_edit(browser, evidence, tmp_path, width, the
         expect(last).to_be_visible()
         assert page.evaluate("window.scrollY") > 0
         row = task_list.locator("li.project-task").filter(has_text="Task 14 with a long descriptive name")
-        edit = row.get_by_role("button", name="Edit", exact=True)
+        edit = row.get_by_role("button", name=re.compile("^Edit "))
         edit.focus()
         page.keyboard.press("Enter")
         editor = page.get_by_role("dialog", name="Edit task")
@@ -34,7 +35,7 @@ def test_crowded_project_scroll_and_edit(browser, evidence, tmp_path, width, the
         page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Plan", exact=True).click()
         page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Week").click()
         page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
-        row.get_by_role("button", name="Edit", exact=True).click()
+        row.get_by_role("button", name=re.compile("^Edit ")).click()
         expect(editor.get_by_text("Your unsaved changes are back.")).to_be_visible()
         expect(title).to_have_value("Retained unsaved edit")
         expect(title).to_be_visible()
