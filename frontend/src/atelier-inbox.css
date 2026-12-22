@@ -1,0 +1,72 @@
+/* Inbox. Shared pieces (.screen-head, .panel, .list, .row, .note, .error-line, .text-link) come from
+   atelier-today.css and atelier-focus.css; only what is new to this screen is here. */
+.inbox-screen { max-width: 760px; margin: 0 auto 24px; }
+.inbox-screen[hidden] { display: none; }
+.inbox-screen p { margin: 0; }
+.inbox-title { margin: 2px 0 0; font-size: 2.5rem; font-weight: 600; line-height: 1.1; letter-spacing: -0.025em; }
+.inbox-title:focus, .inbox-panel h3:focus { outline: none; }
+.inbox-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.inbox-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.inbox-screen .error { margin-top: 8px; font-size: 0.875rem; }
+
+/* Native fields stay native, on the same wash as the task dialog */
+.inbox-screen { --field-fill: light-dark(rgb(255 255 255 / 0.85), rgb(255 255 255 / 0.08)); }
+.inbox-screen :is(textarea, select, input[type="date"], input[type="number"], input[type="search"]):not([data-slot]) {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 10px 16px;
+  border: 1px solid var(--color-control-edge);
+  border-radius: 999px;
+  background: linear-gradient(var(--field-fill), var(--field-fill));
+  color: var(--color-ink);
+  font-size: 1rem;
+}
+.inbox-screen textarea:not([data-slot]):not([type]) { display: block; border-radius: 16px; resize: vertical; }
+.inbox-screen :is(textarea, select, input):not([data-slot]):focus-visible { outline: 2px solid var(--color-accent); outline-offset: 0; }
+/* The title field draws its own ring around the whole pill. */
+:root .inbox-screen .app-text-field > input:not([data-slot]) { padding: 0 16px; font-size: 1rem; outline: none; }
+/* The menu button is filled like the buttons beside it; the kit reads this colour (data-glass-fill). */
+.inbox-screen .inbox-more { background-color: var(--color-surface-raised); color: var(--color-ink); }
+
+.inbox-alert { display: grid; justify-items: start; gap: 12px; margin-top: 12px; }
+.inbox-waiting { display: grid; gap: 2px; min-width: 0; max-width: 100%; }
+.inbox-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; min-height: 44px; padding: 0 4px; font-size: 0.875rem; }
+
+.inbox-panel { margin-top: 12px; }
+.inbox-panel .panel-head h3 { margin: 0; font-size: 1rem; font-weight: 600; }
+.inbox-panel .error-line { margin-bottom: 8px; }
+.inbox-row { align-items: flex-start; }
+.inbox-row .row-main { padding: 8px 0; }
+
+.inbox-form { padding: 4px 0 16px; }
+.inbox-form > fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.inbox-form .field { gap: 6px; margin-bottom: 12px; }
+.inbox-form .field > label { color: var(--color-ink); font-weight: 500; }
+.inbox-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
+.inbox-date { max-width: 240px; }
+.inbox-parts { display: grid; gap: 8px; margin: 0 0 8px; padding: 0; list-style: none; }
+.inbox-parts > li { display: flex; align-items: center; gap: 12px; }
+.inbox-parts textarea { flex: 1; min-width: 0; }
+.inbox-tasks { max-height: 264px; min-width: 0; margin: 0; padding: 0 4px; border: 0; overflow-y: auto; }
+.inbox-tasks > label { display: flex; width: 100%; align-items: center; gap: 12px; min-height: 44px; box-sizing: border-box; padding: 4px 0; color: var(--color-ink); font-size: 1rem; overflow-wrap: anywhere; cursor: pointer; }
+.inbox-tasks input[type="radio"] { flex: none; width: 20px; height: 20px; margin: 0; }
+.inbox-screen button:disabled { opacity: 0.55; }
+
+@media (max-width: 640px) {
+  .inbox-title { font-size: 1.875rem; }
+  /* Focused controls stay clear of the fixed bottom bar. */
+  .inbox-screen :is(button, input, textarea, select, [tabindex="-1"]) { scroll-margin-block-end: calc(88px + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 560px) {
+  .inbox-row { flex-wrap: wrap; row-gap: 0; }
+  .inbox-row .row-main { flex: 1 0 100%; }
+  .inbox-row .row-actions { flex: 1 0 100%; justify-content: flex-end; }
+  .inbox-fields { grid-template-columns: minmax(0, 1fr); }
+}
+@media (pointer: coarse) { .inbox-screen button { min-height: 44px; } }
+
+.more-link .icon-inbox { --icon: url("./assets/atelier/inbox.svg"); }
+/* Eight sections share the bar on narrow desktop windows: the padding gives way before the labels do. */
+@media (min-width: 641px) and (max-width: 860px) {
+  .page-head .main-navigation-tab { padding: 0 clamp(4px, calc((100vw - 560px) / 20), 14px); }
+}
