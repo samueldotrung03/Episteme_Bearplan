@@ -362,6 +362,7 @@ function ProjectTaskRow({
   const menu = useRowMenu();
   const derived = task.subtask_count > 0;
   const compact = task.completed && !derived;
+  useEffect(() => { if (compact) setPlanning(false); }, [compact]);
   const hint = derived
     ? `Complete when all ${task.subtask_count} subtasks are. ${task.completed_subtask_count} of ${task.subtask_count} done.`
     : undefined;

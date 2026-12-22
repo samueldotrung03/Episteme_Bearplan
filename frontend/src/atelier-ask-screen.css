@@ -75,6 +75,8 @@
 .ask-chat-head .ask-chat-rename-field { flex: 1; width: auto; max-width: 360px; }
 
 .ask-panel:has(> .ask-banner) { overflow-y: auto; }
+/* In a short window the message must not squeeze the conversation away: the panel scrolls to it. */
+.ask-panel:has(> .ask-banner) > .ask-transcript { flex: 1 0 10rem; overscroll-behavior: auto; }
 .ask-banner { flex: none; margin-bottom: 16px; padding: 12px 14px; border-radius: 12px; background: color-mix(in srgb, var(--error) 8%, transparent); }
 .ask-banner > span { flex: 1 1 240px; min-width: 0; max-width: 68ch; line-height: 1.5; overflow-wrap: anywhere; }
 .ask-banner-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
@@ -182,6 +184,8 @@
   .ask-rail { display: none; }
   .is-rail-open .ask-rail { display: flex; max-height: 34dvh; }
   .is-rail-open .ask-rail-list { flex: 0 1 auto; }
+  /* Room for the open list on top of the least height, so the question box is never cut off. */
+  .page:has(> .ask-screen.is-rail-open:not([hidden])) { min-height: calc(35rem + 34dvh); }
   .ask-screen .ask-rail-toggle { display: inline-flex; }
   .screen-head.ask-head { flex-flow: row wrap; align-items: center; justify-content: space-between; }
   .ask-head .head-controls { width: auto; margin: 0; }

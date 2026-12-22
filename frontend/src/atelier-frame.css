@@ -46,14 +46,16 @@
 /* The gear: the prototype's 14px gear, not the sliders. */
 .settings-entry .icon-settings { --icon: url("./assets/atelier/gear.svg"); width: 14px; height: 14px; --icon-size: 14px; }
 
-/* Moving by keyboard scrolls the focused control clear of the bars pinned over the page. */
-:root:has(.live-bar) { scroll-padding-top: 84px; }
+/* Moving by keyboard scrolls the focused control clear of the bars pinned over the page. The live bar
+   wraps and grows with the text: this is its tallest, four rows on a 320px phone at 200% text. */
+:root { --live-clear: calc(24px + 6.5rem); }
+:root:has(.live-bar) { scroll-padding-top: var(--live-clear); }
 @media (max-width: 640px) { :root { scroll-padding-bottom: calc(96px + env(safe-area-inset-bottom)); } }
 
 /* The Mac window (macWindow.ts): one 52 px bar with the traffic lights in it. It stays while the page
    scrolls and moves the window; links and buttons in it stay clickable. */
 :root[data-window="mac"] { scroll-padding-top: 60px; }
-:root[data-window="mac"]:has(.live-bar) { scroll-padding-top: 136px; }
+:root[data-window="mac"]:has(.live-bar) { scroll-padding-top: calc(52px + var(--live-clear)); }
 :root[data-window="mac"] .page-head {
   position: sticky;
   top: 0;
@@ -78,8 +80,9 @@
 :root[data-window="mac"] .page-head .app-brand { width: 60px; }
 :root[data-window="mac"] .page-head .app-brand h1 { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 :root[data-window="mac"] .live-wrap { top: 60px; }
-/* A drag region takes the click from anything drawn over it, whatever its layer. */
-:root[data-window="mac"] :is(a, button, input, select, textarea, dialog, [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], .main-navigation-track, .live-bar) { -webkit-app-region: no-drag; }
+/* A drag region takes the click from anything drawn over it, whatever its layer. Only the bar's own controls
+   and what opens over it: a page control listed here would cut a hole in the bar when scrolled under it. */
+:root[data-window="mac"] :is(.page-head :is(a, button), .main-navigation-track, dialog, [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]) { -webkit-app-region: no-drag; }
 
 /* Phones: the sections move to a bar at the bottom of the screen; the gear stays at the top. */
 @media (max-width: 640px) {

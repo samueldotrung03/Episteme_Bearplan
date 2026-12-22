@@ -353,3 +353,107 @@ test("Archive is reachable by keyboard", async () => {
   await userEvent.tab();
   expect(screen.getByRole("button", {name: `Archive card: ${card.front}`})).toHaveFocus();
 });
+
+const conflict = () => new api.ApiError("Changed", undefined, 409, "study_conflict");
+const changed = {...card, front: "What is retrieval, revised?", revision: 2};
+const recover = (value: object) => sessionStorage.setItem("bearplans.study.pending.v1", JSON.stringify(value));
+const operation_id = "00000000-0000-4000-8000-000000000071";
+
+test("an archive conflict offers a refresh that keeps the draft and picks up the new revision", async () => {
+  vi.mocked(api.updateStudyCard).mockRejectedValueOnce(conflict());
+  render(<Study visible />); await openCards(); await fill();
+  await userEvent.click(screen.getByRole("button", {name: `Archive card: ${card.front}`}));
+  expect(await screen.findByRole("alert")).toHaveTextContent("changed elsewhere");
+  vi.mocked(api.listStudyCards).mockResolvedValueOnce([changed]);
+  await userEvent.click(screen.getByRole("button", {name: "Refresh cards"}));
+  await userEvent.click(await screen.findByRole("button", {name: `Archive card: ${changed.front}`}));
+  expect(api.updateStudyCard).toHaveBeenLastCalledWith(card.id, expect.objectContaining({expected_revision: 2, archived: true}));
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(screen.getByLabelText("Question", {exact:false})).toHaveValue("  Explain spacing  ");
+});
+
+test("a restore conflict offers the same refresh, and a failed refresh keeps a way to retry", async () => {
+  vi.mocked(api.listStudyCards).mockResolvedValue([card, {...card, id: "old", front: "Old card", archived: true}]);
+  vi.mocked(api.updateStudyCard).mockRejectedValueOnce(conflict());
+  render(<Study visible />); await openCards();
+  await userEvent.click(screen.getByLabelText("Show archived cards"));
+  await userEvent.click(screen.getByRole("button", {name: "Restore card: Old card"}));
+  vi.mocked(api.listStudyCards).mockRejectedValueOnce(new api.ApiError("Service unavailable"));
+  await userEvent.click(await screen.findByRole("button", {name: "Refresh cards"}));
+  await userEvent.click(await screen.findByRole("button", {name: "Retry loading cards"}));
+  await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+});
+
+test("a recovered create that is rejected loads the cards and keeps its text", async () => {
+  recover({kind: "create", body: {front: "Recovered draft", back: "Answer", operation_id}});
+  vi.mocked(api.createStudyCard).mockRejectedValueOnce(new api.ApiError("Use a shorter question.", undefined, 422));
+  render(<Study visible />);
+  await userEvent.click(screen.getByRole("button", {name: "Retry same save"}));
+  expect(await screen.findByRole("heading", {name: card.front})).toBeVisible();
+  expect(screen.getByRole("alert")).toHaveTextContent("Use a shorter question.");
+  expect(screen.getByLabelText("Question", {exact:false})).toHaveValue("Recovered draft");
+});
+
+test("a recovered archive that conflicts can load the saved cards", async () => {
+  recover({kind: "archive", id: card.id, body: {archived: true, expected_revision: 1, operation_id}});
+  vi.mocked(api.updateStudyCard).mockRejectedValueOnce(conflict());
+  render(<Study visible />);
+  await userEvent.click(screen.getByRole("button", {name: "Retry same save"}));
+  await userEvent.click(await screen.findByRole("button", {name: "Refresh cards"}));
+  expect(await screen.findByRole("heading", {name: card.front})).toBeVisible();
+});
+
+test.each([[422, false], [404, true], [409, true]])("a recovered review rejected with %i can still reach the due cards", async (status, asks) => {
+  recover({kind: "review", id: card.id, body: {rating: "good", expected_revision: 1, operation_id}});
+  vi.mocked(api.reviewStudyCard).mockRejectedValueOnce(new api.ApiError("Rejected", undefined, status));
+  render(<Study visible />);
+  await userEvent.click(screen.getByRole("button", {name: "Retry same save"}));
+  if (asks) await userEvent.click(await screen.findByRole("button", {name: "Refresh due cards"}));
+  expect(await screen.findByRole("button", {name: "Reveal answer"})).toBeEnabled();
+});
+
+test("Cancel edit after a conflict reloads the saved version", async () => {
+  vi.mocked(api.updateStudyCard).mockRejectedValueOnce(conflict());
+  render(<Study visible />); await openCards();
+  await userEvent.click(screen.getByRole("button", {name: `Edit card: ${card.front}`}));
+  await userEvent.type(screen.getByLabelText("Question", {exact:false}), " mine");
+  await userEvent.click(screen.getByRole("button", {name: "Save changes"}));
+  await screen.findByRole("alert");
+  vi.mocked(api.listStudyCards).mockResolvedValueOnce([changed]);
+  await userEvent.click(screen.getByRole("button", {name: "Cancel edit"}));
+  await userEvent.click(await screen.findByRole("button", {name: `Edit card: ${changed.front}`}));
+  await userEvent.type(screen.getByLabelText("Question", {exact:false}), "!");
+  await userEvent.click(screen.getByRole("button", {name: "Save changes"}));
+  expect(api.updateStudyCard).toHaveBeenLastCalledWith(card.id, expect.objectContaining({expected_revision: 2}));
+});
+
+test("a quiet refresh that changes the card never reuses its Reveal button, and focus moves to the new prompt", async () => {
+  render(<Study visible />);
+  const reveal = await screen.findByRole("button", {name: "Reveal answer"}); reveal.focus();
+  await again();
+  expect(reveal).toHaveFocus(); // the same card stays put
+  vi.mocked(api.getStudyQueue).mockResolvedValueOnce(queue([{...card, id: "second", front: "What is spacing?"}]));
+  await again();
+  expect(reveal).not.toBeInTheDocument();
+  expect(screen.getByRole("heading", {name: "What is spacing?"})).toHaveFocus();
+  vi.mocked(api.getStudyQueue).mockResolvedValueOnce(queue([]));
+  screen.getByRole("button", {name: "Reveal answer"}).focus();
+  await again();
+  expect(screen.getByRole("heading", {name: "All caught up for now"})).toHaveFocus();
+});
+
+test("a quiet refresh that removes the focused card's button moves focus to the screen heading", async () => {
+  render(<Study visible />); await openCards();
+  screen.getByRole("button", {name: `Archive card: ${card.front}`}).focus();
+  vi.mocked(api.listStudyCards).mockResolvedValueOnce([]);
+  await again();
+  expect(screen.getByRole("heading", {name: "Study"})).toHaveFocus();
+});
+
+test("a later review keeps its exact time, and Cards says where the cards are kept", async () => {
+  const due = "2099-01-05T17:30:00Z";
+  vi.mocked(api.listStudyCards).mockResolvedValue([{...card, due_at: due}]);
+  render(<Study visible />); await openCards();
+  expect(screen.getByText(/^Next review/)).toHaveAttribute("title", new Date(due).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"}));
+  expect(screen.getByText("Manual cards, saved in this app. No AI generation or external account is used.")).toBeVisible();
+});

@@ -419,29 +419,6 @@ export default function App() {
     return () => document.removeEventListener("keydown", onKey);
   }, [screen]);
 
-  // Alt+ArrowUp / Alt+ArrowDown reorder the focused open Today or week card.
-  // The card handles the key first and marks it so this does not move it twice.
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.repeat || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-      if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
-      if (document.querySelector(OPEN_DIALOG)) return;
-      const target = event.target;
-      if (!(target instanceof Element) || isTextEntry(target)) return;
-      const card = target.closest(".today-task, .wk-task");
-      if (!card || card.classList.contains("wk-history-task") || card.closest(".weekly-planner-closed, [hidden], [inert]")) return;
-      const earlier = event.key === "ArrowUp";
-      const button = [...card.querySelectorAll<HTMLButtonElement>("button.order-step")].find((item) => {
-        const label = item.getAttribute("aria-label") ?? "";
-        return earlier ? /earlier (today|on )/.test(label) : /later (today|on )/.test(label);
-      });
-      event.preventDefault();
-      if (button && !button.disabled && button.getAttribute("aria-disabled") !== "true") button.click();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, []);
-
   function viewSwitch() {
     return <GlassTabs
       aria-label="Plan view"

@@ -195,6 +195,7 @@ test("completed project leaves hide new-session entry", async () => {
 });
 
 test("a weekly card opens Track by keyboard with the same task and existing duration flow", async () => {
+  Element.prototype.scrollIntoView = vi.fn();
   const { calls } = service(empty(), { ...plan, tasks: [task], placements: [{ id: "placement", task_id: LEAF, planned_date: plan.today, created_at: NOW, updated_at: NOW, revision: 1 }] });
   const user = userEvent.setup();
   render(<App />);
@@ -319,17 +320,36 @@ test("direct Track exposes a task-choice load failure and retries without changi
   window.history.replaceState(null, "", "/#track");
   const original = vi.mocked(fetch).getMockImplementation()!;
   let attempt = 0;
+  let answer!: () => void;
+  const waiting = new Promise<void>((resolve) => { answer = resolve; });
   vi.mocked(fetch).mockImplementation(async (input, init) => {
-    if (String(input).startsWith("/api/planning") && ++attempt === 1) throw new TypeError("Failed read");
+    if (String(input).startsWith("/api/planning")) {
+      attempt += 1;
+      if (attempt < 3) throw new TypeError("Failed read");
+      if (attempt === 3) await waiting;
+    }
     return original(input, init);
   });
   const user = userEvent.setup();
   render(<App />);
-  expect(await screen.findByRole("alert")).toBeVisible();
+  const failure = "Cannot reach the BearPlans service. Is it still running?";
+  expect(await screen.findByRole("alert")).toHaveTextContent(failure);
   expect(taskPicker()).toBeDisabled();
   fireEvent.change(screen.getByLabelText("Duration (minutes)"), { target: { value: "18" } });
-  await user.click(screen.getByRole("button", { name: "Retry" }));
+  const retry = screen.getByRole("button", { name: "Retry" });
+  await user.click(retry);
+  // A second failure says so again; the button stays, with its focus.
+  expect(await screen.findByRole("alert")).toHaveTextContent(failure);
+  expect(retry).toHaveFocus();
+  await user.click(retry);
+  expect(screen.getByText("Loading task choices…")).toBeInTheDocument();
+  expect(retry).toHaveFocus();
+  await user.click(retry);
+  expect(attempt).toBe(3);
+  answer();
   await waitFor(() => expect(taskPicker()).toBeEnabled());
+  await waitFor(() => expect(retry).not.toBeInTheDocument());
+  expect(trackHeading()).toHaveFocus();
   expect(screen.getByLabelText("Duration (minutes)")).toHaveValue(18);
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });

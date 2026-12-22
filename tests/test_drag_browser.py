@@ -144,7 +144,11 @@ def test_native_move_alt_move_cancel_controls_keyboard_and_narrow_days(browser, 
         check_context_grip(page, monday)
         check_board_dates(page, placements=1)
         page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
-        expect(page.locator(".planning-summary").filter(has_text="Planned ")).to_be_visible()
+        summary = page.locator(".planning-summary")
+        today = initial["today"]
+        short = f"{monday:%b} {monday.day}" if today[:4] == str(monday.year) else shown(monday)
+        expect(summary).to_have_text(f"Planned {'today' if today == monday.isoformat() else short}")
+        expect(summary).to_have_attribute("title", shown(monday))
         page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Plan", exact=True).click()
         page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Week").click()
         expect(page.get_by_text("Option (Mac) / Alt (Windows)", exact=True)).to_have_count(0)

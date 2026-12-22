@@ -40,7 +40,7 @@ async function boot({ pendingDialog = false, platform = "linux" } = {}) {
     return launcher;
   };
   vm.runInNewContext(source, {
-    __dirname, process: { env: process.env, platform },
+    __dirname, URL, process: { env: process.env, platform },
     setTimeout(callback, delay) { timers.push({ callback, delay }); return { unref() {} }; },
     require: (name) => ({
       electron: { app, BrowserWindow: Window, shell: { openExternal: async (url) => { opened.push(url); } }, dialog: {
@@ -223,4 +223,13 @@ test("the window address does not change which links leave the app", async () =>
   assert.deepEqual(opened, ["https://example.com/", "http://127.0.0.1:9999/?window=mac"]);
   assert.equal(windows[0].webContents.openHandler({ url: "https://example.com/new" }).action, "deny");
   assert.equal(opened.at(-1), "https://example.com/new");
+});
+
+test("a page of the app opened in the browser is not told it is in the Mac window", async () => {
+  const { launcher, windows, opened } = await boot({ platform: "darwin" });
+  launcher.stdout.write(READY);
+  const open = (url) => { assert.equal(windows[0].webContents.openHandler({ url }).action, "deny"); return opened.at(-1); };
+  assert.equal(open("http://127.0.0.1:8765/?window=mac#feed"), "http://127.0.0.1:8765/#feed");
+  assert.equal(open("http://127.0.0.1:8765/?day=2026-12-22&window=mac#plan"), "http://127.0.0.1:8765/?day=2026-12-22#plan");
+  assert.equal(open("https://example.com/?window=mac"), "https://example.com/?window=mac"); // Another site's own address.
 });

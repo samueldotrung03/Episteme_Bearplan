@@ -75,6 +75,14 @@ function page(title, detail) {
 // `serviceUrl` stays without the query, because the external-link rule compares against it.
 const appAddress = () => (onMac ? `${serviceUrl}?window=mac` : serviceUrl);
 
+// A page of the app opened in the browser is not in the Mac window.
+function browserAddress(url) {
+  if (!serviceUrl || !url.startsWith(serviceUrl)) return url;
+  const address = new URL(url);
+  address.searchParams.delete("window");
+  return address.href;
+}
+
 function createWindow() {
   win = new BrowserWindow({
     width: 1280,
@@ -94,7 +102,7 @@ function createWindow() {
   // Stay on the local app; anything else opens in the default browser.
   const external = (url) => /^https?:\/\//.test(url) && !(serviceUrl && url.startsWith(serviceUrl));
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^(https?|mailto):/.test(url)) void shell.openExternal(url);
+    if (/^(https?|mailto):/.test(url)) void shell.openExternal(browserAddress(url));
     return { action: "deny" };
   });
   win.webContents.on("will-navigate", (event, url) => {

@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { vi } from "vitest";
 import { Today, positionBeside, positionForTarget, todaySummary } from "./Today";
 import type { Placement, Planning, Project, Task } from "./api";
@@ -315,4 +316,45 @@ test("Start is reachable by keyboard on every row, and keys pressed in an open m
   await screen.findByRole("menuitem", { name: "Start" });
   await user.keyboard("n");
   expect(onAddTask).not.toHaveBeenCalled();
+});
+
+test.each([["Move earlier", "Write notes"], ["Move later", "Read source"]])("%s keeps focus on the same task's menu button while it saves and after", async (item, title) => {
+  Element.prototype.scrollIntoView = vi.fn();
+  vi.spyOn(globalThis, "fetch").mockImplementation(async () => jsonResponse({}));
+  const user = userEvent.setup();
+  const second = { ...child, id: "second", title: "Write notes" };
+  const before = [placed("placement-child", "child"), placed("placement-second", "second", 4)];
+  let saved!: () => void;
+  const saving = new Promise<void>((resolve) => { saved = resolve; });
+  function Board() {
+    const [placements, setPlacements] = useState(before);
+    const [locked, setLocked] = useState(false);
+    const onRun = async (work: () => Promise<unknown>) => { setLocked(true); await work(); await saving; setPlacements([...before].reverse()); setLocked(false); };
+    return <Today visible lastSessionId={null} plan={{ ...plan, tasks: [parent, child, second], placements }} projects={[project]} loading={false} error={null} locked={locked} onRun={onRun} onTrack={vi.fn()} onRetry={vi.fn()} />;
+  }
+  render(<Board />);
+  const button = () => screen.getByRole("button", { name: `More actions for ${title}` });
+  button().focus();
+  await user.keyboard("{Enter}");
+  (await screen.findByRole("menuitem", { name: item })).focus();
+  await user.keyboard("{Enter}");
+  await waitFor(() => expect(button()).toHaveAttribute("aria-disabled", "true"));
+  await waitFor(() => expect(button()).toHaveFocus());
+  await act(async () => { saved(); await saving; });
+  await waitFor(() => expect(document.querySelector(".today-row .row-title")).toHaveTextContent("Write notes"));
+  expect(button()).not.toHaveAttribute("aria-disabled");
+  expect(button()).toHaveFocus();
+});
+
+test("Alt+arrows in an open row menu do not reorder the task", async () => {
+  Element.prototype.scrollIntoView = vi.fn();
+  const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async () => jsonResponse({}));
+  const user = userEvent.setup();
+  const second = { ...child, id: "second", title: "Write notes" };
+  twoToday([parent, child, second], [placed("placement-child", "child"), placed("placement-second", "second", 4)]);
+  await user.click(screen.getByRole("button", { name: "More actions for Read source" }));
+  await screen.findByRole("menuitem", { name: "Move later" });
+  const orders = () => fetch.mock.calls.filter(([url]) => String(url).includes("/order"));
+  await user.keyboard("{Alt>}{ArrowDown}{ArrowUp}{/Alt}");
+  expect(orders()).toHaveLength(0);
 });

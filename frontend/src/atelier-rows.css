@@ -18,7 +18,7 @@
 .row-menu::after { content: ""; position: absolute; inset: -7px; } /* a 44px target around the 32px circle */
 .row-menu:hover, .row-menu[aria-expanded="true"] { background: var(--color-accent-pale); }
 .row-menu:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.row-menu:disabled { cursor: default; opacity: 0.5; }
+.row-menu[aria-disabled="true"] { cursor: default; opacity: 0.5; }
 .row-menu .icon { width: 16px; height: 16px; }
 
 .row-menu-list {
@@ -38,9 +38,14 @@
 .row-menu-item { display: flex; align-items: center; min-height: 36px; padding: 0 12px; border-radius: 10px; font-weight: 500; white-space: nowrap; cursor: pointer; outline: none; user-select: none; }
 .row-menu-item[data-highlighted] { background: var(--color-accent); color: var(--color-on-accent); }
 .row-menu-item[data-disabled] { cursor: default; background: none; color: var(--color-ink-muted); opacity: 0.6; }
+/* The arrow keys stop on a disabled item too, so it shows focus without looking ready to press. */
+.row-menu-item[data-disabled][data-highlighted] { outline: 2px solid var(--focus); outline-offset: -2px; opacity: 1; }
 .row-menu-line { height: 1px; margin: 6px 12px; background: light-dark(var(--color-line), rgb(255 255 255 / 0.14)); }
 @media (hover: none) { .row-menu-item { min-height: 44px; } }
 @media (prefers-reduced-transparency: reduce) { .row-menu-list { background: var(--color-surface-raised); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+
+/* The forms a row's menu opens take focus as a group. */
+.has-row-reveal > [role="group"]:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 8px; }
 
 /* Transparent, never display: none, so Tab still reaches them. */
 @media (hover: hover) {

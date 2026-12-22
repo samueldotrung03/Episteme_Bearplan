@@ -55,6 +55,16 @@ def test_mac_window_bar(browser, evidence, tmp_path):
 
         page.set_viewport_size({"width": 1280, "height": 860})
         open_screen(page, "Projects")
+        # Page controls scroll under the bar: listed as no-drag, they would cut holes in it.
+        listed = page.evaluate("""() => [...document.querySelectorAll(".page a, .page button, .page input, .page select, .page textarea")]
+          .filter((el) => !el.closest(".page-head")).map((el) => getComputedStyle(el).webkitAppRegion)""")
+        assert listed and "no-drag" not in listed, listed
+        page.get_by_role("button", name="+ Add task", exact=True).click()
+        dialog = page.get_by_role("dialog")
+        expect(dialog).to_be_visible()
+        assert dialog.evaluate("el => getComputedStyle(el).webkitAppRegion") == "no-drag"
+        page.keyboard.press("Escape")
+        expect(dialog).to_have_count(0)
         page.evaluate("document.querySelector('.page').style.minHeight = '3000px'; window.scrollTo(0, 400)")
         assert page.evaluate("window.scrollY") == 400
         assert page.evaluate(BAR)["bar"]["top"] == 0  # It stays while the page scrolls.
@@ -68,6 +78,19 @@ def test_mac_window_bar(browser, evidence, tmp_path):
         for scheme in ("light", "dark"):
             page.emulate_media(color_scheme=scheme)
             page.screenshot(path=str(evidence / f"mac-window-{scheme}.png"))
+        devtools = context.new_cdp_session(page)
+        for scheme in ("light", "dark"):
+            devtools.send("Emulation.setEmulatedMedia", {"features": [
+                {"name": "prefers-color-scheme", "value": scheme}, {"name": "prefers-reduced-transparency", "value": "reduce"}]})
+            layer = page.evaluate("""() => {
+              const bar = getComputedStyle(document.querySelector(".page-head"), "::before");
+              const probe = document.body.appendChild(document.createElement("i"));
+              probe.style.background = "var(--color-surface)";
+              const surface = getComputedStyle(probe).backgroundColor;
+              probe.remove();
+              return { blur: bar.backdropFilter, image: bar.backgroundImage, color: bar.backgroundColor, surface };
+            }""")
+            assert layer["blur"] == "none" and layer["image"] == "none" and layer["color"] == layer["surface"], layer
     finally:
         context.close()
         service.stop()

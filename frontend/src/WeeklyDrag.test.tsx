@@ -266,3 +266,39 @@ test("Alt+ArrowDown on a focused open-week card reorders like Later", async () =
   fireEvent.keyDown(checkbox, { key: "ArrowDown" });
   expect(fetch).toHaveBeenCalledTimes(1);
 });
+
+test("Alt+arrows in an open card menu do not reorder the task", async () => {
+  Element.prototype.scrollIntoView = vi.fn();
+  const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(json({ id: "p1" }));
+  const user = userEvent.setup();
+  const other: Task = { ...task, id: "other", title: "Write notes" };
+  setup([source, { ...source, id: "p2", task_id: "other" }], { tasks: [task, other] });
+  await user.click(screen.getByRole("button", { name: /^More actions for Read chapter/ }));
+  await screen.findByRole("menuitem", { name: "Move later" });
+  await user.keyboard("{Alt>}{ArrowDown}{/Alt}");
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+test("Move or remove takes focus when it opens, and gives it back to the card's menu button on Close", async () => {
+  const user = userEvent.setup();
+  setup();
+  await chooseRowAction(user, "Read chapter", "Move or remove…");
+  const form = screen.getByRole("group", { name: "Move or remove “Read chapter”" });
+  await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  expect(form).toHaveFocus();
+  within(form).getByRole("button", { name: "Close" }).focus();
+  await user.keyboard("{Enter}");
+  expect(form).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /^More actions for Read chapter/ })).toHaveFocus();
+});
+
+test("completing a task closes its Move or remove form for good", async () => {
+  const { rerender, state } = setup();
+  await chooseRowAction(userEvent.setup(), "Read chapter", "Move or remove…");
+  expect(screen.getByRole("group", { name: "Move or remove “Read chapter”" })).toBeInTheDocument();
+  const show = (completed: boolean) => rerender(<WeeklyPlanner state={{ ...state, plan: { ...state.plan!, tasks: [{ ...task, completed }] } }} projects={[]} onRun={vi.fn()} locked={false} onTrack={vi.fn()} />);
+  show(true);
+  show(false);
+  expect(screen.getByRole("button", { name: /^More actions for Read chapter/ })).toBeInTheDocument();
+  expect(screen.queryByRole("group", { name: "Move or remove “Read chapter”" })).not.toBeInTheDocument();
+});

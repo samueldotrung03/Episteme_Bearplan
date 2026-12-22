@@ -1275,3 +1275,29 @@ test("Escape closes the New task dialog and keeps the draft", async () => {
   await user.click(screen.getByRole("button", { name: "Continue task draft" }));
   expect(await screen.findByLabelText("Title")).toHaveValue("Draft by keyboard");
 });
+
+test("a project row's planning form takes focus, gives it back on Close, and does not return after completion", async () => {
+  const existing = task("00000000-0000-4000-8000-000000000001", "Problem set");
+  fakeService([project(MATH, "Math 55", true)], [existing]);
+  const user = userEvent.setup();
+  render(<App />);
+  fireEvent.click(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "Projects" }));
+  const checkbox = await screen.findByLabelText("Problem set");
+  await openPlanning(user, "Problem set", "Plan…");
+  const form = () => taskPlanner("Problem set").queryByRole("group", { name: "Plan “Problem set”" });
+  await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  expect(form()).toHaveFocus();
+  within(form()!).getByRole("button", { name: "Close" }).focus();
+  await user.keyboard("{Enter}");
+  expect(form()).toBeNull();
+  expect(taskPlanner("Problem set").getByRole("button", { name: "More actions for Problem set" })).toHaveFocus();
+  await openPlanning(user, "Problem set", "Plan…");
+  expect(form()).not.toBeNull();
+  await user.click(checkbox);
+  await waitFor(() => expect(checkbox).toBeChecked());
+  await waitFor(() => expect(form()).toBeNull());
+  await waitFor(() => expect(checkbox).toBeEnabled());
+  await user.click(checkbox);
+  await waitFor(() => expect(taskPlanner("Problem set").getByRole("button", { name: "More actions for Problem set" })).toBeInTheDocument());
+  expect(form()).toBeNull();
+});

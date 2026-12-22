@@ -237,3 +237,18 @@ test("an input mistake offers no Retry", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent("at most six decimal places");
   expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
 });
+
+test("pressing Correct while a background reload is running drops that reload", async () => {
+  let late!: (value: Response) => void;
+  const fetcher = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(json({ sessions: [session()] }))
+    .mockImplementationOnce(() => new Promise((done) => { late = done; }));
+  const user = userEvent.setup(); render(<Corrections visible onApplied={vi.fn()} />);
+  await screen.findByRole("button", { name: "Correct saved time" });
+  await comeBack();
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  await user.click(screen.getByRole("button", { name: "Correct saved time" }));
+  await user.type(screen.getByLabelText("Reason for correction"), "Lunch");
+  await act(async () => late(json({ sessions: [] })));
+  expect(screen.getByRole("form", { name: "Edit saved session" })).toBeVisible();
+  expect(screen.getByLabelText("Reason for correction")).toHaveValue("Lunch");
+});

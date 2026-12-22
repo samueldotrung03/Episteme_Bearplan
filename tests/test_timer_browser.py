@@ -49,8 +49,8 @@ def test_countdown_navigation_tabs_pause_retry_and_history(browser, evidence, tm
         page.get_by_role("button", name="Start focus", exact=True).focus()
         page.keyboard.press("Enter")
         current = page.get_by_role("region", name="Current session")
-        # The task is Track's page title since the prototype head (Dec 11); the card names it for screen readers.
-        expect(page.get_by_role("region", name="Track").locator(".track-task")).to_have_text(child["title"])
+        # A started task is Track's page title; the card names it for screen readers.
+        expect(page.locator("#track-heading")).to_contain_text(child["title"])
         expect(current).to_contain_text(child["title"])
         expect(current.get_by_role("button", name="Pause", exact=True)).to_be_enabled()
         _, started = http_json("GET", service.url + "/api/timer")

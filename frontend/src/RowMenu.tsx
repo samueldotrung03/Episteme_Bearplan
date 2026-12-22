@@ -13,7 +13,8 @@ export function RowMenu({ label, items, disabled = false, open, onOpenChange }: 
   label: string; items: RowMenuItem[]; disabled?: boolean; open?: boolean; onOpenChange?: (open: boolean) => void;
 }) {
   return <Menu open={open} onOpenChange={onOpenChange}>
-    <MenuTrigger className="row-menu" aria-label={label} title="More actions" disabled={disabled}>
+    {/* Still focusable while its row saves, so the closing menu can give focus back to it. */}
+    <MenuTrigger className="row-menu" aria-label={label} title="More actions" disabled={disabled} focusableWhenDisabled>
       <span className="icon icon-more" aria-hidden="true" />
     </MenuTrigger>
     <MenuContent align="end" sideOffset={6} className="row-menu-list">

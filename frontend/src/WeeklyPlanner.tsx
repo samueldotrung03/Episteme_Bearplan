@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type DragEvent } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { ApiError, addGoogleEvent, assignTask, getPlanning, movePlacement, orderPlacement, removePlacement, setPlacementTime, setTaskCompletion, type GoogleEvent, type Placement, type Planning, type Project, type SourceMarker, type Task } from "./api";
 import { WeekActions, WeekTaskDetails, historicalContext } from "./WeekActions";
 import { RowMenu, useRowMenu } from "./RowMenu";
@@ -110,11 +110,24 @@ export function PlanSummary({ task, plan }: { task: Task; plan: Planning }) {
   </span>;
 }
 
+/** Forms a row opens from its "…" menu. They take focus when they open; Close gives it back to that menu's button. */
+function RowForms({ className, label, onClose, children }: { className: string; label: string; onClose?: () => void; children: ReactNode }) {
+  const group = useRef<HTMLDivElement>(null);
+  useEffect(() => group.current?.focus(), []);
+  return <div ref={group} className={className} role="group" aria-label={label} tabIndex={-1}>
+    {children}
+    {onClose ? <button type="button" className="text-link" onClick={() => {
+      group.current?.closest(".has-row-reveal")?.querySelector<HTMLElement>(".row-menu")?.focus();
+      onClose();
+    }}>Close</button> : null}
+  </div>;
+}
+
 /** The planning forms a project row opens from its menu. */
 export function TaskPlanning({ task, plan, selectedDay, onRun, onClose }: { task: Task; plan: Planning; selectedDay: string; onRun: Run; onClose?: () => void }) {
   const placements = placementsOf(task, plan);
   return (
-    <div className="task-planning" role="group" aria-label={`Plan “${task.title}”`}>
+    <RowForms className="task-planning" label={`Plan “${task.title}”`} onClose={onClose}>
       {!placements.length && !plan.closed_week ? <AssignForm key={selectedDay} task={task} initialDate={selectedDay || plan.today} onRun={onRun} /> : null}
       {!placements.length && plan.closed_week ? <p className="planning-hint muted">Viewing a closed week. Choose an open week to plan this task.</p> : null}
       {placements.length ? (
@@ -127,8 +140,7 @@ export function TaskPlanning({ task, plan, selectedDay, onRun, onClose }: { task
           ))}
         </ul>
       ) : null}
-      {onClose ? <button type="button" className="text-link" onClick={onClose}>Close</button> : null}
-    </div>
+    </RowForms>
   );
 }
 
@@ -279,6 +291,7 @@ function PlannedCard({ task, placement, context, onRun, locked, onTrack, drag, o
   const [error, setError] = useState<string | null>(null);
   const menu = useRowMenu();
   const [moving, setMoving] = useState(false);
+  useEffect(() => { if (task.completed) setMoving(false); }, [task.completed]);
   // The box and title, then one quiet line (time, project, estimate, due date). Its actions are in the
   // menu; the date and time form opens under the card. A completed task keeps only the box and title.
   return (
@@ -321,10 +334,9 @@ function PlannedCard({ task, placement, context, onRun, locked, onTrack, drag, o
         ]} /></span>}
       </div>
       {marker ? <TaskSourceBadges marker={marker} taskTitle={task.title} onReviewChanges={openBCoursesReview} /> : null}
-      {moving && !task.completed ? <div className="wk-move" role="group" aria-label={`Move or remove “${task.title}”`}>
+      {moving && !task.completed ? <RowForms className="wk-move" label={`Move or remove “${task.title}”`} onClose={() => setMoving(false)}>
         <PlacementActions key={`${placement.id}-${placement.planned_date}-${placement.start_time ?? ""}`} task={task} placement={placement} onRun={onRun} />
-        <button type="button" className="text-link" onClick={() => setMoving(false)}>Close</button>
-      </div> : null}
+      </RowForms> : null}
       {error ? <p id={`${id}-error`} role="alert" className="error">{error}</p> : null}
     </li>
   );

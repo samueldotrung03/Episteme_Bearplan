@@ -72,6 +72,7 @@ export function Study({ visible }: { visible: boolean }) {
   const [pending, setPending] = useState<Operation | null>(recovery);
   const [answer, setAnswer] = useState<{card_id: string; revision: number; back: string} | null>(null);
   const [staleReview, setStaleReview] = useState(false);
+  const [staleCards, setStaleCards] = useState(false);
   const [front, setFront] = useState(recovery && "front" in recovery.body ? recovery.body.front ?? "" : "");
   const [back, setBack] = useState(recovery && "back" in recovery.body ? recovery.body.back ?? "" : "");
   const [editing, setEditing] = useState<Pick<StudyCard, "id" | "front" | "back" | "revision"> | null>(
@@ -90,6 +91,7 @@ export function Study({ visible }: { visible: boolean }) {
   const mounted = useRef(true);
   const focusNext = useRef(false);
   const focusForm = useRef(false);
+  const heldFocus = useRef<Element | null>(null);
   const current = queue?.cards[0];
   const locked = busy || pending !== null;
 
@@ -102,10 +104,15 @@ export function Study({ visible }: { visible: boolean }) {
       if (target === "review") {
         const result = await getStudyQueue();
         if (!mounted.current || epoch !== listEpoch.current) return;
+        if (quiet) heldFocus.current = document.activeElement;
+        if (staleReview) setActionError("");
         setQueue(result); setAnswer(null); setStaleReview(false); focusNext.current = focus;
       } else {
         const result = await listStudyCards();
         if (!mounted.current || epoch !== listEpoch.current) return;
+        if (quiet) heldFocus.current = document.activeElement;
+        // The saved version is here, so the note asking for it goes.
+        if (staleCards) { setStaleCards(false); setActionError(""); }
         setCards(result);
       }
     } catch (error) {
@@ -124,6 +131,12 @@ export function Study({ visible }: { visible: boolean }) {
       promptRef.current?.focus(); focusNext.current = false;
     }
   }, [visible, loading, current?.id]);
+  useEffect(() => {
+    // A quiet refresh can take away the control that had focus.
+    const held = heldFocus.current;
+    heldFocus.current = null;
+    if (visible && held && !held.isConnected) (promptRef.current ?? headingRef.current)?.focus({preventScroll: true});
+  }, [visible, queue, cards]);
   useEffect(() => {
     if (visible && !locked && focusForm.current) {
       formRef.current?.focus(); focusForm.current = false;
@@ -187,9 +200,13 @@ export function Study({ visible }: { visible: boolean }) {
       const definite = error instanceof ApiError && error.status !== undefined && error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429;
       if (definite) {
         forgetOperation(); setPending(null);
-        const conflict = error.status === 409;
+        const conflict = error.status === 409, stale = conflict || error.status === 404;
         if (conflict && operation.kind === "edit") setEditConflict(true);
-        if (conflict && operation.kind === "review") { setStaleReview(true); setAnswer(null); }
+        if (stale && operation.kind === "review") { setStaleReview(true); setAnswer(null); }
+        if (stale && operation.kind === "archive") setStaleCards(true);
+        // A recovered save skipped the first load, so without its own refresh button the view would stay empty.
+        const offersRefresh = stale && (operation.kind === "review" || operation.kind === "archive");
+        if (!offersRefresh && !(operation.kind === "review" ? queue : cards)) void refresh(operation.kind === "review" ? "review" : "library");
         setActionError(conflict ? "This card changed elsewhere. Nothing was overwritten. Refresh the saved version before continuing." : message(error));
       } else {
         // Retain the exact UUID and payload. The service may already have committed this operation.
@@ -226,6 +243,7 @@ export function Study({ visible }: { visible: boolean }) {
   async function reloadEdit() {
     if (!editing || locked) return;
     setBusy(true); setActionError("");
+    listEpoch.current += 1; setLoading(false);
     try {
       const latest = await listStudyCards();
       const card = latest.find(item => item.id === editing.id);
@@ -242,7 +260,12 @@ export function Study({ visible }: { visible: boolean }) {
     }
     setEditing(card); setFront(card.front); setBack(card.back); setEditConflict(false); setActionError(""); setNotice(""); formRef.current?.focus();
   }
-  function changeMode(next: Mode) { if (!locked) { setMode(next); setActionError(""); setNotice(""); } }
+  function clearForm() {
+    // After a conflict the list still holds the old version, so reopening the card would conflict again.
+    if (editConflict || staleCards) void refresh("library", false, true);
+    resetForm(); setActionError(""); setNotice("Draft cleared."); formRef.current?.focus();
+  }
+  function changeMode(next: Mode) { if (!locked) { setMode(next); setStaleCards(false); setActionError(""); setNotice(""); } }
   const libraryCards = (cards ?? []).filter(card => (showArchived || !card.archived) && `${card.front}\n${card.back}`.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
   const revealed = !!current && answer?.card_id === current.id && answer.revision === current.revision;
 
@@ -261,10 +284,11 @@ export function Study({ visible }: { visible: boolean }) {
     {actionError && <div role="alert" className="study-error"><p>{actionError}</p>
       {pending && !busy && <TintedButton onClick={() => void perform(pending)}>Retry same save</TintedButton>}
       {staleReview && !locked && <button onClick={() => { setActionError(""); void refresh("review", true); }}>Refresh due cards</button>}
+      {staleCards && !locked && <button onClick={() => { setActionError(""); void refresh("library").then(() => libraryHeadingRef.current?.focus()); }}>Refresh cards</button>}
     </div>}
     {loadError && <div role="alert" className="study-error"><p>{loadError}</p><button disabled={locked} onClick={() => void refresh(mode)}>Retry loading {mode === "review" ? "due cards" : "cards"}</button></div>}
     {mode === "review" ? <div className="study-review" aria-busy={loading || busy}>
-      {loading ? <section className="panel"><p role="status" className="muted">Loading due cards…</p></section> : current ? <article className="panel study-recall" aria-label="Current study card">
+      {loading ? <section className="panel"><p role="status" className="muted">Loading due cards…</p></section> : current ? <article key={`${current.id}:${current.revision}`} className="panel study-recall" aria-label="Current study card">
         <h3 ref={promptRef} tabIndex={-1} className="study-card-text">{current.front}</h3>
         {!revealed ? <TintedButton disabled={locked || staleReview} onClick={() => void reveal()}>{busy ? "Revealing…" : "Reveal answer"}</TintedButton> : <>
           <div className="study-answer"><h4 ref={answerRef} tabIndex={-1}>Answer</h4><p className="study-card-text">{answer.back}</p></div>
@@ -287,7 +311,7 @@ export function Study({ visible }: { visible: boolean }) {
         <textarea id="study-back" value={back} maxLength={4000} aria-describedby={backLimit ? "study-back-limit" : undefined} required rows={5} disabled={locked} onChange={event => setBack(event.target.value)} />
         {backLimit && <p id="study-back-limit" className="study-caption">{backLimit}</p>}
         {editConflict && <div className="study-error"><p>Your draft is preserved above. Loading the saved card will replace this draft. Copy any text you want to keep first.</p><button type="button" disabled={locked} onClick={() => void reloadEdit()}>Replace draft with saved card</button></div>}
-        <div className="study-actions study-form-actions">{(editing || front || back) && <button type="button" disabled={locked} onClick={() => { resetForm(); setActionError(""); setNotice("Draft cleared."); formRef.current?.focus(); }}>{editing ? "Cancel edit" : "Clear draft"}</button>}
+        <div className="study-actions study-form-actions">{(editing || front || back) && <button type="button" disabled={locked} onClick={clearForm}>{editing ? "Cancel edit" : "Clear draft"}</button>}
           <TintedButton type="submit" disabled={locked || editConflict}>{busy && pending?.kind !== "archive" ? "Saving…" : editing ? "Save changes" : "Create card"}</TintedButton>
         </div>
       </form>
@@ -296,12 +320,13 @@ export function Study({ visible }: { visible: boolean }) {
           <input type="search" className="study-search" aria-label="Find a card" placeholder="Find a card" value={query} onChange={event => setQuery(event.target.value)} /></div>
         {loading ? <p role="status">Loading cards…</p> : cards && libraryCards.length === 0 && <p>{query || showArchived || cards.length ? "No cards match this view." : "No cards yet. Start with one question you want to remember."}</p>}
         <ul className="study-card-list">{libraryCards.map(card => <li key={card.id} className="has-row-reveal">
-          <div><h4 className="study-card-text">{card.front}</h4><p className="study-caption">{card.archived ? "Archived" : dueLabel(card.due_at)}</p></div>
+          <div><h4 className="study-card-text">{card.front}</h4><p className="study-caption" title={card.archived ? undefined : dateLabel(card.due_at)}>{card.archived ? "Archived" : dueLabel(card.due_at)}</p></div>
           <div className="study-actions row-reveal"><button aria-label={`Edit card: ${card.front}`} disabled={locked} onClick={() => startEditing(card)}>Edit</button>
             <button aria-label={`${card.archived ? "Restore" : "Archive"} card: ${card.front}`} disabled={locked} onClick={() => void perform({kind: "archive", id: card.id, body: {expected_revision: card.revision, operation_id: crypto.randomUUID(), archived: !card.archived}})}>{card.archived ? "Restore" : "Archive"}</button></div>
         </li>)}</ul>
         <label className="study-archived"><input type="checkbox" checked={showArchived} onChange={event => setShowArchived(event.target.checked)} />Show archived cards</label>
       </div>
+      <p className="study-caption study-local-note">Manual cards, saved in this app. No AI generation or external account is used.</p>
     </div>}
   </section>;
 }

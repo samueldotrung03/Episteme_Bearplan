@@ -409,6 +409,8 @@ body {
     background-image: none;
     background-color: var(--color-surface);
   }
+  /* The Mac window's bar (atelier-frame.css). */
+  :root:root[data-window="mac"] .page-head::before { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--color-surface); }
   dialog::backdrop { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgb(0 0 0 / 0.6); }
   .main-navigation, .main-navigation-track { -webkit-backdrop-filter: none; backdrop-filter: none; }
   .atelier-cloud, .atelier-scene-grain { display: none; }

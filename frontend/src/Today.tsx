@@ -120,6 +120,8 @@ export function onNeighborReorderKey(event: ReactKeyboardEvent<HTMLElement>, ord
   if (!order || event.repeat || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
   if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
   if (reorderField(event.target)) return;
+  // The row's open menu is drawn elsewhere on the page, but its keys still reach the row through React.
+  if (event.target instanceof Element && event.target.closest("[role='menu']")) return;
   event.preventDefault();
   event.stopPropagation();
   if (event.key === "ArrowUp") {

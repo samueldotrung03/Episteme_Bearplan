@@ -34,6 +34,8 @@ function restoreScroll(saved: ReturnType<typeof captureScroll>) {
 /** Keep the popup beside the tree, or inside the viewport when that point is off-screen. */
 function placePopup(popup: HTMLElement, anchor: Element | null) {
   const margin = 8;
+  // The Mac window's 52 px bar covers the top of the page (atelier-frame.css).
+  const topEdge = document.documentElement.dataset.window === "mac" ? 52 + margin : margin;
   const gap = 8;
   const width = popup.offsetWidth;
   const height = popup.offsetHeight;
@@ -41,21 +43,21 @@ function placePopup(popup: HTMLElement, anchor: Element | null) {
   const viewportHeight = window.innerHeight;
   const rect = anchor?.getBoundingClientRect();
   const visible = rect != null && rect.width > 0 && rect.height > 0
-    && rect.bottom > margin && rect.right > margin && rect.top < viewportHeight - margin && rect.left < viewportWidth - margin;
-  let top = margin;
+    && rect.bottom > topEdge && rect.right > margin && rect.top < viewportHeight - margin && rect.left < viewportWidth - margin;
+  let top = topEdge;
   let left = Math.max(margin, viewportWidth - width - margin);
   if (visible && rect) {
     const below = rect.bottom + gap;
     const above = rect.top - gap - height;
     if (below + height <= viewportHeight - margin) top = below;
-    else if (above >= margin) top = above;
-    else top = Math.max(margin, Math.min(below, viewportHeight - margin - height));
+    else if (above >= topEdge) top = above;
+    else top = Math.max(topEdge, Math.min(below, viewportHeight - margin - height));
     left = rect.left;
   }
   const maxLeft = Math.max(margin, viewportWidth - width - margin);
-  const maxTop = Math.max(margin, viewportHeight - height - margin);
+  const maxTop = Math.max(topEdge, viewportHeight - height - margin);
   const wantLeft = Math.min(Math.max(left, margin), maxLeft);
-  const wantTop = Math.min(Math.max(top, margin), maxTop);
+  const wantTop = Math.min(Math.max(top, topEdge), maxTop);
   popup.style.left = `${wantLeft}px`;
   popup.style.top = `${wantTop}px`;
   // A frosted ancestor (backdrop-filter) becomes the box `position: fixed` is measured from, so the

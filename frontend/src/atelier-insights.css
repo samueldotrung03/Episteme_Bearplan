@@ -307,7 +307,9 @@
   .ins-title { font-size: 1.875rem; }
   .ins-controls { flex-wrap: wrap; justify-content: flex-start; }
   .ins-controls [role="radio"] { padding-inline: min(1.25rem, 5vw); }
-  .ins-projects-menu { right: auto; left: 0; }
+  /* The menu starts at the page's edge (.ins-head), still just below its button, so it fits the screen. */
+  .ins-projects { position: static; }
+  .ins-projects-menu { top: auto; right: auto; left: 0; margin-top: 8px; }
   .ins-scope { text-align: left; }
   .ins-tile.is-hero { flex: 1 0 100%; }
   .ins-summary { justify-content: flex-start; }

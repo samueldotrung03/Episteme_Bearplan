@@ -8,8 +8,6 @@ export interface ReviewItem {
   deadline: string | null;
   /** Latest planned date this week before today, when one exists. */
   plannedDate: string | null;
-  /** Planned on an earlier day of this week and still unfinished. */
-  highlightEarlier: boolean;
 }
 
 export const REVIEW_GROUP_LABEL: Record<ReviewGroup, string> = {
@@ -131,7 +129,6 @@ export function needsReview(plan: Planning): ReviewItem[] {
   for (const task of plan.tasks) {
     if (!isIncompleteLeaf(task)) continue;
     const plannedDate = earlierDates.get(task.id) ?? null;
-    const highlightEarlier = plannedDate !== null;
     const candidates: ReviewGroup[] = [];
     if (task.deadline) {
       const group = deadlineGroup(task.deadline, plan.today, weekEnd);
@@ -140,7 +137,7 @@ export function needsReview(plan: Planning): ReviewItem[] {
     if (plannedDate && !hasPlanOnOrAfterToday(plan, task.id)) candidates.push("earlier_this_week");
     const group = pickGroup(candidates);
     if (!group) continue;
-    items.push({ task, group, deadline: task.deadline, plannedDate, highlightEarlier });
+    items.push({ task, group, deadline: task.deadline, plannedDate });
   }
   items.sort((a, b) => {
     const rank = DISPLAY_RANK[a.group] - DISPLAY_RANK[b.group];

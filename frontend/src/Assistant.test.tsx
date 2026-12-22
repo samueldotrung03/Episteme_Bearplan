@@ -579,3 +579,37 @@ test("a change with nothing to add says only that it is not applied; search appe
   expect(within(card).getByText("Not applied yet")).toBeVisible();
   expect(screen.getByRole("searchbox", { name: "Search chats" })).toBeVisible();
 });
+
+test("stopping the first question keeps the search field that explains an empty list", async () => {
+  vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(json(status)).mockImplementationOnce(() => new Promise(() => {}));
+  const user = userEvent.setup(); render(<Assistant visible projectId={null} />);
+  await screen.findByRole("option", { name: "qwen3:4b" });
+  await user.type(screen.getByRole("textbox", { name: "Question" }), "Plan?{Enter}");
+  await user.type(screen.getByRole("searchbox", { name: "Search chats" }), "essay");
+  await user.click(screen.getByRole("button", { name: "Stop answering" }));
+  expect(screen.getByRole("searchbox", { name: "Search chats" })).toHaveValue("essay");
+  await user.clear(screen.getByRole("searchbox", { name: "Search chats" }));
+  expect(screen.getByText("your chats will appear here")).toBeVisible();
+  expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+});
+
+test.each([
+  ["in view", 700, 252],
+  ["scrolled out of view", 900, 0],
+])("an answer to a question %s moves the transcript by the right amount", async (_where, top, expectedScroll) => {
+  let resolve!: (value: Response) => void;
+  vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(json(status)).mockImplementationOnce(() => new Promise((done) => { resolve = done; }));
+  const user = userEvent.setup(); render(<Assistant visible projectId={null} />);
+  await screen.findByRole("option", { name: "qwen3:4b" });
+  await user.type(screen.getByRole("textbox", { name: "Question" }), "Plan?{Enter}");
+  const transcript = screen.getByRole("region", { name: "Conversation" });
+  transcript.scrollTop = 0;
+  const bounds = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function(this: HTMLElement) {
+    return this.matches(".ask-transcript") ? new DOMRect(376, 200, 780, 548) : new DOMRect(400, top, 550, 300);
+  });
+  try {
+    await act(async () => resolve(json(reply)));
+    expect(screen.getByText("A model reply.")).toBeVisible();
+    expect(transcript).toHaveProperty("scrollTop", expectedScroll);
+  } finally { bounds.mockRestore(); }
+});

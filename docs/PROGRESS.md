@@ -120,19 +120,26 @@ and type. Figma only; no app code changed.
   search results, renaming, no local model, errors, the narrow layout.
 - All seven tabs now have a sample (Plan as Today and Week). The user
   then chose "Plan the app build".
-- Plan written, not started: [Mac design into the app](plans/2026-12-22-mac-design-into-app.md),
+- Plan: [Mac design into the app](plans/2026-12-22-mac-design-into-app.md),
   12 tasks (0 to 11), restyle only. Checked on Dec 22 before planning: frontend typecheck passed; unit
   tests 479 passed, 1 skipped. Build, backend and browser tests were not run (no Python
   packages in this container).
 - **Approved Dec 22.** After being told that seven owner checks are waiting (G-14, G-16,
   G-18, G-04, G-05, G-06 and G-20), the user said **"Approve and start"**. This covers
   this plan only, with its four defaults; the seven checks stay open. The build runs in
-  one session with one independent review at the end.
+  one session. The user later asked for more agents in parallel, so four independent reviewers, one
+  per part of the app, replaced the single review at the end.
 - Done: Tasks 0 to 10 (baseline, row menu, Today, Week, Track, Projects, Feed, Study, Stats and Forest, Assistant, the Mac window). Next: Task 11, final review.
 - Baseline before any app change: on this container the first page load takes 4 to 4.5 s (glass is
-  drawn in software), so tests with a 5 s limit fail by timing. They pass with longer waits. One
-  test fails for another reason and did before this work: `test_wide_layout_browser.py` cannot find
-  the Assistant's answer text element.
+  drawn in software), so tests with a 5 s limit fail by timing. **Every browser result in this
+  work used 30 s waits**, set outside the repository, so it would not show a page that became slow.
+  `test_wide_layout_browser.py` had failed before this work because it needed Ollama running; Task 9
+  fixed that.
+- The plan asks for `python3 tools/check.py` after every task. That was **not** done; each task ran its
+  named browser tests, typecheck, build and the frontend suite.
+- Full run at `7310079` (after Task 9, 30 s waits, four groups at once): 1455 passed, 1 skipped, 1
+  failed. The failure, `test_project_task_subtask_journey_survives_restart`, happened just after the
+  test restarts its server while the machine was overloaded, and passed four times out of four after.
 
 ## December 21 · Executive assistant planning handoff
 

@@ -372,7 +372,13 @@ export function Assistant({ visible, projectId, date, onChanged, onPendingChange
 
   const turnCount = active?.turns.length ?? 0;
   const answered = Boolean(active?.turns.at(-1)?.reply);
-  useEffect(() => { showTurn(lastTurn.current); }, [turnCount, activeId, answered]);
+  useEffect(() => { showTurn(lastTurn.current); }, [turnCount, activeId]);
+  // An answer is followed only if its question is still in view, so reading further up is not interrupted.
+  // The answer grows below the question, so the turn's top is where it was before the answer came.
+  useEffect(() => {
+    const frame = lastTurn.current?.closest(".ask-transcript")?.getBoundingClientRect();
+    if (answered && frame && lastTurn.current!.getBoundingClientRect().top < frame.bottom) showTurn(lastTurn.current);
+  }, [answered]);
 
   async function send(text: string, options: { choice?: { slot: string; value: string }; label?: string; fromComposer?: boolean } = {}) {
     if (busy || !model) return;
@@ -511,7 +517,7 @@ export function Assistant({ visible, projectId, date, onChanged, onPendingChange
       <aside id="assistant-chats" className="panel ask-rail" aria-label="Chats"
         onKeyDown={(event) => { if (event.key === "Escape" && railOpen) { event.preventDefault(); event.stopPropagation(); closeRail(); } }}>
         <TintedButton ref={newChatButton} tone="surface" className="ask-new-chat" icon={<span className="icon icon-plus" aria-hidden="true" />} iconPosition="start" onClick={() => openChat(null)}>New chat</TintedButton>
-        {chats.length ? <GlassInput className="ask-search w-full" size="sm" start={<span className="icon icon-search" aria-hidden="true" />} clearLabel="Clear search"
+        {chats.length || query ? <GlassInput className="ask-search w-full" size="sm" start={<span className="icon icon-search" aria-hidden="true" />} clearLabel="Clear search"
           type="search" aria-label="Search chats" placeholder="Search chats" value={query} onChange={(event) => setQuery(event.target.value)}
           onKeyDown={(event) => { if (event.key === "Escape" && query) { event.preventDefault(); event.stopPropagation(); setQuery(""); } }} /> : null}
         <div className="ask-rail-list">

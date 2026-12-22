@@ -87,29 +87,29 @@ test("earlier this week lists unfinished plans before today and drops them once 
       placement("e", "friday", "2026-10-17"),
     ],
   );
-  expect(needsReview(snapshot).map((item) => [item.group, item.task.title, item.plannedDate, item.highlightEarlier])).toEqual([
-    ["earlier_this_week", "Yesterday reading", "2026-10-14", true],
-    ["earlier_this_week", "Monday lab", "2026-10-12", true],
+  expect(needsReview(snapshot).map((item) => [item.group, item.task.title, item.plannedDate])).toEqual([
+    ["earlier_this_week", "Yesterday reading", "2026-10-14"],
+    ["earlier_this_week", "Monday lab", "2026-10-12"],
   ]);
 });
 
-test("a missed plan with a later-this-week deadline appears once, highlighted", () => {
+test("a missed plan with a later-this-week deadline appears once, with its planned day", () => {
   const snapshot = plan(
     [task("lab", "Lab and essay", { deadline: "2026-10-17" })],
     [placement("a", "lab", "2026-10-14")],
   );
-  expect(needsReview(snapshot).map((item) => [item.group, item.task.title, item.highlightEarlier, item.plannedDate])).toEqual([
-    ["earlier_this_week", "Lab and essay", true, "2026-10-14"],
+  expect(needsReview(snapshot).map((item) => [item.group, item.task.title, item.plannedDate])).toEqual([
+    ["earlier_this_week", "Lab and essay", "2026-10-14"],
   ]);
 });
 
-test("an overdue deadline with an earlier-this-week plan stays in overdue, highlighted", () => {
+test("an overdue deadline with an earlier-this-week plan stays in overdue and keeps its planned day", () => {
   const snapshot = plan(
     [task("paper", "Overdue paper", { deadline: "2026-10-10" })],
     [placement("a", "paper", "2026-10-14")],
   );
-  expect(needsReview(snapshot).map((item) => [item.group, item.highlightEarlier])).toEqual([
-    ["overdue", true],
+  expect(needsReview(snapshot).map((item) => [item.group, item.plannedDate])).toEqual([
+    ["overdue", "2026-10-14"],
   ]);
 });
 

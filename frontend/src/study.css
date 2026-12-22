@@ -31,6 +31,7 @@
 .study-library { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 1.5rem; align-items: start; }
 .study-editor { display: flex; gap: .75rem; flex-direction: column; }
 .study-editor .study-caption { margin: 0; }
+.study-screen .study-local-note { grid-column: 1 / -1; margin: 0; }
 .study-form-actions { justify-content: flex-end; }
 .study-editor label { display: flex; flex-wrap: wrap; gap: .35rem 1rem; justify-content: space-between; }
 .study-editor textarea, .study-screen .study-search { width: 100%; box-sizing: border-box; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-sm); font: inherit; padding: .75rem; min-height: 40px; }
@@ -42,13 +43,13 @@
 .study-archived input { width: 20px; height: 20px; accent-color: var(--accent); }
 .study-card-list { list-style: none; padding: 0; margin: 0; }
 .study-screen .study-search { width: 15rem; max-width: 100%; border-radius: 999px; padding: 0 1rem; font-size: .875rem; }
-.study-card-list li { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-height: 3.5rem; padding-block: .6rem; border-block-start: 1px solid var(--border); }
-.study-card-list li > div:first-child { flex: 1; min-width: 0; }
+.study-card-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; min-height: 3.5rem; padding-block: .6rem; border-block-start: 1px solid var(--border); }
+.study-card-list li > div:first-child { flex: 1 1 10rem; min-width: 0; } /* enlarged text drops the actions below the question */
 .study-card-list li p { margin: 0; }
-.study-card-list .study-actions { flex: none; flex-wrap: nowrap; gap: 8px; }
+.study-card-list .study-actions { flex: none; max-width: 100%; gap: 8px; }
 .study-card-list h4 { margin: 0; font-size: .9375rem; line-height: 1.5; }
 .study-screen button:not([data-glass-host], [role="radio"]) { min-height: 44px; max-width: 100%; white-space: normal; }
-.study-screen :is(.study-actions, .study-error) > button:not([data-glass-host], [role="radio"]) { position: relative; min-height: 32px; padding: 0 14px; border-radius: 999px; font-size: .8125rem; font-weight: 600; white-space: nowrap; }
+.study-screen :is(.study-actions, .study-error) > button:not([data-glass-host], [role="radio"]) { position: relative; min-height: 32px; padding: 4px 14px; border-radius: 1.25rem; font-size: .8125rem; font-weight: 600; }
 .study-screen :is(.study-actions, .study-error) > button:not([data-glass-host], [role="radio"])::after { content: ""; position: absolute; inset: -6px -3px; } /* a 44px target around the 32px pill */
 .study-screen .study-form-actions > button:not([data-glass-host], [role="radio"]) { min-height: 40px; }
 /* Ratings are equal choices, not four primary actions. Neutral surfaces keep the rating honest. */

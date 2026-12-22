@@ -16,6 +16,20 @@ from tests.test_streaks import HOUR, saved_interval
 pytestmark = [pytest.mark.e2e, pytest.mark.skipif(not (FRONTEND_DIST / "index.html").is_file(), reason="frontend not built")]
 
 
+def assert_projects_menu_fits(page, stats, name: str) -> None:
+    """The open Projects menu is inside the window, below its button; the page clips what is not."""
+    button = stats.get_by_role("button", name=name, exact=True)
+    button.click()
+    menu = stats.get_by_role("listbox", name="Projects", exact=True)
+    playwright_sync.expect(menu).to_be_visible()
+    box, search = menu.bounding_box(), stats.get_by_role("searchbox", name="Find a project").bounding_box()
+    width = page.evaluate("document.documentElement.clientWidth")
+    assert box["x"] >= 0 and box["x"] + box["width"] <= width, (box, width)
+    assert 0 <= box["y"] - (search["y"] + search["height"]) <= 24, (box, search)
+    page.keyboard.press("Escape")
+    playwright_sync.expect(button).to_be_focused()
+
+
 def test_statistics_known_totals_navigation_layout_retry_and_restart(browser, evidence, tmp_path, monkeypatch):
     monkeypatch.setenv("BEARPLANS_TIMEZONE", "America/Los_Angeles")
     now = datetime(2026, 10, 23, 20, tzinfo=UTC)
@@ -88,10 +102,15 @@ def test_statistics_known_totals_navigation_layout_retry_and_restart(browser, ev
         page.emulate_media(color_scheme="light")
         page.set_viewport_size({"width": 375, "height": 850})
         assert no_horizontal_overflow(page)
+        page.set_viewport_size({"width": 390, "height": 844})
+        assert_projects_menu_fits(page, stats, f"Projects, {project.name}")
         page.set_viewport_size({"width": 1440, "height": 1000})
         stats.get_by_role("button", name=f"Projects, {project.name}", exact=True).click()
         stats.get_by_role("option", name="All projects", exact=True).click()
         page.keyboard.press("Escape")
+        page.set_viewport_size({"width": 390, "height": 844})
+        assert_projects_menu_fits(page, stats, "Projects, All")
+        page.set_viewport_size({"width": 1440, "height": 1000})
         expect(focused).to_have_attribute("title", "60 min 0 s")
         nav.get_by_role("link", name="Plan", exact=True).click()
         expect(stats).to_be_hidden()

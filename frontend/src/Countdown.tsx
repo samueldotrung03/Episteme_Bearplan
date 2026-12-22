@@ -244,6 +244,15 @@ export function TrackScreen({ timer, plan, projects, requestedTaskId, requestTok
   const planKnown = useRef(false);
   planKnown.current = Boolean(plan || planError);
   useEffect(() => { if (visible && planKnown.current) refreshTasks.current?.(); }, [visible]);
+  // Retry stays in place, with its focus, until the plan is read or fails again. A plan that loads
+  // takes the button away, so its focus goes to the heading.
+  const [retrying, setRetrying] = useState(false);
+  const planRetry = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (planError) setRetrying(false); }, [planError]);
+  useEffect(() => {
+    if (planRetry.current?.contains(document.activeElement)) heading.current?.focus({ preventScroll: true });
+    setRetrying(false);
+  }, [plan]);
   const selectedTask = eligibleTasks.find((task) => task.id === taskId);
   const validDuration = /^\d+$/.test(minutes) && Number(minutes) >= 1 && Number(minutes) <= 180;
   const active = timer.active;
@@ -602,7 +611,10 @@ export function TrackScreen({ timer, plan, projects, requestedTaskId, requestTok
             return { value: task.id, label: [project?.name, parent?.title, task.title].filter(Boolean).join(" / ") };
           })]} />
       </div>
-      {planError ? <div className="track-plan-error"><p role="alert" className="error">{planError}</p>{onRefreshTasks ? <GlassButton material="tinted" className={GLASS_ACCENT_PALE} disabled={timer.busy} onClick={onRefreshTasks}>Retry</GlassButton> : null}</div> : null}
+      {planError || retrying ? <div ref={planRetry} className="track-plan-error">
+        {planError ? <p role="alert" className="error">{planError}</p> : <p role="status" className="muted">Loading task choices…</p>}
+        {onRefreshTasks ? <GlassButton material="tinted" className={GLASS_ACCENT_PALE} disabled={timer.busy} onClick={() => { if (!retrying) { setRetrying(true); onRefreshTasks(); } }}>Retry</GlassButton> : null}
+      </div> : null}
       {!plan ? <p className="muted">Load the plan to select a task.</p> : eligibleTasks.length === 0 ? <p className="muted">No incomplete tasks to track. Add a task or reopen a completed task in Plan. For a task with subtasks, track an incomplete subtask.</p> : taskId && !selectedTask && !finished ? <p className="error">This task is no longer available for a new session. Choose an incomplete task or reopen it in Plan.</p> : null}
     </section> : null}
     </div>

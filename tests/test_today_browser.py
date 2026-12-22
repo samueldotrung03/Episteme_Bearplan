@@ -1,6 +1,7 @@
 """The Today projection uses the real local service and task records."""
 import base64
 from urllib.parse import unquote
+from uuid import uuid4
 
 import pytest
 from tests.conftest import Service, free_port, http_json
@@ -270,6 +271,41 @@ def test_today_reorder_keeps_start_time_and_a_conflict_can_be_retried(browser, t
         retried = {item["id"]: item for item in http_json("GET", service.url + "/api/planning")[1]["placements"]}
         assert retried[second["id"]]["position"] == 0 and retried[second["id"]]["start_time"] == "09:30"
         assert retried[first["id"]]["start_time"] == "14:00"
+    finally:
+        page.close()
+        service.kill()
+
+
+@pytest.mark.parametrize("width", [390, 1280])
+def test_a_long_running_title_wraps_clear_of_every_button(browser, tmp_path, width):
+    expect = playwright_sync.expect
+    title = ("Write a careful comparison of the two primary sources on the canal " * 3)[:120].strip()
+    service = Service(tmp_path / f"long-title-{width}", free_port()).start()
+    page = browser.new_page(viewport={"width": width, "height": 900})
+    try:
+        _, task = http_json("POST", service.url + "/api/tasks", {"title": title})
+        status, _ = http_json("POST", service.url + "/api/timer/start", {"task_id": task["id"], "duration_minutes": 25, "operation_id": str(uuid4())})
+        assert status in (200, 201)
+        page.goto(service.url + "/#track")
+        heading = page.locator("#track-heading")
+        expect(heading).to_contain_text(title)
+        expect(page.get_by_role("button", name="Streak details", exact=True)).to_be_visible()
+        expect(page.get_by_role("button", name="Pause", exact=True)).to_be_visible()
+        geometry = heading.evaluate("""heading => {
+            const title = heading.getBoundingClientRect();
+            const buttons = [...document.querySelectorAll('.track-screen button')].filter(button => button.checkVisibility());
+            return {
+                lines: title.height / parseFloat(getComputedStyle(heading).lineHeight),
+                buttons: buttons.length,
+                covered: buttons.filter(button => {
+                    const box = button.getBoundingClientRect();
+                    return box.left < title.right && box.right > title.left && box.top < title.bottom && box.bottom > title.top;
+                }).map(button => button.textContent),
+            };
+        }""")
+        assert geometry["buttons"] >= 2 and geometry["covered"] == [], geometry
+        assert 1.5 < geometry["lines"] < 3.5, geometry
+        assert no_horizontal_overflow(page)
     finally:
         page.close()
         service.kill()

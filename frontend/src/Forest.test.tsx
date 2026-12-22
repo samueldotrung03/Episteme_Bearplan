@@ -194,3 +194,23 @@ test("an include filter packs the matching trees and an empty match keeps the pl
   expect(sky?.querySelector(".forest-moon")).not.toBeNull();
   expect(document.querySelector(".forest-scene")).not.toBeNull();
 });
+
+test("in the Mac window tree details stay below the bar when their tree scrolls away or under it", async () => {
+  vi.spyOn(globalThis, "fetch").mockResolvedValue(json({ trees: [tree()] }));
+  let treeTop = 300;
+  const bounds = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => new DOMRect(0, 0, 0, 0));
+  const treeBounds = vi.spyOn(SVGElement.prototype, "getBoundingClientRect").mockImplementation(() => new DOMRect(100, treeTop, 40, 40));
+  try {
+    const user = userEvent.setup();
+    render(<ForestCollection visible lastSessionId="session-1" />);
+    await user.click(await screen.findByRole("button", { name: "Reading at session start, Pine mature" }));
+    const popup = screen.getByRole("dialog", { name: "Reading at session start" });
+    const top = (at: number) => { treeTop = at; act(() => { window.dispatchEvent(new Event("scroll")); }); return popup.style.top; };
+    expect(top(300)).toBe("348px"); // Below its tree.
+    expect(top(-200)).toBe("8px");
+    document.documentElement.dataset.window = "mac";
+    expect(top(300)).toBe("348px");
+    expect(top(-200)).toBe("60px");
+    expect(top(5)).toBe("60px"); // The tree is behind the 52 px bar.
+  } finally { delete document.documentElement.dataset.window; bounds.mockRestore(); treeBounds.mockRestore(); }
+});

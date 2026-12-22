@@ -275,3 +275,12 @@ test("closing a week with unfinished work opens the carryover choices next", asy
   expect(choices.getByRole("checkbox", { name: "Read chapter" })).toBeChecked();
   expect(choices.getByLabelText("Carry “Read chapter” to")).toHaveValue("2026-10-19");
 });
+
+test("the events disclosure counts one event and three events", () => {
+  const event = (id: string, day: string) => ({ account_key: "a", calendar_id: "c", calendar_summary: "Me", color: "", event_id: id, summary: id, location: "", html_link: "", all_day: true, start_at: null, end_at: null, first_day: day, last_day: day, task_id: null });
+  const calendar_events = [event("Gym", "2026-10-13"), ...["Lab", "Lunch", "Talk"].map((id) => event(id, "2026-10-14"))];
+  render(<WeeklyPlanner state={boardState(planning({ calendar_events }))} projects={[]} onRun={run} locked={false} />);
+  expect(within(screen.getByRole("region", { name: "Tuesday, Oct 13, 2026" })).getByText("1 event")).toBeInTheDocument();
+  const three = within(screen.getByRole("region", { name: "Wednesday, Oct 14, 2026" })).getByText("3 events").closest("details")!;
+  expect(within(three).getAllByRole("listitem", { hidden: true })).toHaveLength(3);
+});
