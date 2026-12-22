@@ -4,7 +4,7 @@ Updated December 21, 2026. Read [AGENTS.md](../AGENTS.md) before resuming.
 Finished work and evidence are in [COMPLETED.md](COMPLETED.md); this file is the
 single current handoff.
 
-## December 21 · Backend infrastructure in progress
+## December 21 · Backend infrastructure and Inbox screen, merged to main
 
 The user asked “Claude stopped, go ahead and have the team continue with R1 and the rest of the backend infrastructure from our master development plan until everything is ready for me to review.” Parallel coding workers were explicitly authorized for this plan. Zero User rows in trial/alpha blocking tables at intake. R0’s Forest browser failure remains an independent frontend issue. No authorization to change frontend, merge, enable providers or bypass checks.
 
@@ -17,35 +17,35 @@ All four assignments start at `d0255f5`, attempt 1. The lead serializes integrat
 | W3 | codex/infra-study | academic modules, 0031, syllabus, practice and demand tests and academic review |
 | W5 | codex/infra-planning | dayplan modules, 0032, scheduling, reversal, weekly tests and dayplan review |
 
-### Resume here: backend ready for the user's review (Claude, Dec 21)
+### Resume here: merged to local main (Claude, Dec 21)
 
-Codex stopped at 17:40 near its usage limit with nothing committed. Claude took over all four rows above as orchestrator, with coding agents and an independent review agent. **Codex must not resume those rows from its own copies.** The current code is only in `../Episteme_Bearplan-backend`. The `/private/tmp/bp-infra-*` and `bp-r0-*` folders are old copies.
+Codex stopped at 17:40 near its usage limit with nothing committed. Claude took over all four rows above as orchestrator, with coding agents and an independent review agent. **Codex must not resume those rows from its own copies.** The current code is on main. The `/private/tmp/bp-infra-*` and `bp-r0-*` folders are old copies.
 
 | Part | State | Contract |
 | --- | --- | --- |
-| Inbox, resume, opportunities (0029) and sources (0030) | Accepted by review, staged | `../Episteme_Bearplan-backend/docs/reviews/2026-12-21-infrastructure.md` |
-| Study and course facts (0031) | Accepted by review, staged | `2026-12-21-academic.md` in the same folder |
-| Day planning (0032) | Accepted on the third review, staged | `2026-12-21-dayplan.md` in the same folder |
-| R0 Forest browser test | Accepted by review, staged on main | `tests/test_forest_scene_browser.py` |
+| Inbox, resume, opportunities (0029) and sources (0030) | Accepted by review, merged | [infrastructure review](reviews/2026-12-21-infrastructure.md) |
+| Study and course facts (0031) | Accepted by review, merged | `2026-12-21-academic.md` in the same folder |
+| Day planning (0032) | Accepted on the third review, merged | `2026-12-21-dayplan.md` in the same folder |
+| R0 Forest browser test | Accepted by review, merged | `tests/test_forest_scene_browser.py` |
 
 Checks: 1,586 non-browser backend tests passed. Browser suite 107 of 108; the weekly test then passed three of three reruns. Frontend and extension checks passed. The infrastructure review lists details and known limits.
 
 The Forest failure was in the test. With some random tree shapes, a front tree's tip covers the exact centre of the tree behind it, where the test clicked. The test now fixes that arrangement and clicks a visible part, at all three widths.
 
 **Next:**
-1. User: review, commit the staged work in each folder, then run `python3 tools/check.py` on the backend branch before merging and on main after. It has not been run as one command.
-2. User: review the Inbox screen (next section) and commit it with the staged work in this folder. Merge the backend branch first: without it the screen says the service does not have the Inbox yet.
+1. Done at the user's request: both pieces were committed and merged to local main as `0488893`. `python3 tools/check.py` passed as one command on the identical tree first: 538 frontend, 1,696 backend and browser, and 9 extension browser tests. Not pushed to GitHub.
+2. User: back up the data, then restart BearPlans. The first start upgrades the database from schema 28 to 32, and the app does not back it up itself.
 3. Small follow-ups: likely timing gap in `tests/test_weekly_browser.py` near line 208; a stale-calendar warning in day plans; Assistant Undo after a block is locked.
 
 No provider was connected and no real data was used. R2 to R4 have backend support only, so none of R1 to R4 is complete.
 
-### Inbox screen, R1a and most of R1b (Claude, Dec 21, staged, not committed)
+### Inbox screen, R1a and most of R1b (Claude, Dec 21, merged `0488893`)
 
 The user asked to build the Inbox screen. It sits after Feed in the bar and under More on phones. It captures text, makes one task (Today by default), edits, splits, links to an existing task, brings back later, parks, dismisses and moves back. An unconfirmed save survives a reload and is checked with the same request. Files: `frontend/src/Inbox.tsx`, `inboxModel.ts`, `inboxRecovery.ts`, `atelier-inbox.css`, their tests, `tests/test_inbox_browser.py`, and small edits to `App.tsx`, `More.tsx`, `api.ts` and `main.tsx`.
 
 - **Review:** the first round found two serious defects (one refused value could turn off all Inbox saves; an open form could overwrite another window's edit) and four smaller ones. All were repaired. The second round accepted all eight criteria and found two small issues, also repaired and tested by the lead, not reviewed again.
 - **Checks,** in a disposable copy joining this frontend to the backend branch: typecheck, 538 unit tests (1 skipped) and build passed on the final code. All 110 browser tests passed; after the last small repairs to `Inbox.tsx`, only the Inbox, Study and Feed browser tests (Inbox alone after the final focus repair) were rerun. Looked at 390, 700, 800 and 1280 px, mostly in light and dark.
-- **Not checked:** `python3 tools/check.py` as one command, two real windows saving at once, a real phone, a screen reader.
+- **Not checked:** two real windows saving at once, a real phone, a screen reader.
 - **Not built:** opportunities, resume notes (R1c), next-action suggestions (R1d). A changed source can be marked as reviewed, but the screen does not show the source itself.
 - **Known limit:** if the stored record of an unconfirmed save is damaged, Inbox changes stay off and the app offers no way to clear it. This matches task capture.
 
