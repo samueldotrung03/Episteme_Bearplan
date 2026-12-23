@@ -2,7 +2,7 @@
 
 ## 2026-12-22 — The top bar's pill stays glass while dragged
 
-The user saw the pill turn black while moving it between pages. The bar's groove was a see-through `background-color`; kit glass takes its surface from the first background colour behind it and ignores alpha, so the dragged pill was solid black (white in dark). In the code since `bdda2c2` (Dec 15). The groove is now a `background-image` in the same colours (`glass.css`). New `tests/test_nav_pill_browser.py` failed before the fix in light and dark, and passes after it. A scan of eleven addresses in the app, with an empty planner, found no other glass over a see-through colour. Checked in a real Mac window by applying the same rule to a throwaway copy. The full `tools/check.py` was not run.
+The user saw the pill turn black while moving it between pages. The bar's groove was a see-through `background-color`; kit glass takes its surface from the first background colour behind it and ignores alpha, so the dragged pill was solid black (white in dark). In the code since `bdda2c2` (Dec 15). The groove is now a `background-image` in the same colours (`glass.css`). New `tests/test_nav_pill_browser.py` failed before the fix in light and dark, and passes after it. A scan of eleven addresses in the app, with an empty planner, found no other glass over a see-through colour. Checked in a real Mac window by applying the same rule to a throwaway copy. The full `tools/check.py` was not run. Installed as `c48b629` the same day; every table matched the backup taken just before.
 
 ## 2026-12-22 — Installed app updated to `e03d9fe` with the Mac design
 

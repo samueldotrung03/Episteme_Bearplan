@@ -11,7 +11,7 @@ The user asked to check the chat's functions, cover edge cases and research how 
 **Gate override (Dec 22).** Told that six blocking gates are open against a limit of three, the user answered “yes, built it” for one build: the chat remembers the last task mentioned, so “move it to Friday” works. The override covered that build only and is used up. The build is finished, and committed and pushed to main at the user's request: [review record](reviews/2026-12-22-assistant-last-task.md).
 
 **Next:**
-1. The user retries the chat for G-06, in the installed app. It was updated to `e03d9fe`, with the Mac design, on Dec 22.
+1. The user retries the chat for G-06, in the installed app. It was updated to `c48b629`, with the Mac design, on Dec 22.
 2. The user decides on more abilities. Six gates are still open, so each needs the user's OK. Suggested order: take a task off a day, correct an open card (“actually Sunday”), set a start time, several changes in one reviewed list, delete.
 3. The last round of last-task repairs has not been independently reviewed.
 4. `Feed.test.tsx` “a review item opens that task in Plan” can fail on a very busy computer: it checks a highlight that is removed after 1.6 seconds.
@@ -183,7 +183,7 @@ The Forest failure was in the test. With some random tree shapes, a front tree's
 
 **Next:**
 1. Done at the user's request: both pieces were committed and merged to local main as `0488893`. `python3 tools/check.py` passed as one command on the identical tree first: 538 frontend, 1,696 backend and browser, and 9 extension browser tests. Pushed to GitHub on Dec 21 at the user's request.
-2. Done on Dec 22 at the user's request: the installed app now runs `e03d9fe`, with the Mac design and database schema 32. It still runs a fixed release folder, so later work on main needs another install. Steps and going back: [after the UI/UX update](plans/2026-12-11-prototype-becomes-app.md#after-the-uiux-update-update-the-installed-app-deferred-by-the-user-dec-21).
+2. Done on Dec 22 at the user's request: the installed app now runs `c48b629`, with the Mac design and database schema 32. It still runs a fixed release folder, so later work on main needs another install. Steps and going back: [after the UI/UX update](plans/2026-12-11-prototype-becomes-app.md#after-the-uiux-update-update-the-installed-app-deferred-by-the-user-dec-21).
 3. Small follow-ups: likely timing gap in `tests/test_weekly_browser.py` near line 208; a stale-calendar warning in day plans; Assistant Undo after a block is locked.
 
 No provider was connected and no real data was used. R2 to R4 have backend support only, so none of R1 to R4 is complete.

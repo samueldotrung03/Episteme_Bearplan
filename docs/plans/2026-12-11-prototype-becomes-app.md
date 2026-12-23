@@ -103,12 +103,12 @@ Follow these in every slice so the screens stay consistent:
 
 ## After the UI/UX update: update the installed app (deferred by the user, Dec 21)
 
-**Done, Dec 22:** the app was first updated to `c2e4bb7` without the Mac design, which was still on its own branch. After that branch was merged, it was updated again to `e03d9fe`. Use the same steps for later updates, check every branch for unmerged work first, and ask the user before starting.
+**Done, Dec 22:** the app was first updated to `c2e4bb7` without the Mac design, which was still on its own branch. After that branch was merged, it was updated again to `e03d9fe`, then to `c48b629` for the top bar's pill. Use the same steps for later updates, check every branch for unmerged work first, and ask the user before starting.
 
 **Where things stand**
 
-- The user's daily app is `/Applications/BearPlans.app`. It runs a fixed release folder, `~/Desktop/Projects/BearPlans-Releases/2026-12-22-e03d9fe-runtime` (database schema 32), with the Mac design, the Inbox and the last-task memory. Restarting it does not load newer code.
-- The app before this one (`c2e4bb7`, schema 32) and a backup are in `~/Library/Application Support/BearPlans Rollback 2026-12-22 e03d9fe`. It can open the current database.
+- The user's daily app is `/Applications/BearPlans.app`. It runs a fixed release folder, `~/Desktop/Projects/BearPlans-Releases/2026-12-22-c48b629-runtime` (database schema 32), with the Mac design, the Inbox and the last-task memory. Restarting it does not load newer code.
+- The app before this one (`e03d9fe`, schema 32) and a backup are in `~/Library/Application Support/BearPlans Rollback 2026-12-22 c48b629`. It can open the current database.
 - The older app (`c18dfb7`, schema 28) and two backups from before the update are in `~/Library/Application Support/BearPlans Rollback 2026-12-22 c2e4bb7`, with a receipt. The previous release folder is kept.
 - The `c18dfb7` app cannot open the upgraded database.
 - If main gains a newer migration, do not run `python3 launch.py` from main on the real data folder before the next update: it would upgrade the database and lock out the installed version.
