@@ -148,7 +148,8 @@ body {
   gap: 4px;
   touch-action: pan-y;
   border: 0;
-  background: light-dark(rgb(0 0 0 / .05), rgb(255 255 255 / .08));
+  /* An image, not a background-color: kit glass ignores alpha, so the dragged pill turned solid black. */
+  background: linear-gradient(light-dark(rgb(0 0 0 / .05), rgb(255 255 255 / .08)), light-dark(rgb(0 0 0 / .05), rgb(255 255 255 / .08)));
   backdrop-filter: none;
   box-shadow: none;
 }

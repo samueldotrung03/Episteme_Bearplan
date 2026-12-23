@@ -1,5 +1,9 @@
 # BearPlans — completed work log
 
+## 2026-12-22 — The top bar's pill stays glass while dragged
+
+The user saw the pill turn black while moving it between pages. The bar's groove was a see-through `background-color`; kit glass takes its surface from the first background colour behind it and ignores alpha, so the dragged pill was solid black (white in dark). In the code since `bdda2c2` (Dec 15). The groove is now a `background-image` in the same colours (`glass.css`). New `tests/test_nav_pill_browser.py` failed before the fix in light and dark, and passes after it. A scan of eleven addresses in the app, with an empty planner, found no other glass over a see-through colour. Checked in a real Mac window by applying the same rule to a throwaway copy. The full `tools/check.py` was not run.
+
 ## 2026-12-22 — Installed app updated to `e03d9fe` with the Mac design
 
 Before the install, the build was opened in a real Mac window on made-up data. Feed, Plan, Track, Projects and Assistant were looked at in light at 1280 px; Assistant and Projects were compared with their reference screenshots. With qwen3:8b, “Move it to Friday” after a question about a task gave the right card; it was not applied. After the install, every table matched the backup taken just before. The previous app and backup are kept. Not checked in the Mac window: dragging the bar, double-click to zoom, full screen, dark mode, narrow widths.
