@@ -6,6 +6,7 @@ import re
 import pytest
 
 from tests.conftest import Service, free_port, http_json
+from tests.row_actions import row_action
 from tests.test_e2e_browser import browser, evidence, no_horizontal_overflow, playwright_sync
 
 pytestmark = pytest.mark.e2e
@@ -34,7 +35,7 @@ def test_m1_create_plan_move_close_revisit_and_carry_same_work(browser, evidence
 
         parent_row = page.locator(".project-task-list > .project-task").filter(has=page.get_by_label("Prove the theorem", exact=True))
         for title in ("Draft the argument", "Check the lemma"):
-            parent_row.get_by_role("button", name="Add subtask", exact=True).click()
+            row_action(page, parent_row.locator(".project-row").first, "Add subtask")
             form = page.get_by_role("dialog", name="New subtask")
             form.get_by_label("Title", exact=True).fill(title)
             form.get_by_label("Deadline", exact=True).fill("2099-11-18")
@@ -44,7 +45,7 @@ def test_m1_create_plan_move_close_revisit_and_carry_same_work(browser, evidence
             expect(form).to_be_hidden()
             expect(page.get_by_label(title, exact=True)).to_be_visible()
         expect(page.get_by_label("Prove the theorem", exact=True)).to_be_disabled()
-        expect(page.get_by_text("0 of 2 work items complete", exact=True)).to_be_visible()
+        expect(page.get_by_text("0 of 2 done", exact=True)).to_be_visible()
         _, created = http_json("GET", service.url + "/api/planning")
         tasks = {task["title"]: task for task in created["tasks"]}
         parent, draft, lemma = (tasks[title] for title in ("Prove the theorem", "Draft the argument", "Check the lemma"))
@@ -56,7 +57,7 @@ def test_m1_create_plan_move_close_revisit_and_carry_same_work(browser, evidence
 
         for offset, task in enumerate((draft, lemma)):
             row = page.locator(".steps-list > .project-task").filter(has=page.get_by_label(task["title"], exact=True))
-            row.get_by_text("Plan task", exact=True).click()
+            row_action(page, row, "Plan…")
             form = row.locator(".planning-form")
             form.get_by_label(f'Planned date for “{task["title"]}”').fill((monday + timedelta(days=offset)).isoformat())
             form.get_by_role("button", name="Add to day", exact=True).click()
@@ -67,7 +68,7 @@ def test_m1_create_plan_move_close_revisit_and_carry_same_work(browser, evidence
         page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Plan", exact=True).click()
         page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Week").click()
         draft_card = page.locator(".wk-board .wk-task").filter(has_text="Draft the argument")
-        draft_card.get_by_text("Move or remove", exact=True).click()
+        row_action(page, draft_card, "Move or remove…")
         draft_card.locator(".planning-form").filter(has=page.get_by_role("button", name="Move placement", exact=True)).locator('input[type="date"]').fill(friday.isoformat())
         draft_card.get_by_role("button", name="Move placement", exact=True).click()
         expect(draft_card.get_by_role("checkbox", name=f"Draft the argument, planned {friday:%b} {friday.day}, {friday.year}", exact=True)).to_be_visible()
@@ -84,7 +85,7 @@ def test_m1_create_plan_move_close_revisit_and_carry_same_work(browser, evidence
         expect(page.get_by_label("Check the lemma", exact=True)).to_be_checked()
         expect(page.get_by_label("Prove the theorem", exact=True)).not_to_be_checked()
         expect(page.get_by_text("1 of 2 subtasks done", exact=True)).to_be_visible()
-        expect(page.get_by_text("1 of 2 work items complete", exact=True)).to_be_visible()
+        expect(page.get_by_text("1 of 2 done", exact=True)).to_be_visible()
         _, before_close = http_json("GET", service.url + "/api/planning")
         page.screenshot(path=evidence / "m1-joined-01-planned.png", full_page=True)
         page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Plan", exact=True).click()
@@ -104,7 +105,7 @@ def test_m1_create_plan_move_close_revisit_and_carry_same_work(browser, evidence
         # A current edit must not rewrite the saved closed view or its deadline.
         page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
         row = page.locator(".steps-list > .project-task").filter(has=page.get_by_label("Draft the argument", exact=True))
-        row.get_by_role("button", name="Edit", exact=True).click()
+        row.get_by_role("button", name=re.compile("^Edit ")).click()
         editor = page.get_by_role("dialog", name="Edit subtask")
         editor.get_by_label("Title", exact=True).fill("Revise the argument")
         editor.get_by_label("Notes", exact=True).fill("Current child notes")
@@ -160,7 +161,7 @@ def test_m1_create_plan_move_close_revisit_and_carry_same_work(browser, evidence
         page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
         page.get_by_label("Revise the argument", exact=True).click()
         expect(page.get_by_label("Prove the theorem", exact=True)).to_be_checked()
-        expect(page.get_by_text("2 of 2 work items complete", exact=True)).to_be_visible()
+        expect(page.get_by_text("2 of 2 done", exact=True)).to_be_visible()
         page.get_by_label("Revise the argument", exact=True).click()
         expect(page.get_by_label("Prove the theorem", exact=True)).not_to_be_checked()
         _, final = http_json("GET", service.url + f"/api/planning?week={monday.isoformat()}")

@@ -143,9 +143,9 @@ def test_feed_is_the_landing_screen_with_review_order_and_manual_run(browser, ev
         expect(run).to_be_enabled()
         run.click()
         live = page.get_by_role("status").filter(has_text="bCourses")
-        expect(live).to_contain_text("bCourses: Not connected")
-        expect(live).to_contain_text("Google Calendar: Not connected")
-        expect(live.get_by_role("link", name="Open Settings")).to_have_count(2)
+        expect(live).to_contain_text(re.compile(r"bCourses\s*Not connected"))
+        expect(live).to_contain_text(re.compile(r"Google Calendar\s*Not connected"))
+        expect(live.get_by_role("link", name=re.compile("^Open Settings to connect"))).to_have_count(2)
         expect(run).to_be_enabled()
 
         page.get_by_role("button", name="Due today quiz", exact=False).click()
@@ -216,7 +216,8 @@ def test_feed_earlier_this_week_opens_week_and_clears_when_done(browser, evidenc
         earlier = feed.get_by_role("list", name="Earlier this week, not done")
         item = earlier.get_by_role("button", name="Monday lab", exact=False)
         expect(item).to_be_visible()
-        assert "is-earlier" in (item.get_attribute("class") or "")
+        rows = feed.locator(".fd-item").count()
+        expect(feed.get_by_text(f"{rows} {'task' if rows == 1 else 'tasks'} to review", exact=True)).to_be_visible()
         expect(feed.get_by_text("Last week leftover")).to_have_count(0)
 
         nav = page.get_by_role("navigation", name="Main navigation")

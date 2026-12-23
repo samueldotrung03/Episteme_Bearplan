@@ -57,7 +57,7 @@ export function StreakCard({ state, loading, error, onRefresh }: ActivityProps) 
       <p className="streak-headline"><span className="streak-number">{days}</span>{" "}<span className="streak-label">{days === 1 ? "day" : "days"} focused</span></p>
       <p className="muted">Last 7 days · {focusedTime(active)} today</p>
       <ActivityDots state={state} compact={false} />
-      <p className="note streak-caption">Days count whenever you save some focus. They don’t have to be in a row.</p>
+      <p className="note streak-caption">they don’t have to be in a row</p>
     </> : <p className="muted">{loading ? "Loading focus activity…" : "Focus activity unavailable"}</p>}
     {error ? <p className="error" role="alert">{error} <button type="button" className="text-link" disabled={loading} onClick={onRefresh}>Refresh focus activity</button></p> : null}
   </GlassCard>;

@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, vi } from "vitest";
 import { Statistics } from "./Statistics";
+import { setRewardsHidden } from "./rewardVisibility";
 import type { Planning, StatisticsState, StreakState, Task } from "./api";
 import { chartScale, compactMinutes, eachDay, formatDay, formatLongDay, formatLongRange, formatRange, monthRange, plannedThisWeek, previousMonthAverage, serviceDay, weekOf, yearRange } from "./statsModel";
 
@@ -136,7 +137,7 @@ test("header, figures and chart show the open week from saved time, the streak a
   expect(screen.queryByRole("button", { name: "Recent sessions" })).not.toBeInTheDocument();
 });
 
-test("collapsed breakdowns open to project, closed-week and estimate tables with exact totals", async () => {
+test("the closed-week table starts open; the old project, closed-week and estimate tables with exact totals", async () => {
   serve({ stats: () => json(report({
     missed: 3,
     weeks: [{ week_start: "2026-10-12", week_end: "2026-10-18", completed: 4, total: 6, missed: 2 },
@@ -147,12 +148,29 @@ test("collapsed breakdowns open to project, closed-week and estimate tables with
   render(<Statistics visible />);
   expect(screen.queryByRole("button", { name: /^By project/ })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /^Estimates vs actual/ })).not.toBeInTheDocument();
-  await screen.findByRole("button", { name: "By closed week" });
-  await open(user, "By closed week");
+  expect(await screen.findByRole("button", { name: "By closed week" })).toHaveAttribute("aria-expanded", "true");
   const weeks = within(screen.getByRole("table", { name: "Weekly statistics" }));
   expect(weeks.getByRole("rowheader", { name: "Oct 12 – 18" })).toBeVisible();
   expect(weeks.getByText("4 of 6")).toBeVisible();
   expect(within(weeks.getByRole("rowheader", { name: "All closed weeks" }).closest("tr")!).getByText("3")).toBeVisible();
+  const missed = screen.getByText(/^Missed counts planned work still unfinished when its week closed/);
+  expect(missed).not.toBeVisible();
+  await user.click(screen.getByText("How missed is counted"));
+  expect(missed).toBeVisible();
+  await open(user, "By closed week");
+  expect(screen.queryByRole("table", { name: "Weekly statistics" })).not.toBeInTheDocument();
+});
+
+test("the scale has a top at or above the tallest bar and the goal", async () => {
+  serve({ stats: () => json(report({ days: [{ date: "2026-10-22", active_microseconds: 45 * MIN, completed: 0 }, { date: "2026-10-23", active_microseconds: 200 * MIN, completed: 1 }] })),
+    streaks: () => json(streak({ threshold_microseconds: 90 * MIN })) });
+  render(<Statistics visible />);
+  await screen.findByRole("list", { name: "Focus per day" });
+  const ticks = [...document.querySelectorAll(".ins-tick")].map((tick) => tick.textContent);
+  expect(ticks).toEqual(["0", "1h", "2h", "3h", "4h"]);
+  const heights = [...document.querySelectorAll<HTMLElement>(".ins-bar")].map((bar) => parseFloat(bar.style.height));
+  expect(heights).toEqual([(45 / 240) * 100, (200 / 240) * 100].map((value) => expect.closeTo(value, 3)));
+  expect(document.querySelector<HTMLElement>(".ins-goal")!.style.getPropertyValue("--share")).toBe("0.3750");
 });
 
 test("the name line and Focused follow the chosen projects immediately", async () => {
@@ -398,4 +416,17 @@ test("Sessions lists saved sessions in the shared range and projects", async () 
   await user.click(within(dialog).getByRole("button", { name: "20" }));
   expect(await screen.findByText("Saved sessions in this range will appear here.")).toBeVisible();
   expect(screen.queryByText("Problem set")).not.toBeInTheDocument();
+});
+
+test("hidden rewards shows no Forest or Streak", async () => {
+  serve();
+  act(() => { setRewardsHidden(true); });
+  try {
+    render(<Statistics visible />);
+    expect(await screen.findByText("Days with saved focus")).toBeVisible();
+    expect(screen.queryByText("Streak")).not.toBeInTheDocument();
+    expect(screen.queryByText("Goal met")).not.toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: "Forest" })).not.toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Time" })).toBeVisible();
+  } finally { act(() => { setRewardsHidden(false); }); }
 });

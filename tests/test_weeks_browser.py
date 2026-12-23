@@ -36,7 +36,7 @@ def test_closed_week_and_reviewed_carryover_survive_changes_restart_and_lost_res
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto(service.url + "/#plan")
         page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Week").click()
-        expect(page.get_by_text("Open week", exact=True)).to_be_visible()
+        expect(page.get_by_role("progressbar", name="Weekly completion")).to_be_visible()
         page.get_by_role("button", name="End Week", exact=True).focus()
         page.keyboard.press("Enter")
         preview = page.get_by_role("region", name="End week preview")
@@ -58,7 +58,7 @@ def test_closed_week_and_reviewed_carryover_survive_changes_restart_and_lost_res
         expect(page.get_by_text("Closed week · read-only history", exact=True)).to_be_visible()
         expect(page.locator(".wk-board .wk-history-task")).to_have_count(3)
         expect(page.locator(".wk-board").get_by_role("checkbox")).to_have_count(0)
-        expect(page.locator(".wk-board").get_by_text("Move or remove", exact=True)).to_have_count(0)
+        expect(page.locator(".wk-board").get_by_role("button", name=re.compile("^More actions for"))).to_have_count(0)
         _, after_close = http_json("GET", service.url + "/api/planning")
         frozen = after_close["closed_week"]
         assert after_close["placements"] == []
@@ -157,7 +157,7 @@ def test_closed_week_and_reviewed_carryover_survive_changes_restart_and_lost_res
         assert result["placements"][0]["task_id"] == draft["id"]
         assert len(result["tasks"]) == 5 and result["closed_week"] == frozen
         page.get_by_role("button", name="Next week", exact=True).click()
-        expect(page.get_by_text("Open week", exact=True)).to_be_visible()
+        expect(page.get_by_role("progressbar", name="Weekly completion")).to_be_visible()
         expect(board.get_by_text("Revise proof", exact=True)).to_be_visible()
         expect(board.get_by_text("Due Dec 31, 2099", exact=True)).to_be_visible()
         page.set_viewport_size({"width": 1024, "height": 900})

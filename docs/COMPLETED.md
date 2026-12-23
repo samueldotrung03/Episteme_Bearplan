@@ -1,5 +1,13 @@
 # BearPlans — completed work log
 
+## 2026-12-22 — Mac design merged into main
+
+At the user's request, `claude/peaceful-galileo-7ep4tm` (29 commits) was merged with the Assistant changes on main (`86d5a52`, `c2e4bb7`). Three files conflicted: `Assistant.test.tsx` and the two record files; both sides' additions stay. The Assistant memory change is line for line the same after the merge. No new migration (schema 32). Checks on the merged code, the steps of `tools/check.py` run in parallel parts with the normal waits: frontend 604 passed (1 skipped), typecheck and build passed, backend 3,199 passed (1 skipped), desktop and extension unit tests passed, extension browser 9 passed. Browser tests: 122 of 123 passed; `test_within_day_reorder_keeps_time_conflict_retries_and_closed_week_is_read_only` timed out on its first page load, then passed three of three alone. No single uninterrupted all-pass run. The nine “Mac design” rows under G-12 still wait for the user.
+
+## 2026-12-22 — Installed app updated to `c2e4bb7`
+
+At the user's request, ahead of the UI/UX update. Built in a new release folder and tried on empty throwaway data; quitting stopped its service. The database upgrade (schema 28 to 32) was first rehearsed on a copy. After the install, every record in the existing tables matched the backup taken just before; only the migration records changed. The previous app and backups are kept. `tools/check.py` was not rerun as one command for this install. Steps and going back: [installed app](plans/2026-12-11-prototype-becomes-app.md#after-the-uiux-update-update-the-installed-app-deferred-by-the-user-dec-21).
+
 ## 2026-12-22 — Assistant: remember the last task mentioned
 
 “Move it to Friday” works after a task was mentioned, by exact ID and still with Apply. New `backend/domain/assistant_memory.py`; changes in the `assistant*`, `action_library` and `request_words` modules, the Assistant route and screen; no migration or prompt change. Two independent reviews, all but the listed gaps repaired; the last repairs were not reviewed again. Model test 30 of 30. Every test passed, but not in one uninterrupted run because the Mac slept. Details: [review record](reviews/2026-12-22-assistant-last-task.md).
@@ -7,6 +15,143 @@
 ## 2026-12-22 — Assistant: everyday wording, wrong targets and direct answers
 
 The chat reads ordinary dates, durations and names in code, refuses cards the words do not support, moves a planned day with a reviewed Undo, and answers more questions from records. New `backend/domain/request_words.py`; changes in the `assistant*`, `action_library` and `planning` modules; no migration. `python3 tools/check.py` passed in one run (538 frontend, 2,188 backend and browser, 9 extension browser tests); the live evaluation passed 30 of 30 on qwen3:8b. Synthetic data only. Reviews and limits: [review record](reviews/2026-12-22-assistant-everyday-requests.md). G-06 stays open.
+
+## 2026-12-22 — Main merged into the Mac design branch
+
+`56e72c9` brings in the Inbox screen and the executive assistant services from main at `a7a4af0`. Only
+the two record files conflicted; both sides' entries stay. Inbox needed no change: looked at 1280 px,
+390 px dark, and the Mac layout at 1000 and 700 px, where all eight sections fit the bar.
+
+Checks on `56e72c9`: frontend 590 passed, 1 skipped; typecheck and build clean; desktop 14; extension 17
+and 9. Backend and browser suite: 1707 passed, 2 skipped, 1 failed, with 30 s waits.
+
+- The failure, `test_wide_layout_browser`, was the test: it seeds a task for today in California time and
+  ran across midnight there, when the task rightly leaves Today. It can still fail at that moment.
+- A rerun showed a second fault in the same test: it measured the Assistant's offline message before it
+  arrived. It now waits; 4 of 4 runs passed.
+- `test_calendars_events_start_time_and_ticks_from_google` was skipped (after 11 pm in California), then
+  run after midnight on the merged code: its file passed, 6 of 6. The other skip needs Windows.
+
+## 2026-12-22 — Mac design in the app: review, fixes and final checks
+
+Task 11 of [the plan](plans/2026-12-22-mac-design-into-app.md); the plan's build is finished. Four
+independent reviewers found nothing critical; [findings and fixes](reviews/2026-12-22-mac-design-into-app.md).
+Commits: `4bf1258` (200% text, controls behind pinned bars), `4694b71` (empty and error boxes),
+`3a32a68` (review fixes). Final checks on `3a32a68`:
+
+- Backend and browser suite: 1466 passed, 2 skipped, 0 failed, with 30 s waits in four groups at once.
+  One skip was `test_calendars_events_start_time_and_ticks_from_google`, which does not run after
+  11 pm in California. It covers calendar events on Plan; its rerun is recorded in the entry above.
+- Frontend 531 passed, 1 skipped; typecheck and build clean. Desktop 14 passed. Extension 17 unit
+  tests and 9 browser checks passed, the latter with this machine's own Chromium.
+- These are the steps of `tools/check.py`, run separately; the script itself was not run.
+- Screens looked at by the builder at 390, 640 and 1280 px, light and dark, at 200% text, before the
+  review fixes. Screenshots in the evidence folder also predate those fixes.
+
+**Not checked:** a real Mac window, the Assistant with a real model, a real phone. Browser tests with
+30 s waits would not show a page that became slow.
+
+## 2026-12-22 — Mac design in the app: Mac window
+
+Task 10 of [the plan](plans/2026-12-22-mac-design-into-app.md). On macOS the desktop app opens with the
+window buttons inside the app's own 52 px bar. The shell adds `?window=mac` to the address; the page
+remembers it for that window, hides the word BearPlans on screen (screen readers still get it), keeps
+the bar in place while scrolling and lets it move the window. Other systems and the browser are
+unchanged. Files: `desktop/main.cjs`, `macWindow.ts`, `main.tsx`, `atelier-frame.css`. Checks: 13
+desktop tests, the new `test_mac_window_browser`, typecheck, build and the frontend suite passed.
+**Not checked:** a real Mac window. Dragging, double-click to zoom, full screen and 640 px need a Mac;
+they are in G-12 for the owner.
+
+## 2026-12-22 — Mac design in the app: Assistant
+
+Task 9 of [the plan](plans/2026-12-22-mac-design-into-app.md). The chats list and the conversation fill
+the window; each scrolls inside its panel and the question box stays at the bottom. The start screen
+asks "What do you want to know?" with the three suggestions. A change card says "Not applied yet" with
+what it does and, for timers, that it cannot be undone here; the unverified messages are unchanged.
+Sources start closed as "4 records used" and end with the model and seconds. Search appears after the
+first chat, Rename is a button and the pencil shows on hover, focus or touch. Files: `Assistant.tsx`,
+`atelier-ask-screen.css`. Checks: typecheck, build, the frontend suite, `test_assistant_browser`,
+`test_assistant_actions_browser` passed. `test_wide_layout_browser` passes again: it had measured a
+paragraph that is only there with Ollama running, and now measures the offline message with a fixed
+reply. Answers in these checks came from fixed replies, not a real model. G-12 row added.
+
+## 2026-12-22 — Mac design in the app: Stats
+
+Task 8 of [the plan](plans/2026-12-22-mac-design-into-app.md). Time, project and Dashboard | Forest sit
+beside the title. The chart has a side scale, solid accent bars and the dashed goal; a month fits
+without scrolling. Focus per day and Top projects sit side by side, then Sessions and By closed week;
+one column at 900 px and below. By closed week starts open and "How missed is counted" holds the same
+explanation. Sessions show project and time, with Correct on hover or focus. The Refresh buttons
+went: Sessions and Forest read again when the window regains focus, never during a correction, and a
+failed load has Retry. Files: `Statistics.tsx`, `Corrections.tsx`, `Forest.tsx`, `glass.css`,
+`atelier-insights.css`. Checks: typecheck, build and the frontend suite (500 passed, 1 skipped)
+passed; the Stats, correction, forest, rewards and material browser tests passed. The older
+`test_wide_layout_browser` failure (Assistant answer text) is still there; Task 9 looks at it. G-12 row added.
+
+## 2026-12-22 — Mac design in the app: Study
+
+Task 7 of [the plan](plans/2026-12-22-mac-design-into-app.md). The due count sits under the title and
+Review | Cards is one switch. The recall card shows question, answer and four ratings (two by two at
+640 px and below). Cards has the editor left and saved cards right; Edit and Archive show on hover or
+focus, always on touch. The recovery note shows only while a save is unconfirmed, and the character
+count only from 90% of the limit. Refresh buttons went: the page rechecks quietly when the window
+regains focus, never over a revealed answer, a draft or a save. Files: `Study.tsx`, `study.css`.
+Checks: typecheck, build and the frontend suite passed; the 3 Study browser tests passed. G-12 row
+added; G-20 stays open.
+
+## 2026-12-22 — Mac design in the app: Feed
+
+Task 6 of [the plan](plans/2026-12-22-mac-design-into-app.md). The heading shows how many tasks are
+listed ("5 tasks to review", hidden at none). Rows end with an arrow and lose the sepia edge. After
+Sync each service has its own block: "Synced at 11:32 AM", its own error, or "Not connected" with
+Open Settings. Files: `Feed.tsx`, `atelier-feed.css`. Checks: typecheck, build and the frontend suite
+(487 passed, 1 skipped) passed; the 4 Feed browser tests passed. G-12 row added.
+
+## 2026-12-22 — Mac design in the app: Projects
+
+Task 5 of [the plan](plans/2026-12-22-mac-design-into-app.md). A row shows its title, one line
+("Due Jan 8 · 50 min · Planned today") and at most two lines of notes. Start, Edit and a "…" menu
+(Add subtask, Plan… or Move or remove…) show on hover or focus, always on touch. The planning forms
+are the same and open under the row. A parent's progress bar sits at the right. Panel heads read
+"1 of 4 done"; an empty project shows no count. The hint "Plan the subtasks below." is gone.
+Files: `Projects.tsx`, `WeeklyPlanner.tsx` (planning summary and forms), `atelier-projects.css`.
+Checks: typecheck and build passed; frontend 486 passed, 1 skipped; 43 browser tests passed (projects,
+planning, drag, bCourses, timer, first journey, restart). G-12 row added.
+
+## 2026-12-22 — Mac design in the app: Track
+
+Task 4 of [the plan](plans/2026-12-22-mac-design-into-app.md). Choosing puts the timer beside
+"Up next on Today" and the task picker above 900 px, and stacks them below. A session's task is the
+page title (three lines at most). Streak details and Tree shop sit beside the title and open under
+it. "Refresh task choices" is gone: opening Track re-reads the choices once, and a failed load shows
+Retry. The list also stays while a chosen task is ready to start. Timer, recovery and rewards logic
+are unchanged. Files: `Countdown.tsx`, `atelier-focus.css`, `atelier-track.css`, `styles.css`.
+Checks: typecheck and build passed; frontend 486 passed, 1 skipped; the timer, eligibility,
+recovery, streak, shop and hidden-rewards browser tests passed. The wide-layout test still stops at
+the Assistant screen, as it did before this work. G-12 row added.
+
+## 2026-12-22 — Mac design in the app: Week
+
+Task 3 of [the plan](plans/2026-12-22-mac-design-into-app.md). An open week shows its counts and a
+slim bar beside the title; the "Open week" badge and completion sentence are gone (the sentence is
+the bar's name). A card has its title, one line (time, project, estimate, due date) and a "…" menu
+with Start tracking, Move earlier, Move later and Move or remove…, which opens the same form as
+before. Events read "3 events". Closed weeks are unchanged. The board keeps its wide layout from
+1200 px. Files: `WeeklyPlanner.tsx`, `App.tsx`, `atelier-week.css`, `atelier-plan-order.css`.
+No data or API change. Checks: typecheck and build passed; frontend 484 passed, 1 skipped; the Week,
+drag, Google, first-journey and timer-choice browser tests passed with waits lengthened for this
+container. G-12 row added; the user has not looked at it yet.
+
+## 2026-12-22 — Mac design in the app: row menu, Plan heading and Today
+
+Tasks 1 and 2 of [the plan](plans/2026-12-22-mac-design-into-app.md). The date (or week range) is
+the Plan title; Today/Week sits left and Add task right. A Today row shows Start, a "…" menu
+(Start, Move earlier, Move later) and its drag handle when pointed at or focused; right-click opens
+the menu; touch always shows Start and the menu. Files: `RowMenu.tsx`, `atelier-rows.css`,
+`App.tsx`, `Today.tsx`, `DailyStreak.tsx`, `openDialog.ts`, `atelier-today.css`. No data or API change.
+Checks: typecheck and build passed; frontend 484 passed, 1 skipped; the Today, Plan header, drag
+and row menu browser tests passed with waits lengthened for this container. G-12 row added; the
+user has not looked at it yet.
 
 ## 2026-12-21 — Inbox screen and executive assistant services (merged `0488893`)
 

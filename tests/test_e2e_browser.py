@@ -6,6 +6,7 @@ Set BEARPLANS_E2E_CHANNEL to force a channel and BEARPLANS_EVIDENCE_DIR to keep 
 
 from __future__ import annotations
 
+import re
 import os
 from collections.abc import Iterator
 from pathlib import Path
@@ -13,6 +14,7 @@ from pathlib import Path
 import pytest
 
 from backend.platform.paths import FRONTEND_DIST
+from tests.row_actions import row_action
 from tests.conftest import Service, free_port
 
 
@@ -137,12 +139,13 @@ def test_project_task_subtask_journey_survives_restart(browser, evidence: Path, 
         expect(page.get_by_text("1 h 30 min")).to_be_visible()
 
         for subtask in ("read ch.4", "draft the proof"):
-            page.get_by_role("button", name="Add subtask").first.click()
+            row_action(page, page.locator(".project-row.is-parent, .project-row").first, "Add subtask")
             dialog = page.get_by_role("dialog", name="New subtask")
             dialog.get_by_label("Title", exact=True).fill(subtask)
             dialog.get_by_role("button", name="Add subtask").click()
             expect(page.locator(".row-title", has_text=subtask)).to_be_visible()
             expect(page.get_by_role("dialog")).to_have_count(0)
+            expect(page.get_by_role("button", name="More actions for Write PS7", exact=True)).to_be_focused()
 
         parent_box = page.get_by_label("Write PS7", exact=True)
         # The parent's completion is derived, so it offers no control of its own.
@@ -157,12 +160,12 @@ def test_project_task_subtask_journey_survives_restart(browser, evidence: Path, 
         page.get_by_label("draft the proof", exact=True).click()
         expect(page.get_by_text("2 of 2 subtasks done")).to_be_visible()
         expect(parent_box).to_be_checked()
-        expect(page.get_by_text("2 of 2 work items complete")).to_be_visible()
+        expect(page.get_by_text("2 of 2 done")).to_be_visible()
         # Editing a subtask exercises the same fields as a task, without changing identity.
         child_row = page.locator(".steps-list > .project-task").filter(has_text="read ch.4")
         child_row.get_by_label("read ch.4", exact=True).click()
         expect(child_row.get_by_label("read ch.4", exact=True)).not_to_be_checked()
-        child_row.get_by_role("button", name="Edit", exact=True).click()
+        child_row.get_by_role("button", name=re.compile("^Edit ")).click()
         editor = page.get_by_role("dialog", name="Edit subtask")
         editor.get_by_label("Title", exact=True).fill("read ch.4 carefully")
         editor.get_by_label("Notes").fill("Check definitions.")
@@ -172,7 +175,7 @@ def test_project_task_subtask_journey_survives_restart(browser, evidence: Path, 
         expect(editor).to_be_hidden()
         expect(page.get_by_text("Check definitions.")).to_be_visible()
         # Keyboard editing of the root task also survives a real process restart.
-        page.get_by_role("button", name="Edit", exact=True).first.click()
+        page.get_by_role("button", name=re.compile("^Edit ")).first.click()
         editor = page.get_by_role("dialog", name="Edit task")
         editor.get_by_label("Notes").fill("Ch.4 and Ch.5 exercises, final pass.")
         editor.get_by_role("button", name="Save changes").click()
@@ -233,9 +236,9 @@ def test_project_task_subtask_journey_survives_restart(browser, evidence: Path, 
         # Reopening and adding work must both make a completed container incomplete.
         page.get_by_label("draft the proof", exact=True).click()
         expect(page.get_by_label("Write PS7", exact=True)).not_to_be_checked()
-        expect(page.get_by_text("1 of 2 work items complete")).to_be_visible()
+        expect(page.get_by_text("1 of 2 done")).to_be_visible()
         page.get_by_label("draft the proof", exact=True).click()
-        page.get_by_role("button", name="Add subtask", exact=True).click()
+        row_action(page, page.locator(".project-row").first, "Add subtask")
         added = page.get_by_role("dialog", name="New subtask")
         added.get_by_label("Title", exact=True).fill("Additional parent work")
         added.get_by_role("button", name="Add subtask", exact=True).click()
@@ -248,7 +251,7 @@ def test_project_task_subtask_journey_survives_restart(browser, evidence: Path, 
             if checkbox.is_checked():
                 checkbox.click()
                 expect(checkbox).not_to_be_checked()
-            row.get_by_role("button", name="Edit", exact=True).click()
+            row.get_by_role("button", name=re.compile("^Edit ")).click()
             editor = page.get_by_role("dialog", name="Edit subtask")
             editor.get_by_role("button", name="Remove subtask", exact=True).click()
             editor.get_by_role("button", name="Confirm removal", exact=True).click()
@@ -256,9 +259,9 @@ def test_project_task_subtask_journey_survives_restart(browser, evidence: Path, 
             expect(page.get_by_role("dialog")).to_have_count(0)
         expect(page.get_by_label("Write PS7", exact=True)).to_be_enabled()
         expect(page.get_by_label("Write PS7", exact=True)).not_to_be_checked()
-        expect(page.get_by_text("0 of 1 work items complete")).to_be_visible()
+        expect(page.get_by_text("0 of 1 done")).to_be_visible()
         page.get_by_label("Write PS7", exact=True).click()
-        expect(page.get_by_text("1 of 1 work items complete")).to_be_visible()
+        expect(page.get_by_text("1 of 1 done")).to_be_visible()
         assert service.stop() == 0
         service = Service(data_dir, port).start()
         page.reload()

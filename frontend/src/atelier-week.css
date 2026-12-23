@@ -28,6 +28,8 @@
   font-weight: 500;
 }
 .wk-badge.is-closed { background: var(--color-wood-100); color: var(--color-ink); }
+/* In the Plan heading the bar follows the counts */
+.plan-week-sub { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
 .wk-progress-label { flex: 1 1 220px; font-size: 0.875rem; color: var(--color-ink-muted); }
 .wk-progress {
   flex: 0 1 10rem;
@@ -81,7 +83,7 @@
 }
 .wk-day:focus { outline: none; }
 .wk-day:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.wk-day.is-today { border-color: color-mix(in srgb, var(--color-accent) 40%, transparent); box-shadow: inset 0 3px 0 var(--color-accent-pale); }
+.wk-day.is-today { border-color: var(--color-accent-ink); }
 .wk-day.is-selected:not(.is-today) { border-color: light-dark(var(--color-line-strong), rgb(255 255 255 / 0.22)); }
 .wk-day-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; min-width: 0; margin: 0 0 6px; font-size: 0.8125rem; font-weight: 400; }
 .wk-day-label {
@@ -116,22 +118,14 @@
 }
 .wk-due-label { font-family: var(--font-note); font-style: italic; font-size: 0.875rem; color: var(--color-sepia); }
 
-/* Calendar events: closed by default, the wood bar */
+/* Calendar events: closed by default, one sepia line */
 .wk-events { margin: 0 0 8px; }
-.wk-events summary {
-  display: flex;
-  align-items: center;
-  min-height: 24px;
-  padding: 4px 8px 4px 9px;
-  border-left: 3px solid var(--color-wood-400);
-  border-radius: 8px;
-  background: var(--color-wood-100);
-  color: var(--color-ink);
-  font-size: 0.8125rem;
-  list-style: none;
-  cursor: pointer;
-}
+.wk-events summary { display: flex; align-items: center; gap: 6px; min-height: 24px; color: var(--color-sepia); font-size: 0.8125rem; list-style: none; cursor: pointer; }
 .wk-events summary::-webkit-details-marker { display: none; }
+.wk-events summary::before { content: none; }
+.wk-events summary .icon { width: 12px; height: 12px; transition: transform var(--dur-control, 200ms) ease-out; }
+.wk-events[open] summary .icon { transform: rotate(90deg); }
+.wk-events summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
 .wk-events ul { display: grid; gap: 6px; margin: 6px 0 0; padding: 0; list-style: none; }
 .wk-event { padding: 4px 0 4px 9px; border-left: 3px solid var(--color-wood-400); overflow-wrap: anywhere; }
 .wk-event-title { font-size: 1rem; font-weight: 500; }
@@ -139,59 +133,24 @@
 
 /* ---- A planned task: the box and title, then a quiet meta line and its controls ---- */
 .wk-list > li + li { border-top: 1px solid light-dark(var(--color-line), rgb(255 255 255 / 0.1)); }
-.wk-task { display: grid; gap: 4px; min-width: 0; padding: 8px 0; outline: none; border-radius: 8px; }
+.wk-task { position: relative; display: grid; gap: 4px; min-width: 0; padding: 8px 0; outline: none; }
 .wk-task:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .wk-task-title { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
 .wk-task-title .plan-check { margin-top: 1px; }
 .wk-task-name { min-width: 0; padding-top: 1px; font-size: 1rem; font-weight: 500; line-height: 1.5rem; overflow-wrap: break-word; -webkit-hyphens: none; hyphens: none; }
 .wk-task.is-done .wk-task-name { font-weight: 400; color: var(--color-ink-muted); text-decoration: line-through; }
-.wk-task-head { display: flex; align-items: center; gap: 4px; min-width: 0; }
-.wk-task-head[hidden], .wk-task-body[hidden] { display: none; }
-.wk-task-head .placement-drag-handle { flex: 0 0 14px; width: 14px; height: 16px; color: var(--color-ink-muted); opacity: 0.6; }
-.wk-task:hover .placement-drag-handle, .wk-task:focus-within .placement-drag-handle { opacity: 1; }
-.wk-task-head .placement-drag-handle:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; border-radius: 4px; }
+.wk-task-head { display: flex; align-items: flex-start; gap: 4px; min-width: 0; min-height: 32px; }
+.wk-task-head[hidden] { display: none; }
+/* The drag handle sits in the day's padding, above the checkbox's wider press area. */
+.wk-task-head .placement-drag-handle { position: absolute; z-index: 2; align-self: flex-start; left: -11px; margin-top: 7px; width: 11px; height: 16px; color: var(--color-ink-muted); }
+@media (hover: none) { .wk-task-head .placement-drag-handle { display: none; } }
 .wk-task-time { flex: none; color: var(--color-accent-ink); font-size: 0.8125rem; font-weight: 500; font-variant-numeric: tabular-nums; }
-.wk-task-context { min-width: 0; font-size: 0.8125rem; color: var(--color-ink-muted); overflow-wrap: anywhere; }
-.wk-task-body { display: grid; gap: 12px; min-width: 0; }
-.wk-task-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 8px; min-width: 0; }
-.wk-task-actions:empty { display: none; }
-.wk-task .tracking-entry { margin: 0; }
-/* Start tracking: a quiet pale-accent pill (the prototype's secondary action), not a link */
-.wk-task .tracking-entry button:not([data-slot]) {
-  min-height: 32px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--color-accent-pale);
-  color: var(--color-accent-ink);
-  font: inherit;
-  font-size: 0.8125rem;
-  font-weight: 500;
-  text-decoration: none;
-  cursor: pointer;
-}
-.wk-task .tracking-entry button:not([data-slot]):hover:not(:disabled) { background: color-mix(in srgb, var(--color-accent-pale) 80%, var(--color-accent) 20%); }
-.wk-task .tracking-entry button:not([data-slot]):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.wk-task .tracking-entry button:not([data-slot]):disabled { background: transparent; color: var(--color-ink-muted); cursor: default; }
-.wk-move { min-width: 0; }
-/* Move or remove: a small pale pill with a thin chevron (the page-wide corner glyph is dropped: its border leaked through as a broken arrow) */
-.wk-move > summary { display: inline-flex; align-items: center; gap: 4px; min-height: 0; height: 32px; box-sizing: border-box; padding: 0 12px 0 8px; border-radius: 999px; background: var(--color-accent-pale); color: var(--color-accent-ink); font-size: 0.8125rem; font-weight: 500; cursor: pointer; list-style: none; }
-.wk-move > summary::-webkit-details-marker { display: none; }
-.wk-move > summary:hover { background: color-mix(in srgb, var(--color-accent-pale) 80%, var(--color-accent) 20%); color: var(--color-accent-ink); }
-.wk-move > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 999px; }
-details.wk-move > summary:not(:has(.icon-chevron))::before {
-  content: "";
-  width: 14px;
-  height: 14px;
-  border: 0;
-  background: currentColor;
-  -webkit-mask: url("./assets/atelier/chevron-down.svg") center / 14px no-repeat;
-  mask: url("./assets/atelier/chevron-down.svg") center / 14px no-repeat;
-  transform: rotate(-90deg);
-  transition: transform var(--dur-control, 200ms) ease-out;
-}
-details.wk-move[open] > summary:not(:has(.icon-chevron))::before { transform: none; }
-.wk-move[open] > summary { margin-bottom: 6px; }
+.wk-task-context { flex: 1; min-width: 0; padding-top: 6px; line-height: 1.125rem; font-size: 0.8125rem; color: var(--color-ink-muted); overflow-wrap: anywhere; }
+.wk-task-menu { flex: none; }
+.wk-nowrap { white-space: nowrap; }
+/* The date and time form, opened from the menu */
+.wk-move { display: grid; gap: 8px; min-width: 0; padding: 8px 0 4px; }
+.wk-move > .text-link { justify-self: start; font-size: 0.8125rem; }
 .wk-move .planning-form { min-width: 0; max-width: 100%; }
 .wk-move input:not([data-slot]) { max-width: 100%; }
 .wk-task.reorder-over { box-shadow: inset 0 2px 0 var(--color-accent); }
@@ -267,22 +226,13 @@ details.wk-move[open] > summary:not(:has(.icon-chevron))::before { transform: no
 [data-days="1"] .wk-picker.wk-picker button.wk-pick.is-today:not(.is-on) { color: var(--color-accent-ink); }
 [data-days="1"] .wk-task { padding: 10px 0; }
 [data-days="1"] .wk-task-title { gap: 10px; }
-[data-days="1"] .wk-task-head, [data-days="1"] .wk-task-body { padding-left: 28px; }
+[data-days="1"] .wk-task-head, [data-days="1"] .wk-move { padding-left: 28px; }
 
 /* ---- Close week and carryover: a line under the week, its review as a panel ---- */
 .wk-footer { margin-top: 12px; }
 .wk-actions { display: grid; gap: 12px; min-width: 0; }
-.wk-close-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-  padding: 10px 12px 10px 16px;
-  border: 1px solid light-dark(var(--color-line), rgb(255 255 255 / 0.12));
-  border-radius: 16px;
-  background: linear-gradient(light-dark(rgb(253 251 246 / 0.72), rgb(255 255 255 / 0.06)), light-dark(rgb(253 251 246 / 0.72), rgb(255 255 255 / 0.06)));
-}
-.wk-close-text { flex: 1 1 260px; font-size: 0.875rem; }
+.wk-close-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 12px; }
+.wk-close-text { font-size: 0.8125rem; color: var(--color-ink-muted); }
 .panel.wk-review { min-width: 0; }
 .wk-review h3 { margin: 0 0 4px; font-size: 1.125rem; font-weight: 600; letter-spacing: -0.01em; }
 .wk-review > p { font-size: 0.875rem; }
@@ -298,10 +248,6 @@ details.wk-move[open] > summary:not(:has(.icon-chevron))::before { transform: no
 .wk-error, .wk-result { font-size: 0.875rem; }
 
 
-/* Dark: both selectors, as the rest of the app */
-:root[data-theme="dark"] .wk-day.is-today { border-color: color-mix(in srgb, var(--color-accent) 45%, transparent); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .wk-day.is-today { border-color: color-mix(in srgb, var(--color-accent) 45%, transparent); } }
-
 @media (prefers-reduced-motion: reduce) {
-  .wk-day, .wk-move > summary::before { transition: none; }
+  .wk-day, .wk-events summary .icon { transition: none; }
 }

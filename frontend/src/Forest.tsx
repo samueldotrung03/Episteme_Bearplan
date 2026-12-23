@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { ApiError, getForest, type ForestTree } from "./api";
 import { formatActive, formatStamp } from "./Countdown";
+import { GlassButton } from "@/components/liquid-glass";
+import { GLASS_ACCENT_PALE } from "./glassTheme";
 import { EmptyState } from "./EmptyState";
 import { artOrigin, painterOrder, placeForest, sceneLayout } from "./forestScene";
 import { speciesName, TreeArtwork } from "./Tree";
@@ -32,6 +34,8 @@ function restoreScroll(saved: ReturnType<typeof captureScroll>) {
 /** Keep the popup beside the tree, or inside the viewport when that point is off-screen. */
 function placePopup(popup: HTMLElement, anchor: Element | null) {
   const margin = 8;
+  // The Mac window's 52 px bar covers the top of the page (atelier-frame.css).
+  const topEdge = document.documentElement.dataset.window === "mac" ? 52 + margin : margin;
   const gap = 8;
   const width = popup.offsetWidth;
   const height = popup.offsetHeight;
@@ -39,21 +43,21 @@ function placePopup(popup: HTMLElement, anchor: Element | null) {
   const viewportHeight = window.innerHeight;
   const rect = anchor?.getBoundingClientRect();
   const visible = rect != null && rect.width > 0 && rect.height > 0
-    && rect.bottom > margin && rect.right > margin && rect.top < viewportHeight - margin && rect.left < viewportWidth - margin;
-  let top = margin;
+    && rect.bottom > topEdge && rect.right > margin && rect.top < viewportHeight - margin && rect.left < viewportWidth - margin;
+  let top = topEdge;
   let left = Math.max(margin, viewportWidth - width - margin);
   if (visible && rect) {
     const below = rect.bottom + gap;
     const above = rect.top - gap - height;
     if (below + height <= viewportHeight - margin) top = below;
-    else if (above >= margin) top = above;
-    else top = Math.max(margin, Math.min(below, viewportHeight - margin - height));
+    else if (above >= topEdge) top = above;
+    else top = Math.max(topEdge, Math.min(below, viewportHeight - margin - height));
     left = rect.left;
   }
   const maxLeft = Math.max(margin, viewportWidth - width - margin);
-  const maxTop = Math.max(margin, viewportHeight - height - margin);
+  const maxTop = Math.max(topEdge, viewportHeight - height - margin);
   const wantLeft = Math.min(Math.max(left, margin), maxLeft);
-  const wantTop = Math.min(Math.max(top, margin), maxTop);
+  const wantTop = Math.min(Math.max(top, topEdge), maxTop);
   popup.style.left = `${wantLeft}px`;
   popup.style.top = `${wantTop}px`;
   // A frosted ancestor (backdrop-filter) becomes the box `position: fixed` is measured from, so the
@@ -252,7 +256,7 @@ export function ForestCollection({ visible, lastSessionId, include }: {
       const currentId = selectedIdRef.current;
       if (currentId && !loaded.some((item) => item.id === currentId)) {
         const active = document.activeElement;
-        if (active instanceof Element && active.closest(`#${POPUP_ID}`)) restoreFocusTo.current = "refresh";
+        if (active instanceof Element && active.closest(`#${POPUP_ID}`)) restoreFocusTo.current = "heading";
       }
       setTrees(loaded);
       setSelectedId((id) => id && loaded.some((item) => item.id === id) ? id : null);
@@ -265,7 +269,11 @@ export function ForestCollection({ visible, lastSessionId, include }: {
   }, [visible, lastSessionId, refresh]);
 
   useEffect(() => {
-    if (!visible) setSelectedId(null);
+    if (!visible) { setSelectedId(null); return; }
+    const recheck = () => { if (document.visibilityState !== "hidden") setRefresh((value) => value + 1); };
+    window.addEventListener("focus", recheck);
+    document.addEventListener("visibilitychange", recheck);
+    return () => { window.removeEventListener("focus", recheck); document.removeEventListener("visibilitychange", recheck); };
   }, [visible]);
 
   const closePopup = useCallback(() => {
@@ -287,9 +295,9 @@ export function ForestCollection({ visible, lastSessionId, include }: {
     const target = restoreFocusTo.current;
     if (!target || selectedId !== null) return;
     restoreFocusTo.current = null;
-    const anchor = target === "refresh" ? null : anchorFor(target);
+    const anchor = target === "heading" ? null : anchorFor(target);
     const saved = captureScroll(anchor);
-    const fallback = document.querySelector<HTMLElement>(".ins-forest .panel-head button");
+    const fallback = document.querySelector<HTMLElement>(".ins-forest .panel-head h2");
     (anchor ?? fallback)?.focus({ preventScroll: true });
     restoreScroll(saved);
     const frame = requestAnimationFrame(() => restoreScroll(saved));
@@ -305,14 +313,12 @@ export function ForestCollection({ visible, lastSessionId, include }: {
 
   return <section className="panel ins-forest" aria-label="Forest collection" aria-busy={loading}>
     <div className="panel-head">
-      <h2>Forest</h2>
-      <span className="ins-forest-actions">
-        {shown && shown.length > 0 ? <span className="count" title={`${shown.filter((tree) => tree.outcome === "mature").length} mature`}>{shown.length} {shown.length === 1 ? "tree" : "trees"}</span> : null}
-        <button type="button" className="text-link ins-forest-refresh" disabled={loading} onClick={() => setRefresh((value) => value + 1)}>Refresh forest</button>
-      </span>
+      <h2 tabIndex={-1}>Forest</h2>
+      {shown && shown.length > 0 ? <span className="count" title={`${shown.filter((tree) => tree.outcome === "mature").length} mature`}>{shown.length} {shown.length === 1 ? "tree" : "trees"}</span> : null}
     </div>
-    {loading ? <p className="muted" role="status">Loading forest…</p> : null}
-    {error ? <p className="ins-error" role="alert">{error} Use Refresh forest to try again.</p> : null}
+    {loading && !trees ? <p className="muted" role="status">Loading forest…</p> : null}
+    {error ? <p className="error-line" role="alert"><span>{error}</span>
+      <GlassButton material="tinted" className={GLASS_ACCENT_PALE} disabled={loading} onClick={() => setRefresh((value) => value + 1)}>Retry</GlassButton></p> : null}
     {trees?.length === 0 && !loading && !error ? <>
       <EmptyState hint="Finish a focus session to grow your first tree." />
       <p className="note ins-caption">Pine is your free species. Trees begin with new countdowns started after this feature was installed; earlier sessions stay unchanged.</p>

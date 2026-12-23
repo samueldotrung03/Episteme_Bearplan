@@ -17,12 +17,13 @@ import {
   type TaskEdit,
 } from "./api";
 import { PlanCheckbox } from "./Today";
-import { TaskPlanning } from "./WeeklyPlanner";
+import { PlanSummary, shortDate, TaskPlanning } from "./WeeklyPlanner";
+import { RowMenu, useRowMenu } from "./RowMenu";
 import { DoneView } from "./DoneView";
 import { openBCoursesReview, TaskSourceBadges } from "./BCoursesBadges";
 import { GlassButton, GlassTabs } from "@/components/liquid-glass";
 import { GlassDialog, GlassDialogContent, GlassDialogDescription, GlassDialogTitle } from "@/components/liquid-glass/glass-dialog";
-import { GLASS_ACCENT, GLASS_ACCENT_PALE, GLASS_HIGHLIGHT } from "./glassTheme";
+import { GLASS_ACCENT, GLASS_ACCENT_PALE, GLASS_HIGHLIGHT, GLASS_SURFACE } from "./glassTheme";
 import { TintedButton } from "./TintedButton";
 import { GlassTextField } from "./GlassTextField";
 import { DIALOG_CANCEL } from "./TaskCaptureForm";
@@ -31,15 +32,8 @@ import { OPAQUE_GLASS, useReducedTransparency } from "./materialPreference";
 const PROJECT_LIST_OPTIONS = [{ value: "active", label: "Active" }, { value: "done", label: "Done" }] as const;
 type ListMode = (typeof PROJECT_LIST_OPTIONS)[number]["value"];
 
-const dueOn = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeZone: "UTC" });
-
 export function errorMessage(error: unknown): string {
   return error instanceof ApiError ? error.message : "Something went wrong. Please try again.";
-}
-
-/** A deadline is a plain date; parse it as UTC so it never shifts a day in local time. */
-function formatDeadline(deadline: string): string {
-  return dueOn.format(new Date(`${deadline}T00:00:00Z`));
 }
 
 function formatEstimate(minutes: number): string {
@@ -134,7 +128,9 @@ export function ProjectsScreen(props: ProjectsScreenProps) {
       onEdit={() => setEditor({ kind: "edit", id: task.id })}
       onAddSubtask={child ? undefined : () => setEditor({ kind: "subtask", parentId: task.id })}
       locked={locked}
-      planning={<TaskPlanning task={task} plan={plan} selectedDay={selectedDay} onRun={onRun} />}
+      plan={plan}
+      selectedDay={selectedDay}
+      onRun={onRun}
       onTrack={() => onTrack(task.id)}
     />;
   }
@@ -217,10 +213,10 @@ export function ProjectsScreen(props: ProjectsScreenProps) {
         <div className="panel-head">
           <h2 ref={chosen ? props.tasksHeadingRef : undefined} tabIndex={-1} id={`project-heading-${project.id}`}>{project.name}</h2>
           <div className="project-head-tools">
-            {entry ? <span className="count">{entry.progress.completed} of {entry.progress.total} work items complete</span> : null}
+            {entry?.progress.total ? <span className="count">{entry.progress.completed} of {entry.progress.total} done</span> : null}
             {renamingId === project.id ? null : (
               <GlassButton ref={(node: HTMLButtonElement | null) => { if (node) renameTriggers.current.set(project.id, node); else renameTriggers.current.delete(project.id); }}
-                size="sm" material="tinted" className={GLASS_ACCENT_PALE} onClick={() => setRenamingId(project.id)}>
+                size="sm" material="tinted" className={GLASS_SURFACE} onClick={() => setRenamingId(project.id)}>
                 Rename<span className="visually-hidden"> “{project.name}”</span>
               </GlassButton>
             )}
@@ -342,7 +338,9 @@ function ProjectTaskRow({
   onToggle,
   onEdit,
   onAddSubtask,
-  planning,
+  plan,
+  selectedDay,
+  onRun,
   source,
   locked,
   onTrack,
@@ -351,21 +349,33 @@ function ProjectTaskRow({
   onToggle: (complete: boolean) => Promise<void>;
   onEdit: () => void;
   onAddSubtask?: () => void;
-  planning?: ReactNode;
+  plan: Planning | null;
+  selectedDay: string;
+  onRun: Run;
   source?: ReactNode;
   locked: boolean;
   onTrack: () => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [planning, setPlanning] = useState(false);
+  const menu = useRowMenu();
   const derived = task.subtask_count > 0;
   const compact = task.completed && !derived;
+  useEffect(() => { if (compact) setPlanning(false); }, [compact]);
   const hint = derived
     ? `Complete when all ${task.subtask_count} subtasks are. ${task.completed_subtask_count} of ${task.subtask_count} done.`
     : undefined;
 
+  const planned = Boolean(plan?.placements.some((placement) => placement.task_id === task.id));
+  const actions = [
+    ...(onAddSubtask ? [{ label: "Add subtask", onSelect: onAddSubtask }] : []),
+    ...(!derived && plan ? [{ label: planning ? "Close planning" : planned ? "Move or remove…" : "Plan…", onSelect: () => setPlanning(!planning) }] : []),
+  ];
+
   return (
-    <div className={["row project-row", task.completed ? "is-done" : "", derived ? "is-parent" : ""].filter(Boolean).join(" ")}>
+    <div className={["row project-row", compact ? "" : "has-row-reveal", task.completed ? "is-done" : "", derived ? "is-parent" : ""].filter(Boolean).join(" ")}
+      onContextMenu={compact || !actions.length ? undefined : menu.onContextMenu}>
       <div className="row-main task-check">
         <PlanCheckbox
           label={task.title}
@@ -391,23 +401,27 @@ function ProjectTaskRow({
           {!compact ? <>
             <p className="row-meta project-meta">
               {derived ? <span id={`derived-${task.id}`}>{task.completed_subtask_count} of {task.subtask_count} subtasks done</span> : null}
-              {task.deadline ? <span>Due {formatDeadline(task.deadline)}</span> : null}
+              {task.deadline ? <span title={shortDate(task.deadline)}>Due {shortDate(task.deadline, plan?.today)}</span> : null}
               {task.estimate_minutes ? <span>{formatEstimate(task.estimate_minutes)}</span> : null}
+              {!derived && plan ? <PlanSummary task={task} plan={plan} /> : null}
             </p>
-            {derived ? <div className="steps-bar" role="progressbar" aria-label={`${task.title} progress`} aria-valuemin={0} aria-valuemax={task.subtask_count} aria-valuenow={task.completed_subtask_count}>
-              <span style={{ width: `${(task.completed_subtask_count / task.subtask_count) * 100}%` }} />
-            </div> : null}
             {task.notes ? <p className="row-notes">{task.notes}</p> : null}
-            {planning}
           </> : null}
           {error ? <p id={`error-${task.id}`} className="error" role="alert">{error}</p> : null}
         </div>
       </div>
-      {!compact ? <div className="row-actions">
-        {!derived ? <GlassButton material="tinted" className={GLASS_ACCENT_PALE} disabled={busy || locked || task.completed} onClick={onTrack}>Start tracking</GlassButton> : null}
-        <GlassButton material="tinted" className={GLASS_ACCENT_PALE} onClick={onEdit}>Edit</GlassButton>
-        {onAddSubtask ? <GlassButton material="tinted" className={GLASS_ACCENT_PALE} onClick={onAddSubtask}>Add subtask</GlassButton> : null}
+      {!compact ? <div className="project-side">
+        {derived ? <div className="steps-bar" role="progressbar" aria-label={`${task.title} progress`} aria-valuemin={0} aria-valuemax={task.subtask_count} aria-valuenow={task.completed_subtask_count}>
+          <span style={{ width: `${(task.completed_subtask_count / task.subtask_count) * 100}%` }} />
+        </div> : null}
+        <div className="row-actions row-reveal">
+          {!derived ? <GlassButton material="tinted" className={GLASS_ACCENT_PALE} aria-label={`Start ${task.title}`} disabled={busy || locked || task.completed} onClick={onTrack}
+            icon={<span className="icon icon-play" aria-hidden="true" />} iconPosition="start">Start</GlassButton> : null}
+          <GlassButton material="tinted" className={GLASS_SURFACE} aria-label={`Edit ${task.title}`} onClick={onEdit}>Edit</GlassButton>
+          {actions.length ? <RowMenu label={`More actions for ${task.title}`} items={actions} open={menu.open} onOpenChange={menu.setOpen} /> : null}
+        </div>
       </div> : null}
+      {planning && plan && !compact && !derived ? <TaskPlanning task={task} plan={plan} selectedDay={selectedDay} onRun={onRun} onClose={() => setPlanning(false)} /> : null}
     </div>
   );
 }

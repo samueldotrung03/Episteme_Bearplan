@@ -20,7 +20,8 @@
 /* Head */
 .screen-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 16px; padding-top: 0; }
 .screen-head .sub { margin: 4px 0 0; font-size: 0.875rem; color: var(--color-ink-muted); }
-:root .track-page .track-heading { margin: 2px 0 0; font-size: 2.5rem; font-weight: 600; line-height: 1.1; letter-spacing: -0.025em; overflow-wrap: anywhere; }
+:root .track-page .track-heading { margin: 2px 0 0; font-size: 2.5rem; font-weight: 600; line-height: 1.1; letter-spacing: -0.025em; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; padding-bottom: 0.1em; }
+.track-title { flex: 1 1 320px; min-width: 0; }
 :root .track-page .track-heading:focus { outline: none; }
 :root .track-page .track-task { margin: 6px 0 0; font-size: 1.125rem; font-weight: 600; color: var(--color-ink); overflow-wrap: anywhere; }
 :root .track-page .track-head .sub { margin-top: 2px; }
@@ -99,23 +100,27 @@
 .track-tree-note .session-tree progress { display: none; }
 
 /* Choosing the next task */
-.track-choose { width: min(100%, 560px); margin: 16px auto 0; }
+.track-choose { width: min(100%, 560px); min-width: 0; margin: 0 auto; }
 .track-choose-heading { margin: 0 0 4px; font-size: 1rem; font-weight: 600; }
 .track-next-choose { display: grid; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+:root .track-screen.track-page .track-next-choose { display: grid; gap: 2px; justify-items: start; padding: 0; }
+.track-page .track-next[aria-current] .row-title { color: var(--color-accent-ink); }
 .track-next-choose:hover .row-title, .track-next-choose:focus-visible .row-title { text-decoration: underline; text-underline-offset: 3px; }
 :root .track-page .track-picker-field { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin-top: 12px; }
 :root .track-page .track-picker-field .track-task-select { flex: 1 1 260px; min-width: 0; }
 .track-choose .muted, .track-choose .error { margin: 8px 0 0; font-size: 0.875rem; }
 
-.track-more { display: flex; justify-content: center; gap: 8px; margin-top: 12px; font-size: 0.8125rem; }
-.track-more .text-link:disabled { opacity: 0.5; cursor: default; }
-.track-screen.track-screen .track-more > button.text-link {
-  display: inline-flex; align-items: center; height: 28px; min-height: 0; padding: 0 12px; border: 0; border-radius: 999px;
-  background: var(--color-accent-pale); color: var(--color-accent-ink); font: inherit; font-size: 0.8125rem; font-weight: 600; text-decoration: none; cursor: pointer;
+.track-more { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
+.track-plan-error { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 8px; }
+.track-plan-error .error { flex: 1 1 200px; margin: 0; }
+
+/* Choosing: the timer beside today's tasks. With a session, or on a narrow page, one column. */
+.track-layout { display: grid; gap: 16px 24px; min-width: 0; }
+@media (min-width: 901px) {
+  .track-layout.is-choosing { grid-template-columns: minmax(0, 440px) minmax(0, 1fr); align-items: start; }
+  .track-layout.is-choosing .track-choose { width: 100%; margin: 0; }
 }
-.track-screen.track-screen .track-more > button.text-link:hover:not(:disabled) { background: color-mix(in srgb, var(--color-accent) 16%, var(--color-accent-pale)); text-decoration: none; }
-.track-screen.track-screen .track-more > button.text-link[aria-expanded="true"] { background: color-mix(in srgb, var(--color-accent) 22%, var(--color-accent-pale)); }
-.track-page .track-panel:not([hidden]) { width: min(100%, 720px); margin: 12px auto 0; }
+.track-page .track-panel:not([hidden]) { width: min(100%, 720px); margin: 0 0 0 auto; }
 
 @media (prefers-reduced-motion: reduce) {
   .dial-fill { transition: none; }

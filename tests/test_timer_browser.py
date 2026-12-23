@@ -36,7 +36,7 @@ def test_countdown_navigation_tabs_pause_retry_and_history(browser, evidence, tm
         page.goto(service.url + "/#plan")
         page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
         row = page.locator(".steps-list > .project-task").filter(has=page.get_by_label(child["title"], exact=True))
-        row.get_by_role("button", name="Start tracking", exact=True).click()
+        row.get_by_role("button", name=re.compile("^Start ")).click()
         expect(page.get_by_role("combobox", name="Task to track", exact=True)).to_contain_text(child["title"])
         page.get_by_role("combobox", name="Task to track", exact=True).click()
         options = page.get_by_role("listbox").get_by_role("option")
@@ -49,8 +49,8 @@ def test_countdown_navigation_tabs_pause_retry_and_history(browser, evidence, tm
         page.get_by_role("button", name="Start focus", exact=True).focus()
         page.keyboard.press("Enter")
         current = page.get_by_role("region", name="Current session")
-        # The task is Track's page title since the prototype head (Dec 11); the card names it for screen readers.
-        expect(page.get_by_role("region", name="Track").locator(".track-task")).to_have_text(child["title"])
+        # A started task is Track's page title; the card names it for screen readers.
+        expect(page.locator("#track-heading")).to_contain_text(child["title"])
         expect(current).to_contain_text(child["title"])
         expect(current.get_by_role("button", name="Pause", exact=True)).to_be_enabled()
         _, started = http_json("GET", service.url + "/api/timer")

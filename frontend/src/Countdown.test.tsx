@@ -154,8 +154,8 @@ test("leaf Start tracking opens Track with that task and keeps the duration acro
   const user = userEvent.setup();
   render(<App />);
   fireEvent.click(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "Projects" }));
-  const start = await screen.findByRole("button", { name: "Start tracking" });
-  expect(screen.getAllByRole("button", { name: "Start tracking" })).toHaveLength(1);
+  const start = await screen.findByRole("button", { name: /^Start (Unscheduled|Review)/ });
+  expect(screen.getAllByRole("button", { name: /^Start (Unscheduled|Review)/ })).toHaveLength(1);
   await user.click(start);
   expect(taskPicker()).toHaveTextContent("Seminar / Unscheduled reading");
   fireEvent.change(screen.getByLabelText("Duration (minutes)"), { target: { value: "12" } });
@@ -190,11 +190,12 @@ test("completed project leaves hide new-session entry", async () => {
   render(<App />);
   fireEvent.click(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "Projects" }));
   expect(await screen.findByLabelText(task.title)).toBeChecked();
-  expect(screen.queryByRole("button", { name: "Start tracking" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /^Start (Unscheduled|Review)/ })).not.toBeInTheDocument();
   expect(calls.some((call) => call.url === "/api/timer/start")).toBe(false);
 });
 
 test("a weekly card opens Track by keyboard with the same task and existing duration flow", async () => {
+  Element.prototype.scrollIntoView = vi.fn();
   const { calls } = service(empty(), { ...plan, tasks: [task], placements: [{ id: "placement", task_id: LEAF, planned_date: plan.today, created_at: NOW, updated_at: NOW, revision: 1 }] });
   const user = userEvent.setup();
   render(<App />);
@@ -203,8 +204,9 @@ test("a weekly card opens Track by keyboard with the same task and existing dura
   await user.click(screen.getByRole("link", { name: "Plan" }));
   fireEvent.click(within(screen.getByRole("navigation", { name: "Plan views" })).getByRole("radio", { name: "Week" }));
   const friday = await screen.findByRole("region", { name: /Friday,/ });
-  const start = within(friday).getByRole("button", { name: "Start tracking" });
-  start.focus();
+  within(friday).getByRole("button", { name: /^More actions for Unscheduled reading/ }).focus();
+  await user.keyboard("{Enter}");
+  await screen.findByRole("menuitem", { name: "Start tracking" });
   await user.keyboard("{Enter}");
   expect(taskPicker()).toHaveTextContent("Seminar / Unscheduled reading");
   expect(screen.getByLabelText("Duration (minutes)")).toHaveValue(9);
@@ -262,7 +264,7 @@ test.each(["running", "paused", "needs_review"] as const)("completing a task pre
   fireEvent.click(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "Projects" }));
   await user.click(await screen.findByLabelText(task.title));
   await waitFor(() => expect(screen.getByLabelText(task.title)).toBeChecked());
-  expect(screen.queryByRole("button", { name: "Start tracking" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /^Start (Unscheduled|Review)/ })).not.toBeInTheDocument();
   expect(holder.state).toEqual(active);
   expect(compact).toHaveTextContent(task.title);
   await user.click(within(compact).getByRole("button", { name: "Open Track" }));
@@ -306,10 +308,10 @@ test("starting from the same task again reselects it after a different Track cho
   window.history.replaceState(null, "", "/#plan");
   render(<App />);
   fireEvent.click(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "Projects" }));
-  await user.click(await screen.findByRole("button", { name: "Start tracking" }));
+  await user.click(await screen.findByRole("button", { name: /^Start (Unscheduled|Review)/ }));
   await chooseTask(user, /Review notes/);
   await user.click(screen.getByRole("link", { name: "Projects" }));
-  await user.click(screen.getByRole("button", { name: "Start tracking" }));
+  await user.click(screen.getByRole("button", { name: /^Start (Unscheduled|Review)/ }));
   expect(taskPicker()).toHaveTextContent("Seminar / Unscheduled reading");
 });
 
@@ -318,19 +320,62 @@ test("direct Track exposes a task-choice load failure and retries without changi
   window.history.replaceState(null, "", "/#track");
   const original = vi.mocked(fetch).getMockImplementation()!;
   let attempt = 0;
+  let answer!: () => void;
+  const waiting = new Promise<void>((resolve) => { answer = resolve; });
   vi.mocked(fetch).mockImplementation(async (input, init) => {
-    if (String(input).startsWith("/api/planning") && ++attempt === 1) throw new TypeError("Failed read");
+    if (String(input).startsWith("/api/planning")) {
+      attempt += 1;
+      if (attempt < 3) throw new TypeError("Failed read");
+      if (attempt === 3) await waiting;
+    }
     return original(input, init);
   });
   const user = userEvent.setup();
   render(<App />);
-  expect(await screen.findByRole("alert")).toHaveTextContent("Refresh task choices to try again");
+  const failure = "Cannot reach the BearPlans service. Is it still running?";
+  expect(await screen.findByRole("alert")).toHaveTextContent(failure);
   expect(taskPicker()).toBeDisabled();
   fireEvent.change(screen.getByLabelText("Duration (minutes)"), { target: { value: "18" } });
-  await user.click(screen.getByRole("button", { name: "Refresh task choices" }));
+  const retry = screen.getByRole("button", { name: "Retry" });
+  await user.click(retry);
+  // A second failure says so again; the button stays, with its focus.
+  expect(await screen.findByRole("alert")).toHaveTextContent(failure);
+  expect(retry).toHaveFocus();
+  await user.click(retry);
+  expect(screen.getByText("Loading task choices…")).toBeInTheDocument();
+  expect(retry).toHaveFocus();
+  await user.click(retry);
+  expect(attempt).toBe(3);
+  answer();
   await waitFor(() => expect(taskPicker()).toBeEnabled());
+  await waitFor(() => expect(retry).not.toBeInTheDocument());
+  expect(trackHeading()).toHaveFocus();
   expect(screen.getByLabelText("Duration (minutes)")).toHaveValue(18);
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+test("opening Track refreshes the task choices once", async () => {
+  const { calls } = service();
+  window.history.replaceState(null, "", "/#plan");
+  const user = userEvent.setup();
+  render(<App />);
+  await screen.findByRole("navigation", { name: "Plan views" });
+  await waitFor(() => expect(document.querySelector(".plan-headline .sub, .screen-head .sub")).not.toBeNull());
+  const reads = () => calls.filter((call) => call.url.startsWith("/api/planning")).length;
+  const before = reads();
+  await user.click(screen.getByRole("link", { name: "Track" }));
+  await waitFor(() => expect(taskPicker()).toBeEnabled());
+  expect(reads()).toBe(before + 1);
+});
+
+test("a session is titled with its task, whatever its length", async () => {
+  const long = "Read ".repeat(24).trim();
+  service(running({ task_title: long }));
+  window.history.replaceState(null, "", "/#track");
+  render(<App />);
+  await screen.findByRole("region", { name: "Current session" });
+  expect(screen.getByRole("heading", { level: 2, name: (name) => name.replace(/^Track:\s*/, "") === long })).toBe(trackHeading());
+  expect(trackHeading()).toHaveAttribute("title", long);
 });
 
 test("the compact timer remains available while Plan operations are usable", async () => {

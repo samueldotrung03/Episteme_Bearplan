@@ -84,8 +84,8 @@ section.settings-shell:not([hidden]) { padding-top: 0; gap: 0; margin: 0 0 24px;
 @media (max-width: 720px) {
   .set-tabs { display: none; }
   .set-picker { display: block; width: 100%; }
-  .settings-shell .set-head-controls { width: 100%; flex-wrap: nowrap; align-items: flex-end; }
-  .set-nav { flex: 1 1 0; }
+  .settings-shell .set-head-controls { width: 100%; align-items: flex-end; }
+  .set-nav { flex: 1 1 10rem; }
 }
 @media (max-width: 640px) {
   .settings-shell .set-title { font-size: 1.875rem; }

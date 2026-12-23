@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { TaskPlanning, WeeklyPlanner, type usePlanning } from "./WeeklyPlanner";
 import type { Placement, Planning, Task } from "./api";
+import { chooseRowAction } from "./test-rowMenu";
 
 const task: Task = {
   id: "t1", project_id: "p1", parent_id: null, title: "Problem set", notes: "", deadline: null, estimate_minutes: null,
@@ -24,7 +25,6 @@ it("saves a start time and says Google will remind 30 minutes before", async () 
   const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify(placement("14:30")), { status: 200, headers: { "Content-Type": "application/json" } }));
   const onRun = vi.fn(async (work: () => Promise<unknown>, _done: string) => { await work(); });
   render(<TaskPlanning task={task} plan={plan(null)} selectedDay="2026-11-05" onRun={onRun} />);
-  await userEvent.click(screen.getByText("Move or remove plan"));
   // The start time is the kit's time reel: a labelled group of spinbuttons, minutes in steps of five.
   const reel = within(screen.getByRole("group", { name: /Start time on/ }));
   reel.getByRole("spinbutton", { name: "hour" }).focus();
@@ -42,8 +42,7 @@ it("shows the saved time and can clear it", async () => {
   const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify(placement(null)), { status: 200, headers: { "Content-Type": "application/json" } }));
   const onRun = vi.fn(async (work: () => Promise<unknown>, _done: string) => { await work(); });
   render(<TaskPlanning task={task} plan={plan("09:00")} selectedDay="2026-11-05" onRun={onRun} />);
-  expect(screen.getByText(/Planned: .* at 9:00/)).toBeTruthy();
-  await userEvent.click(screen.getByText("Move or remove plan"));
+  expect(screen.getByText(/Planned .* at 9:00/)).toBeTruthy();
   await userEvent.click(screen.getByRole("button", { name: "Clear time" }));
   expect(fetch).toHaveBeenCalledWith("/api/placements/pl1/time", expect.objectContaining({ body: JSON.stringify({ start_time: null }) }));
 });
@@ -73,7 +72,7 @@ it("keeps a start time when the placement moves to another day or changes order"
   expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toEqual({ planned_date: "2026-11-06" });
   expect(screen.getByText(/9:00/)).toBeTruthy();
   fetch.mockClear();
-  await userEvent.click(screen.getByRole("button", { name: "Move “Problem set” later on Nov 5, 2026" }));
+  await chooseRowAction(userEvent.setup(), "Problem set", "Move later");
   const body = JSON.parse(String(fetch.mock.calls[0][1]?.body));
   expect(String(fetch.mock.calls[0][0])).toBe("/api/placements/pl1/order");
   expect(body).toEqual({

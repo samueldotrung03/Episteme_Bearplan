@@ -3,6 +3,8 @@ import {
   ApiError, createStudyCard, getStudyQueue, listStudyCards, revealStudyAnswer, reviewStudyCard, updateStudyCard,
   type StudyCard, type StudyCardDraft, type StudyCardPatch, type StudyQueue, type StudyRating, type StudyReviewDraft,
 } from "./api";
+import { GlassTabs } from "@/components/liquid-glass";
+import { GLASS_HIGHLIGHT } from "./glassTheme";
 import { TintedButton } from "./TintedButton";
 import "./study.css";
 
@@ -46,6 +48,16 @@ const RATINGS: { value: StudyRating; label: string; hint: string }[] = [
 const message = (error: unknown) => error instanceof Error ? error.message : "Something went wrong. Please try again.";
 const dateLabel = (date: string) => new Date(date).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
+const VIEWS: { value: Mode; label: string }[] = [{ value: "review", label: "Review" }, { value: "library", label: "Cards" }];
+const plural = (count: number) => `${count} ${count === 1 ? "card" : "cards"}`;
+const nearLimit = (text: string, limit: number) => text.length >= limit * 0.9 ? `${text.length.toLocaleString("en-US")} of ${limit.toLocaleString("en-US")} characters` : "";
+function dueLabel(date: string) {
+  const due = new Date(date), now = new Date();
+  if (due <= now) return "Due now";
+  if (due.toDateString() === now.toDateString()) return `Next review at ${due.toLocaleTimeString(undefined, { timeStyle: "short" })}`;
+  return `Next review ${due.toLocaleDateString(undefined, { month: "short", day: "numeric", ...(due.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }) })}`;
+}
+
 /** Manual cards only. Mounted across app navigation to retain drafts and uncertain receipts. */
 export function Study({ visible }: { visible: boolean }) {
   const [recovery] = useState(recoveredOperation);
@@ -60,6 +72,7 @@ export function Study({ visible }: { visible: boolean }) {
   const [pending, setPending] = useState<Operation | null>(recovery);
   const [answer, setAnswer] = useState<{card_id: string; revision: number; back: string} | null>(null);
   const [staleReview, setStaleReview] = useState(false);
+  const [staleCards, setStaleCards] = useState(false);
   const [front, setFront] = useState(recovery && "front" in recovery.body ? recovery.body.front ?? "" : "");
   const [back, setBack] = useState(recovery && "back" in recovery.body ? recovery.body.back ?? "" : "");
   const [editing, setEditing] = useState<Pick<StudyCard, "id" | "front" | "back" | "revision"> | null>(
@@ -78,21 +91,28 @@ export function Study({ visible }: { visible: boolean }) {
   const mounted = useRef(true);
   const focusNext = useRef(false);
   const focusForm = useRef(false);
+  const heldFocus = useRef<Element | null>(null);
   const current = queue?.cards[0];
   const locked = busy || pending !== null;
 
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; listEpoch.current += 1; }; }, []);
-  async function refresh(target: Mode, focus = false) {
+  async function refresh(target: Mode, focus = false, quiet = false) {
     const epoch = ++listEpoch.current;
-    setLoading(true); setLoadError("");
+    if (!quiet) setLoading(true);
+    setLoadError("");
     try {
       if (target === "review") {
         const result = await getStudyQueue();
         if (!mounted.current || epoch !== listEpoch.current) return;
+        if (quiet) heldFocus.current = document.activeElement;
+        if (staleReview) setActionError("");
         setQueue(result); setAnswer(null); setStaleReview(false); focusNext.current = focus;
       } else {
         const result = await listStudyCards();
         if (!mounted.current || epoch !== listEpoch.current) return;
+        if (quiet) heldFocus.current = document.activeElement;
+        // The saved version is here, so the note asking for it goes.
+        if (staleCards) { setStaleCards(false); setActionError(""); }
         setCards(result);
       }
     } catch (error) {
@@ -112,6 +132,12 @@ export function Study({ visible }: { visible: boolean }) {
     }
   }, [visible, loading, current?.id]);
   useEffect(() => {
+    // A quiet refresh can take away the control that had focus.
+    const held = heldFocus.current;
+    heldFocus.current = null;
+    if (visible && held && !held.isConnected) (promptRef.current ?? headingRef.current)?.focus({preventScroll: true});
+  }, [visible, queue, cards]);
+  useEffect(() => {
     if (visible && !locked && focusForm.current) {
       formRef.current?.focus(); focusForm.current = false;
     }
@@ -124,6 +150,22 @@ export function Study({ visible }: { visible: boolean }) {
     }
   }, [visible]);
   useEffect(() => { if (answer && visible) answerRef.current?.focus(); }, [answer, visible]);
+
+  // Coming back to the window rechecks quietly, but never over an answer, a draft or a save.
+  const checking = useRef(false);
+  const recheck = useRef(() => {});
+  recheck.current = () => {
+    if (!visible || document.visibilityState === "hidden" || checking.current || actionLock.current || loading || locked) return;
+    if (answer || staleReview || editing || front || back) return;
+    checking.current = true;
+    void refresh(mode, false, true).finally(() => { checking.current = false; });
+  };
+  useEffect(() => {
+    const onReturn = () => recheck.current();
+    window.addEventListener("focus", onReturn);
+    document.addEventListener("visibilitychange", onReturn);
+    return () => { window.removeEventListener("focus", onReturn); document.removeEventListener("visibilitychange", onReturn); };
+  }, []);
 
   function resetForm() { setEditing(null); setFront(""); setBack(""); setEditConflict(false); }
   async function perform(operation: Operation) {
@@ -158,9 +200,13 @@ export function Study({ visible }: { visible: boolean }) {
       const definite = error instanceof ApiError && error.status !== undefined && error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429;
       if (definite) {
         forgetOperation(); setPending(null);
-        const conflict = error.status === 409;
+        const conflict = error.status === 409, stale = conflict || error.status === 404;
         if (conflict && operation.kind === "edit") setEditConflict(true);
-        if (conflict && operation.kind === "review") { setStaleReview(true); setAnswer(null); }
+        if (stale && operation.kind === "review") { setStaleReview(true); setAnswer(null); }
+        if (stale && operation.kind === "archive") setStaleCards(true);
+        // A recovered save skipped the first load, so without its own refresh button the view would stay empty.
+        const offersRefresh = stale && (operation.kind === "review" || operation.kind === "archive");
+        if (!offersRefresh && !(operation.kind === "review" ? queue : cards)) void refresh(operation.kind === "review" ? "review" : "library");
         setActionError(conflict ? "This card changed elsewhere. Nothing was overwritten. Refresh the saved version before continuing." : message(error));
       } else {
         // Retain the exact UUID and payload. The service may already have committed this operation.
@@ -183,6 +229,7 @@ export function Study({ visible }: { visible: boolean }) {
   async function reveal() {
     if (!current || locked || loading || staleReview || actionLock.current) return;
     actionLock.current = true; setBusy(true); setActionError(""); setNotice("");
+    listEpoch.current += 1; // A quiet recheck still on its way must not hide this answer.
     try {
       const result = await revealStudyAnswer(current.id, current.revision);
       if (mounted.current && result.card_id === current.id && result.revision === current.revision) setAnswer(result);
@@ -196,6 +243,7 @@ export function Study({ visible }: { visible: boolean }) {
   async function reloadEdit() {
     if (!editing || locked) return;
     setBusy(true); setActionError("");
+    listEpoch.current += 1; setLoading(false);
     try {
       const latest = await listStudyCards();
       const card = latest.find(item => item.id === editing.id);
@@ -212,63 +260,73 @@ export function Study({ visible }: { visible: boolean }) {
     }
     setEditing(card); setFront(card.front); setBack(card.back); setEditConflict(false); setActionError(""); setNotice(""); formRef.current?.focus();
   }
-  function changeMode(next: Mode) { if (!locked) { setMode(next); setActionError(""); setNotice(""); } }
+  function clearForm() {
+    // After a conflict the list still holds the old version, so reopening the card would conflict again.
+    if (editConflict || staleCards) void refresh("library", false, true);
+    resetForm(); setActionError(""); setNotice("Draft cleared."); formRef.current?.focus();
+  }
+  function changeMode(next: Mode) { if (!locked) { setMode(next); setStaleCards(false); setActionError(""); setNotice(""); } }
   const libraryCards = (cards ?? []).filter(card => (showArchived || !card.archived) && `${card.front}\n${card.back}`.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
   const revealed = !!current && answer?.card_id === current.id && answer.revision === current.revision;
 
+  const active = cards?.filter(card => !card.archived).length ?? 0;
+  const count = mode === "review" ? (queue?.total_due ? `${plural(queue.total_due)} due now` : "") : active ? plural(active) : "";
+  const frontLimit = nearLimit(front, 1000), backLimit = nearLimit(back, 4000);
+
   return <section hidden={!visible} className="study-screen" aria-labelledby="study-heading">
     <header className="screen-head study-head">
-      <div><h2 id="study-heading" ref={headingRef} tabIndex={-1}>Study</h2><p className="study-subtitle">A little recall, at the right time.</p></div>
-      <div className="study-mode" role="group" aria-label="Study view">
-        <TintedButton tone={mode === "review" ? "accent" : "surface"} aria-pressed={mode === "review"} disabled={locked} onClick={() => changeMode("review")}>Review</TintedButton>
-        <TintedButton tone={mode === "library" ? "accent" : "surface"} aria-pressed={mode === "library"} disabled={locked} onClick={() => changeMode("library")}>Cards</TintedButton>
-      </div>
+      <div><h2 id="study-heading" className="study-title" ref={headingRef} tabIndex={-1}>Study</h2>{count && <p className="sub">{count}</p>}</div>
+      <fieldset className="study-mode" disabled={locked}>
+        <GlassTabs aria-label="Study view" highlightClassName={GLASS_HIGHLIGHT} value={mode} onValueChange={changeMode} options={VIEWS} />
+      </fieldset>
     </header>
-    <p className="study-local-note">Manual cards, saved in this app. No AI generation or external account is used.</p>
     <div role="status" aria-live="polite" className="study-status">{notice}</div>
     {actionError && <div role="alert" className="study-error"><p>{actionError}</p>
       {pending && !busy && <TintedButton onClick={() => void perform(pending)}>Retry same save</TintedButton>}
       {staleReview && !locked && <button onClick={() => { setActionError(""); void refresh("review", true); }}>Refresh due cards</button>}
+      {staleCards && !locked && <button onClick={() => { setActionError(""); void refresh("library").then(() => libraryHeadingRef.current?.focus()); }}>Refresh cards</button>}
     </div>}
     {loadError && <div role="alert" className="study-error"><p>{loadError}</p><button disabled={locked} onClick={() => void refresh(mode)}>Retry loading {mode === "review" ? "due cards" : "cards"}</button></div>}
     {mode === "review" ? <div className="study-review" aria-busy={loading || busy}>
-      <div className="study-toolbar"><h3>Due now{queue ? ` · ${queue.total_due}` : ""}</h3><button disabled={locked || loading} onClick={() => { setActionError(""); void refresh("review"); }}>Refresh</button></div>
-      {loading ? <p role="status">Loading due cards…</p> : current ? <article className="study-recall" aria-label="Current study card">
-        <p className="study-eyebrow">Recall before you reveal</p>
-        <h4 ref={promptRef} tabIndex={-1} className="study-card-text">{current.front}</h4>
+      {loading ? <section className="panel"><p role="status" className="muted">Loading due cards…</p></section> : current ? <article key={`${current.id}:${current.revision}`} className="panel study-recall" aria-label="Current study card">
+        <h3 ref={promptRef} tabIndex={-1} className="study-card-text">{current.front}</h3>
         {!revealed ? <TintedButton disabled={locked || staleReview} onClick={() => void reveal()}>{busy ? "Revealing…" : "Reveal answer"}</TintedButton> : <>
-          <div className="study-answer"><h5 ref={answerRef} tabIndex={-1}>Answer</h5><p className="study-card-text">{answer.back}</p></div>
+          <div className="study-answer"><h4 ref={answerRef} tabIndex={-1}>Answer</h4><p className="study-card-text">{answer.back}</p></div>
           <fieldset className="study-ratings" disabled={locked || staleReview}><legend>How well did you recall it?</legend>
             {RATINGS.map(rating => <button key={rating.value} aria-label={`${rating.label}: ${rating.hint}`} onClick={() => void perform({kind: "review", id: current.id, body: {expected_revision: current.revision, operation_id: crypto.randomUUID(), rating: rating.value}})}><strong>{rating.label}</strong><span>{rating.hint}</span></button>)}
           </fieldset>
-          <p className="study-caption">Your rating schedules the next review. It does not change your tasks, focus time, or rewards.</p>
+          <p className="study-caption">Your rating sets when you see this card next</p>
         </>}
-      </article> : queue && !loadError ? <div className="study-empty"><h4 ref={promptRef} tabIndex={-1}>All caught up for now</h4><p>Add a card, or come back when more are due.</p><TintedButton onClick={() => changeMode("library")}>Manage cards</TintedButton></div> : null}
+      </article> : queue && !loadError ? <div className="panel study-empty"><h3 ref={promptRef} tabIndex={-1}>All caught up for now</h3><p>Add a card, or come back when more are due.</p><TintedButton onClick={() => changeMode("library")}>Manage cards</TintedButton></div> : null}
       {queue && queue.total_due > queue.cards.length && <p className="study-caption">Showing up to 100 due cards at a time. More will load as you review.</p>}
+      <p className="note study-note">a little recall, at the right time</p>
     </div> : <div className="study-library">
-      <form onSubmit={save} className="study-editor" aria-labelledby="study-editor-heading">
+      <form onSubmit={save} className="panel study-editor" aria-labelledby="study-editor-heading">
         <h3 id="study-editor-heading">{editing ? "Edit card" : "New card"}</h3>
-        <p className="study-caption study-recovery-note">This window keeps the text from an unconfirmed save so you can safely retry after a reload.</p>
-        <label htmlFor="study-front">Question <span className="study-caption">Up to 1,000 characters</span></label>
-        <textarea ref={formRef} id="study-front" value={front} maxLength={1000} required rows={3} disabled={locked} onChange={event => setFront(event.target.value)} />
-        <label htmlFor="study-back">Answer <span className="study-caption">Up to 4,000 characters</span></label>
-        <textarea id="study-back" value={back} maxLength={4000} required rows={5} disabled={locked} onChange={event => setBack(event.target.value)} />
+        {pending && !busy && <p className="study-caption study-recovery-note">This window keeps the text from an unconfirmed save so you can safely retry after a reload.</p>}
+        <label htmlFor="study-front">Question</label>
+        <textarea ref={formRef} id="study-front" value={front} maxLength={1000} aria-describedby={frontLimit ? "study-front-limit" : undefined} required rows={3} disabled={locked} onChange={event => setFront(event.target.value)} />
+        {frontLimit && <p id="study-front-limit" className="study-caption">{frontLimit}</p>}
+        <label htmlFor="study-back">Answer</label>
+        <textarea id="study-back" value={back} maxLength={4000} aria-describedby={backLimit ? "study-back-limit" : undefined} required rows={5} disabled={locked} onChange={event => setBack(event.target.value)} />
+        {backLimit && <p id="study-back-limit" className="study-caption">{backLimit}</p>}
         {editConflict && <div className="study-error"><p>Your draft is preserved above. Loading the saved card will replace this draft. Copy any text you want to keep first.</p><button type="button" disabled={locked} onClick={() => void reloadEdit()}>Replace draft with saved card</button></div>}
-        <div className="study-actions"><TintedButton type="submit" disabled={locked || editConflict}>{busy && pending?.kind !== "archive" ? "Saving…" : editing ? "Save changes" : "Create card"}</TintedButton>
-          {(editing || front || back) && <button type="button" disabled={locked} onClick={() => { resetForm(); setActionError(""); setNotice("Draft cleared."); formRef.current?.focus(); }}>{editing ? "Cancel edit" : "Clear draft"}</button>}
+        <div className="study-actions study-form-actions">{(editing || front || back) && <button type="button" disabled={locked} onClick={clearForm}>{editing ? "Cancel edit" : "Clear draft"}</button>}
+          <TintedButton type="submit" disabled={locked || editConflict}>{busy && pending?.kind !== "archive" ? "Saving…" : editing ? "Save changes" : "Create card"}</TintedButton>
         </div>
       </form>
-      <div className="study-card-library" aria-busy={loading}>
-        <div className="study-toolbar"><h3 ref={libraryHeadingRef} tabIndex={-1}>Saved cards{cards ? ` · ${cards.filter(card => !card.archived).length} active` : ""}</h3><button disabled={locked || loading} onClick={() => void refresh("library")}>Refresh</button></div>
-        <label className="study-search">Find a card<input type="search" value={query} onChange={event => setQuery(event.target.value)} /></label>
-        <label className="study-archived"><input type="checkbox" checked={showArchived} onChange={event => setShowArchived(event.target.checked)} />Show archived cards</label>
+      <div className="panel study-card-library" aria-busy={loading}>
+        <div className="study-toolbar"><h3 ref={libraryHeadingRef} tabIndex={-1}>Saved cards</h3>
+          <input type="search" className="study-search" aria-label="Find a card" placeholder="Find a card" value={query} onChange={event => setQuery(event.target.value)} /></div>
         {loading ? <p role="status">Loading cards…</p> : cards && libraryCards.length === 0 && <p>{query || showArchived || cards.length ? "No cards match this view." : "No cards yet. Start with one question you want to remember."}</p>}
-        <ul className="study-card-list">{libraryCards.map(card => <li key={card.id}>
-          <div><h4 className="study-card-text">{card.front}</h4><p className="study-caption">{card.archived ? "Archived" : `Next review: ${dateLabel(card.due_at)}`}</p></div>
-          <div className="study-actions"><button aria-label={`Edit card: ${card.front}`} disabled={locked} onClick={() => startEditing(card)}>Edit</button>
+        <ul className="study-card-list">{libraryCards.map(card => <li key={card.id} className="has-row-reveal">
+          <div><h4 className="study-card-text">{card.front}</h4><p className="study-caption" title={card.archived ? undefined : dateLabel(card.due_at)}>{card.archived ? "Archived" : dueLabel(card.due_at)}</p></div>
+          <div className="study-actions row-reveal"><button aria-label={`Edit card: ${card.front}`} disabled={locked} onClick={() => startEditing(card)}>Edit</button>
             <button aria-label={`${card.archived ? "Restore" : "Archive"} card: ${card.front}`} disabled={locked} onClick={() => void perform({kind: "archive", id: card.id, body: {expected_revision: card.revision, operation_id: crypto.randomUUID(), archived: !card.archived}})}>{card.archived ? "Restore" : "Archive"}</button></div>
         </li>)}</ul>
+        <label className="study-archived"><input type="checkbox" checked={showArchived} onChange={event => setShowArchived(event.target.checked)} />Show archived cards</label>
       </div>
+      <p className="study-caption study-local-note">Manual cards, saved in this app. No AI generation or external account is used.</p>
     </div>}
   </section>;
 }

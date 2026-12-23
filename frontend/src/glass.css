@@ -273,7 +273,6 @@ body {
   .panel-disclosure,
   .wk-day-label,
   .ins-session-edit,
-  .ins-forest-refresh,
   .fd-item,
   summary
 ) {
@@ -291,7 +290,6 @@ body {
   .panel-disclosure,
   .wk-day-label,
   .ins-session-edit,
-  .ins-forest-refresh,
   summary
 )::after {
   content: "";
@@ -326,14 +324,13 @@ body {
     .panel-disclosure,
     .wk-day-label,
     .ins-session-edit,
-    .ins-forest-refresh,
     summary
   ) {
     min-height: 44px !important;
     box-sizing: border-box;
   }
   :root:root :is(button[data-glass-host], a[data-glass-host]) { min-width: 44px; }
-  :root:root :is(button.link, button.text-link, .panel-disclosure, .wk-day-label, .ins-forest-refresh) { display: inline-flex; align-items: center; }
+  :root:root :is(button.link, button.text-link, .panel-disclosure, .wk-day-label) { display: inline-flex; align-items: center; }
   :root:root :is(summary) { display: inline-flex; align-items: center; }
   :root:root .ins-session-edit { min-width: 44px; justify-content: center; }
   /* Tab and toolbar buttons sit in a 44 px track. */
@@ -412,6 +409,8 @@ body {
     background-image: none;
     background-color: var(--color-surface);
   }
+  /* The Mac window's bar (atelier-frame.css). */
+  :root:root[data-window="mac"] .page-head::before { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--color-surface); }
   dialog::backdrop { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgb(0 0 0 / 0.6); }
   .main-navigation, .main-navigation-track { -webkit-backdrop-filter: none; backdrop-filter: none; }
   .atelier-cloud, .atelier-scene-grain { display: none; }

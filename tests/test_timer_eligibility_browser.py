@@ -2,6 +2,7 @@
 
 from uuid import uuid4
 
+import re
 import pytest
 
 from tests.conftest import Service, free_port, http_json
@@ -42,18 +43,20 @@ def test_weekly_entry_completed_choices_stale_start_and_active_completion(browse
         page.get_by_role("link", name="Plan", exact=True).click()
         page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
         completed_row = page.locator(".project-task-list > .project-task").filter(has=page.get_by_label(done["title"], exact=True))
-        expect(completed_row.get_by_role("button", name="Start tracking", exact=True)).to_have_count(0)
+        expect(completed_row.get_by_role("button", name=re.compile("^Start "))).to_have_count(0)
         expect(completed_row).not_to_contain_text("Reopen this task")
         page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Plan", exact=True).click()
         page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Week", exact=True).click()
         card = page.locator(".wk-board .wk-task").filter(has_text=planned["title"])
         completed_card = page.locator(".wk-board .wk-task").filter(has_text=done["title"])
-        expect(completed_card.get_by_role("button", name="Start tracking", exact=True)).to_have_count(0)
+        expect(completed_card.get_by_role("button", name=re.compile("^More actions for"))).to_have_count(0)
         expect(completed_card).not_to_contain_text("Reopen this task")
-        start = card.get_by_role("button", name="Start tracking", exact=True)
+        start = card.get_by_role("button", name=re.compile("^More actions for"))
         start.focus()
         expect(start).to_be_focused()
         page.screenshot(path=evidence / "eligibility-02-board-wide.png", full_page=True)
+        page.keyboard.press("Enter")
+        expect(page.get_by_role("menuitem", name="Start tracking", exact=True)).to_be_focused()
         page.keyboard.press("Enter")
         expect(selector).to_contain_text(planned["title"])
         page.get_by_label("Duration (minutes)").fill("1")
@@ -71,7 +74,7 @@ def test_weekly_entry_completed_choices_stale_start_and_active_completion(browse
         card.get_by_role("checkbox").click()
         expect(card.get_by_role("checkbox")).to_be_checked()
         expect(page.get_by_label(parent["title"], exact=True)).to_be_checked()
-        expect(card.get_by_role("button", name="Start tracking", exact=True)).to_have_count(0)
+        expect(card.get_by_role("button", name=re.compile("^More actions for"))).to_have_count(0)
         page.get_by_role("link", name="Track", exact=True).click()
         expect(page.get_by_role("region", name="Saved session outcome")).to_contain_text(planned["title"])
         expect(current).to_have_count(0)
@@ -116,7 +119,7 @@ def test_weekly_entry_completed_choices_stale_start_and_active_completion(browse
         expect(selector).to_be_disabled()
         page.get_by_role("link", name="Plan", exact=True).click()
         page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Week", exact=True).click()
-        expect(card.get_by_role("button", name="Start tracking", exact=True)).to_have_count(0)
+        expect(card.get_by_role("button", name=re.compile("^More actions for"))).to_have_count(0)
         assert no_horizontal_overflow(page)
         page.screenshot(path=evidence / "eligibility-05-board-narrow.png", full_page=True)
         for work in (planned, unplanned, done):

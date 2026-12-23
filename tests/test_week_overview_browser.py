@@ -7,6 +7,7 @@ import pytest
 
 from tests.conftest import Service, free_port, http_json
 from tests.test_drag_browser import begin_drag, day_column, finish_drop, handle
+from tests.row_actions import row_action
 from tests.test_e2e_browser import browser, evidence, no_horizontal_overflow, playwright_sync
 
 pytestmark = pytest.mark.e2e
@@ -111,9 +112,7 @@ def test_expanded_week_drag_move_and_reorder(browser, evidence, tmp_path):
         expect(column.locator(".wk-task .wk-task-name")).to_have_text(
             ["Friday slides", "Friday rehearsal"]
         )
-        later = page.get_by_role("button", name=re.compile(r"Move “Friday slides” later on"))
-        expect(later).to_be_enabled()
-        later.click()
+        row_action(page, column.locator(".wk-task", has_text="Friday slides"), "Move later")
         expect(column.locator(".wk-task .wk-task-name")).to_have_text(
             ["Friday rehearsal", "Friday slides"]
         )

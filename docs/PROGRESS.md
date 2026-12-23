@@ -11,10 +11,147 @@ The user asked to check the chat's functions, cover edge cases and research how 
 **Gate override (Dec 22).** Told that six blocking gates are open against a limit of three, the user answered “yes, built it” for one build: the chat remembers the last task mentioned, so “move it to Friday” works. The override covered that build only and is used up. The build is finished, and committed and pushed to main at the user's request: [review record](reviews/2026-12-22-assistant-last-task.md).
 
 **Next:**
-1. The user retries the chat for G-06. The installed app does not have these changes until it is updated.
+1. The user retries the chat for G-06, in the installed app. It was updated to `c2e4bb7` on Dec 22.
 2. The user decides on more abilities. Six gates are still open, so each needs the user's OK. Suggested order: take a task off a day, correct an open card (“actually Sunday”), set a start time, several changes in one reviewed list, delete.
 3. The last round of last-task repairs has not been independently reviewed.
 4. `Feed.test.tsx` “a review item opens that task in Plan” can fail on a very busy computer: it checks a highlight that is removed after 1.6 seconds.
+
+## macOS 27 Figma design (Dec 22, Claude, every main screen drawn; app build approved and started)
+
+The user asked to set the Figma design up on Apple's official macOS 27 kit and
+chose **"Apple kit, Atelier look"**: Apple's components with the Atelier colours
+and type. Figma only; no app code changed.
+
+- File `Sxhit2hudslGGvwqkxpX8G`, new page "macOS 27" (`214:5`): light sheet
+  `214:6`, dark sheet `214:127`.
+- Added collection "Color macOS" (`VariableCollectionId:213:5`, 27 colours, Light
+  and Dark, values from `frontend/src/styles.css`) and eight `Mac/` text styles.
+  The existing "Dimension" collection is reused. Existing screens, components,
+  colours and styles were not edited. Restore point: "Before macOS foundation".
+- Checked: both sheets by screenshot; every swatch and text layer is bound to the
+  new colours and styles.
+- **Apple's kit still cannot be used from the connected account.** The user reported
+  accepting the licence, the kit was added to the file and Figma was reconnected, but
+  imports still return "Not permitted to upsert from library". A non-Apple community
+  kit imports normally. The user then chose **"Draw Mac-style parts"**: original parts
+  following Mac conventions, not Apple's components.
+- Built from original parts: "Mac parts" (`226:9`) with window controls `226:11`,
+  button `226:92`, segmented control `226:105`, checkbox `226:114`, tab
+  `231:276`, icon button `231:297`, day dot `226:153`, menu item `226:162`, task row
+  `229:98` and task menu `229:101`; four scene colours; and the Today sample in
+  light (`229:110`) and dark (`229:291`), 1280 by 832, with made-up tasks.
+- The first sample used a sidebar. The user chose **"Use top tabs"**, matching the
+  app, so the sidebar was removed. The right-click task menu is new and needs
+  approval before any build.
+- Checked by screenshot, both modes; computed contrast for main text and buttons is
+  5.1:1 or better. Pale button hover text missed 4.5:1 in lapis, so it uses ink. Not checked: phone width, 200% text, long titles.
+- Licence: the 2023 text limits mock-ups to software for Apple systems and bars
+  embedding the resources in products. Keep kit designs to the Mac app, and check
+  the current terms.
+- `design-dna.md` lists older dark values (for example canvas `#16140f`); the code
+  has `#121214`. The code was followed.
+- The user then asked to "Design Week next". Week is drawn in light (`233:302`) and
+  dark (`233:533`), 1280 by 900, with seven days in the app's 1080 px column. New
+  parts: week card `233:258`, day heading `233:273`, disclosure `233:286` and week
+  task menu `233:289`. Checked by screenshot in both modes; no text overflows its box.
+- Differences from the app to settle before a build: the date is the page title (the
+  app shows "Plan" with the date below), card actions appear on hover and in a menu,
+  events read "3 events" instead of "From your calendar (3)", and the completion
+  sentence is reduced to counts and a bar. The time zone line, closed weeks, Due
+  items and drag states are not drawn.
+- The user then asked to "Design Track next". Track is drawn at 1280 by 832 in two
+  states: choosing a task (light `235:554`, dark `235:916`) and a running session
+  (light `235:755`, dark `235:1117`). New parts: pine sapling `234:520` (the app's own
+  artwork, with seven tree colour variables), dial `234:575`, pop-up button `234:605`,
+  number field `234:629`, up next row `234:632`. Checked by screenshot in both modes;
+  no text overflows its box.
+- Track differences from the app to settle before a build: the timer and the task list
+  sit side by side (the app stacks them), a running session uses the task name as the
+  page title, Streak details and Tree shop sit beside the title instead of at the
+  bottom, "Refresh task choices" is left out, and the running tree note is two lines.
+  Not drawn as windows: ready, paused (dial part only), saving, recovery, failed and
+  finished states, the opened streak and shop panels, and the hidden-rewards version.
+- The user then asked to "Design Projects next". Projects is drawn at 1280 by 900 as
+  the project list (light `238:825`, dark `238:1184`) and the Edit task dialog (light
+  `238:1027`, dark `238:1384`). New parts: project row `237:851`, project task menu
+  `237:854`, field `237:892`, and a `color/scrim` variable behind dialogs. Checked by
+  screenshot in both modes; no text overflows its box.
+- Projects differences from the app to settle before a build: row actions appear on
+  hover, with Add subtask and the planning actions in a menu (the app shows its
+  buttons all the time); "Start tracking" reads "Start"; "work items complete" reads
+  "done"; notes show only in the editor; a parent task's progress bar sits at the
+  right of its row. Not drawn: the Done list, adding or renaming a project, New task,
+  subtask editing and removal, bCourses badges, empty, loading and error states.
+- The user then asked to "Design Study next". Study is drawn at 1280 by 832 as Review
+  with the answer revealed (light `241:1228`, dark `241:1505`) and Cards (light
+  `241:1342`, dark `241:1619`). New parts: rating `240:1227`, text area `240:1242`,
+  search field `240:1257`, study card row `240:1278`. Checked by screenshot in both
+  modes; no text overflows its box. This is design only and does not close G-20.
+- Study differences from the app to settle before a build: Edit and Archive appear on
+  hover; due counts sit under the title; the tagline is an italic note under the review
+  card; the "saved in this app, no AI" line, "Recall before you reveal", Refresh
+  buttons, character limits and the unconfirmed-save note are left out; the rating
+  caption is shorter; due cards read "Due now" and review dates drop the time. Not
+  drawn: the question before Reveal answer, all caught up, editing a card, archived
+  cards, save errors and retry, loading and empty states.
+- The user then asked to "Design Stats next". Stats is drawn at 1280 by 900 as the
+  dashboard (light `243:1400`, dark `243:1770`) and the forest (light `243:1656`, dark
+  `243:2024`). New parts: stat tile `242:1404`, project share row `242:1407`, session
+  row `242:1431`. The forest is the app's own artwork rendered with made-up trees and
+  uploaded as vectors; its colours are fixed per mode, not variables. The user allowed
+  `mcp.figma.com` in the cloud environment for that upload. Checked by screenshot in
+  both modes; no text overflows its box.
+- Stats differences from the app to settle before a build: filters sit beside the view
+  switch instead of in their own panel; panels sit two across; chart bars are solid
+  lapis with minute labels at the side (the app uses faded ink bars); the Streak tile is
+  left out to match Today's "days focused"; closed weeks show open, without the missed
+  total or the note on how missed is counted; session correction appears on hover;
+  the correction lead-in line and both Refresh buttons are left out. Not drawn: other time
+  ranges, the calendar, the project menu, a selected tree's details, the correction
+  form, hidden rewards, empty, loading and error states.
+- The user then asked to "Design Feed next". Feed is drawn at 1280 by 832 before a sync
+  (light `244:1654`, dark `244:1939`) and after one (light `244:1785`, dark
+  `244:2070`), the second with an unfinished task from earlier in the week. New part:
+  review row `244:1651`. Checked by screenshot in both modes; no text overflows its box.
+- Feed differences from the app to settle before a build: a visible count under the
+  title (the app keeps a summary for screen readers only); an arrow on each row; no
+  sepia edge on earlier tasks; sync results are listed by service with the time, and
+  Open Settings is a button instead of a link. Not drawn: syncing in progress, sync
+  errors, nothing due, loading and load errors.
+- The user then asked to "Design Assistant next". Assistant is drawn at 1280 by 832 as
+  a fresh start (light `247:1872`, dark `247:2167`) and a chat with an answer and a
+  suggested change (light `247:1999`, dark `247:2294`). New parts: chat row `246:1850`,
+  change card `246:1884`, question box `246:1935`; new text style "Mac/Answer lead".
+  Checked by screenshot in both modes; no text overflows its box.
+- Assistant differences from the app to settle before a build: the start screen asks
+  "What do you want to know?" in the middle instead of an intro sentence; chat search is
+  hidden until there is a chat; the change card says only "Not applied yet"; sources
+  read "5 tasks used" and start closed; the line with model, seconds and "Read only"
+  under each answer is left out; Rename is a button. The change card's title is sample
+  wording. Not drawn: answering in progress, questions back to the user, open sources,
+  search results, renaming, no local model, errors, the narrow layout.
+- All seven tabs now have a sample (Plan as Today and Week). The user
+  then chose "Plan the app build".
+- Plan: [Mac design into the app](plans/2026-12-22-mac-design-into-app.md),
+  12 tasks (0 to 11), restyle only. Checked on Dec 22 before planning: frontend typecheck passed; unit
+  tests 479 passed, 1 skipped. Build, backend and browser tests were not run (no Python
+  packages in this container).
+- **Approved Dec 22.** After being told that seven owner checks are waiting (G-14, G-16,
+  G-18, G-04, G-05, G-06 and G-20), the user said **"Approve and start"**. This covers
+  this plan only, with its four defaults; the seven checks stay open. The build runs in
+  one session. The user later asked for more agents in parallel, so four independent reviewers, one
+  per part of the app, replaced the single review at the end.
+- **Built: all 12 tasks**, reviewed and fixed ([review](reviews/2026-12-22-mac-design-into-app.md), [final checks](COMPLETED.md)). Waiting on the user: the nine "Mac design" rows under G-12 in [Gates](GATES.md). Main at `a7a4af0` is merged into the branch and tested (Dec 22). Merged into local main later on Dec 22 at the user's request, together with the Assistant changes; no pull request. The first start of this version upgrades the database from schema 28 to 32, after saving a copy in `backups/`.
+- Baseline before any app change: on this container the first page load takes 4 to 4.5 s (glass is
+  drawn in software), so tests with a 5 s limit fail by timing. **Every browser result in this
+  work used 30 s waits**, set outside the repository, so it would not show a page that became slow.
+  `test_wide_layout_browser.py` had failed before this work because it needed Ollama running; Task 9
+  fixed that.
+- The plan asks for `python3 tools/check.py` after every task. That was **not** done; each task ran its
+  named browser tests, typecheck, build and the frontend suite.
+- Full run at `7310079` (after Task 9, 30 s waits, four groups at once): 1455 passed, 1 skipped, 1
+  failed. The failure, `test_project_task_subtask_journey_survives_restart`, happened just after the
+  test restarts its server while the machine was overloaded, and passed four times out of four after.
 
 ## December 21 · Backend infrastructure and Inbox screen, merged to main
 
@@ -46,7 +183,7 @@ The Forest failure was in the test. With some random tree shapes, a front tree's
 
 **Next:**
 1. Done at the user's request: both pieces were committed and merged to local main as `0488893`. `python3 tools/check.py` passed as one command on the identical tree first: 538 frontend, 1,696 backend and browser, and 9 extension browser tests. Pushed to GitHub on Dec 21 at the user's request.
-2. Deferred by the user until the UI/UX update is finished: update the installed app. It runs an older release folder, so a restart does not load the Inbox. Do not launch main on the real data before then: the database upgrade would lock out the installed version. Steps: [after the UI/UX update](plans/2026-12-11-prototype-becomes-app.md#after-the-uiux-update-update-the-installed-app-deferred-by-the-user-dec-21).
+2. Done on Dec 22 at the user's request, ahead of the UI/UX update: the installed app now runs `c2e4bb7` with database schema 32. It still runs a fixed release folder, so later work on main, including the UI/UX update, needs another install. Steps and going back: [after the UI/UX update](plans/2026-12-11-prototype-becomes-app.md#after-the-uiux-update-update-the-installed-app-deferred-by-the-user-dec-21).
 3. Small follow-ups: likely timing gap in `tests/test_weekly_browser.py` near line 208; a stale-calendar warning in day plans; Assistant Undo after a block is locked.
 
 No provider was connected and no real data was used. R2 to R4 have backend support only, so none of R1 to R4 is complete.

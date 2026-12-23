@@ -1,4 +1,5 @@
 """Compact completed project leaves using disposable local records."""
+import re
 import pytest
 from tests.conftest import Service, free_port, http_json
 from tests.test_e2e_browser import browser, evidence, no_horizontal_overflow, playwright_sync
@@ -27,7 +28,7 @@ def test_reopen_compact_task_by_keyboard(browser, evidence, tmp_path, width, the
         expect(checkbox).not_to_be_checked()
         expect(checkbox).to_be_focused()
         expect(row).to_contain_text("Keep this detail")
-        expect(row.get_by_role("button", name="Edit")).to_be_visible()
+        expect(row.get_by_role("button", name=re.compile("^Edit "))).to_be_visible()
     finally:
         page.close()
         service.stop()

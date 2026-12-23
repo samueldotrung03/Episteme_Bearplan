@@ -4,7 +4,7 @@ import { Corrections } from "./Corrections";
 import { ForestCollection } from "./Forest";
 import { savedDuration } from "./savedTime";
 import {
-  compactDuration, compactMinutes, dayLabel, dayShort, eachDay, formatLongDay, formatLongRange, formatRange,
+  chartScale, compactDuration, compactMinutes, dayLabel, dayShort, eachDay, formatLongDay, formatLongRange, formatRange,
   monthRange, previousMonthAverage, savedOn, serviceDay, sumBetween, weekOf, wholeMinutes, yearRange,
 } from "./statsModel";
 import { DayCalendar } from "./DayCalendar";
@@ -212,38 +212,36 @@ export function Statistics({ visible }: { visible: boolean }) {
         <h2 id="stats-heading" className="ins-title">Stats</h2>
         {subLine ? <p className="sub">{subLine}</p> : null}
       </div>
-      {!rewardsHidden ? <div className="head-controls">
-        <GlassTabs
+      <div className="head-controls ins-controls">
+        {base && liveRange ? <section className="ins-filters" aria-label="Filters">
+          <div ref={rangeTabs} className="ins-time-slot">
+            <GlassSelect
+              label="Time"
+              className="ins-time"
+              value={preset}
+              onValueChange={(next) => {
+                if (!next) return;
+                if (next === "manual") openCalendar(null);
+                else setPreset(next as Preset);
+              }}
+              options={[...RANGE_OPTIONS]}
+            />
+          {preset === "manual" && manual ? <TintedButton tone="surface" className="ins-dates" onClick={(event) => openCalendar(event.currentTarget)}>
+            {manual.start === manual.end ? formatLongDay(manual.start) : formatLongRange(manual.start, manual.end)}
+          </TintedButton> : null}
+          </div>
+          <ProjectMenu projects={projects} projectIds={projectIds} label={scopeText} onToggle={toggleProject} onAll={() => setProjectIds(null)} />
+          <p className={`note ins-scope${projectIds ? "" : " is-all"}`}>{scopeText}</p>
+        </section> : null}
+        {!rewardsHidden ? <GlassTabs
           aria-label="Stats view"
-          className="ins-switch"
+          size="lg"
           highlightClassName={GLASS_HIGHLIGHT}
           value={view}
           onValueChange={setView}
           options={STATS_VIEW_OPTIONS}
-        />
-      </div> : null}
-    </div>
-    <div className="ins-top">
-      {base && liveRange ? <section className="panel ins-filters" aria-label="Filters">
-        <div ref={rangeTabs} className="ins-time-slot">
-          <GlassSelect
-            label="Time"
-            className="ins-time"
-            value={preset}
-            onValueChange={(next) => {
-              if (!next) return;
-              if (next === "manual") openCalendar(null);
-              else setPreset(next as Preset);
-            }}
-            options={[...RANGE_OPTIONS]}
-          />
-        {preset === "manual" && manual ? <TintedButton tone="surface" className="ins-dates" onClick={(event) => openCalendar(event.currentTarget)}>
-          {manual.start === manual.end ? formatLongDay(manual.start) : formatLongRange(manual.start, manual.end)}
-        </TintedButton> : null}
-        </div>
-        <ProjectMenu projects={projects} projectIds={projectIds} label={scopeText} onToggle={toggleProject} onAll={() => setProjectIds(null)} />
-        <p className={`note ins-scope${projectIds ? "" : " is-all"}`}>{scopeText}</p>
-      </section> : null}
+        /> : null}
+      </div>
     </div>
 
     {loading && !shown ? <section className="panel" aria-busy="true"><p role="status" className="muted">Loading statistics…</p></section> : null}
@@ -341,8 +339,7 @@ function ProjectMenu({ projects, projectIds, label, onToggle, onAll }: {
     setOpen(true);
   };
 
-  return <div className="ins-filter"><span className="ins-filter-label" aria-hidden="true">Project</span>
-    <div className="ins-projects" ref={root}>
+  return <div className="ins-projects" ref={root}>
       {open ? <input ref={search} className="ins-projects-search" type="search" aria-label="Find a project"
         aria-controls={listId} value={query} style={slotWidth.current ? { width: slotWidth.current } : undefined}
         onChange={(event) => setQuery(event.target.value)} onKeyDown={onArrows} />
@@ -359,7 +356,6 @@ function ProjectMenu({ projects, projectIds, label, onToggle, onAll }: {
             onPointerDown={(event) => event.stopPropagation()} onClick={() => onToggle(project.project_id)} onKeyDown={onArrows}>{project.name}</button>
         </li>)}
       </ul> : null}
-    </div>
   </div>;
 }
 
@@ -401,14 +397,16 @@ function Dashboard({ base, shown, streak, streakFailed, visible, preset, allProj
       {streakFailed && allProjects ? <Tile label="Streak" value="Unavailable" /> : null}
       {weeks.length ? <Tile label="Missed tasks" value={String(shown.report.missed ?? 0)} /> : null}
     </GlassCard>
+    <div className="ins-dash">
     <FocusChart dates={eachDay(shown.range.start, shown.range.end)} saved={saved} today={base.today}
       goal={goal}
       average={weekChart ? previousMonthAverage(savedOn(base), week.start) : null}
       emptyHint={weekChart ? "Start a timer on Today and each day’s minutes appear here." : "Saved focus in this range will appear here."} />
     <TopProjects projects={shown.report.projects} />
-    <ByClosedWeek state={shown.report} saved={saved} />
     <Corrections visible={visible} onApplied={onApplied} toastVisible={visible} title="Sessions"
       emptyHint="Saved sessions in this range will appear here." include={includeSession} />
+    <ByClosedWeek state={shown.report} saved={saved} />
+    </div>
   </>;
 }
 
@@ -420,7 +418,9 @@ function Tile({ label, value, exact, caption, hero = false }: { label: string; v
   </div>;
 }
 
-const GOAL_SHARE = 0.6; // with no taller bar, the goal line sits at 60% of the plot
+/** Side scale text: minutes below an hour's step ("30"), whole hours above it ("2h"). */
+const tickLabel = (minutes: number, step: number) => minutes === 0 || step < 60 ? String(minutes) : `${minutes / 60}h`;
+const shareStyle = (minutes: number, top: number) => ({ "--share": (minutes / top).toFixed(4) }) as CSSProperties;
 
 function FocusChart({ dates, saved, today, goal, average, emptyHint }: {
   dates: string[]; saved: Map<string, number>; today: string; goal: number | null;
@@ -436,10 +436,11 @@ function FocusChart({ dates, saved, today, goal, average, emptyHint }: {
   }));
   const todayDay = days.find((day) => day.date === today);
   const empty = days.every((day) => day.minutes === 0);
-  const top = Math.max(1, ...days.map((day) => day.minutes), goal !== null ? goal / GOAL_SHARE : 0);
+  const { top, step } = chartScale([...days.map((day) => day.minutes), goal ?? 0]);
+  const ticks = Array.from({ length: top / step + 1 }, (_, index) => index * step);
   const titleId = useId();
   const showValues = dates.length <= 14;
-  const wide = dates.length > 14;
+  const wide = dates.length > 14; // scrolls only when its bars would be too thin to read
 
   return <section className="panel ins-chart" aria-labelledby={titleId}>
     <div className="panel-head">
@@ -447,21 +448,25 @@ function FocusChart({ dates, saved, today, goal, average, emptyHint }: {
       {empty || !todayDay ? null : <span className="count">Today {compactMinutes(todayDay.minutes)}</span>}
     </div>
     {empty ? <EmptyState className="ins-chart-empty" hint={emptyHint} /> : <>
+      <div className="ins-chart-frame">
+      <div className="ins-scale" aria-hidden="true">{ticks.map((tick) => <span key={tick} className="ins-tick" style={shareStyle(tick, top)}>{tickLabel(tick, step)}</span>)}</div>
       <div className={`ins-chart-scroll${wide ? " is-wide" : ""}`}>
         <div className={`ins-plot${many ? " is-dense" : ""}`} style={{ "--bar-count": String(dates.length) } as CSSProperties}>
-          {goal !== null ? <span className="ins-goal" style={{ bottom: `calc(22px + ${(goal / top).toFixed(4)} * (100% - 40px))` }} aria-hidden="true"><span>goal</span></span> : null}
+          {ticks.map((tick) => <span key={tick} className="ins-line" style={shareStyle(tick, top)} aria-hidden="true" />)}
+          {goal !== null ? <span className="ins-goal" style={shareStyle(goal, top)} aria-hidden="true" /> : null}
           <ol className="ins-bars" aria-label="Focus per day">
-            {days.map((day) => <li key={day.date} className={`${day.date === today ? "is-today" : ""}${day.future ? " is-future" : ""}${goal !== null && day.minutes >= goal && !day.future ? " is-met" : ""}`}
+            {days.map((day) => <li key={day.date} className={`${day.date === today ? "is-today" : ""}${day.future ? " is-future" : ""}`}
               tabIndex={day.future ? undefined : 0} title={day.future ? undefined : savedDuration(day.exact)}
               aria-label={`${dayLabel(day.date)}: ${day.future ? "not yet" : compactMinutes(day.minutes)}${day.date === today ? ", today" : ""}`}>
               <span className="ins-value" aria-hidden="true">{day.future || !showValues ? "" : day.minutes}</span>
               <span className="ins-bar-slot" aria-hidden="true">
-                {!day.future && day.minutes > 0 ? <span className="ins-bar" style={{ height: `${(Math.min(day.minutes, top) / top) * 100}%` }} /> : null}
+                {!day.future && day.minutes > 0 ? <span className="ins-bar" style={{ height: `${(day.minutes / top) * 100}%` }} /> : null}
               </span>
               <span className="ins-day" aria-hidden="true">{day.label}</span>
             </li>)}
           </ol>
         </div>
+      </div>
       </div>
       {goal !== null ? <p className="note ins-caption">the line marks the {goal} min daily goal</p> : null}
       {average?.minutes != null ? <p className="visually-hidden">{average.month} average {average.minutes} min a day</p> : null}
@@ -510,7 +515,7 @@ function TopProjects({ projects }: { projects: StatisticsState["projects"] }) {
 
 function ByClosedWeek({ state, saved }: { state: StatisticsState; saved: Map<string, number> }) {
   const weeks = state.weeks ?? [];
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(true);
   const id = useId();
   return <section className="panel ins-breakdown">
     <div className="panel-head">
@@ -531,7 +536,7 @@ function ByClosedWeek({ state, saved }: { state: StatisticsState; saved: Map<str
         })}</tbody>
         <tfoot><tr><th scope="row">All closed weeks</th><td /><td /><td>{state.missed ?? 0}</td></tr></tfoot>
       </table> : <p className="muted">No closed week in this range.</p>}
-      <p className="note ins-caption">Missed counts planned work still unfinished when its week closed, once per week, even if it was carried over and finished later. Open weeks are not counted.</p>
+      <details className="ins-missed"><summary>How missed is counted</summary><p>Missed counts planned work still unfinished when its week closed, once per week, even if it was carried over and finished later. Open weeks are not counted.</p></details>
     </div>
   </section>;
 }

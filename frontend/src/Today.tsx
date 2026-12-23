@@ -4,9 +4,10 @@ import { openBCoursesReview, TaskSourceBadges } from "./BCoursesBadges";
 import { DailyStreak } from "./DailyStreak";
 import "./atelier-plan-order.css";
 import { OPEN_DIALOG } from "./openDialog";
-import { GlassButton, GlassButtonGroup, GlassButtonGroupItem } from "@/components/liquid-glass";
+import { RowMenu, useRowMenu } from "./RowMenu";
+import { GlassButton } from "@/components/liquid-glass";
 import { Checkbox } from "@/components/liquid-glass/controls/Checkbox";
-import { GLASS_ACCENT, GLASS_ACCENT_PALE, GLASS_SURFACE } from "./glassTheme";
+import { GLASS_ACCENT, GLASS_ACCENT_PALE } from "./glassTheme";
 
 const weekdayLabel = new Intl.DateTimeFormat(undefined, { weekday: "long", timeZone: "UTC" });
 const monthDayLabel = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
@@ -119,6 +120,8 @@ export function onNeighborReorderKey(event: ReactKeyboardEvent<HTMLElement>, ord
   if (!order || event.repeat || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
   if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
   if (reorderField(event.target)) return;
+  // The row's open menu is drawn elsewhere on the page, but its keys still reach the row through React.
+  if (event.target instanceof Element && event.target.closest("[role='menu']")) return;
   event.preventDefault();
   event.stopPropagation();
   if (event.key === "ArrowUp") {
@@ -177,6 +180,7 @@ type RowProps = {
 function TodayRow({ task, context, startTime, focused, locked, order, marker, session, onFocusRow, onRun, onTrack, onSaved }: RowProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const menu = useRowMenu();
   const errorId = useId();
   const complete = async (value: boolean) => {
     setBusy(true); setError("");
@@ -184,13 +188,13 @@ function TodayRow({ task, context, startTime, focused, locked, order, marker, se
     catch (caught) { setError(caught instanceof ApiError ? caught.message : "Could not save this task. Try again."); }
     finally { setBusy(false); }
   };
-  const className = ["row today-row", task.completed ? "is-done" : "", focused ? "is-focused" : "", order?.over ? "reorder-over" : ""].filter(Boolean).join(" ");
-  return <li className={className} data-task-id={task.id} onFocus={onFocusRow}
+  const className = ["row today-row", task.completed ? "is-done" : "has-row-reveal", focused ? "is-focused" : "", order?.over ? "reorder-over" : ""].filter(Boolean).join(" ");
+  return <li className={className} data-task-id={task.id} onFocus={onFocusRow} onContextMenu={task.completed || busy || locked ? undefined : menu.onContextMenu}
     onKeyDown={(event) => onNeighborReorderKey(event, order ? { earlier: order.canEarlier, later: order.canLater, onEarlier: order.onEarlier, onLater: order.onLater } : null)}
     onDragStart={(event) => { if (!(event.target instanceof Element) || !event.target.closest(".placement-drag-handle")) event.preventDefault(); }}
     onDragOver={order ? (event) => order.onDragOver(event) : undefined}
     onDrop={order ? (event) => order.onDrop(event) : undefined}>
-    {order ? <span className="placement-drag-handle" draggable={!order.busy && !locked} role="img" aria-label={`Reorder “${task.title}” in today`} title="Reorder this task. Earlier and Later buttons are available." onDragStart={order.onDragStart} onDragEnd={order.onDragEnd}><Grip /></span> : null}
+    {order ? <span className="placement-drag-handle row-reveal" draggable={!order.busy && !locked} role="img" aria-label={`Reorder “${task.title}” in today`} title="Drag to reorder. Move earlier and Move later are in the row’s menu." onDragStart={order.onDragStart} onDragEnd={order.onDragEnd}><Grip /></span> : null}
     <div className="row-main task-check">
       <PlanCheckbox label={`${task.title} — ${context}`} checked={task.completed} disabled={busy || locked} describedBy={error ? errorId : undefined} onChange={(checked) => void complete(checked)} />
       <div className="row-text">
@@ -201,15 +205,20 @@ function TodayRow({ task, context, startTime, focused, locked, order, marker, se
       </div>
     </div>
     {!task.completed ? <div className="row-actions">
-      {order ? <GlassButtonGroup aria-label={`Reorder “${task.title}”`} className={`order-group ${GLASS_SURFACE}`}>
-        <GlassButtonGroupItem className="order-step" reveal="Earlier" aria-label={`Move “${task.title}” earlier today`} disabled={busy || locked || order.busy || !order.canEarlier} onClick={order.onEarlier}><span className="icon icon-arrow-up" aria-hidden="true" /></GlassButtonGroupItem>
-        <GlassButtonGroupItem className="order-step" reveal="Later" aria-label={`Move “${task.title}” later today`} disabled={busy || locked || order.busy || !order.canLater} onClick={order.onLater}><span className="icon icon-arrow-down" aria-hidden="true" /></GlassButtonGroupItem>
-      </GlassButtonGroup> : null}
-      {session ? <span className="row-timer" aria-label={`${session.remaining} left${session.paused ? ", paused" : ""}`}>{session.paused ? "Paused · " : ""}{session.remaining}</span> : null}
-      {session
-        ? <GlassButton material="tinted" className={`row-start ${GLASS_ACCENT}`} aria-label={`Open the timer for ${task.title}`} onClick={() => onTrack(task.id)}>Open timer</GlassButton>
-        : <GlassButton material="tinted" className={`row-start ${focused ? GLASS_ACCENT : GLASS_ACCENT_PALE}`} aria-label={`Start ${task.title}`} disabled={busy || locked} onClick={() => onTrack(task.id)}
-          icon={<span className="icon icon-play" aria-hidden="true" />} iconPosition="start">Start</GlassButton>}
+      <span className="row-reveal"><RowMenu label={`More actions for ${task.title}`} disabled={busy || locked} open={menu.open} onOpenChange={menu.setOpen} items={[
+        { label: session ? "Open timer" : "Start", onSelect: () => onTrack(task.id) },
+        ...(order ? [
+          { label: "Move earlier", onSelect: order.onEarlier, disabled: order.busy || !order.canEarlier, separatorBefore: true },
+          { label: "Move later", onSelect: order.onLater, disabled: order.busy || !order.canLater },
+        ] : []),
+      ]} /></span>
+      {session ? <>
+        <span className="row-timer" aria-label={`${session.remaining} left${session.paused ? ", paused" : ""}`}>{session.paused ? "Paused · " : ""}{session.remaining}</span>
+        <GlassButton material="tinted" className={`row-start ${GLASS_ACCENT}`} aria-label={`Open the timer for ${task.title}`} onClick={() => onTrack(task.id)}>Open timer</GlassButton>
+      </> : <span className={focused ? "row-start-slot" : "row-start-slot row-reveal"}>
+        <GlassButton material="tinted" className={`row-start ${focused ? GLASS_ACCENT : GLASS_ACCENT_PALE}`} aria-label={`Start ${task.title}`} disabled={busy || locked} onClick={() => onTrack(task.id)}
+          icon={<span className="icon icon-play" aria-hidden="true" />} iconPosition="start"><span className="row-start-label">Start</span></GlassButton>
+      </span>}
     </div> : null}
   </li>;
 }

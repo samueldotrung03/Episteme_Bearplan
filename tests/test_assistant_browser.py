@@ -1,5 +1,6 @@
 """Assistant rendering/retry/cancel in real Chrome; deterministic provider replies."""
 import json
+from uuid import uuid4
 
 import pytest
 
@@ -16,13 +17,14 @@ def assert_assistant_layout(page) -> None:
     box = page.evaluate(
         """() => {
           const read = (el) => { if (!el) return null; const r = el.getBoundingClientRect();
-            return {left: r.left, right: r.right, top: r.top, width: r.width, shown: getComputedStyle(el).display !== "none"}; };
+            return {left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, shown: getComputedStyle(el).display !== "none"}; };
           const q = (s) => document.querySelector(s);
           return {
             section: read(q(".ask-screen")), rail: read(q(".ask-rail")), main: read(q(".ask-main")),
             panel: read(q(".ask-panel")), composer: read(q(".ask-form")), head: read(q(".ask-head")),
             page: read(q(".page")), toggle: read(q(".ask-rail-toggle")),
             title: q(".ask-title") ? parseFloat(getComputedStyle(q(".ask-title")).fontSize) : null,
+            pageScrolls: document.documentElement.scrollHeight - innerHeight, height: innerHeight,
             scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth,
           };
         }"""
@@ -39,6 +41,9 @@ def assert_assistant_layout(page) -> None:
         assert not box["rail"]["shown"] and box["toggle"]["shown"], box
     assert abs(box["composer"]["left"] - box["main"]["left"]) <= 1 and abs(box["composer"]["right"] - box["main"]["right"]) <= 1, box
     assert abs(box["panel"]["left"] - box["main"]["left"]) <= 1 and abs(box["panel"]["right"] - box["main"]["right"]) <= 1, box
+    # The screen fills the window: the question box is at the bottom and only the panels scroll.
+    assert box["pageScrolls"] <= 1 and box["panel"]["bottom"] < box["composer"]["top"], box
+    assert box["height"] - 125 <= box["composer"]["bottom"] <= box["height"], box
     assert box["scrollWidth"] <= width + 1, box
 
 
@@ -58,7 +63,7 @@ def test_assistant_sources_keyboard_narrow_failure_and_cancel(browser, evidence,
         page.route("**/api/assistant/chat", lambda route: route.fulfill(json=reply))
         page.goto(service.url + "/#assistant")
         expect(page.get_by_role("complementary", name="Chats")).to_be_visible()
-        expect(page.get_by_text("Your chats will appear here.", exact=True)).to_be_visible()
+        expect(page.get_by_text("your chats will appear here", exact=True)).to_be_visible()
         page.get_by_label("Local model").select_option("fixture:local")
         page.get_by_label("Question", exact=True).fill("What is planned today?")
         page.get_by_role("button", name="Ask", exact=True).focus()
@@ -74,7 +79,7 @@ def test_assistant_sources_keyboard_narrow_failure_and_cancel(browser, evidence,
         expect(rail.get_by_role("button", name="Seminar plan", exact=True)).to_be_visible()
         expect(page.get_by_role("heading", name="Seminar plan", exact=True)).to_be_visible()
         expect(page.get_by_text("Draft proof is planned today.", exact=True)).to_be_visible()
-        page.get_by_text("Sources used · 1", exact=True).click()
+        page.get_by_text("1 record used", exact=True).click()
         expect(page.get_by_text("Incomplete · Due 2026-11-20", exact=True)).to_be_visible()
         no_horizontal_overflow(page)
         page.screenshot(path=str(evidence / "assistant-01-wide.png"), full_page=True)
@@ -120,6 +125,79 @@ def test_assistant_sources_keyboard_narrow_failure_and_cancel(browser, evidence,
         expect(page.get_by_role("heading", name="Projects", exact=True)).to_be_visible()
         _, plan = http_json("GET", service.url + "/api/planning")
         assert plan["tasks"] == []  # Provider display fixtures did not create tasks.
+        page.close()
+    finally:
+        service.stop()
+
+
+def assert_on_top(control) -> None:
+    """The control's middle is on screen and nothing, such as the pinned tabs, covers it."""
+    assert control.evaluate("""(el) => { const r = el.getBoundingClientRect();
+        const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return Boolean(top) && el.contains(top); }""")
+
+
+def test_short_window_keeps_the_conversation_and_question_box_in_reach(browser, evidence, tmp_path):
+    """The Mac app's least window (640 x 560) with a timer running."""
+    expect = playwright_sync.expect
+    service = Service(tmp_path / "AssistantShort", free_port()).start()
+    status = {"available": True, "read_only": False, "prompt_version": "fixture",
+              "models": [{"name": "fixture:local", "digest": "fixture", "details": {}}]}
+    summary = 'Rename "Essay" to "Essay draft"'
+    reply = {"answer": "Here is the change you asked for.", "model": "fixture:local", "elapsed_seconds": 0.1, "rounds": 1,
+             "read_only": False, "sources": [], "proposals": [{"kind": "update_task", "arguments": {}, "summary": summary,
+                 "undoable": True, "expected": {"tasks": {}, "session_id": None, "session_revision": None}, "preview": {}}]}
+
+    def apply(route):
+        route.fulfill(json={"operation_id": route.request.post_data_json["operation_id"], "kind": "update_task", "summary": summary,
+                            "applied_at": "2026-11-01T10:00:00Z", "undoable": True, "replayed": False})
+
+    try:
+        _, task = http_json("POST", service.url + "/api/tasks", {"title": "Essay"})
+        assert http_json("POST", service.url + "/api/timer/start", {
+            "task_id": task["id"], "duration_minutes": 10, "operation_id": str(uuid4())})[0] < 300
+        page = browser.new_page(viewport={"width": 640, "height": 560})
+        page.route("**/api/assistant/status", lambda route: route.fulfill(json=status))
+        page.route("**/api/assistant/chat", lambda route: route.fulfill(json=reply))
+        page.route("**/api/assistant/actions/apply", apply)
+        page.route("**/api/assistant/actions/*/undo", lambda route: route.fulfill(json={"operation_id": "undo",
+            "action_operation_id": "action", "undone_at": "2026-11-01T10:01:00Z", "summary": summary, "replayed": False}))
+        page.goto(service.url + "/#assistant")
+        expect(page.get_by_role("complementary", name="Active countdown")).to_be_visible()
+        page.get_by_label("Local model").select_option("fixture:local")
+        question = page.get_by_label("Question", exact=True)
+        question.fill("Rename the essay")
+        page.get_by_role("button", name="Ask", exact=True).click()
+        card = page.get_by_role("article", name=f"Proposed change: {summary}")
+        card.get_by_role("button", name="Apply", exact=True).click()
+        expect(card.get_by_role("status")).to_contain_text("Applied.")
+
+        # The chats list opens above the conversation; a long question still fits below it.
+        page.get_by_role("button", name="Show chats", exact=True).click()
+        question.fill("\n".join(f"Line {line} of a long question" for line in range(12)))
+        page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+        assert_on_top(page.get_by_role("button", name="Ask", exact=True))
+        assert_on_top(question)
+        page.screenshot(path=str(evidence / "assistant-short-chats-open.png"))
+        question.fill("")
+        page.get_by_role("button", name="Hide chats", exact=True).click()
+
+        # The model stops while another tab is open.
+        page.unroute("**/api/assistant/status")
+        page.route("**/api/assistant/status", lambda route: route.fulfill(status=503, json={"error": {"code": "ollama_unavailable",
+            "message": "Ollama is unavailable. Open Ollama, then refresh models. Plan, Track and Stats remain available."}}))
+        page.evaluate("location.hash = '#plan'")
+        expect(question).to_be_hidden()
+        page.evaluate("location.hash = '#assistant'")
+        expect(page.get_by_role("alert")).to_contain_text("Ollama is unavailable")
+        assert_assistant_layout(page)
+        assert page.get_by_role("region", name="Conversation").bounding_box()["height"] >= 150
+        undo = card.get_by_role("button", name="Undo", exact=True)
+        undo.scroll_into_view_if_needed()
+        assert_on_top(undo)
+        page.screenshot(path=str(evidence / "assistant-short-offline.png"))
+        undo.click()
+        expect(card.get_by_role("status")).to_contain_text("Undone.")
         page.close()
     finally:
         service.stop()

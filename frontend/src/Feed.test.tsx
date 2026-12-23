@@ -142,7 +142,7 @@ test("counts today's unfinished plans and lists due work in importance order", (
   expect(open).toHaveBeenCalledWith(expect.objectContaining({ id: "overdue", title: "Overdue paper" }), "2026-10-15");
 });
 
-test("lists unfinished earlier-this-week plans with a wood highlight and planned day", () => {
+test("lists unfinished earlier-this-week plans with their planned day", () => {
   const open = vi.fn();
   render(<Feed visible plan={seeded} projects={[project]} loading={false} error={null} onRetry={vi.fn()} onOpenTask={open} />);
   expect(screen.getByRole("heading", { name: "Earlier this week, not done" })).toBeVisible();
@@ -152,14 +152,23 @@ test("lists unfinished earlier-this-week plans with a wood highlight and planned
     "Lab and essayPlanned Wednesday · Math 55",
     "Yesterday readingPlanned Wednesday · Math 55",
   ]);
-  expect(items[0]).toHaveClass("is-earlier");
   expect(items[0]).toHaveAccessibleName("Lab and essay, Earlier this week, not done, Planned Wednesday · Math 55, Wednesday, October 14, 2026");
-  expect(items[1]).toHaveClass("is-earlier");
   expect(screen.queryByText("Last week leftover")).not.toBeInTheDocument();
   expect(screen.queryByText("Today reading")).not.toBeInTheDocument();
   expect(within(screen.getByRole("list", { name: "Needs review" })).queryByText("Lab and essay")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: /Yesterday reading/ }));
   expect(open).toHaveBeenCalledWith(expect.objectContaining({ id: "yesterday" }), "2026-10-14");
+});
+
+test("the count matches the listed rows and is singular for one", () => {
+  const props = { visible: true, projects: [project], loading: false, error: null, onRetry: vi.fn(), onOpenTask: vi.fn() };
+  const { rerender } = render(<Feed {...props} plan={seeded} />);
+  expect(screen.getByText("5 tasks to review")).toBeVisible();
+  expect(screen.getAllByRole("listitem")).toHaveLength(5);
+  rerender(<Feed {...props} plan={plan({ tasks: [task("one", "Only one", { deadline: "2026-10-15" })] })} />);
+  expect(screen.getByText("1 task to review")).toBeVisible();
+  rerender(<Feed {...props} plan={plan()} />);
+  expect(screen.queryByText(/to review/)).not.toBeInTheDocument();
 });
 
 test("Enter on a feed item opens it", async () => {
@@ -184,10 +193,10 @@ test("Sync with nothing connected reports both services and does not call refres
   expect(getGoogle).not.toHaveBeenCalled();
   await user.click(screen.getByRole("button", { name: "Sync" }));
   const live = screen.getByRole("status", { name: "Sync results" });
-  expect(live).toHaveTextContent("bCourses: Not connected.");
-  expect(within(live).getAllByRole("link", { name: "Open Settings" })[0]).toHaveAttribute("href", "#settings/bcourses");
-  expect(live).toHaveTextContent("Google Calendar: Not connected.");
-  expect(within(live).getAllByRole("link", { name: "Open Settings" })[1]).toHaveAttribute("href", "#google");
+  expect(live).toHaveTextContent("bCoursesNot connected");
+  expect(within(live).getAllByRole("link", { name: /^Open Settings/ })[0]).toHaveAttribute("href", "#settings/bcourses");
+  expect(live).toHaveTextContent("Google CalendarNot connected");
+  expect(within(live).getAllByRole("link", { name: /^Open Settings/ })[1]).toHaveAttribute("href", "#google");
   expect(refreshBCourses).not.toHaveBeenCalled();
   expect(refreshCalendars).not.toHaveBeenCalled();
   expect(onRetry).toHaveBeenCalledTimes(1);
@@ -213,8 +222,8 @@ test("Sync refreshes connected services and reports success or failure per servi
   expect(refreshBCourses).toHaveBeenCalledTimes(1);
   expect(refreshCalendars).toHaveBeenCalledTimes(1);
   const live = screen.getByRole("status", { name: "Sync results" });
-  expect(live).toHaveTextContent("bCourses: Synced.");
-  expect(live).toHaveTextContent("Google Calendar: Cannot reach Google.");
+  expect(live).toHaveTextContent(/bCoursesSynced at \d/);
+  expect(live).toHaveTextContent("Google CalendarCannot reach Google.");
   // The button shows success for resetAfter (1.6 s), then is ready again.
   await waitFor(() => expect(run).not.toHaveAttribute("aria-disabled"), { timeout: 3000 });
 });
@@ -241,7 +250,7 @@ test("Feed Sync does not fire refresh endpoints until it is pressed", async () =
   await screen.findByRole("heading", { name: "Feed" });
   expect(calls.some((call) => call.url.includes("/refresh") || call.url.includes("/tasks/sync"))).toBe(false);
   await userEvent.click(screen.getByRole("button", { name: "Sync" }));
-  await screen.findByText(/bCourses: Not connected/);
+  await screen.findByRole("link", { name: "Open Settings to connect bCourses" });
   expect(calls.filter((call) => call.url === "/api/bcourses/refresh")).toHaveLength(0);
   expect(calls.filter((call) => call.url.includes("/calendars/refresh"))).toHaveLength(0);
   expect(calls.filter((call) => call.url.includes("/tasks/sync"))).toHaveLength(0);

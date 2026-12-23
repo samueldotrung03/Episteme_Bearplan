@@ -15,8 +15,8 @@ test("rail and chat pane sit under the page head; no context line", async () => 
   await screen.findByRole("option", { name: "qwen3:4b" });
   const rail = screen.getByRole("complementary", { name: "Chats" });
   expect(within(rail).getByRole("button", { name: "New chat" })).toBeVisible();
-  expect(within(rail).getByRole("searchbox", { name: "Search chats" })).toBeVisible();
-  expect(within(rail).getByText("Your chats will appear here.")).toBeVisible();
+  expect(within(rail).queryByRole("searchbox")).not.toBeInTheDocument();
+  expect(within(rail).getByText("your chats will appear here")).toBeVisible();
   const column = view.container.querySelector(".ask-main") as HTMLElement;
   expect(screen.getByRole("heading", { level: 2, name: "Assistant" })).toBeVisible();
   expect(column).not.toContainElement(rail);
@@ -104,7 +104,7 @@ test("cancel aborts inference and ignores late reply while preserving question",
   expect(screen.queryByText("A model reply.")).not.toBeInTheDocument();
   expect(screen.getByRole("textbox")).toHaveValue("Today's plan?");
   expect(screen.getByRole("button", { name: "Ask" })).toBeEnabled();
-  expect(screen.getByText("Your chats will appear here.")).toBeVisible();
+  expect(screen.getByText("your chats will appear here")).toBeVisible();
 });
 
 test("navigation cancels outstanding request and discards old results on reentry", async () => {
@@ -149,7 +149,7 @@ test("task sources render plain untrusted text, preserve dates and explain trunc
   await screen.findByRole("option", { name: "qwen3:4b" });
   await user.type(screen.getByRole("textbox"), "Past plan");
   await user.click(screen.getByRole("button", { name: "Ask" }));
-  await user.click(await screen.findByText("Sources used · 1"));
+  await user.click(await screen.findByText("1 record used"));
   expect(await screen.findByText("<script>bad()</script>")).toBeVisible();
   expect(view.container.querySelector("script")).toBeNull();
   expect(screen.getByText(/Frozen history/)).toBeVisible();
@@ -176,7 +176,7 @@ test("proposals save nothing until Apply; a failed apply retries with the same k
   const user = userEvent.setup();
   render(<Assistant visible projectId={null} onChanged={changed} />);
   const card = await ask(user);
-  expect(card).toHaveTextContent("Not applied");
+  expect(card).toHaveTextContent("Not applied yet. Marks this task complete");
   expect(fetcher).toHaveBeenCalledTimes(2);
   await user.click(screen.getByRole("button", { name: "Mark complete" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("never applied twice");
@@ -304,7 +304,7 @@ test("chats stay in the rail for this page; switching back keeps an applied card
   const rail = within(screen.getByRole("complementary", { name: "Chats" }));
   await user.click(rail.getByRole("button", { name: "New chat" }));
   expect(screen.queryByText("Task completed. Any matching active countdown was closed and confirmed time saved.")).not.toBeInTheDocument();
-  expect(screen.getByText("Ask about your plan, your deadlines or what to do next. For example:")).toBeVisible();
+  expect(screen.getByRole("heading", { name: "What do you want to know?" })).toBeVisible();
   await user.type(screen.getByRole("textbox", { name: "Question" }), "Another question");
   await user.click(screen.getByRole("button", { name: "Ask" }));
   expect(await screen.findByText("Second answer.")).toBeVisible();
@@ -511,10 +511,10 @@ test("an unrelated server receipt never announces success or animates", async ()
 test.each([
   [742, 781, 41],
   [634, 673, 0],
-])("completion focus at y=%s clears the measured composer only when needed", async (top, bottom, expectedScroll) => {
+])("completion focus at y=%s scrolls the transcript only when needed", async (top, bottom, expectedScroll) => {
   const bounds = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function(this: HTMLElement) {
     if (this.matches(".ask-proposal-meta[role=status]")) return new DOMRect(456, top, 474, bottom - top);
-    if (this.matches(".ask-form")) return new DOMRect(376, 748, 780, 68);
+    if (this.matches(".ask-transcript")) return new DOMRect(376, 200, 780, 548);
     return new DOMRect(400, 640, 550, 100);
   });
   const scroll = vi.spyOn(window, "scrollBy").mockImplementation(() => {});
@@ -524,8 +524,8 @@ test.each([
     const user = userEvent.setup(); render(<Assistant visible projectId={null} />); const card = await ask(user);
     await user.click(within(card).getByRole("button", { name: "Mark complete" }));
     const receipt = await within(card).findByRole("status"); expect(receipt).toHaveFocus();
-    if (expectedScroll) expect(scroll).toHaveBeenCalledExactlyOnceWith({ top: expectedScroll, behavior: "instant" });
-    else expect(scroll).not.toHaveBeenCalled();
+    expect(receipt.closest(".ask-transcript")).toHaveProperty("scrollTop", expectedScroll);
+    expect(scroll).not.toHaveBeenCalled(); // The transcript scrolls, never the page.
     expect(fetcher).toHaveBeenCalledTimes(3);
   } finally { bounds.mockRestore(); scroll.mockRestore(); }
 });
@@ -714,4 +714,71 @@ describe("the last task mentioned", () => {
       expect(recent(3)).toEqual(["new"]);
     });
   });
+});
+
+test("sources start closed, count each record once and end with the model", async () => {
+  const day = (items: unknown[]) => ({ tool: "get_day_plan", arguments: {}, data: { today: "2026-11-01", timezone: "UTC", items } });
+  const item = (task_id: string, title: string) => ({ task_id, title, project_name: "Seminar", completed: false, deadline: null });
+  vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(json(status)).mockResolvedValueOnce(json({ ...reply,
+    sources: [day([item("a", "Draft proof"), item("b", "Read notes")]), day([item("a", "Draft proof")]), summary] }));
+  const user = userEvent.setup(); render(<Assistant visible projectId={null} />);
+  await screen.findByRole("option", { name: "qwen3:4b" });
+  await user.type(screen.getByRole("textbox", { name: "Question" }), "Plan?{Enter}");
+  const label = await screen.findByText("2 records used");
+  expect(screen.getByText("Read notes")).not.toBeVisible();
+  expect(screen.getByText(/^qwen3:4b · 1.2 s/)).not.toBeVisible();
+  await user.click(label);
+  expect(screen.getByText("Read notes")).toBeVisible();
+  expect(screen.getByText(/^qwen3:4b · 1.2 s/)).toBeVisible();
+});
+
+test("a timer change still says it cannot be undone", async () => {
+  vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(json(status))
+    .mockResolvedValueOnce(json({ ...proposing, proposals: [{ ...proposal, kind: "pause_timer", undoable: false }] }));
+  const user = userEvent.setup(); render(<Assistant visible projectId={null} />);
+  expect(await ask(user)).toHaveTextContent("Not applied yet. Keeps this countdown available to resume. The task stays incomplete. Timer changes cannot be undone here; use Track afterward.");
+});
+
+test("a change with nothing to add says only that it is not applied; search appears after the first chat", async () => {
+  vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(json(status))
+    .mockResolvedValueOnce(json({ ...proposing, proposals: [{ ...proposal, kind: "update_task" }] }));
+  const user = userEvent.setup(); render(<Assistant visible projectId={null} />);
+  expect(screen.queryByRole("searchbox", { name: "Search chats" })).not.toBeInTheDocument();
+  const card = await ask(user);
+  expect(within(card).getByText("Not applied yet")).toBeVisible();
+  expect(screen.getByRole("searchbox", { name: "Search chats" })).toBeVisible();
+});
+
+test("stopping the first question keeps the search field that explains an empty list", async () => {
+  vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(json(status)).mockImplementationOnce(() => new Promise(() => {}));
+  const user = userEvent.setup(); render(<Assistant visible projectId={null} />);
+  await screen.findByRole("option", { name: "qwen3:4b" });
+  await user.type(screen.getByRole("textbox", { name: "Question" }), "Plan?{Enter}");
+  await user.type(screen.getByRole("searchbox", { name: "Search chats" }), "essay");
+  await user.click(screen.getByRole("button", { name: "Stop answering" }));
+  expect(screen.getByRole("searchbox", { name: "Search chats" })).toHaveValue("essay");
+  await user.clear(screen.getByRole("searchbox", { name: "Search chats" }));
+  expect(screen.getByText("your chats will appear here")).toBeVisible();
+  expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+});
+
+test.each([
+  ["in view", 700, 252],
+  ["scrolled out of view", 900, 0],
+])("an answer to a question %s moves the transcript by the right amount", async (_where, top, expectedScroll) => {
+  let resolve!: (value: Response) => void;
+  vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(json(status)).mockImplementationOnce(() => new Promise((done) => { resolve = done; }));
+  const user = userEvent.setup(); render(<Assistant visible projectId={null} />);
+  await screen.findByRole("option", { name: "qwen3:4b" });
+  await user.type(screen.getByRole("textbox", { name: "Question" }), "Plan?{Enter}");
+  const transcript = screen.getByRole("region", { name: "Conversation" });
+  transcript.scrollTop = 0;
+  const bounds = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function(this: HTMLElement) {
+    return this.matches(".ask-transcript") ? new DOMRect(376, 200, 780, 548) : new DOMRect(400, top, 550, 300);
+  });
+  try {
+    await act(async () => resolve(json(reply)));
+    expect(screen.getByText("A model reply.")).toBeVisible();
+    expect(transcript).toHaveProperty("scrollTop", expectedScroll);
+  } finally { bounds.mockRestore(); }
 });

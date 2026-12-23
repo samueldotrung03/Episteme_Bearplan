@@ -13,6 +13,7 @@ from uuid import uuid4
 import pytest
 
 from tests.conftest import Service, free_port, http_json
+from tests.row_actions import row_action
 from tests.test_e2e_browser import browser, evidence, no_horizontal_overflow, playwright_sync
 
 pytestmark = pytest.mark.e2e
@@ -139,11 +140,15 @@ def test_native_move_alt_move_cancel_controls_keyboard_and_narrow_days(browser, 
         page.goto(service.url + "/#plan")
         page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Week").click()
         expect(handle(page, task["title"], monday)).to_be_visible()
-        expect(day_column(page, monday).locator(".wk-task-context")).to_have_text("Inbox / Seminar paper")
+        expect(day_column(page, monday).locator(".wk-task-context")).to_have_text("Inbox / Seminar paper · 35 min · Due Nov 20, 2099")
         check_context_grip(page, monday)
         check_board_dates(page, placements=1)
         page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
-        expect(page.locator(".planning-summary").filter(has_text=f"Planned: {shown(monday)}")).to_be_visible()
+        summary = page.locator(".planning-summary")
+        today = initial["today"]
+        short = f"{monday:%b} {monday.day}" if today[:4] == str(monday.year) else shown(monday)
+        expect(summary).to_have_text(f"Planned {'today' if today == monday.isoformat() else short}")
+        expect(summary).to_have_attribute("title", shown(monday))
         page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Plan", exact=True).click()
         page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Week").click()
         expect(page.get_by_text("Option (Mac) / Alt (Windows)", exact=True)).to_have_count(0)
@@ -184,7 +189,7 @@ def test_native_move_alt_move_cancel_controls_keyboard_and_narrow_days(browser, 
         assert len(both) == 2 and alt_moved[0] in both and other_placement in both
         check_board_dates(page, placements=2)
         assert {p["task_id"] for p in both} == {task["id"]}
-        expect(page.get_by_text("Weekly completion: 0 of 1 work items complete (0%).", exact=True)).to_be_visible()
+        expect(page.get_by_role("progressbar", name="Weekly completion: 0 of 1 work items complete (0%).", exact=True)).to_be_visible()
 
         # Same-day drop in either mode is an exact no-op, including timestamps.
         for alt in (False, True):
@@ -216,7 +221,7 @@ def test_native_move_alt_move_cancel_controls_keyboard_and_narrow_days(browser, 
 
         card = day_column(page, wednesday).locator(".wk-task")
         # Native attempts from controls never initiate board dragging.
-        for control in (card.get_by_role("checkbox"), card.get_by_role("button", name="Start tracking"), card.get_by_text("Move or remove", exact=True)):
+        for control in (card.get_by_role("checkbox"), card.get_by_role("button", name=re.compile("^More actions for"))):
             control.scroll_into_view_if_needed()
             box = control.bounding_box()
             assert box
@@ -230,17 +235,22 @@ def test_native_move_alt_move_cancel_controls_keyboard_and_narrow_days(browser, 
 
         card.get_by_role("checkbox").click()
         expect(day_column(page, thursday).get_by_role("checkbox")).to_be_checked()
-        expect(card.get_by_role("button", name="Start tracking")).to_have_count(0)
+        expect(card.get_by_role("button", name=re.compile("^More actions for"))).to_have_count(0)
         card.get_by_role("checkbox").click()
-        expect(card.get_by_role("button", name="Start tracking")).to_be_enabled()
-        card.get_by_role("button", name="Start tracking").focus()
+        menu = card.get_by_role("button", name=re.compile("^More actions for"))
+        expect(menu).to_be_enabled()
+        menu.focus()
+        page.keyboard.press("Enter")
+        expect(page.get_by_role("menuitem", name="Start tracking", exact=True)).to_be_focused()
         page.keyboard.press("Enter")
         expect(page.get_by_role("combobox", name="Task to track", exact=True)).to_contain_text(task["title"])
         assert http_json("GET", service.url + "/api/timer")[1]["active_session"] is None
         page.get_by_role("link", name="Plan", exact=True).click()
 
         # Fully keyboard-accessible Move remains available without dragging.
-        card.get_by_text("Move or remove", exact=True).focus()
+        menu.focus()
+        page.keyboard.press("Enter")
+        page.get_by_role("menuitem", name="Move or remove…", exact=True).focus()
         page.keyboard.press("Enter")
         date_input = card.get_by_label(f'Move “{task["title"]}” from {shown(wednesday)} to')
         date_input.fill(tuesday.isoformat())
@@ -436,12 +446,12 @@ def test_within_day_reorder_keeps_time_conflict_retries_and_closed_week_is_read_
                 route.continue_()
 
         page.route("**/api/placements/**/order", fail_order)
-        page.get_by_role("button", name=f"Move “Afternoon reading” later on {shown(monday)}", exact=True).click()
+        row_action(page, day_column(page, monday).locator(".wk-task", has_text="Afternoon reading"), "Move later")
         expect(page.get_by_role("alert")).to_contain_text("The plan was refreshed")
         expect(page.get_by_role("alert")).to_contain_text("Try the move again")
         assert {item["id"]: item["position"] for item in plan(service)["placements"]}[second["id"]] == 0
         page.unroute("**/api/placements/**/order", fail_order)
-        page.get_by_role("button", name=f"Move “Afternoon reading” later on {shown(monday)}", exact=True).click()
+        row_action(page, day_column(page, monday).locator(".wk-task", has_text="Afternoon reading"), "Move later")
         expect(page.get_by_role("alert")).to_have_count(0)
         retried = {item["id"]: item for item in plan(service)["placements"]}
         assert retried[second["id"]]["position"] == 1 and retried[second["id"]]["start_time"] == "14:30"

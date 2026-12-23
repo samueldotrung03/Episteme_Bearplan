@@ -60,18 +60,18 @@
 
 .icon-arrow-down { --icon: url("./assets/atelier/arrow-up.svg"); transform: rotate(180deg); }
 
-/* ---- Plan head: crumb, the date as the title, counts; the view switch and tools on the right ---- */
+/* ---- Plan head: the view switch and Add task in one row, then the day (or week) as the title with its counts; week controls sit right of the title ---- */
 :root .plan-page-header { padding-top: 0; margin: 0 0 16px; }
 :root .plan-page-header .plan-header-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: "heading nav" "heading week";
-  align-items: start;
-  gap: 8px 16px;
+  grid-template-areas: "nav nav" "heading week";
+  align-items: center;
+  gap: 16px;
 }
 :root .plan-page-header .plan-heading-block { grid-area: heading; min-width: 0; }
 :root .plan-page-header .plan-context-heading {
-  margin: 2px 0 0;
+  margin: 0;
   overflow: visible;
   font-size: 2.5rem;
   font-weight: 600;
@@ -82,40 +82,30 @@
   overflow-wrap: break-word;
 }
 :root .plan-page-header .plan-context-heading:focus { outline: none; }
-:root .plan-page-header .plan-context { margin: 6px 0 0; font-size: 1.125rem; font-weight: 600; color: var(--color-ink); }
-:root .plan-page-header .plan-context time, :root .plan-page-header .plan-context .week-range { margin: 0; font: inherit; color: inherit; }
-.plan-heading-block .sub { margin: 2px 0 0; font-size: 0.875rem; color: var(--color-ink-muted); }
+:root .plan-page-header .plan-context, :root .plan-page-header .plan-context time, :root .plan-page-header .plan-context .week-range { margin: 0; font: inherit; letter-spacing: inherit; color: inherit; }
+.plan-heading-block .sub { margin: 6px 0 0; font-size: 0.875rem; color: var(--color-ink-muted); }
 :root .plan-page-header .plan-navigation {
   grid-area: nav;
   display: flex;
   flex-direction: row;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
-  padding-top: 21px;
+  padding-top: 0;
 }
 :root .plan-page-header .plan-header-actions { display: flex; gap: 8px; margin: 0; }
-/* The week switch sits right under the view switch, as in the prototype */
 :root .plan-page-header .week-navigation { grid-area: week; justify-self: end; }
 :root .plan-page-header .week-navigation[aria-hidden="true"] { display: none; }
 @media (max-width: 640px) {
-  /* One row under the title, as in the prototype: the view switch and the week navigation side by side. Add task, which the
-     prototype lacks, is a round icon button (its label stays for screen readers) so the row still fits. */
-  :root .plan-page-header .plan-header-grid { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "heading heading" "nav week"; gap: 8px; }
+  /* Phones: the week controls take their own row, so the range keeps the full width. */
+  :root .plan-page-header .plan-header-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "nav" "heading" "week"; gap: 12px; }
   :root .plan-page-header .plan-context-heading { font-size: 1.875rem; }
-  :root .plan-page-header .plan-navigation { flex-direction: row; flex-wrap: nowrap; align-items: center; justify-content: flex-start; gap: 8px; padding-top: 4px; }
-  :root .plan-page-header .week-navigation { justify-self: end; min-width: 0; }
-  :root .plan-page-header .week-navigation button { padding: 0 8px; min-width: 32px; }
-  :root .plan-page-header .week-navigation .icon { width: 16px; height: 16px; }
-  :root .plan-page-header .plan-add-task { width: 40px; padding: 0; }
-  :root .plan-page-header .plan-add-task .plan-add-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  :root .plan-page-header .plan-add-task .icon { margin: 0; }
-  /* Today's counts take the same 8 + 40 px as Week's navigation, so the switch does not jump. */
-  .plan-heading-block .sub { display: flex; align-items: center; min-height: 40px; margin-top: 0; }
+  :root .plan-page-header .week-navigation { justify-self: start; }
 }
 
 /* ---- Today: tasks and events in the main column, the streak card beside them ---- */
 :root .today-view { display: block; gap: 0; margin: 0 0 24px; }
-.columns { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+.columns { display: grid; grid-template-columns: minmax(0, 1fr) 296px; gap: 24px; align-items: start; }
 .today-grid { grid-template-areas: "main side"; }
 .today-side { grid-area: side; }
 .today-main { grid-area: main; min-width: 0; }
@@ -139,8 +129,11 @@
 .today-row .row-title { padding-top: 1px; font-size: 1rem; line-height: 1.5rem; }
 .today-row .row-meta { font-size: 0.8125rem; line-height: 1.125rem; margin-top: 0; }
 .today-row.is-focused .row-title { color: var(--color-ink); }
-.today-row .placement-drag-handle { align-self: center; margin-right: -4px; color: var(--color-ink-muted); cursor: grab; opacity: 0.55; }
-.today-row:hover .placement-drag-handle, .today-row:focus-within .placement-drag-handle { opacity: 1; }
+/* The drag handle sits in the panel's padding, so tasks line up with their heading, and above the checkbox's
+   wider press area, which would otherwise take the drag. Touch has no room for both: Move earlier and later are in the menu. */
+.today-row { position: relative; }
+.today-row .placement-drag-handle { position: absolute; z-index: 2; top: 50%; left: -17px; translate: 0 -50%; color: var(--color-ink-muted); cursor: grab; }
+@media (hover: none) { .today-row .placement-drag-handle { display: none; } }
 .today-row.reorder-over { box-shadow: inset 0 2px 0 var(--color-accent); }
 .today-completed { margin-top: 8px; padding-top: 8px; border-top: 1px solid light-dark(var(--color-line), rgb(255 255 255 / 0.12)); }
 .panel-disclosure {
@@ -161,18 +154,21 @@
 .panel-disclosure[aria-expanded="true"] .icon { transform: rotate(90deg); }
 .today-list-completed { margin-top: 4px; }
 
-/* Phones: the order and Start buttons sit under the task, so the title keeps its width */
+/* Phones: Start is its icon alone (its name stays for screen readers), so the title keeps its width.
+   The running task keeps its words and time on a row of their own. */
 @media (max-width: 560px) {
-  .today-row { flex-wrap: wrap; row-gap: 6px; }
-  .today-row .row-actions { flex: 1 0 100%; justify-content: flex-end; }
+  .today-row .row-start:has(.row-start-label) { width: 40px; padding: 0; }
+  .today-row .row-start-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .today-row:has(.row-timer) { flex-wrap: wrap; row-gap: 6px; }
+  .today-row:has(.row-timer) .row-actions { flex: 1 1 100%; flex-wrap: wrap; justify-content: flex-end; min-width: 0; }
 }
 
 /* ---- Streak card: the one focal frosted card on Today ---- */
 /* The kit's GlassCard draws the material (as in the prototype); only the size and padding are ours. */
 :root .streak-card { padding: 20px; }
-.streak-headline { display: grid; gap: 4px; margin: 0; }
+.streak-headline { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin: 0 0 8px; }
 .streak-number { font-size: 2.125rem; font-weight: 600; line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-.streak-label { font-size: 0.875rem; color: var(--color-ink-muted); }
+.streak-label { font-size: 1rem; font-weight: 500; }
 .streak-card .muted { margin: 0; font-size: 0.875rem; color: var(--color-ink-muted); }
 .meter { height: 6px; margin: 14px 0 6px; overflow: hidden; border-radius: 999px; background: light-dark(rgb(31 79 184 / 0.14), rgb(147 173 240 / 0.16)); }
 .meter > span { display: block; height: 100%; border-radius: inherit; background: var(--color-accent); transition: width 500ms ease-out; }
@@ -201,3 +197,6 @@
 
 /* The prototype's Start button is 97 px wide: its play icon is the kit's 16 px, not the 20 px .icon default. */
 .today-row .row-start .icon { width: 16px; height: 16px; }
+
+/* An empty Today is one line in its panel, like Events; older rules boxed it again. */
+:root .today-view .panel .today-empty { margin: 0; padding: 0; border: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; text-align: left; }

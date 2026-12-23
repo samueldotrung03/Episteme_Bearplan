@@ -103,13 +103,14 @@ Follow these in every slice so the screens stay consistent:
 
 ## After the UI/UX update: update the installed app (deferred by the user, Dec 21)
 
-The user's decision: “I have to update the UI/UX too so no need yet.” The installed app is updated once, after the UI/UX changes are finished, not before. Ask the user before starting.
+**Update, Dec 22:** the user asked to install before the UI/UX work, so the app was updated to `c2e4bb7`. The UI/UX work will need a second update, with the same steps. Ask the user before starting it.
 
 **Where things stand**
 
-- The user's daily app is `/Applications/BearPlans.app`. It runs a fixed release folder, `~/Desktop/Projects/BearPlans-Releases/2026-12-21-c18dfb7-runtime` (commit `c18dfb7`, database schema 28). It has no Inbox. Restarting it does not load newer code.
-- Main has the Inbox and database schema 32.
-- **Do not run `python3 launch.py` from main on the real data folder before the update.** The first start upgrades the database, and the installed version then refuses to open it (“Database schema version 32 is newer than this BearPlans build supports (28)”). Tested with a synthetic database; the refusal changes nothing.
+- The user's daily app is `/Applications/BearPlans.app`. It runs a fixed release folder, `~/Desktop/Projects/BearPlans-Releases/2026-12-22-c2e4bb7-runtime` (database schema 32), with the Inbox and the last-task memory. Restarting it does not load newer code.
+- The previous app (`c18dfb7`, schema 28) and two backups from before the update are in `~/Library/Application Support/BearPlans Rollback 2026-12-22 c2e4bb7`, with a receipt. The previous release folder is kept.
+- The previous app cannot open the upgraded database.
+- If main gains a newer migration, do not run `python3 launch.py` from main on the real data folder before the next update: it would upgrade the database and lock out the installed version.
 - While the installed app is open, `launch.py` from another build stops with “a different build is running”. That is the intended protection.
 - For design work, use a throwaway `BEARPLANS_DATA_DIR` and a separate port.
 

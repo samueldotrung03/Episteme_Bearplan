@@ -5,7 +5,7 @@ import {
   type Project,
   type Task,
 } from "./api";
-import { WeeklyPlanner, addDays, usePlanning, weekRange, weekSummary } from "./WeeklyPlanner";
+import { WeekProgress, WeeklyPlanner, addDays, usePlanning, weekRange, weekSummary } from "./WeeklyPlanner";
 import { TrackScreen, formatRemaining, useCountdown } from "./Countdown";
 import { Statistics } from "./Statistics";
 import { Today, todaySummary } from "./Today";
@@ -26,7 +26,7 @@ import { AtelierScene } from "./AtelierScene";
 import { LiveSlot } from "./LiveBar";
 import { carriesCountdownMotion, type AppliedAssistantAction, type PendingAssistantAction } from "./assistantActionPresentation";
 import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassTabs } from "@/components/liquid-glass";
-import { GLASS_ACCENT, GLASS_ACCENT_PALE, GLASS_HIGHLIGHT, GLASS_SURFACE } from "./glassTheme";
+import { GLASS_ACCENT_PALE, GLASS_HIGHLIGHT, GLASS_SURFACE } from "./glassTheme";
 import { NavigationTrack } from "./NavigationTrack";
 import { More } from "./More";
 import { Study } from "./Study";
@@ -437,29 +437,6 @@ export default function App() {
     return () => document.removeEventListener("keydown", onKey);
   }, [screen]);
 
-  // Alt+ArrowUp / Alt+ArrowDown reorder the focused open Today or week card.
-  // The card handles the key first and marks it so this does not move it twice.
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.repeat || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-      if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
-      if (document.querySelector(OPEN_DIALOG)) return;
-      const target = event.target;
-      if (!(target instanceof Element) || isTextEntry(target)) return;
-      const card = target.closest(".today-task, .wk-task");
-      if (!card || card.classList.contains("wk-history-task") || card.closest(".weekly-planner-closed, [hidden], [inert]")) return;
-      const earlier = event.key === "ArrowUp";
-      const button = [...card.querySelectorAll<HTMLButtonElement>("button.order-step")].find((item) => {
-        const label = item.getAttribute("aria-label") ?? "";
-        return earlier ? /earlier (today|on )/.test(label) : /later (today|on )/.test(label);
-      });
-      event.preventDefault();
-      if (button && !button.disabled && button.getAttribute("aria-disabled") !== "true") button.click();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, []);
-
   function viewSwitch() {
     return <GlassTabs
       aria-label="Plan view"
@@ -471,29 +448,27 @@ export default function App() {
     />;
   }
   function addTaskButton() {
-    return <GlassButton material="tinted" className={`plan-add-task ${GLASS_ACCENT}`} aria-haspopup="dialog"
+    return <GlassButton material="tinted" className={`plan-add-task ${GLASS_SURFACE}`} aria-haspopup="dialog"
       icon={<span className="icon icon-plus" aria-hidden="true" />} iconPosition="start"
       onClick={(event) => addTaskFromPlan(event.currentTarget)}><span className="plan-add-label">Add task</span></GlassButton>;
   }
   function planHeading() {
     const plan = planning.plan;
-    // "Plan" is the page title, like the other screens; the date (or the week) and the counts sit below it.
-    if (board === "week") {
-      return <div className="plan-heading-block">
-        <h2 id="planning-heading" className="plan-title plan-context-heading" tabIndex={-1}>Plan</h2>
-        <p id="planning-context" className="plan-context">
-          {plan ? <span className="week-range">{weekRange(plan.week_start, plan.week_end)}</span> : "Loading week…"}
-        </p>
-        {plan ? <p className="sub plan-week-sub">{weekSummary(plan)}</p> : null}
-      </div>;
-    }
+    // The day (or the week) is the page title; "Plan" stays in it for screen readers. The counts sit below.
+    const week = board === "week";
     return <div className="plan-heading-block">
-      <h2 id="planning-heading" className="plan-title plan-context-heading" tabIndex={-1}>Plan</h2>
-      <p id="planning-context" className="plan-context">
-        <span id="today-heading" className="visually-hidden">Today </span>
-        {plan ? <time dateTime={plan.today}>{planDateLabel.format(new Date(`${plan.today}T00:00:00Z`))}</time> : "Today"}
-      </p>
-      {plan ? <p className="sub">{todaySummary(plan)}</p> : null}
+      <h2 id="planning-heading" className="plan-title plan-context-heading" tabIndex={-1}>
+        <span className="visually-hidden">Plan: </span>
+        <span id="planning-context" className="plan-context">
+          {week
+            ? plan ? <span className="week-range">{weekRange(plan.week_start, plan.week_end)}</span> : "Loading week…"
+            : <>
+              <span id="today-heading" className={plan ? "visually-hidden" : undefined}>Today </span>
+              {plan ? <time dateTime={plan.today}>{planDateLabel.format(new Date(`${plan.today}T00:00:00Z`))}</time> : null}
+            </>}
+        </span>
+      </h2>
+      {plan ? <p className={week ? "sub plan-week-sub" : "sub"}>{week ? <><span>{weekSummary(plan)}</span><WeekProgress plan={plan} /></> : todaySummary(plan)}</p> : null}
     </div>;
   }
   function weekNavigation() {
@@ -612,10 +587,10 @@ export default function App() {
       <header className="plan-page-header" data-board={board}>
         <div className="plan-header-grid">
           <nav className="plan-navigation" aria-label="Plan views">
+            {viewSwitch()}
             <div className="plan-header-actions">
               {addTaskButton()}
             </div>
-            {viewSwitch()}
           </nav>
           {planHeading()}
           {weekNavigation()}

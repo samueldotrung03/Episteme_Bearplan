@@ -122,7 +122,7 @@ def test_settings_returns_to_work_and_preserves_countdown(browser, evidence, set
         expect(day).to_have_attribute(selected, "true")
         to_projects.click()
 
-        page.get_by_role("button", name="Start tracking", exact=True).click()
+        page.get_by_role("button", name=re.compile("^Start ")).click()
         page.get_by_label("Duration (minutes)").fill("20")
         page.get_by_role("button", name="Start focus").click()
         current = page.get_by_role("region", name="Current session")

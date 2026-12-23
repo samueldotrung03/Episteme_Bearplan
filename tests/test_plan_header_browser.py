@@ -1,9 +1,8 @@
 """Shared Plan header: Today and Week are views of one page.
 
-Since the prototype head (Dec 11): crumb, the date or week as the page title and a sub line on the
-left; the Today/Week switch with Add task stacked on the right (Projects is its own section in the
-main navigation); week navigation under
-the title on Week only. Phones stack the title, then the controls.
+Since the Mac design (Dec 22): the Today/Week switch and Add task share the top row; the date or week
+is the page title below them with its counts; week navigation sits right of the title on Week only,
+and under it on phones. Projects is its own section in the main navigation.
 
 Disposable sqlite only. BEARPLANS_FRONTEND_DIST selects an isolated build so the
 live frontend/dist bundle stays in place until this passes.
@@ -57,8 +56,8 @@ MEASURE = """() => {
     headerTransform: getComputedStyle(header).transform,
     todayAnimation: getComputedStyle(document.querySelector(".today-view")).animationName,
     overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-    // "Plan" is the title; the date (Today) or week range sits in #planning-context beneath it.
-    headingText: (heading ? heading.textContent : "") + " " + (document.querySelector("#planning-context")?.textContent ?? ""),
+    // The day (Today) or the week range is the title, after a "Plan" only screen readers get.
+    headingText: heading ? heading.textContent : "",
   };
 }"""
 
@@ -108,7 +107,7 @@ PHONE = """() => {
     clipped: Math.max(heading.scrollWidth - heading.clientWidth, title.scrollWidth - title.clientWidth),
     title: title.textContent,
     ellipsis: getComputedStyle(heading).textOverflow === "ellipsis" && getComputedStyle(heading).overflow === "hidden",
-    gap: a.top - h.bottom,
+    gap: h.top - a.bottom,
     timeRight: heading.querySelector("time") ? heading.querySelector("time").getBoundingClientRect().right : 0,
     viewport: document.documentElement.clientWidth,
     overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -195,17 +194,15 @@ def test_shared_plan_header_keeps_its_place(browser, evidence, tmp_path, monkeyp
                     edges = page.locator(".plan-workspace").bounding_box()
                     _near(week["header"]["x"], edges["x"], 1.5)
                     _near(week["header"]["w"], edges["width"], 1.5)
-                print("DBG",width,{k:week[k] for k in("add","today","heading","weekNav")})
-                # Prototype header: Add task and the Today/Week switch share one row (the tool just
-                # left of the switch on wide screens), with the week navigation on the row below.
-                add_mid = week["add"]["y"] + week["add"]["h"] / 2
-                switch_mid = week["today"]["y"] + week["today"]["h"] / 2
-                assert abs(add_mid - switch_mid) <= 3, (width, week)
+                # Mac design: the Today/Week switch leads the top row and Add task ends it; the title sits
+                # below, with the week navigation at its right (below it on phones).
+                assert abs(_mid(week["add"]) - _mid(week["today"])) <= 3, (width, week)
+                assert week["today"]["x"] < week["add"]["x"], (width, week)
+                assert week["heading"]["y"] >= week["today"]["y"] + week["today"]["h"], (width, week)
                 if width > 640:
-                    assert week["add"]["x"] + week["add"]["w"] <= week["today"]["x"], (width, week)
-                if width > 640:
-                    assert week["heading"]["x"] < week["today"]["x"], (width, week)
-                assert week["weekNav"]["y"] > week["heading"]["y"] + week["heading"]["h"] - 2, (width, week)
+                    assert week["weekNav"]["x"] >= week["heading"]["x"] + week["heading"]["w"], (width, week)
+                else:
+                    assert week["weekNav"]["y"] > week["heading"]["y"] + week["heading"]["h"] - 2, (width, week)
                 assert today["weekNav"] is None or today["weekNav"]["w"] == 0
                 assert week["weekNavVisibility"] == "visible"
                 assert "Today" in today["headingText"]

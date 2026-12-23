@@ -130,7 +130,7 @@ def _read(page):
             shell: box(q("section.settings-shell")),
             nav: box(q(".set-nav")), pane: box(q(".settings-pane")),
             note: box(q(".settings-group-footer")),
-            prose: box(q(".ask-start > p")),
+            prose: box(q(".ask-banner > span")),
           };
         }"""
     )
@@ -147,6 +147,9 @@ def test_wide_layout_uses_the_window_and_keeps_narrow_screens(browser, evidence,
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     samples = []
+    # The Assistant's measured prose is its offline message, so the result cannot depend on Ollama.
+    page.route("**/api/assistant/status", lambda route: route.fulfill(status=503, json={"error": {
+        "code": "ollama_unavailable", "message": "The local assistant is not running. Open Ollama on this computer, then try again."}}))
     try:
         page.goto(wide_url + "/#plan")
         expect(page.locator(".today-view")).to_be_visible()
@@ -164,6 +167,7 @@ def test_wide_layout_uses_the_window_and_keeps_narrow_screens(browser, evidence,
                 _screen_settings(page, expect, samples, scheme, width)
             open_screen(page, "Assistant")
             expect(page.locator(".ask-main")).to_be_visible()
+            expect(page.locator(".ask-banner > span").first).to_be_visible()
             page.set_viewport_size({"width": 640, "height": 900})
             assert_assistant_layout(page)
             page.set_viewport_size({"width": 2560, "height": 1100})
@@ -258,9 +262,15 @@ def _screen_track(page, expect, samples, scheme, width) -> None:
     geo = _read(page)
     _shell(page, {"geo": geo})
     rem = geo["rem"]
-    # Prototype Track (Dec 11): a centred card at most 440 px wide; Up next is one list.
+    # Mac design (Dec 22): a card at most 440 px wide, with Up next beside it above 900 px and below it otherwise.
     assert geo["timer"]["width"] <= 440 + 1, geo
-    _near((geo["timer"]["left"] - geo["track"]["left"]), (geo["track"]["right"] - geo["timer"]["right"]), tol=3)
+    chooser = page.locator(".track-choose").bounding_box()
+    if width > 900:
+        _near(geo["timer"]["left"], geo["track"]["left"], tol=3)
+        assert chooser["x"] >= geo["timer"]["right"] + 8, geo
+    else:
+        _near((geo["timer"]["left"] - geo["track"]["left"]), (geo["track"]["right"] - geo["timer"]["right"]), tol=3)
+        assert chooser["x"] < geo["timer"]["right"], geo
     assert geo["upNext"]["display"] != "grid", geo
     assert geo["shopArt"], geo
     # Atelier tree shop (Dec 13): one list row per species with a 56 px picture tile.
@@ -309,6 +319,8 @@ def _screen_stats(page, expect, samples, scheme, width) -> None:
 
 def _screen_assistant(page, samples, scheme, width) -> None:
     open_screen(page, "Assistant")
+    # The offline message comes with the status reply, a moment after the screen.
+    playwright_sync.expect(page.locator(".ask-banner > span").first).to_be_visible()
     assert_assistant_layout(page)
     geo = _read(page)
     _shell(page, {"geo": geo})
