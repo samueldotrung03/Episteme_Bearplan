@@ -39,6 +39,24 @@ You can also add to or clear notes, clear a deadline, and write durations as
 “help” for examples. Chat does not delete, take a task off a day, or save a
 start time; the reply names where to do it.
 
+**Track.** “What am I tracking?” or “what is on the Track page?” names the
+countdown, its time left, or the task picked for the next one. The answer comes
+from saved records, without the model.
+
+**Inbox.** “What's in my inbox?” lists open items with numbers. Then “make 1 a
+task due Friday”, “bring 2 back Monday”, “dismiss it”, “park it” or “reopen it”
+prepares one card. “Save call the library to my inbox” saves a note.
+“Add milk **in Inbox**” still means a task in the project named Inbox.
+
+**Study.** “Make a card: QUESTION / ANSWER” prepares a card showing both sides.
+“Find my cards about osmosis” shows questions and due days, never answers.
+“Quiz me” shows due cards one at a time: reveal, then rate. A rating is your own
+decision and saves at once, exactly as in Study; everything else waits for Apply.
+
+Inbox and Study changes have no Undo in chat. Reopen an item, or edit or archive
+the card in Study. BearPlans code reads these requests; Inbox text and card text
+are never sent to the model by them.
+
 Ask for one change at a time. Day words such as “Tuesday”, “next Friday” or
 “November 12” are converted by BearPlans, not the model; check the weekday on
 the card. A weekday before a date (“Wednesday, Nov 18th 2026”) must agree with

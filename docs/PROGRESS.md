@@ -4,6 +4,14 @@ Updated December 22, 2026. Read [AGENTS.md](../AGENTS.md) before resuming.
 Finished work and evidence are in [COMPLETED.md](COMPLETED.md); this file is the
 single current handoff.
 
+## December 22 · Track, Inbox and Study in chat (Claude, built and committed)
+
+**Gate override (Dec 22).** Told that seven of the user's acceptance checks are still waiting, the user answered “Yes, start” for one build: the chat reads the Track page and works with Inbox and Study. It covered that build only and is used up. The build is finished and committed to local `main` at the user's request: [review record](reviews/2026-12-22-chat-track-inbox-study.md).
+
+**Next:** the user tries it in the installed app (new G-12 row). It has not been independently reviewed.
+
+**Not approved:** reading new email every morning. It needs the user's OK and their answer on which mailbox holds course mail (personal Gmail or Berkeley). Suggested: read-only access to one Gmail label, read by the local model, arriving as Inbox suggestions. AGENTS.md rules out cloud models such as Gemini.
+
 ## December 22 · Assistant everyday requests (Claude)
 
 The user asked to check the chat's functions, cover edge cases and research how people rely on chat. Wrong cards, wrong answers and unread dates were repaired, and moving a planned day now really moves it. **G-06 stays open** until the user retries the chat. Details, proposed defaults and known limits: [review record](reviews/2026-12-22-assistant-everyday-requests.md). Research: [how people rely on chat](plans/second-brain/research/chat-reliance/README.md).

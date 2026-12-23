@@ -82,7 +82,9 @@ export interface AssistantProposal {
   kind: string; arguments: Record<string, unknown>; summary: string; undoable: boolean;
   expected: { tasks: Record<string, number>; session_id: string | null; session_revision: number | null; preview_token?: string | null;
     /** Revision of the one planned day a move was reviewed against. */
-    placements?: Record<string, number> };
+    placements?: Record<string, number>;
+    /** Revision of the one Inbox item a card was reviewed against. */
+    items?: Record<string, number> };
   preview: Record<string, unknown>;
 }
 /** The gate's questions when a change request lacks details; pending is returned on the next turn. */
@@ -96,9 +98,15 @@ export interface AssistantReply {
   route?: { intent: string; agents: string[] };
   /** IDs of the tasks this chat is now about, sent back so "it" can name one. */
   recent?: string[];
+  /** The Inbox items this reply showed, sent back so "it" or "2" can name one. */
+  focus?: AssistantFocus | null;
+  /** The reply starts a quiz of the due Study cards. */
+  quiz?: boolean;
 }
-export interface AssistantTurn { pending?: Record<string, unknown> | null; choice?: { slot: string; value: string } | null; recent?: string[] }
-export interface AssistantActionResult { operation_id: string; kind: string; summary: string; applied_at: string; undoable: boolean; replayed: boolean; task?: { id: string } }
+export interface AssistantFocus { area: string; ids: string[] }
+export interface AssistantTurn { pending?: Record<string, unknown> | null; choice?: { slot: string; value: string } | null; recent?: string[];
+  focus?: AssistantFocus | null; /** The task picked on Track, which only the page knows. */ tracking?: string | null }
+export interface AssistantActionResult { operation_id: string; kind: string; summary: string; applied_at: string; undoable: boolean; replayed: boolean; task?: { id: string }; focus?: AssistantFocus }
 export interface AssistantUndoResult { operation_id: string; action_operation_id: string; undone_at: string; summary: string; replayed: boolean }
 export function applyAssistantAction(proposal: AssistantProposal, operationId: string): Promise<AssistantActionResult> {
   return request<AssistantActionResult>("/api/assistant/actions/apply", json("POST", { proposal, operation_id: operationId }));
@@ -111,7 +119,7 @@ export function getAssistantStatus(signal?: AbortSignal): Promise<AssistantStatu
 }
 export function askAssistant(model: string, prompt: string, context: { project_id: string | null; date: string | null }, signal?: AbortSignal, turn: AssistantTurn = {}): Promise<AssistantReply> {
   const body = { model, prompt, context, ...(turn.pending ? { pending: turn.pending } : {}), ...(turn.choice ? { choice: turn.choice } : {}),
-    ...(turn.recent ? { recent: turn.recent } : {}) };
+    ...(turn.recent ? { recent: turn.recent } : {}), ...(turn.focus ? { focus: turn.focus } : {}), ...(turn.tracking ? { tracking: turn.tracking } : {}) };
   return request<AssistantReply>("/api/assistant/chat", { ...json("POST", body), signal });
 }
 

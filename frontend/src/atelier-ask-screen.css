@@ -210,3 +210,11 @@
 .ask-proposal { transition: opacity 120ms ease; }
 .ask-proposal:focus-visible, .ask-proposal-meta:focus-visible, .live-wrap:focus-visible { outline: 2px solid var(--color-accent-ink); outline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) { .ask-proposal { transition: none; } }
+
+/* A quiz of due Study cards inside a reply. */
+.ask-quiz { display: grid; justify-items: start; gap: 12px; width: 100%; max-width: 640px; padding: 16px; border-radius: 16px; background: color-mix(in srgb, var(--color-ink) 5%, transparent); }
+.ask-quiz h3 { font-size: 1.0625rem; font-weight: 600; line-height: 1.4; }
+.ask-quiz .study-answer { width: 100%; margin-block: 0; padding-block-start: 12px; }
+.ask-quiz .study-ratings { width: 100%; }
+.ask-quiz :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+@media (max-width: 900px) { .ask-quiz .study-ratings { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

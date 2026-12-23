@@ -782,3 +782,37 @@ test.each([
     expect(transcript).toHaveProperty("scrollTop", expectedScroll);
   } finally { bounds.mockRestore(); }
 });
+
+test("an Inbox reply's items and Track's picked task go back with the next message; an applied card keeps its item", async () => {
+  const focus = { area: "inbox", ids: ["i1", "i2"] }, one = { area: "inbox", ids: ["i1"] };
+  const proposal = { kind: "inbox_dismiss", arguments: { item_id: "i1" }, summary: 'Dismiss "Lab note" from the Inbox', undoable: false, preview: {},
+    expected: { tasks: {}, session_id: null, session_revision: null, items: { i1: 1 } } };
+  const base = { ...reply, sources: [], recent: [] };
+  const asked: Record<string, unknown>[] = [];
+  const answers = [{ ...base, kind: "answer", answer: "Your Inbox has 2 items.", focus }, { ...base, kind: "proposal", answer: "Ready to apply.", proposals: [proposal], focus: one }, { ...base, kind: "answer", answer: "Fine." }];
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const url = String(input);
+    if (url.endsWith("/status")) return json(status);
+    const body = JSON.parse(String(init?.body));
+    if (url.endsWith("/apply")) return json({ operation_id: body.operation_id, kind: "inbox_dismiss", summary: "", applied_at: "", undoable: false, replayed: false, focus: one });
+    asked.push(body);
+    return json(answers[asked.length - 1]);
+  });
+  const user = userEvent.setup();
+  render(<Assistant visible projectId={null} trackingTaskId="t1" />);
+  await screen.findByRole("option", { name: "qwen3:4b" });
+  const say = async (text: string) => { await user.type(screen.getByRole("textbox", { name: "Question" }), `${text}{Enter}`); };
+  await say("what's in my inbox");
+  await screen.findByText("Your Inbox has 2 items.");
+  await say("dismiss 1");
+  expect(await screen.findByText(/There is no Undo here; change it in Inbox afterward/)).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Dismiss" }));
+  expect(await screen.findByText("Dismissed. You can change this in Inbox.")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
+  await say("reopen it");
+  await screen.findByText("Fine.");
+  expect(asked[0]).toMatchObject({ tracking: "t1" });
+  expect(asked[0]).not.toHaveProperty("focus");
+  expect(asked[1]).toMatchObject({ focus });
+  expect(asked[2]).toMatchObject({ focus: one });
+});

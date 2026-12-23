@@ -39,7 +39,7 @@ function recoveredOperation(): Operation | null {
 }
 function forgetOperation() { try { sessionStorage.removeItem(RECOVERY_KEY); } catch { /* Rechecking an old receipt is safe. */ } }
 
-const RATINGS: { value: StudyRating; label: string; hint: string }[] = [
+export const RATINGS: { value: StudyRating; label: string; hint: string }[] = [
   { value: "again", label: "Again", hint: "I did not recall it" },
   { value: "hard", label: "Hard", hint: "I recalled it with difficulty" },
   { value: "good", label: "Good", hint: "I recalled it" },

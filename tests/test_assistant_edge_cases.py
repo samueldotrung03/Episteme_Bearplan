@@ -374,7 +374,7 @@ def test_short_messages_and_unsupported_changes_name_where_to_go(db, lab):
         reply = say(db, message)
         assert reply["kind"] == "answer" and words in reply["answer"] and reply["model_calls"] == 0
     for message, screen in (("delete lab report", "Projects"), ("take lab report off friday", "Plan"), ("fix my streak", "Stats"),
-                            ("create a new project called Art", "Projects"), ("put this in my inbox", "Inbox"),
+                            ("create a new project called Art", "Projects"), ("put this in my inbox", "What should I save?"), ("forward my inbox to Ana", "open Inbox"),
                             ("email my teacher", "Settings"), ("buy a tree", "help")):
         reply = say(db, message, {"intent": "unsupported"})
         assert reply["kind"] == "unsupported" and screen in reply["answer"] and len(reply["answer"]) < 160, message
@@ -389,7 +389,7 @@ def test_questions_receive_the_timer(db, timer, monkeypatch):
         seen.update(kwargs)
         return assistant.study_answer(db, include_plan=False, now=kwargs["now"])
     monkeypatch.setattr(assistant, "direct_answer", answer)
-    say(db, "what is running?", {"intent": "question"}, timer=timer)
+    say(db, "how much time is left?", {"intent": "question"}, timer=timer)
     assert seen["timer"] is timer
 
 

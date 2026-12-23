@@ -22,8 +22,23 @@ export function actionPresentation(proposal: AssistantProposal) {
     case "complete_task": return proposal.arguments.complete === true
       ? { confirm: "Mark complete", pending: "Saving…", saved: "Task completed. Any matching active countdown was closed and confirmed time saved.", detail: "Marks this task complete and closes its matching countdown. Undo reopens the task only; saved time stays saved." }
       : { confirm: "Reopen task", pending: "Saving…", saved: "Task reopened. Saved time is unchanged.", detail: "Reopens this task only. It does not restart a countdown or remove saved time." };
+    case "inbox_save": return { confirm: "Save note", pending: "Saving…", saved: "Saved to your Inbox.", detail: "Adds this note to your Inbox. It does not make a task." };
+    case "inbox_task": return { confirm: "Make task", pending: "Saving…", saved: "Task added and linked to its Inbox item.", detail: "Adds one task and links the Inbox item to it." };
+    case "inbox_defer": return { confirm: "Bring back", pending: "Saving…", saved: "Set aside until that day.", detail: "Sets this item aside until that day." };
+    case "inbox_dismiss": return { confirm: "Dismiss", pending: "Saving…", saved: "Dismissed.", detail: "Sets this item aside without deleting it." };
+    case "inbox_park": return { confirm: "Park", pending: "Saving…", saved: "Parked.", detail: "Sets this item aside with no day." };
+    case "inbox_reopen": return { confirm: "Reopen", pending: "Saving…", saved: "Back in your open Inbox.", detail: "Returns this item to the open Inbox." };
+    case "study_create": return { confirm: "Create card", pending: "Saving…", saved: "Card created. It is ready to review.", detail: "Adds this card to Study, ready to review now." };
     default: return { confirm: "Apply", pending: "Applying…", saved: "Applied.", detail: "" };
   }
+}
+
+/** How to change an applied card that has no Undo here. */
+export function afterwards(kind: string): { before: string; after: string } {
+  if (kind === "inbox_task") return { before: "There is no Undo here; edit the task in Plan afterward.", after: "Edit the task in Plan if you need to." };
+  if (kind.startsWith("inbox_")) return { before: "There is no Undo here; change it in Inbox afterward.", after: "You can change this in Inbox." };
+  if (kind === "study_create") return { before: "There is no Undo here; edit or archive it in Study afterward.", after: "Edit or archive it in Study." };
+  return { before: "Timer changes cannot be undone here; use Track afterward.", after: "Use Track to change this countdown." };
 }
 
 /** Only the current countdown's start/completion can replace its motion receipt.

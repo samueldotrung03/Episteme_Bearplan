@@ -389,39 +389,57 @@ def decide_item(
     values = _clean_decision(action, fields)
     expected = _clean_revision(expected_revision, "expected_revision")
 
-    def change(conn: sqlite3.Connection) -> DecisionResult:
-        row = _require_item(conn, item_id, expected)
-        _require_available(row, action, today)
-        if action == "edit":
-            return DecisionResult(item=_update(conn, row, today, text=values["text"]))
-        if action == "split":
-            _require_unchanged_source(conn, row)
-            now = utc_now()
-            parts = [_insert(conn, part, today, now=now, parent_id=item_id) for part in values["parts"]]
-            return DecisionResult(item=_update(conn, row, today, status="split"), parts=parts)
-        if action in ("park", "dismiss"):
-            status = "parked" if action == "park" else "dismissed"
-            return DecisionResult(item=_update(conn, row, today, status=status))
-        if action == "defer":
-            if date.fromisoformat(values["until"]) <= today:
-                raise InvalidInput("until", "Choose a date after today.")
-            return DecisionResult(item=_update(conn, row, today, status="deferred", until_date=values["until"]))
-        if action == "refresh":
-            if row["evidence_id"] is None:
-                raise InvalidInput("action", "This item has no source to refresh.")
-            _require_evidence(conn, row["evidence_id"], values["evidence_revision"])
-            return DecisionResult(item=_update(conn, row, today, evidence_revision=values["evidence_revision"]))
-        if action in ("create", "link"):
-            return _attach_task(conn, row, action, values, today)
-        if action == "save":
-            profile = json.loads(row["profile"])
-            if profile["stage"] == "declined":
-                profile["stage"] = "saved"
-            return DecisionResult(item=_update(conn, row, today, profile=json.dumps(profile, ensure_ascii=False)))
-        return DecisionResult(item=_update(conn, row, today))  # reopen
-
     return _run(db, operation_id, f"decide:{action}", item_id, {**values, "expected_revision": expected},
-                DecisionResult, change)
+                DecisionResult, lambda conn: _decide(conn, item_id, expected, action, values, today))
+
+
+class _Preview(Exception):
+    def __init__(self, result: DecisionResult) -> None:
+        self.result = result
+
+
+def preview_decision(db: Database, item_id: str, expected_revision: int, action: str, *, today: date, **fields: Any) -> DecisionResult:
+    """Check a decision exactly as saving it would, then roll everything back."""
+    values = _clean_decision(action, fields)
+    try:
+        with db.write() as conn:
+            raise _Preview(_decide(conn, item_id, _clean_revision(expected_revision, "expected_revision"), action, values, today))
+    except _Preview as preview:
+        return preview.result
+
+
+def _decide(
+    conn: sqlite3.Connection, item_id: str, expected: int, action: str, values: dict[str, Any], today: date,
+) -> DecisionResult:
+    row = _require_item(conn, item_id, expected)
+    _require_available(row, action, today)
+    if action == "edit":
+        return DecisionResult(item=_update(conn, row, today, text=values["text"]))
+    if action == "split":
+        _require_unchanged_source(conn, row)
+        now = utc_now()
+        parts = [_insert(conn, part, today, now=now, parent_id=item_id) for part in values["parts"]]
+        return DecisionResult(item=_update(conn, row, today, status="split"), parts=parts)
+    if action in ("park", "dismiss"):
+        status = "parked" if action == "park" else "dismissed"
+        return DecisionResult(item=_update(conn, row, today, status=status))
+    if action == "defer":
+        if date.fromisoformat(values["until"]) <= today:
+            raise InvalidInput("until", "Choose a date after today.")
+        return DecisionResult(item=_update(conn, row, today, status="deferred", until_date=values["until"]))
+    if action == "refresh":
+        if row["evidence_id"] is None:
+            raise InvalidInput("action", "This item has no source to refresh.")
+        _require_evidence(conn, row["evidence_id"], values["evidence_revision"])
+        return DecisionResult(item=_update(conn, row, today, evidence_revision=values["evidence_revision"]))
+    if action in ("create", "link"):
+        return _attach_task(conn, row, action, values, today)
+    if action == "save":
+        profile = json.loads(row["profile"])
+        if profile["stage"] == "declined":
+            profile["stage"] = "saved"
+        return DecisionResult(item=_update(conn, row, today, profile=json.dumps(profile, ensure_ascii=False)))
+    return DecisionResult(item=_update(conn, row, today))  # reopen
 
 
 def _attach_task(

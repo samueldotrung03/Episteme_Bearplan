@@ -191,11 +191,13 @@ function isField(target: EventTarget | null): boolean {
 type TrackView = "no-task" | "ready" | "running" | "waiting" | "paused" | "recovery" | "failed" | "finished";
 
 
-export function TrackScreen({ timer, plan, projects, requestedTaskId, requestToken = 0, visible, planError, onRefreshTasks, onTaskChanged, onBackToToday }: {
+export function TrackScreen({ timer, plan, projects, requestedTaskId, requestToken = 0, visible, planError, onRefreshTasks, onTaskChanged, onPicked, onBackToToday }: {
   timer: Countdown; plan: Planning | null; projects: Project[]; requestedTaskId: string | null; requestToken?: number; visible: boolean;
   planError?: string | null; onRefreshTasks?: () => void;
   /** A task was completed or reopened here; Plan views should re-read. */
   onTaskChanged?: () => void;
+  /** The task picked for the next countdown, so the Assistant can name it. */
+  onPicked?: (taskId: string | null) => void;
   onBackToToday?: () => void;
 }) {
   const [taskId, setTaskId] = useState("");
@@ -254,6 +256,8 @@ export function TrackScreen({ timer, plan, projects, requestedTaskId, requestTok
     setRetrying(false);
   }, [plan]);
   const selectedTask = eligibleTasks.find((task) => task.id === taskId);
+  const pickedId = selectedTask?.id ?? null;
+  useEffect(() => { onPicked?.(pickedId); }, [pickedId]); // eslint-disable-line react-hooks/exhaustive-deps
   const validDuration = /^\d+$/.test(minutes) && Number(minutes) >= 1 && Number(minutes) <= 180;
   const active = timer.active;
   const finished = !active && lastSession && lastSession.id !== dismissedSessionId ? lastSession : null;

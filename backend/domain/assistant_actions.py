@@ -22,6 +22,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, ValidationError
 
+from backend.domain.assistant_pages import apply_page_action, is_page_proposal
 from backend.domain.errors import InvalidInput
 from backend.domain.planning import (
     PlacementConflict, WeekConflict, _create_placement_tx, _move_placement_tx, _remove_placement_tx, _require_placement, week_bounds,
@@ -496,6 +497,8 @@ def _receipt(conn: sqlite3.Connection, key: str, proposal: Proposal, args: dict[
 def apply_action(db: Database, timer: TimerService | None, proposal: object, operation_id: object) -> dict[str, Any]:
     """Apply a reviewed proposal once; a retried key returns the original result."""
     key = _key(operation_id)
+    if is_page_proposal(proposal):
+        return apply_page_action(db, proposal, key)  # The Inbox and Study keep their own receipts.
     try:
         parsed = Proposal.model_validate(proposal)
         json.dumps(parsed.model_dump(), ensure_ascii=False).encode()

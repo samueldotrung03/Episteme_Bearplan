@@ -29,6 +29,9 @@ class ChatRequest(BaseModel):
     choice: dict | None = None
     # IDs of the tasks the previous reply was about, which "it" may mean.
     recent: list[Annotated[str, Field(min_length=1, max_length=100)]] | None = Field(default=None, max_length=MAX_RECENT)
+    # The Inbox items the previous reply showed, and the task picked on Track. Both are looked up again.
+    focus: dict | None = None
+    tracking: str | None = Field(default=None, max_length=100)
 
 
 @router.get("/status")
@@ -41,7 +44,8 @@ async def chat(body: ChatRequest, request: Request) -> dict:
     if not body.prompt.strip() and body.choice is None:
         raise AssistantError("assistant_prompt", "Enter a question.", 422)
     work = asyncio.create_task(request.app.state.assistant.ask(
-        body.model, body.prompt.strip(), body.context.model_dump(), pending=body.pending, choice=body.choice, recent=body.recent))
+        body.model, body.prompt.strip(), body.context.model_dump(), pending=body.pending, choice=body.choice, recent=body.recent,
+        focus=body.focus, tracking=body.tracking))
     try:
         while not work.done():
             await asyncio.wait({work}, timeout=0.1)

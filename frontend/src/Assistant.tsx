@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent } from "react";
 import {
   ApiError, applyAssistantAction, askAssistant, getAssistantStatus, undoAssistantAction,
-  type AssistantActionResult, type AssistantProposal, type AssistantReply, type AssistantSource, type AssistantStatus,
+  type AssistantActionResult, type AssistantFocus, type AssistantProposal, type AssistantReply, type AssistantSource, type AssistantStatus,
 } from "./api";
-import { actionPresentation, type AppliedAssistantAction } from "./assistantActionPresentation";
+import { actionPresentation, afterwards, type AppliedAssistantAction } from "./assistantActionPresentation";
+import { AssistantQuiz } from "./AssistantQuiz";
 import { savedDuration } from "./savedTime";
 import "./atelier-ask-screen.css";
 import { GlassButton } from "@/components/liquid-glass";
@@ -14,7 +15,7 @@ import { GlassInput } from "@/components/liquid-glass/glass-input";
 const labels: Record<string, string> = {
   get_day_plan: "Day plan", get_week_plan: "Week plan", search_tasks: "Task search", list_tasks: "Task list",
   get_task: "Task details", get_time_summary: "Saved time and completion",
-  get_study_due_summary: "Study review queue",
+  get_study_due_summary: "Study review queue", get_timer: "Track", list_inbox: "Inbox", find_study_cards: "Study cards",
 };
 
 const SUGGESTIONS = [
@@ -24,7 +25,7 @@ const SUGGESTIONS = [
 ];
 
 /** The records a source lists; saved time and the Study queue are totals and list none. */
-const sourceRecords = ({ data }: AssistantSource) => (data.items ?? data.tasks ?? (data.task ? [data.task] : [])) as Record<string, unknown>[];
+const sourceRecords = ({ data }: AssistantSource) => (data.lines ?? data.items ?? data.tasks ?? (data.task ? [data.task] : [])) as Record<string, unknown>[];
 
 function sourcesLabel(sources: AssistantSource[]) {
   const used = new Set(sources.flatMap((source) => sourceRecords(source).map((item) => String(item.task_id ?? item.id)))).size;
@@ -43,6 +44,8 @@ function Source({ source }: { source: AssistantSource }) {
       <p><strong>{String(data.due_now)} due now · {String(data.due_later_today)} more due later today</strong></p>
       <p>{String(data.today)} · {String(data.timezone)}</p>
       {studyOffset ? <p>Next later review: {studyTime.slice(0, 5)} (UTC{studyOffset})</p> : null}
+    </> : Array.isArray(data.lines) ? <>
+      {items.length ? <ul>{items.map((item) => <li key={String(item.id)}><strong>{String(item.title)}</strong><p>{String(item.detail)}</p></li>)}</ul> : <p>{String(data.empty)}</p>}
     </> : typeof data.active_microseconds === "number" ? <>
       <p><strong>All-time saved active time: {savedDuration(data.active_microseconds)}</strong></p>
       <p>{String(data.session_count)} saved sessions · {String(data.timezone)}</p>
@@ -184,8 +187,8 @@ function Proposal({ proposal, state, update, onApplying, onChanged, onPendingCha
         <p className="ask-proposal-title">{proposal.summary}</p>
         {open ? <p className="ask-proposal-meta">{state.uncertain ? "Save result unverified. Retry this same action to check it. Cancel cannot undo a submitted request."
           : phase === "applying" ? `${presentation.pending} Waiting for BearPlans to confirm.`
-          : ["Not applied yet", presentation.detail].filter(Boolean).join(". ")}{proposal.undoable ? "" : `${!state.uncertain && phase === "ready" && !presentation.detail ? "." : ""} Timer changes cannot be undone here; use Track afterward.`}</p> : null}
-        {applied ? <p ref={outcome} tabIndex={-1} className="ask-proposal-meta" role="status">{state.undoUncertain ? "Undo result unverified. Retry Undo to check the saved state." : presentation.saved}{state.result?.undoable ? "" : " Use Track to change this countdown."}</p> : null}
+          : ["Not applied yet", presentation.detail].filter(Boolean).join(". ")}{proposal.undoable ? "" : `${!state.uncertain && phase === "ready" && !presentation.detail ? "." : ""} ${afterwards(proposal.kind).before}`}</p> : null}
+        {applied ? <p ref={outcome} tabIndex={-1} className="ask-proposal-meta" role="status">{state.undoUncertain ? "Undo result unverified. Retry Undo to check the saved state." : presentation.saved}{state.result?.undoable ? "" : ` ${afterwards(proposal.kind).after}`}</p> : null}
         {phase === "undone" ? <p ref={outcome} tabIndex={-1} className="ask-proposal-meta" role="status">Undone. The earlier saved state was restored.</p> : null}
         {phase === "dismissed" ? <p ref={outcome} tabIndex={-1} className="ask-proposal-meta" role="status">Cancelled. Nothing was changed.</p> : null}
       </div>
@@ -204,13 +207,13 @@ function Proposal({ proposal, state, update, onApplying, onChanged, onPendingCha
 
 /** One question and its reply. Chats live only in this page; nothing here is saved. */
 interface Turn { id: string; question: string; reply?: AssistantReply }
-interface Chat { id: string; created: number; turns: Turn[]; pending: Record<string, unknown> | null; recent: string[]; name?: string }
+interface Chat { id: string; created: number; turns: Turn[]; pending: Record<string, unknown> | null; recent: string[]; focus?: AssistantFocus | null; name?: string }
 interface Flight { chatId: string; turnId: string; newChat: boolean }
 const CHAT_NAME_MAX = 80;
 
 /** The one task an applied card changed. Week and countdown controls name none, so "it" keeps its meaning. */
 function appliedTask(proposal: AssistantProposal, result: AssistantActionResult): string | undefined {
-  if (proposal.kind === "create_task") return result.task?.id;
+  if (proposal.kind === "create_task" || proposal.kind === "inbox_task") return result.task?.id;
   return typeof proposal.arguments.task_id === "string" ? proposal.arguments.task_id : undefined;
 }
 
@@ -297,8 +300,8 @@ function splitAnswer(answer: string): [string | null, string | null] {
   return text.length <= 110 && !text.includes("\n") ? [text, null] : [null, text];
 }
 
-export function Assistant({ visible, projectId, date, onChanged, onPendingChanged, onOpenSettings }: {
-  visible: boolean; projectId: string | null; date?: string; projectName?: string | null; onChanged?: (action?: AppliedAssistantAction) => void; onPendingChanged?: (operationId: string, proposal: AssistantProposal | null) => void;
+export function Assistant({ visible, projectId, date, trackingTaskId, onChanged, onPendingChanged, onOpenSettings }: {
+  visible: boolean; projectId: string | null; date?: string; trackingTaskId?: string | null; projectName?: string | null; onChanged?: (action?: AppliedAssistantAction) => void; onPendingChanged?: (operationId: string, proposal: AssistantProposal | null) => void;
   onOpenSettings?: (event: MouseEvent<HTMLAnchorElement>) => void;
 }) {
   const [status, setStatus] = useState<AssistantStatus | null>(null);
@@ -411,16 +414,18 @@ export function Assistant({ visible, projectId, date, onChanged, onPendingChange
     request.current = controller;
     setBusy(true); setAskError(null); setQuery("");
     try {
-      const result = await askAssistant(model, text, { project_id: projectId, date: date ?? null }, controller.signal, { pending: carried, choice: options.choice, recent: sent });
+      const result = await askAssistant(model, text, { project_id: projectId, date: date ?? null }, controller.signal, { pending: carried, choice: options.choice, recent: sent, focus: active?.focus, tracking: trackingTaskId });
       if (!controller.signal.aborted) {
         flight.current = null;
         // The same tasks as were sent means the reply named none, so an Apply that finished meanwhile still counts.
         const about = result.recent ?? [];
         const named = about.length !== sent.length || about.some((id, index) => id !== sent[index]);
-        if (named) decideSubject(chatId);
+        // An Inbox reply decides what "it" means too, even when no task was remembered before it.
+        if (named || result.focus) decideSubject(chatId);
         // The service returns pending state only while a change still needs details.
         setChats((list) => list.map((chat) => chat.id !== chatId ? chat : {
-          ...chat, pending: result.clarification?.pending ?? null, recent: named ? about : chat.recent,
+          ...chat, pending: result.clarification?.pending ?? null, recent: named || result.focus ? about : chat.recent,
+          focus: result.focus ?? null,
           turns: chat.turns.map((item) => item.id === turn.id ? { ...item, reply: result } : item),
         }));
         if (options.fromComposer) setPrompt("");
@@ -451,7 +456,7 @@ export function Assistant({ visible, projectId, date, onChanged, onPendingChange
 
   function startOver() {
     if (activeId) decideSubject(activeId);
-    setChats((list) => list.map((chat) => chat.id === activeId ? { ...chat, pending: null, recent: [] } : chat));
+    setChats((list) => list.map((chat) => chat.id === activeId ? { ...chat, pending: null, recent: [], focus: null } : chat));
     setAskError(null);
   }
 
@@ -510,9 +515,9 @@ export function Assistant({ visible, projectId, date, onChanged, onPendingChange
     const started = ++moment.current;
     return (result) => {
       const taskId = appliedTask(proposal, result);
-      if (!taskId || (decided.current[chatId] ?? 0) > started) return;
+      if ((!taskId && !result.focus) || (decided.current[chatId] ?? 0) > started) return;
       decided.current[chatId] = started;
-      setChats((list) => list.map((chat) => chat.id === chatId ? { ...chat, recent: [taskId] } : chat));
+      setChats((list) => list.map((chat) => chat.id === chatId ? { ...chat, recent: taskId ? [taskId] : [], focus: taskId ? null : result.focus } : chat));
     };
   };
 
@@ -597,7 +602,7 @@ export function Assistant({ visible, projectId, date, onChanged, onPendingChange
               const last = index === active.turns.length - 1;
               return <div key={turn.id} className="ask-turn" ref={last ? lastTurn : undefined}>
                 <p className="ask-question">{turn.question}</p>
-                {turn.reply ? <Reply reply={turn.reply} turnId={turn.id} open={last && Boolean(active.pending)} busy={busy} cards={cards} updateCard={updateCard}
+                {turn.reply ? <Reply reply={turn.reply} turnId={turn.id} last={last} open={last && Boolean(active.pending)} busy={busy} cards={cards} updateCard={updateCard}
                   onApplying={rememberApplied(active.id)} onChanged={onChanged} onPendingChanged={onPendingChanged} onChoice={(slot, value, label) => void send("", { choice: { slot, value }, label })} />
                   : <p className="ask-thinking" role="status">Reading saved records… You can still use Plan, Track and Stats.</p>}
               </div>;
@@ -638,14 +643,14 @@ export function Assistant({ visible, projectId, date, onChanged, onPendingChange
   </section>;
 }
 
-function Reply({ reply, turnId, open, busy, cards, updateCard, onApplying, onChanged, onPendingChanged, onChoice }: {
-  reply: AssistantReply; turnId: string; open: boolean; busy: boolean; cards: Record<string, CardState>;
+function Reply({ reply, turnId, last, open, busy, cards, updateCard, onApplying, onChanged, onPendingChanged, onChoice }: {
+  reply: AssistantReply; turnId: string; last: boolean; open: boolean; busy: boolean; cards: Record<string, CardState>;
   updateCard: (key: string) => (next: (current: CardState) => CardState) => void; onApplying: ApplyStarted; onChanged?: (action?: AppliedAssistantAction) => void; onPendingChanged?: (operationId: string, proposal: AssistantProposal | null) => void;
   onChoice: (slot: string, value: string, label: string) => void;
 }) {
   // The validated action card owns the instruction and live outcome. Do not keep
   // a frozen model/pipeline instruction saying "Apply / nothing changed" above it.
-  const typedAction = reply.proposals?.some((p) => ["start_timer", "pause_timer", "resume_timer", "finish_timer", "complete_task"].includes(p.kind));
+  const typedAction = reply.proposals?.some((p) => ["start_timer", "pause_timer", "resume_timer", "finish_timer", "complete_task", "study_create"].includes(p.kind) || p.kind.startsWith("inbox_"));
   const [lead, body] = reply.kind !== "clarify" && !typedAction ? splitAnswer(reply.answer) : [null, null];
   const questions = reply.clarification?.questions ?? [];
   const isAnswer = !reply.kind || reply.kind === "answer";
@@ -666,6 +671,7 @@ function Reply({ reply, turnId, open, busy, cards, updateCard, onApplying, onCha
       const key = `${turnId}:${index}`;
       return <Proposal key={key} proposal={proposal} state={cards[key] ?? READY} update={updateCard(key)} onApplying={onApplying} onChanged={onChanged} onPendingChanged={onPendingChanged} />;
     })}
+    {reply.quiz ? last ? <AssistantQuiz /> : <p className="ask-meta">This quiz has ended. Say “quiz me” to start again.</p> : null}
     {isAnswer ? reply.sources.length ? <details className="ask-sources">
       <summary><span className="icon icon-chevron" aria-hidden="true" />{sourcesLabel(reply.sources)}</summary>
       <p className="ask-sources-note">These values come directly from BearPlans. Check them when a model's wording is unclear.</p>

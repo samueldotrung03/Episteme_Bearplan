@@ -37,7 +37,11 @@ from backend.domain.action_library import (
 )
 from backend.domain.assistant_memory import MAX_RECENT, about, acts_on_it, answers_task_question, bounded, refer, remembered, subject
 from backend.domain.assistant_answers import Direct, answer as direct_answer, correct_topic, study_answer, study_request
+from backend.domain.assistant_inbox import inbox_reply
+from backend.domain.assistant_pages import Focus, Found
 from backend.domain.assistant_tools import TOOL_MODELS, read_tool, tool_schemas
+from backend.domain.assistant_study import study_reply
+from backend.domain.assistant_track import track_answer
 from backend.domain.calendar import application_today
 from backend.domain.errors import InvalidInput
 from backend.domain.projects import list_projects
@@ -117,7 +121,9 @@ HELP = """Here is what I can do. Every change waits for you to choose Apply.
 • Tasks: “Add TASK due Friday in PROJECT”, “Rename TASK to NEW TITLE”, “Mark TASK complete”
 • Plan: “Plan TASK on Tuesday”, “Move TASK to Friday”, “Carry over last week's unfinished work”
 • Timer: “Start TASK for 45 minutes”, “Pause”, “Resume”, “Finish the countdown”
-• Questions: “What is planned today?”, “What is due next week?”, “How much time have I saved in total?”
+• Inbox: “What's in my inbox?”, “Save NOTE to my inbox”, “Make 1 a task due Friday”, “Bring 1 back Monday”, “Dismiss 1”
+• Study: “Make a card: QUESTION / ANSWER”, “Find my cards about TOPIC”, “Quiz me”
+• Questions: “What am I tracking?”, “What is planned today?”, “What is due next week?”, “How much time have I saved in total?”
 I handle one change per message."""
 # Whole messages answered without a model.
 _UNDO = re.compile(r"(?:please )?(?:undo|revert)(?: (?:that|it|this|(?:the |my )?last (?:one|change|action|thing)|the change))?(?: please)?")
@@ -129,7 +135,7 @@ ELSEWHERE = (
     (re.compile(r"\b(?:new|(?:create|add|make|start|rename)(?: (?:a|an|the|my|another|\w+)){0,2}) project\b"), CANNOT["new_project"]),
     (re.compile(r"\b(?:move|transfer|put|change)\b.*\b(?:project|to|into)\b"), CANNOT["move_project"]),
     (re.compile(r"\b(?:delete|remove|erase|trash|get rid of)\b"), CANNOT["delete"]),
-    (re.compile(r"\binbox\b"), "I can't change the Inbox from chat. Open Inbox to review it."),
+    (re.compile(r"\binbox\b"), "I can't make that Inbox change from chat. Say “what's in my inbox?” to see its items, or open Inbox."),
     (re.compile(r"\bstreaks?\b"), "I can't change streaks from chat. See Stats."),
     (re.compile(r"\b(?:calendar|e-?mails?|gmail|google|bcourses|canvas)\b"), "I can't use your calendar, email or other accounts from chat. Connections are in Settings."),
     (re.compile(r"\b(?:timer|countdown|session|tracked|saved time)\b"), "I can't make that timer change from chat. Use Track."),
@@ -215,25 +221,27 @@ class AssistantService:
                 "agents": ["router", "reader", "action_library", "apply"], "prompt_version": PROMPT_VERSION}
 
     async def ask(self, model: str, prompt: str, context: dict | None = None, *,
-                  pending: dict | None = None, choice: dict | None = None, recent: list[str] | None = None) -> dict:
+                  pending: dict | None = None, choice: dict | None = None, recent: list[str] | None = None,
+                  focus: dict | None = None, tracking: str | None = None) -> dict:
         # All entry points are async on the service loop; assignment precedes await.
         if self._busy:
             raise AssistantError("assistant_busy", "Another assistant request is running. Cancel it or try again shortly.", 409)
         self._busy = True
         try:
             async with asyncio.timeout(REQUEST_SECONDS):
-                return await self._pipeline(model, prompt, context or {}, pending, choice, recent)
+                return await self._pipeline(model, prompt, context or {}, pending, choice, recent, focus, tracking)
         except TimeoutError:
             raise AssistantError("assistant_timeout", "The assistant took too long. Try a shorter question or another local model. Your records were unchanged.", 504) from None
         finally:
             self._busy = False
 
     async def _pipeline(self, model: str, prompt: str, context: dict, pending_raw: dict | None, choice_raw: dict | None,
-                        recent_raw: list[str] | None = None) -> dict:
+                        recent_raw: list[str] | None = None, focus_raw: dict | None = None, tracking: str | None = None) -> dict:
         started = time.monotonic()
         try:
             pending = Pending.model_validate(pending_raw) if pending_raw is not None else None
             choice = Choice.model_validate(choice_raw) if choice_raw is not None else None
+            focus = Focus.model_validate(focus_raw) if focus_raw is not None else None
         except ValidationError:
             raise AssistantError("assistant_pending", "That earlier request can no longer be continued. Start over with the full request.", 422) from None
 
@@ -250,7 +258,7 @@ class AssistantService:
         def reply(answer: str, kind: str, agents: list[str], intent: str | None = None, **extra) -> dict:
             return {"answer": answer, "kind": kind, "sources": [], "proposals": [], "clarification": None,
                     "model": model, "elapsed_seconds": round(time.monotonic() - started, 3), "read_only": True,
-                    "rounds": 0, "recent": now_about, **extra, "route": {"intent": intent or kind, "agents": agents}}
+                    "rounds": 0, "recent": now_about, "focus": None, **extra, "route": {"intent": intent or kind, "agents": agents}}
 
         if choice is not None:
             # A selected choice is the user's own answer; no model is needed.
@@ -263,15 +271,25 @@ class AssistantService:
 
         early = await self._without_model(prompt, pending, recent, reply)
         if early is not None:
-            return early
-        await self.provider.check_model(model)
+            # "Thanks" and "help" do not change what "it" or a number means.
+            return early if early["proposals"] or focus is None else {**early, "focus": focus.model_dump()}
         keep = {"clarification": {"questions": [], "choices": None, "pending": pending.model_dump()}} if pending else {}
+        tracked = await asyncio.to_thread(track_answer, self.db, self.timer, prompt, tracking)
+        if tracked is not None:
+            return _answered(tracked, reply, ["track"], keep)
+        page = await asyncio.to_thread(inbox_reply, self.db, prompt, focus, known, _today())
+        if page is not None:
+            return _paged(page, reply, ["inbox"], keep)
+        page = await asyncio.to_thread(study_reply, self.db, prompt, known)
+        if page is not None:
+            return _paged(page, reply, ["study"], keep)
+        await self.provider.check_model(model)
         study = study_request(prompt)
         if study == "unsupported" and named_task(prompt, known, exact=True):
             study = None  # "mark flashcards done" for a task called Flashcards.
         if study == "unsupported":
-            return reply("I can show how many Study cards are due now or later today, alongside today's plan. "
-                         "Ask about that on its own. Open Study for card text or to review or change cards.",
+            return reply("I can make a card, find cards, quiz you, or say how many are due now or later today. "
+                         "Ask for one of those on its own. Open Study to edit, schedule or archive cards.",
                          "unsupported", ["study_direct"], **keep)
         if study is not None:
             direct = await asyncio.to_thread(study_answer, self.db, include_plan=study == "plan", now=datetime.now(UTC))
@@ -518,6 +536,17 @@ class AssistantService:
 def _answered(direct: Direct, reply, agents: list[str], keep: dict) -> dict:
     named = {} if direct.about is None else {"recent": bounded(direct.about)}
     return {**reply(direct.answer, "answer", agents, intent="question", **named, **keep), "sources": direct.sources}
+
+
+def _paged(found: Found, reply, agents: list[str], keep: dict) -> dict:
+    """A reply about the Inbox or Study. It names no task, so "it" no longer means the last one."""
+    extra = {**keep, "recent": [], "sources": found.sources, "focus": found.focus.model_dump() if found.focus else None}
+    if found.proposal is not None:
+        extra |= {"proposals": [found.proposal], "clarification": None}  # One change at a time: the card replaces the open question.
+    if found.quiz:
+        extra["quiz"] = True
+    intent = found.proposal["kind"] if found.proposal else "question" if found.kind == "answer" else found.kind
+    return reply(found.answer, found.kind, agents, intent=intent, **extra)
 
 
 def _with_recent(reply, gate: Gate):

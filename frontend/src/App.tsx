@@ -89,6 +89,7 @@ export default function App() {
   const planning = usePlanning();
   const timer = useCountdown();
   const [assistantAction, setAssistantAction] = useState<AppliedAssistantAction | null>(null);
+  const [pickedTask, setPickedTask] = useState<string | null>(null);
   const [pendingActions, setPendingActions] = useState<PendingAssistantAction[]>([]);
   const [screen, setScreen] = useState(readScreen);
   const navCurrent = NAV_DESTINATIONS.some((item) => item.id === screen) ? screen : MORE_SCREENS.includes(screen) ? "more" : null;
@@ -541,13 +542,13 @@ export default function App() {
       <Inbox visible={screen === "inbox"} projects={projects ?? []} selectedProjectId={selectedId} today={planning.plan?.today ?? null}
         tasks={Object.values(tasksByProject).flatMap((project) => project.tasks)} onOpenToday={openTodayFromInbox} onCheckDay={checkDay}
         onChanged={() => { if (selectedId) void refreshTasks(selectedId); void refreshAllTasks(selectedId); void planning.refresh(); }} />
-      <TrackScreen timer={timer} plan={planning.plan} projects={projects ?? []} requestedTaskId={trackingTaskId} requestToken={trackingRequest} visible={screen === "track"} planError={planning.error} onRefreshTasks={() => void planning.refresh()}
+      <TrackScreen onPicked={setPickedTask} timer={timer} plan={planning.plan} projects={projects ?? []} requestedTaskId={trackingTaskId} requestToken={trackingRequest} visible={screen === "track"} planError={planning.error} onRefreshTasks={() => void planning.refresh()}
         onTaskChanged={() => { void planning.refresh(); if (selectedId) void refreshTasks(selectedId); void refreshAllTasks(selectedId); }}
         onBackToToday={() => { if (window.location.hash !== "#plan") window.location.hash = "plan"; setScreen("plan"); showBoard("today"); }} />
       <More visible={screen === "more"} onNavigate={(event, hash) => hash === "#settings" ? openSettings(event) : followNav(event, hash)} />
       <Statistics visible={screen === "stats"} />
       <Study visible={screen === "study"} />
-      <Assistant visible={screen === "assistant"} projectId={selectedId} projectName={selected?.name ?? null} date={planning.plan?.week_start} onOpenSettings={openSettings}
+      <Assistant visible={screen === "assistant"} trackingTaskId={pickedTask} projectId={selectedId} projectName={selected?.name ?? null} date={planning.plan?.week_start} onOpenSettings={openSettings}
         onPendingChanged={(operationId, proposal) => setPendingActions((current) => [
           ...current.filter((item) => item.operationId !== operationId), ...(proposal ? [{ operationId, proposal }] : []),
         ])}
