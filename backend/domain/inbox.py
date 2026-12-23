@@ -12,6 +12,7 @@ import sqlite3
 from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from typing import Any, Literal, TypeVar, get_args
+from urllib.parse import quote
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel
@@ -72,6 +73,18 @@ class Opportunity(BaseModel):
     questions: list[str] = []
 
 
+class MailSource(BaseModel):
+    """The email a suggestion came from. `due` is the day its text gave, if any."""
+
+    mailbox: Literal["personal", "berkeley"]
+    subject: str
+    sender: str
+    received: date
+    quote: str
+    due: date | None
+    link: str | None
+
+
 class InboxItem(BaseModel):
     id: str
     parent_id: str | None
@@ -89,6 +102,7 @@ class InboxItem(BaseModel):
     revision: int
     created_at: datetime
     updated_at: datetime
+    mail: MailSource | None = None  # Never part of a saved receipt.
 
 
 class InboxList(BaseModel):
@@ -303,12 +317,27 @@ def _item(conn: sqlite3.Connection, row: sqlite3.Row, today: date) -> InboxItem:
     )
 
 
+def _mail_sources(conn: sqlite3.Connection, item_id: str | None = None) -> dict[str, MailSource]:
+    if not _has_table(conn, "mail_suggestions"):
+        return {}
+    rows = conn.execute(
+        "SELECT s.*, m.address FROM mail_suggestions s LEFT JOIN mail_mailboxes m ON m.mailbox = s.mailbox"
+        " WHERE ? IS NULL OR s.item_id = ?", (item_id, item_id))
+    return {row["item_id"]: MailSource(
+        mailbox=row["mailbox"], subject=row["subject"], sender=row["sender"], received=row["received_day"],
+        quote=row["quote"], due=row["due_date"],
+        # The address tells Gmail which signed-in account to open; it goes only to Google.
+        link=f"https://mail.google.com/mail/?authuser={quote(row['address'])}#all/{quote(row['message_id'])}" if row["address"] else None,
+    ) for row in rows}
+
+
 def list_items(db: Database, *, today: date) -> InboxList:
     """Every item, newest first, including archived decisions; split parts keep their order."""
     with db.read() as conn:
         conn.execute("BEGIN")
         rows = conn.execute("SELECT * FROM inbox_items ORDER BY created_at DESC, rowid").fetchall()
-        return InboxList(items=[_item(conn, row, today) for row in rows])
+        mail = _mail_sources(conn)
+        return InboxList(items=[_item(conn, row, today).model_copy(update={"mail": mail.get(row["id"])}) for row in rows])
 
 
 # --------------------------------------------------------------------------- writing
@@ -389,8 +418,11 @@ def decide_item(
     values = _clean_decision(action, fields)
     expected = _clean_revision(expected_revision, "expected_revision")
 
-    return _run(db, operation_id, f"decide:{action}", item_id, {**values, "expected_revision": expected},
-                DecisionResult, lambda conn: _decide(conn, item_id, expected, action, values, today))
+    result = _run(db, operation_id, f"decide:{action}", item_id, {**values, "expected_revision": expected},
+                  DecisionResult, lambda conn: _decide(conn, item_id, expected, action, values, today))
+    with db.read() as conn:
+        result.item.mail = _mail_sources(conn, item_id).get(item_id)
+    return result
 
 
 class _Preview(Exception):

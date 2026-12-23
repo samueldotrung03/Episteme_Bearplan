@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import {
   ApiError, ESTIMATE_MAX_MINUTES, ESTIMATE_MIN_MINUTES, INBOX_MAX_PARTS, INBOX_MIN_PARTS, INBOX_TEXT_MAX_LENGTH, TITLE_MAX_LENGTH,
-  listInboxItems, listTasks, type InboxAction, type InboxDecisionResult, type InboxItem, type Project, type Task,
+  listInboxItems, listTasks, type InboxAction, type InboxDecisionResult, type InboxItem, type InboxMail, type Project, type Task,
 } from "./api";
 import { GlassTabs } from "@/components/liquid-glass";
 import {
@@ -9,6 +9,7 @@ import {
 } from "@/components/liquid-glass/glass-dropdown-menu";
 import { GLASS_HIGHLIGHT } from "./glassTheme";
 import { GlassTextField } from "./GlassTextField";
+import { MailNote } from "./Mail";
 import { TintedButton } from "./TintedButton";
 import { addDays } from "./WeeklyPlanner";
 import {
@@ -273,6 +274,7 @@ export function Inbox({ visible, projects, selectedProjectId, today, tasks, onCh
 
   return <section ref={section} className="inbox-screen" aria-labelledby="inbox-heading" hidden={!visible}>
     <div className="screen-head"><h2 id="inbox-heading" className="inbox-title" ref={heading} tabIndex={-1}>Inbox</h2></div>
+    <MailNote visible={visible} onChecked={() => { if (!sending.current) void load(); }} />
     <form className="panel inbox-capture" aria-label="Add to Inbox" onSubmit={capture}>
       <label className="visually-hidden" htmlFor="inbox-new">New item</label>
       <textarea id="inbox-new" ref={box} rows={2} placeholder="What's on your mind?" maxLength={INBOX_TEXT_MAX_LENGTH} value={draft} readOnly={boxHeld}
@@ -352,6 +354,7 @@ function InboxRow({ item, parent, task, locked, openKind, onOpen, onDecide, chil
     <div className="row inbox-row">
       <div className="row-main">
         <div className="row-title inbox-text">{item.text}</div>
+        {item.mail ? <MailLines mail={item.mail} /> : null}
         {meta ? <div className="row-meta">{meta}</div> : null}
       </div>
       {item.status === "open" ? <div className="row-actions">
@@ -377,6 +380,17 @@ function InboxRow({ item, parent, task, locked, openKind, onOpen, onDecide, chil
     </div> : null}
     {children}
   </li>;
+}
+
+/** The email behind a suggestion. Its words stay plain text; the only link is BearPlans' own link to Gmail. */
+function MailLines({ mail }: { mail: InboxMail }) {
+  return <>
+    {mail.quote ? <div className="row-meta inbox-quote">“{mail.quote}”</div> : null}
+    <div className="row-meta inbox-text">
+      {[mail.due ? `Due ${dayLabel(mail.due)}` : "", mail.subject, mail.sender, dayLabel(mail.received, false)].filter(Boolean).join(" · ")}
+      {mail.link ? <> · <a className="text-link" href={mail.link} target="_blank" rel="noopener noreferrer">Open in Gmail</a></> : null}
+    </div>
+  </>;
 }
 
 function ItemForm({ item, kind, draft, locked, busy, error, projects, selectedProjectId, today, onDraft, onCancel, onSubmit }: {
@@ -414,6 +428,8 @@ function ItemForm({ item, kind, draft, locked, busy, error, projects, selectedPr
   const title = draft.title ?? suggested.title;
   const project = draft.project ?? selectedProjectId ?? projects[0]?.id ?? "";
   const day = draft.day ?? today ?? "";
+  // The day the email gave. One that has passed cannot be a new task's due date.
+  const due = draft.due ?? (item.mail?.due && (!today || item.mail.due >= today) ? item.mail.due : "");
   const parts = draft.parts ?? suggestParts(item.text);
   const filled = parts.map((part) => part.trim()).filter(Boolean);
   const partTooLong = filled.some((part) => [...part].length > INBOX_TEXT_MAX_LENGTH);
@@ -429,7 +445,7 @@ function ItemForm({ item, kind, draft, locked, busy, error, projects, selectedPr
       case "link": return chosen ? { action: "link", task_id: chosen.id, task_revision: chosen.revision } : null;
       case "create": return !title.trim() || titleTooLong ? null : {
         action: "create", title: title.trim(), ...(project ? { project_id: project } : {}), ...(day ? { planned_date: day } : {}),
-        ...(draft.due ? { deadline: draft.due } : {}), ...(draft.estimate ? { estimate_minutes: Number(draft.estimate) } : {}),
+        ...(due ? { deadline: due } : {}), ...(draft.estimate ? { estimate_minutes: Number(draft.estimate) } : {}),
       };
     }
   }
@@ -484,7 +500,7 @@ function ItemForm({ item, kind, draft, locked, busy, error, projects, selectedPr
         <div className="field"><label htmlFor={`${uid}-day`}>Day</label>
           <input id={`${uid}-day`} type="date" max={LAST_DAY} value={day} onChange={(event) => set({ day: event.target.value })} /></div>
         <div className="field"><label htmlFor={`${uid}-due`}>Due date (optional)</label>
-          <input id={`${uid}-due`} type="date" max={LAST_DAY} value={draft.due ?? ""} onChange={(event) => set({ due: event.target.value })} /></div>
+          <input id={`${uid}-due`} type="date" max={LAST_DAY} value={due} onChange={(event) => set({ due: event.target.value })} /></div>
         <div className="field"><label htmlFor={`${uid}-estimate`}>Estimate in minutes (optional)</label>
           <input id={`${uid}-estimate`} type="number" min={ESTIMATE_MIN_MINUTES} max={ESTIMATE_MAX_MINUTES} step={1} value={draft.estimate ?? ""} onChange={(event) => set({ estimate: event.target.value })} /></div>
       </div>

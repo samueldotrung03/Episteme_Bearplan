@@ -6,6 +6,8 @@
 .inbox-title { margin: 2px 0 0; font-size: 2.5rem; font-weight: 600; line-height: 1.1; letter-spacing: -0.025em; }
 .inbox-title:focus, .inbox-panel h3:focus { outline: none; }
 .inbox-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.inbox-quote { max-width: 60ch; color: var(--color-ink); overflow-wrap: anywhere; }
+.inbox-mail { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 8px 0 12px; padding: 0 4px; font-size: 0.875rem; }
 .inbox-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .inbox-screen .error { margin-top: 8px; font-size: 0.875rem; }
 

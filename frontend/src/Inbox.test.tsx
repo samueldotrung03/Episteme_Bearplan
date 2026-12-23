@@ -348,3 +348,19 @@ test("your own edit does not make another draft of that item look changed elsewh
   await userEvent.click(screen.getByRole("button", { name: "Add task" }));
   expect(vi.mocked(api.decideInboxItem).mock.calls[1][1]).toMatchObject({ action: "create", expected_revision: 2 });
 });
+
+test("an email suggestion shows its source as text and fills the due date", async () => {
+  const mail: api.InboxMail = { mailbox: "berkeley", subject: "<b>Lab 3</b>", sender: "berkeley.edu", received: "2026-12-20", quote: "Submit the lab report by Friday",
+    due: "2026-12-25", link: "https://mail.google.com/mail/?authuser=x#all/m1" };
+  server = [item("m", "Submit the lab report", { mail }), item("old", "Old one", { mail: { ...mail, due: "2026-12-18", link: null } })];
+  vi.mocked(api.decideInboxItem).mockResolvedValue(result(item("m", "Submit the lab report", { status: "linked", task_id: "t", mail })));
+  show();
+  expect(await screen.findByText(/Due Fri, Dec 25 · <b>Lab 3<\/b> · berkeley\.edu · Dec 20/)).toBeVisible();
+  expect(screen.getAllByRole("link", { name: "Open in Gmail" })).toHaveLength(1);
+  await userEvent.click(screen.getByRole("button", { name: "Make a task: Old one" }));
+  expect(screen.getByLabelText("Due date (optional)")).toHaveValue("");
+  await userEvent.click(screen.getByRole("button", { name: "Make a task: Submit the lab report" }));
+  expect(screen.getByLabelText("Due date (optional)")).toHaveValue("2026-12-25");
+  await userEvent.click(screen.getByRole("button", { name: "Add task" }));
+  expect(api.decideInboxItem).toHaveBeenCalledWith("m", expect.objectContaining({ action: "create", title: "Submit the lab report", deadline: "2026-12-25" }));
+});

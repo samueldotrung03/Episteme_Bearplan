@@ -25,6 +25,7 @@ no new build while more than three user-owned gates block the trial or the alpha
 
 | ID | What must be checked | Owner | What to do, roughly how long | Blocks | Evidence | Opened |
 | --- | --- | --- | --- | --- | --- | --- |
+| G-21 | Accept morning email and its saved data | User | After the client secret is replaced: connect both mailboxes, label two course emails “BearPlans” and press Check now. Compare each suggestion with its email, open the Gmail link, add one as a task, then disconnect one mailbox. About 15 minutes | Daily use of morning email; it can be left disconnected | [Build record](reviews/2026-12-23-morning-email.md) | Dec 23 |
 
 ### Planned fixes from G-06 testing (Nov 11)
 
@@ -136,6 +137,7 @@ light and dark, wide (1440) and narrow (640).
 | Mac design: Stats | Dec 22 | Stats: change time and project beside the title, read the chart scale, press Correct on a session, open Forest and a tree; 5 minutes | [Plan](plans/2026-12-22-mac-design-into-app.md), [screenshots](reviews/evidence/2026-12-22-mac-design/) |
 | Mac design: Assistant | Dec 22 | Assistant: ask something with Ollama running, scroll a long chat, open the records used, apply and undo a change, rename a chat; 5 minutes | [Plan](plans/2026-12-22-mac-design-into-app.md), [screenshots](reviews/evidence/2026-12-22-mac-design/) |
 | Assistant: Track, Inbox and Study | Dec 22 | In the Assistant, start a countdown and ask “what am I tracking?”. Say “save call the library to my inbox”, Apply, then “what's in my inbox?”, “make 1 a task due Friday” and Apply. Say “make a card: 2+2 / 4”, Apply, then “quiz me”: reveal and rate it. Light and dark; 10 minutes. This does not close G-06 or G-20 | [Review](reviews/2026-12-22-chat-track-inbox-study.md) |
+| Morning email | Dec 23 | Settings › Connections › Morning email, and Inbox with an email suggestion: read, connect, disconnect; light and dark, wide and narrow, and in the Mac window; 5 minutes. This does not close G-21 | [Build record](reviews/2026-12-23-morning-email.md) |
 | Mac design: Mac window | Dec 22 | Mac window, on a Mac: rebuild the desktop app, then drag the bar (also after scrolling Projects and Feed), double-click it to zoom, enter and leave full screen, click every tab and the gear, open a dialog and use its top edge, narrow the window to 640 px, and turn on Reduce Transparency; 5 minutes | [Plan](plans/2026-12-22-mac-design-into-app.md), [screenshots](reviews/evidence/2026-12-22-mac-design/) |
 
 ## Found in the same lists but not gates

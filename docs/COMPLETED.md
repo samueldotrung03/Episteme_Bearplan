@@ -1,5 +1,13 @@
 # BearPlans — completed work log
 
+## 2026-12-23 — Morning email built, tested on made-up email only
+
+After 7 am BearPlans can check two mailboxes for email labelled “BearPlans”, read-only, and the local model puts what it finds in the Inbox with its source. Nothing becomes a task until the user adds it. New `backend/domain/mail.py`, `mail_tasks.py`, `backend/platform/gmail.py`, `backend/routes/mail.py`, `frontend/src/Mail.tsx`, migration 0033. Backend 3,414, frontend 616 and browser 127 passed; the local model read 21 of 22 made-up emails as expected. No real mailbox is connected, the app is not updated, and nothing is committed. Details and limits: [build record](reviews/2026-12-23-morning-email.md).
+
+## 2026-12-22 — Gmail sign-in test built and run on both accounts (Dec 23: both allow read-only access)
+
+`tools/gmail_spike.py` checks whether a mailbox allows read-only access, then counts one label. It saves nothing and cancels its access at the end. `tests/test_gmail_spike.py` covers it with a pretend Google. Steps and open questions: [record](reviews/2026-12-22-gmail-sign-in-test.md). No app change.
+
 ## 2026-12-22 — Installed app updated to `89d0308` with Track, Inbox and Study in chat
 
 At the user's request. Built in a new release folder. After the install every table matched the backup taken just before, and three read-only questions were answered by the new code. The previous app and backup are kept. The screens were not looked at in the Mac window.

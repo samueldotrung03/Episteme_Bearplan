@@ -89,13 +89,14 @@ class OllamaProvider:
             raise AssistantError("ollama_response", "Ollama returned an empty answer.")
         return content.strip()
 
-    async def classify(self, model: str, messages: list[dict], schema: dict) -> dict:
+    async def classify(self, model: str, messages: list[dict], schema: dict, *, context: int = 4096,
+                       max_tokens: int = 512, timeout: float = 60) -> dict:
         """Router call: JSON constrained to schema, no tools, no separated reasoning."""
         payload = {"model": model, "messages": messages, "format": schema, "stream": False, "keep_alive": KEEP_ALIVE,
-                   "options": {"temperature": 0, "num_ctx": 4096, "num_predict": 512}}
+                   "options": {"temperature": 0, "num_ctx": context, "num_predict": max_tokens}}
         if self._thinking.get(model):
             payload["think"] = False
-        result = await self._json("POST", "/api/chat", payload, timeout=60)
+        result = await self._json("POST", "/api/chat", payload, timeout=timeout)
         message = result.get("message")
         if result.get("done") is not True or result.get("done_reason") == "length" or not isinstance(message, dict):
             raise AssistantError("ollama_response", "Ollama returned an incomplete classification. Rephrase the request more briefly.")

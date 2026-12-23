@@ -7,7 +7,7 @@ import { GLASS_ACCENT, GLASS_ACCENT_PALE, GLASS_INK } from "./glassTheme";
    Accessory meaning stays fixed: chevron opens a pane, check toggles in place, a button
    runs an action now, nothing means a read-only fact. Danger rows sit alone in a group. */
 
-export type SettingsIcon = "calendar" | "book" | "sparkle" | "folder" | "link" | "appearance" | "profile" | "keyboard";
+export type SettingsIcon = "calendar" | "book" | "sparkle" | "folder" | "link" | "mail" | "appearance" | "profile" | "keyboard";
 
 export function Tile({ icon }: { icon: SettingsIcon }) {
   return <span className="settings-tile" aria-hidden="true"><span className={`icon settings-icon-${icon}`} /></span>;

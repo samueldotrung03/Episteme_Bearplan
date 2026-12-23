@@ -1,8 +1,17 @@
 # BearPlans — current progress
 
-Updated December 22, 2026. Read [AGENTS.md](../AGENTS.md) before resuming.
+Updated December 23, 2026. Read [AGENTS.md](../AGENTS.md) before resuming.
 Finished work and evidence are in [COMPLETED.md](COMPLETED.md); this file is the
 single current handoff.
+
+## December 23 · Morning email (Claude, built, not committed)
+
+**Gate override (Dec 23).** Told that seven of the user's acceptance checks are still waiting, the user answered “Yes, build it” for one build: morning email. It covers that build only. Connecting the real mailboxes and updating the installed app each need their own OK. Design and choices: [plan](plans/2026-12-23-morning-email.md). The build is finished and the override is used up: [build record](reviews/2026-12-23-morning-email.md).
+
+**Next, each with the user's OK:**
+1. Commit.
+2. Replace the exposed client secret in Google Cloud, before any real mailbox is connected.
+3. Update the installed app. The user labels a course email “BearPlans” in both mailboxes and connects them (G-21).
 
 ## December 22 · Track, Inbox and Study in chat (Claude, built and committed)
 
@@ -10,7 +19,7 @@ single current handoff.
 
 **Next:** the user tries it in the installed app (new G-12 row). It has not been independently reviewed.
 
-**Not approved:** reading new email every morning. It needs the user's OK and their answer on which mailbox holds course mail (personal Gmail or Berkeley). Suggested: read-only access to one Gmail label, read by the local model, arriving as Inbox suggestions. AGENTS.md rules out cloud models such as Gemini.
+**Morning email: sign-in test only.** Course mail arrives in both mailboxes, personal Gmail and Berkeley. With seven acceptance checks still waiting, the user answered “Build the test” (Dec 22). That override covers `tools/gmail_spike.py` only, which is built and was run on both real accounts on Dec 23. It asks for read-only access, shows label names and counts, and saves nothing. The user follows the [setup steps](reviews/2026-12-22-gmail-sign-in-test.md) and reports both results. Dec 23: Google refused to create a project in the Berkeley account (no Project Creator permission), so setup there is blocked; with the user's OK, a Testing mode project in the personal account now has both addresses as testers; Berkeley allowed the sign-in and reading, and the personal account works too. Open: the BearPlans label did not save in either mailbox, and the client secret must be replaced before lasting use. The rest was approved and built on Dec 23, see above. AGENTS.md rules out cloud models such as Gemini.
 
 ## December 22 · Assistant everyday requests (Claude)
 

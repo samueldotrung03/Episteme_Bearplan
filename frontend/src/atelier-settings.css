@@ -379,6 +379,7 @@ section.bcourses:not([hidden]) { max-width: none; }
 .settings-icon-book { --icon: url("./assets/atelier/book.svg"); }
 .settings-icon-sparkle { --icon: url("./assets/atelier/sparkle-assistant.svg"); }
 .settings-icon-folder { --icon: url("./assets/atelier/folder.svg"); }
+.settings-icon-mail { --icon: url("./assets/atelier/inbox.svg"); }
 .settings-icon-link { --icon: url("./assets/atelier/link-md.svg"); }
 .settings-icon-appearance { --icon: url("./assets/atelier/settings.svg"); }
 .settings-icon-check { --icon: url("./assets/atelier/check-assistant.svg"); }
@@ -824,3 +825,7 @@ section.bcourses:not([hidden]) { max-width: none; }
     width: 100%;
   }
 }
+
+/* Morning email: the optional delete in the Disconnect dialog. */
+.mail-remove { display: flex; align-items: flex-start; gap: 12px; margin: 12px 0; font-size: 0.9375rem; cursor: pointer; }
+.mail-remove input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--color-accent); }

@@ -113,8 +113,8 @@ def _read_json(path: Path, *, strict_io: bool = False) -> dict[str, Any] | None:
     return data if isinstance(data, dict) else None
 
 
-def _oauth_client(*, strict_io: bool = False) -> dict[str, Any] | None:
-    data = _read_json(client_file(), strict_io=strict_io)
+def _oauth_client(path: Path | None = None, *, strict_io: bool = False) -> dict[str, Any] | None:
+    data = _read_json(path or client_file(), strict_io=strict_io)
     if data is None:
         return None
     try:
@@ -124,8 +124,8 @@ def _oauth_client(*, strict_io: bool = False) -> dict[str, Any] | None:
     return {**info, "authorization_key": data.get("authorization_key")}
 
 
-def _sign_in(info: dict[str, Any] | None) -> dict[str, Any] | None:
-    data = _read_json(token_file())
+def _sign_in(info: dict[str, Any] | None, path: Path | None = None) -> dict[str, Any] | None:
+    data = _read_json(path or token_file())
     if info and data and data.get("authorization_key") == info["authorization_key"]:
         return data if isinstance(data.get("refresh_token"), str) else None
     return None
@@ -217,7 +217,32 @@ def revoke_token(token: str) -> bool:
 
 
 class GoogleAuth:
-    """Holds the refresh token on disk and a short-lived access token in memory."""
+    """Holds the refresh token on disk and a short-lived access token in memory.
+
+    Calendar and Tasks use this class as it is. Mail has its own files, permission and
+    wording (`backend.platform.gmail.MailAuth`), so neither sign-in can reach the other.
+    """
+
+    scopes: tuple[str, ...] = SCOPES
+    prompt = "consent"
+    button = "Connect Google"
+    permission_names = "Calendar and Tasks permissions"
+
+    def client_path(self) -> Path:
+        return client_file()
+
+    def token_path(self) -> Path:
+        return token_file()
+
+    def verify(self, access: str) -> dict[str, Any]:
+        """Check a new sign-in before it is saved; returns details to keep with it."""
+        return {}
+
+    def _client(self, *, strict_io: bool = False) -> dict[str, Any] | None:
+        return _oauth_client(self.client_path(), strict_io=strict_io)
+
+    def _grant(self, info: dict[str, Any] | None) -> dict[str, Any] | None:
+        return _sign_in(info, self.token_path())
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
@@ -229,43 +254,43 @@ class GoogleAuth:
     # ---- status
 
     def configured(self) -> bool:
-        return _oauth_client() is not None
+        return self._client() is not None
 
     def connected(self) -> bool:
-        return _sign_in(_oauth_client()) is not None
+        return self._grant(self._client()) is not None
 
     def authorization_status(self) -> GoogleAuthorization:
         """Read setup, grant and browser attempt together, without contacting Google."""
         with self._lock:
             try:
-                info = _oauth_client(strict_io=True)
+                info = self._client(strict_io=True)
                 setup: GoogleSetup = "configured" if info else (
-                    "unusable" if client_file().exists() else "missing")
+                    "unusable" if self.client_path().exists() else "missing")
             except OSError:
                 info, setup = None, "unusable"
-            grant = _sign_in(info)
+            grant = self._grant(info)
             scopes = set(str(grant.get("scope", "")).split()) if grant else set()
             pending = self._pending_attempt_locked()
             return GoogleAuthorization(
                 setup, grant is not None, grant.get("verified_account_key") if grant else None,
-                [scope.rsplit("/", 1)[-1] for scope in SCOPES if grant and scope not in scopes],
+                [scope.rsplit("/", 1)[-1] for scope in self.scopes if grant and scope not in scopes],
                 pending.id if pending and info else None, self._sign_in_error,
             )
 
     def account_binding(self) -> tuple[bool, str | None]:
         with self._lock:
-            data = _sign_in(_oauth_client())
+            data = self._grant(self._client())
             return (True, data.get("verified_account_key")) if data else (False, None)
 
     def remember_account(self, key: str) -> None:
         """Persist offline cache ownership on the grant verified under the provider lock."""
         with self._lock:
-            data = _sign_in(_oauth_client())
+            data = self._grant(self._client())
             if data is None or data.get("verified_account_key") == key:
                 return
             try:
                 stored = {**data, "verified_account_key": key}
-                write_private_file(token_file(), json.dumps(stored).encode("utf-8"))
+                write_private_file(self.token_path(), json.dumps(stored).encode("utf-8"))
             except OSError:
                 raise GoogleUnavailable(
                     "google_account_save_failed", "BearPlans could not save the verified Google account. Check folder permissions and try again."
@@ -278,7 +303,7 @@ class GoogleAuth:
 
     def _end_sign_in_locked(self, error: str | None) -> None:
         self._pending = None
-        self._sign_in_error = error
+        self._sign_in_error = error.replace("Connect Google", self.button) if error else None
 
     def cancel_sign_in(self, attempt_id: str) -> bool:
         with self._lock:
@@ -295,7 +320,7 @@ class GoogleAuth:
             return self._start_sign_in_locked(publish_when_idle)
 
     def _start_sign_in_locked(self, publish_when_idle: Callable[[Callable[[], bool]], None]) -> tuple[str, str]:
-        info = _oauth_client()
+        info = self._client()
         if info is None:
             raise GoogleUnavailable(
                 "google_not_configured",
@@ -347,8 +372,8 @@ class GoogleAuth:
         redirect = f"http://127.0.0.1:{server.server_port}"
         url = info["auth_uri"] + "?" + urllib.parse.urlencode({
             "client_id": info["client_id"], "redirect_uri": redirect, "response_type": "code",
-            "scope": " ".join(SCOPES), "state": state, "code_challenge": challenge,
-            "code_challenge_method": "S256", "access_type": "offline", "prompt": "consent"})
+            "scope": " ".join(self.scopes), "state": state, "code_challenge": challenge,
+            "code_challenge_method": "S256", "access_type": "offline", "prompt": self.prompt})
 
         def wait() -> None:
             with server:
@@ -370,16 +395,17 @@ class GoogleAuth:
                     "client_secret": info["client_secret"], "redirect_uri": redirect,
                     "grant_type": "authorization_code", "code_verifier": verifier})
                 scope = tokens.get("scope") if isinstance(tokens, dict) else None
-                if not isinstance(scope, str) or not set(SCOPES).issubset(scope.split()):
+                if not isinstance(scope, str) or not set(self.scopes).issubset(scope.split()):
                     raise GoogleUnavailable(
                         "google_missing_permissions",
                         "Google did not grant all required permissions. Choose Connect Google and allow the "
-                        "requested Calendar and Tasks permissions to try again.",
+                        f"requested {self.permission_names} to try again.",
                     )
                 refresh, access = tokens.get("refresh_token"), tokens.get("access_token")
                 if not isinstance(refresh, str) or not refresh or not isinstance(access, str) or not access:
                     raise GoogleUnavailable("google_unexpected", "Google did not return a usable sign-in. Choose Connect Google to try again.")
                 expires = time.monotonic() + float(tokens.get("expires_in", 0)) - 60
+                verified = self.verify(access)
             except GoogleUnavailable as error:
                 self._finish_sign_in(attempt, error=error.message)
                 return
@@ -391,9 +417,9 @@ class GoogleAuth:
                 with self._lock:
                     if self._pending_attempt_locked() is not attempt:
                         return False
-                    stored = {"refresh_token": refresh, "scope": scope, "authorization_key": info["authorization_key"]}
+                    stored = {**verified, "refresh_token": refresh, "scope": scope, "authorization_key": info["authorization_key"]}
                     try:
-                        write_private_file(token_file(), json.dumps(stored).encode("utf-8"))
+                        write_private_file(self.token_path(), json.dumps(stored).encode("utf-8"))
                     except OSError:
                         self._end_sign_in_locked(_SIGN_IN_SAVE_ERROR)
                         return False
@@ -430,13 +456,13 @@ class GoogleAuth:
     def replace_client(self, stored: dict[str, Any]) -> str | None:
         """Publish setup and return an obsolete refresh token for best-effort revocation."""
         with self._lock:
-            previous = _oauth_client(strict_io=True)
-            data = _read_json(token_file(), strict_io=True)
+            previous = self._client(strict_io=True)
+            data = _read_json(self.token_path(), strict_io=True)
             changed = previous is None or previous["client_id"] != stored["installed"]["client_id"]
             # Legacy setups and tokens both have no key. A different setup gets
             # a fresh key, so even an interrupted cleanup cannot reuse its old sign-in.
             key = secrets.token_urlsafe(24) if changed else previous["authorization_key"]
-            write_private_file(client_file(), json.dumps({**stored, "authorization_key": key}, indent=2).encode("utf-8"))
+            write_private_file(self.client_path(), json.dumps({**stored, "authorization_key": key}, indent=2).encode("utf-8"))
             if changed:
                 self._access = None
                 self._expires = 0.0
@@ -444,7 +470,7 @@ class GoogleAuth:
             if not changed and (data is None or data.get("authorization_key") == key):
                 return None
             try:
-                remove_private_file(token_file())
+                remove_private_file(self.token_path())
             except OSError:
                 raise GoogleClientCleanupError() from None
             refresh = data.get("refresh_token") if data else None
@@ -453,8 +479,8 @@ class GoogleAuth:
     def disconnect_local(self) -> str | None:
         """Remove the local sign-in and return its token for best-effort revocation."""
         with self._lock:
-            data = _read_json(token_file(), strict_io=True)
-            remove_private_file(token_file())
+            data = _read_json(self.token_path(), strict_io=True)
+            remove_private_file(self.token_path())
             pending = self._pending_attempt_locked()
             self._end_sign_in_locked(_SIGN_IN_CANCELLED if pending else None)
             self._access = None
@@ -466,8 +492,8 @@ class GoogleAuth:
 
     def access_token(self) -> str:
         with self._lock:
-            info = _oauth_client()
-            data = _sign_in(info)
+            info = self._client()
+            data = self._grant(info)
             if info is None or data is None:
                 raise NOT_CONNECTED
             if self._access and time.monotonic() < self._expires:
@@ -480,8 +506,8 @@ class GoogleAuth:
         if not isinstance(access, str):
             raise GoogleUnavailable("google_unexpected", "Google sent an unexpected sign-in reply.")
         with self._lock:
-            current = _oauth_client()
-            if current != info or _sign_in(current) != data:
+            current = self._client()
+            if current != info or self._grant(current) != data:
                 raise NOT_CONNECTED
             self._access = access
             self._expires = time.monotonic() + float(tokens.get("expires_in", 0)) - 60

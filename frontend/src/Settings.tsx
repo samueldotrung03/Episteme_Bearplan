@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
-  ApiError, getAssistantStatus, getConnections, getGoogle, getGoogleCalendars,
-  type AssistantStatus, type BCoursesState, type ConnectionsState, type GoogleCalendar, type GoogleState,
+  ApiError, getAssistantStatus, getConnections, getGoogle, getGoogleCalendars, getMail,
+  type AssistantStatus, type BCoursesState, type ConnectionsState, type GoogleCalendar, type GoogleState, type MailState,
 } from "./api";
 import { BCourses } from "./BCourses";
 import { BCoursesConnection } from "./ConnectionPanels";
 import { ConnectionSetup, type SetupProvider } from "./ConnectionSetup";
 import { Google } from "./Google";
+import { Mail, mailStatusLine } from "./Mail";
 import { applyAppearance, readAppearance, resolvedAppearance, type Appearance } from "./appearance";
 import { GlassTabs } from "@/components/liquid-glass";
 import { GlassSelect } from "@/components/liquid-glass/glass-select";
@@ -26,12 +27,13 @@ import { SettingsButton } from "./SettingsRows";
    flexible pane. Pane changes replace the history entry, so Back to work
    and the browser Back button still return to the screen Settings was opened from. */
 
-export type SettingsPane = "connections" | "google" | "bcourses" | "profile" | "assistant" | "data" | "appearance" | "shortcuts";
+export type SettingsPane = "connections" | "google" | "bcourses" | "mail" | "profile" | "assistant" | "data" | "appearance" | "shortcuts";
 
 const PANE_HASH: Record<SettingsPane, string> = {
   connections: "#settings",
   google: "#google",
   bcourses: "#settings/bcourses",
+  mail: "#settings/mail",
   profile: "#settings/profile",
   assistant: "#settings/assistant",
   data: "#settings/data",
@@ -45,7 +47,7 @@ export function readSettingsPane(hash = window.location.hash): SettingsPane | nu
 }
 
 const PANE_LABEL: Record<SettingsPane, string> = {
-  connections: "Connections", google: "Google Calendar", bcourses: "bCourses", profile: "Profile",
+  connections: "Connections", google: "Google Calendar", bcourses: "bCourses", mail: "Morning email", profile: "Profile",
   assistant: "Assistant", data: "Data", appearance: "Appearance", shortcuts: "Shortcuts",
 };
 
@@ -85,8 +87,8 @@ export function bcoursesStatusLine(credentials: ConnectionsState | null, error: 
 
 const TAB_OPTIONS: { value: SettingsPane; label: string }[] = (["connections", "profile", "assistant", "appearance", "data", "shortcuts"] as const)
   .map((value) => ({ value, label: PANE_LABEL[value] }));
-/** Google Calendar and bCourses open from Connections, so that tab stays selected on their panes. */
-const tabOf = (pane: SettingsPane): SettingsPane => pane === "google" || pane === "bcourses" ? "connections" : pane;
+/** Google Calendar, bCourses and Morning email open from Connections, so that tab stays selected on their panes. */
+const tabOf = (pane: SettingsPane): SettingsPane => pane === "google" || pane === "bcourses" || pane === "mail" ? "connections" : pane;
 
 function PaneTitle({ children, headingRef }: { children: React.ReactNode; headingRef: React.Ref<HTMLHeadingElement> }) {
   return <h3 className="settings-pane-title" ref={headingRef} tabIndex={-1}>{children}</h3>;
@@ -258,6 +260,8 @@ export function SettingsScreen({ visible, reviewVisible, headingRef, onBack, onO
   const [googleError, setGoogleError] = useState("");
   const [calendars, setCalendars] = useState<GoogleCalendar[] | null>(null);
   const [bcourses, setBCourses] = useState<BCoursesState | null>(null);
+  const [mail, setMail] = useState<MailState | null>(null);
+  const [mailError, setMailError] = useState("");
   const googleRead = useRef<AbortController | null>(null);
 
   useLayoutEffect(() => {
@@ -348,6 +352,15 @@ export function SettingsScreen({ visible, reviewVisible, headingRef, onBack, onO
     };
   }, [visible, googleVisible, credentialVersion, retry]);
 
+  // The email pane keeps its own status; the list only needs it once per visit.
+  useEffect(() => {
+    if (!visible || pane !== "connections") return;
+    const controller = new AbortController();
+    void getMail(controller.signal).then((next) => { if (!controller.signal.aborted) { setMail(next); setMailError(""); } },
+      (error) => { if (!controller.signal.aborted) setMailError(errorText(error, "Could not read email status.")); });
+    return () => controller.abort();
+  }, [visible, pane]);
+
   // The saved calendar selection is a local cache read; it never contacts Google.
   const googleConnected = Boolean(google?.connected);
   useEffect(() => {
@@ -390,7 +403,8 @@ export function SettingsScreen({ visible, reviewVisible, headingRef, onBack, onO
             <PaneTitle headingRef={paneHeading}>Connections</PaneTitle>
             <SettingsGroup footer="BearPlans only talks to the services you connect here. Everything else stays on this laptop.">
               <ul className="settings-rows">
-                {([["google", "calendar", "Google Calendar", googleLine], ["bcourses", "book", "bCourses", bcoursesLine]] as const).map(([target, icon, label, line]) =>
+                {([["google", "calendar", "Google Calendar", googleLine], ["bcourses", "book", "bCourses", bcoursesLine],
+                  ["mail", "mail", "Morning email", mailStatusLine(mail, mailError)]] as const).map(([target, icon, label, line]) =>
                   <li key={target} className="settings-row-item">
                     <a className="settings-row settings-row-link" href={PANE_HASH[target]} onClick={(event) => selectPane(target, event, true)}>
                       <Tile icon={icon} />
@@ -423,6 +437,8 @@ export function SettingsScreen({ visible, reviewVisible, headingRef, onBack, onO
               coursePanelRef={setCoursePanel} />
           </div> : null}
 
+          {pane === "mail" ? <Mail visible={visible} headingRef={paneHeading} refreshKey={credentialVersion}
+            onSetup={() => { setSetupNotice(""); setSetup({ provider: "Mail" }); }} /> : null}
           {pane === "profile" ? <JobProfile visible={visible} headingRef={paneHeading} /> : null}
           {pane === "assistant" ? <AssistantPane visible={visible} headingRef={paneHeading} /> : null}
           {pane === "data" ? <DataPane credentials={credentials} credentialError={credentialError}
@@ -436,6 +452,7 @@ export function SettingsScreen({ visible, reviewVisible, headingRef, onBack, onO
         if (setup.provider === "bCourses") setBCoursesVersion((version) => version + 1);
         setSetupNotice(notice ?? (setup.provider === "bCourses"
           ? "bCourses accepted your token."
+          : setup.provider === "Mail" ? "Sign-in file saved."
           : "Google sign-in file saved. Choose Sign in with Google to connect."));
         setSetup((current) => current === setup ? null : current);
       }} /> : null}

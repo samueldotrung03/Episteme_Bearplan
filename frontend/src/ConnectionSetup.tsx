@@ -1,9 +1,9 @@
 import { useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { ApiError, saveBCoursesToken, saveGoogleClient } from "./api";
+import { ApiError, saveBCoursesToken, saveGoogleClient, saveMailClient } from "./api";
 import { SettingsButton as TintedButton } from "./SettingsRows";
 import { GlassInput } from "@/components/liquid-glass/glass-input";
 
-export type SetupProvider = "bCourses" | "Google";
+export type SetupProvider = "bCourses" | "Google" | "Mail";
 
 export function ConnectionDialog({ title, busy, onDismiss, children }: {
   title: string;
@@ -79,7 +79,7 @@ export function CredentialForm({ provider, inline = false, onCancel, onSaved, on
     setError("");
     try {
       if (token) await saveBCoursesToken(tokenText);
-      else if (file) await saveGoogleClient(await file.text());
+      else if (file) await (provider === "Mail" ? saveMailClient : saveGoogleClient)(await file.text());
       clearField(input);
       setSelected(false);
       onSaved();
@@ -138,9 +138,11 @@ export function ConnectionSetup({ provider, onDismiss, onSaved }: {
 }) {
   const token = provider === "bCourses";
   const [busy, setBusy] = useState(false);
-  return <ConnectionDialog title={token ? "Replace bCourses token" : "Set up Google sign-in file"} busy={busy} onDismiss={onDismiss}>
+  return <ConnectionDialog title={token ? "Replace bCourses token" : provider === "Mail" ? "Set up email sign-in file" : "Set up Google sign-in file"} busy={busy} onDismiss={onDismiss}>
     <p className="settings-dialog-lead">{token
       ? "In bCourses, open Account → Settings → New access token, then paste the new token here. The saved token stays until bCourses accepts the new one."
+      : provider === "Mail"
+      ? "Choose the JSON file you downloaded from Google Cloud for the mail project. A new file for the same app keeps both mailboxes signed in; a file for another app signs them out."
       : "Choose the OAuth JSON file you downloaded for a Desktop app. Saving a file for a different Desktop app signs you out here. Your local tasks and history stay. Sign in again after saving."}</p>
     <CredentialForm provider={provider} onCancel={onDismiss} onSaved={onSaved} onBusy={setBusy} />
   </ConnectionDialog>;

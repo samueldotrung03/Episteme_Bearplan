@@ -17,6 +17,8 @@ from backend import __version__
 from backend.domain.assistant import AssistantError, AssistantService, Provider
 from backend.domain.assistant_actions import ActionConflict
 from backend.platform.bcourses import BCoursesUnavailable
+from backend.platform import google as google_platform
+from backend.platform.gmail import GmailReader, MailAuth
 from backend.platform.google import GoogleAuth, GoogleCalendarClient, GoogleTasksClient, GoogleUnavailable
 from backend.domain.google_tasks import GoogleSyncService
 from backend.platform.ollama import OllamaProvider
@@ -28,18 +30,19 @@ from backend.domain.planning import PlacementConflict, PlacementOrderConflict, W
 from backend.domain.academic import academic_needs
 from backend.domain.dayplan import DayPlanService
 from backend.domain.intake import busy_windows
+from backend.domain.mail import MAILBOXES, MailService
 from backend.domain.rewards import RewardConfig, ShopConflict, ShopService
 from backend.domain.streaks import StreakDataError
 from backend.domain.study import StudyConflict, StudyNotFound, StudyService
 from backend.domain.timer import Clock, TimerConflict, TimerService
-from backend.routes import academic, assistant, bcourses, chain, connections, corrections, dayplan, extension, forest, google, inbox, intake, planning, profile, projects, shop, statistics, streaks, study, tasks, timer, weeks
+from backend.routes import academic, assistant, bcourses, chain, connections, corrections, dayplan, extension, forest, google, inbox, intake, mail, planning, profile, projects, shop, statistics, streaks, study, tasks, timer, weeks
 from backend.storage.db import Database, StorageError
 
 LOCAL_HOSTNAMES = frozenset({"127.0.0.1", "localhost", "[::1]"})
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 # A full page of 100 items is about 13 MB when every character is JSON-escaped.
 MAX_SOURCE_BYTES = 16 * 1024 * 1024
-PRIVATE_PATHS = {"/api/study/": "Study", "/api/inbox/": "Inbox", "/api/intake/": "Source", "/api/academic/": "Course", "/api/dayplan/": "Plan"}
+PRIVATE_PATHS = {"/api/study/": "Study", "/api/inbox/": "Inbox", "/api/intake/": "Source", "/api/academic/": "Course", "/api/dayplan/": "Plan", "/api/mail/": "Email"}
 
 NOT_BUILT_PAGE = """<!doctype html><title>BearPlans</title>
 <p>The BearPlans interface has not been built. Start the app with <code>python3 launch.py</code>,
@@ -184,13 +187,20 @@ def create_app(
         lambda: google_tasks_client is not None or auth.connected(),
         calendar_factory, auth.remember_account)
 
+    model_provider = assistant_provider or OllamaProvider()
+    morning_mail = MailService(
+        db, {name: MailAuth(name) for name in MAILBOXES}, GmailReader, model_provider, GoogleUnavailable,
+        lambda token: google_platform.revoke_token(token))
+
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         countdown.start_monitor()
         google_sync.start()
+        morning_mail.start()
         try:
             yield
         finally:
+            morning_mail.stop()
             google_sync.stop()
             countdown.stop_monitor()
 
@@ -206,11 +216,12 @@ def create_app(
     app.state.timer = countdown
     app.state.shop = ShopService(db, config)
     app.state.study = StudyService(db)
-    app.state.assistant = AssistantService(db, assistant_provider or OllamaProvider(), countdown)
+    app.state.assistant = AssistantService(db, model_provider, countdown)
     app.state.dayplan = DayPlanService(db, busy_windows, academic_needs)
     app.state.bcourses_client = bcourses_client  # None: the real client, token from the secrets file
     app.state.bcourses_token_checker = None  # None: check a pasted token with one read-only bCourses request
     app.state.google_auth = auth
+    app.state.mail = morning_mail
     app.state.google_sync = google_sync
     app.state.google_calendar_factory = calendar_factory
     app.add_middleware(LocalOnlyMiddleware)
@@ -222,7 +233,7 @@ def create_app(
         # It must not wake external sync before explicit Apply (or Undo).
         response = await call_next(request)
         path = request.url.path
-        if path.startswith(("/api/study/", "/api/intake/", "/api/academic/")):
+        if path.startswith(("/api/study/", "/api/intake/", "/api/academic/", "/api/mail/")):
             response.headers["Cache-Control"] = "no-store"
             return response
         if path.startswith("/api/inbox/"):
@@ -394,6 +405,7 @@ def create_app(
     app.include_router(chain.router)
     app.include_router(study.router)
     app.include_router(inbox.router)
+    app.include_router(mail.router)
     app.include_router(academic.router)
     app.include_router(dayplan.router)
     app.include_router(intake.router)

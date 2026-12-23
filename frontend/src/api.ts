@@ -706,6 +706,31 @@ export function saveGoogleClient(clientFile: string): Promise<ConnectionsState> 
   return request("/api/connections/google", json("PUT", { client_file: clientFile }));
 }
 
+export interface MailboxState {
+  mailbox: Mailbox; connected: boolean; address: string | null; needs_sign_in: boolean;
+  sign_in_attempt_id: string | null; sign_in_error: string | null; last_success_at: string | null; error: string | null;
+}
+export interface MailState { setup: "missing" | "unusable" | "configured"; checking: boolean; mailboxes: MailboxState[] }
+
+export function getMail(signal?: AbortSignal): Promise<MailState> {
+  return request("/api/mail/state", { signal, cache: "no-store" });
+}
+export function saveMailClient(clientFile: string): Promise<MailState> {
+  return request("/api/mail/client", json("PUT", { client_file: clientFile }));
+}
+export function checkMail(): Promise<MailState> {
+  return request("/api/mail/check", { method: "POST" });
+}
+export function connectMail(mailbox: Mailbox): Promise<{ url: string; attempt_id: string }> {
+  return request(`/api/mail/${mailbox}/connect`, { method: "POST" });
+}
+export function cancelMailSignIn(mailbox: Mailbox, attemptId: string): Promise<MailState> {
+  return request(`/api/mail/${mailbox}/cancel`, json("POST", { attempt_id: attemptId }));
+}
+export function disconnectMail(mailbox: Mailbox, deleteSuggestions: boolean): Promise<MailState & { revoked: boolean | null }> {
+  return request(`/api/mail/${mailbox}/disconnect`, json("POST", { delete_suggestions: deleteSuggestions }));
+}
+
 export interface BCoursesState {
   configured: boolean;
   sync: ProviderSyncEvidence;
@@ -1000,6 +1025,13 @@ export interface InboxItem {
   /** Read-only here: this screen does not create or edit opportunities. */
   opportunity: { name: string; stage: string } | null;
   next_action: string | null; revision: number; created_at: string; updated_at: string;
+  /** Set when morning email suggested this item. */
+  mail?: InboxMail | null;
+}
+export type Mailbox = "personal" | "berkeley";
+/** The email's own words are untrusted: show them as plain text only. */
+export interface InboxMail {
+  mailbox: Mailbox; subject: string; sender: string; received: string; quote: string; due: string | null; link: string | null;
 }
 export interface InboxItemDraft { operation_id: string; text: string }
 export type InboxAction =
