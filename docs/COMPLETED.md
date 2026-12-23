@@ -1,8 +1,12 @@
 # BearPlans — completed work log
 
+## 2026-12-23 — The bear in the top bar and browser tab
+
+The bear stands beside the name in the top bar, and beside the traffic lights in the Mac window, in light and dark. It hides from 641 to 820 px so the sections keep their room. The browser tab shows it on its own tile. Changed: `frontend/index.html`, `appearance.ts`, `atelier-frame.css`, `assets/logos/` and their tests. Frontend 616 passed, 1 skipped; backend 3,424 passed, 1 skipped; browser 127 passed; typecheck and build passed. Looked at in Chrome in both themes, not in the real Mac window. Not in the installed app yet. The top bar had not been showing the lotus before: it was hidden there.
+
 ## 2026-12-23 — New bear icon in the installed app
 
-The Mac app icon is now the bear writing in a notebook the user chose in Figma (light), with a bolder drawing at 16 and 32 px. Changed: `desktop/package.mjs`, `desktop/icon/`. Desktop window tests: 14 passed; every icon size in the built app was looked at. Backend, frontend and browser tests were not rerun, since only the icon build changed. Installed as `899d3f1` at the user's request: every table matched the backup taken just before, and both mailboxes stayed connected. The top bar and browser tab still use the lotus mark. Design record: [PROGRESS.md](PROGRESS.md).
+The Mac app icon is now the bear writing in a notebook the user chose in Figma (light), with a bolder drawing at 16 and 32 px. Changed: `desktop/package.mjs`, `desktop/icon/`. Desktop window tests: 14 passed; every icon size in the built app was looked at. Backend, frontend and browser tests were not rerun, since only the icon build changed. Installed as `899d3f1` at the user's request: every table matched the backup taken just before, and both mailboxes stayed connected. Design record: [PROGRESS.md](PROGRESS.md).
 
 ## 2026-12-23 — Morning email leaves out work that was already over
 

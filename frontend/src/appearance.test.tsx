@@ -8,7 +8,7 @@ import {
   syncFavicon,
   useResolvedAppearance,
 } from "./appearance";
-import { PRIMARY_BRAND_LOGOS } from "./assets/logos";
+import { PRIMARY_BRAND_LOGOS, TAB_ICONS } from "./assets/logos";
 
 type MediaMock = {
   matches: boolean;
@@ -47,12 +47,12 @@ function seedFavicons() {
   const light = document.createElement("link");
   light.rel = "icon";
   light.type = "image/svg+xml";
-  light.href = PRIMARY_BRAND_LOGOS.light;
+  light.href = TAB_ICONS.light;
   light.media = "(prefers-color-scheme: light)";
   const dark = document.createElement("link");
   dark.rel = "icon";
   dark.type = "image/svg+xml";
-  dark.href = PRIMARY_BRAND_LOGOS.dark;
+  dark.href = TAB_ICONS.dark;
   dark.media = "(prefers-color-scheme: dark)";
   document.head.append(light, dark);
 }
@@ -102,7 +102,7 @@ test("Dark on a light system sets the document theme, dark logo, and dark favico
   applyAppearance("dark");
   expect(document.documentElement).toHaveAttribute("data-theme", "dark");
   expect(brandLogoUrl()).toBe(PRIMARY_BRAND_LOGOS.dark);
-  expect(faviconHrefs()).toEqual([{ href: PRIMARY_BRAND_LOGOS.dark, media: null }]);
+  expect(faviconHrefs()).toEqual([{ href: TAB_ICONS.dark, media: null }]);
 });
 
 test("Light on a dark system sets the document theme, light logo, and light favicon", () => {
@@ -110,20 +110,20 @@ test("Light on a dark system sets the document theme, light logo, and light favi
   applyAppearance("light");
   expect(document.documentElement).toHaveAttribute("data-theme", "light");
   expect(brandLogoUrl()).toBe(PRIMARY_BRAND_LOGOS.light);
-  expect(faviconHrefs()).toEqual([{ href: PRIMARY_BRAND_LOGOS.light, media: null }]);
+  expect(faviconHrefs()).toEqual([{ href: TAB_ICONS.light, media: null }]);
 });
 
 test("System dark uses the dark mark and swaps live when the device theme changes", async () => {
   const media = mockPrefersColorScheme(true);
   applyAppearance("system");
   expect(document.documentElement).not.toHaveAttribute("data-theme");
-  expect(faviconHrefs()).toEqual([{ href: PRIMARY_BRAND_LOGOS.dark, media: null }]);
+  expect(faviconHrefs()).toEqual([{ href: TAB_ICONS.dark, media: null }]);
 
   render(<Probe />);
   expect(screen.getByAltText("brand")).toHaveAttribute("src", PRIMARY_BRAND_LOGOS.dark);
 
   media.setMatches(false);
-  expect(faviconHrefs()).toEqual([{ href: PRIMARY_BRAND_LOGOS.light, media: null }]);
+  expect(faviconHrefs()).toEqual([{ href: TAB_ICONS.light, media: null }]);
   await waitFor(() => expect(screen.getByAltText("brand")).toHaveAttribute("src", PRIMARY_BRAND_LOGOS.light));
 });
 
@@ -132,9 +132,9 @@ test("an explicit Dark choice stays dark when the system theme changes", () => {
   applyAppearance("dark");
   media.setMatches(true);
   expect(document.documentElement).toHaveAttribute("data-theme", "dark");
-  expect(faviconHrefs()).toEqual([{ href: PRIMARY_BRAND_LOGOS.dark, media: null }]);
+  expect(faviconHrefs()).toEqual([{ href: TAB_ICONS.dark, media: null }]);
   media.setMatches(false);
-  expect(faviconHrefs()).toEqual([{ href: PRIMARY_BRAND_LOGOS.dark, media: null }]);
+  expect(faviconHrefs()).toEqual([{ href: TAB_ICONS.dark, media: null }]);
 });
 
 test("the live logo follows Appearance without a reload", async () => {
@@ -153,7 +153,7 @@ test("installAppearance paints a stored Dark choice and the matching favicon", (
   localStorage.setItem("bearplans.appearance", "dark");
   installAppearance();
   expect(document.documentElement).toHaveAttribute("data-theme", "dark");
-  expect(faviconHrefs()).toEqual([{ href: PRIMARY_BRAND_LOGOS.dark, media: null }]);
+  expect(faviconHrefs()).toEqual([{ href: TAB_ICONS.dark, media: null }]);
 });
 
 test("syncFavicon creates a single icon link when the document has none", () => {
@@ -161,5 +161,5 @@ test("syncFavicon creates a single icon link when the document has none", () => 
   mockPrefersColorScheme(true);
   applyAppearance("system");
   syncFavicon();
-  expect(faviconHrefs()).toEqual([{ href: PRIMARY_BRAND_LOGOS.dark, media: null }]);
+  expect(faviconHrefs()).toEqual([{ href: TAB_ICONS.dark, media: null }]);
 });

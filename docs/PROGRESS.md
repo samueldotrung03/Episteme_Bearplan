@@ -35,8 +35,14 @@ built app was looked at on light and dark backgrounds as macOS draws it. Committ
 `899d3f1` and installed the same day. The user's Mac uses the Clear icon style, so macOS
 shows this and every other app icon in grey; the icon file itself is in colour.
 
-**Next:** the lotus mark is still used in the top bar and the browser tab. The user decides
-whether the bear replaces it there.
+**In the top bar and browser tab (Dec 23, built, not installed).** The user said “Yes, use the
+bear”. The lotus was only in the browser tab: the top bar had it hidden, showing the name alone
+(nothing in the Mac window). The bear's small drawing now stands beside the name, and beside the
+traffic lights in the Mac window; it hides from 641 to 820 px, where the sections need the room.
+The browser tab uses the bear on its own tile, because a tab bar does not follow the app's theme.
+The lotus files are kept as the backup marks.
+
+**Next:** with the user's OK, commit it and update the installed app. Pushing `main` waits for the user.
 
 ## December 23 · Morning email (Claude, built and installed)
 

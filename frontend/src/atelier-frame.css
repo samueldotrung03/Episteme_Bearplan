@@ -32,8 +32,6 @@
 }
 .page-head .app-brand { justify-self: start; }
 .page-head .app-brand h1 { font-size: 1.0625rem; font-weight: 600; line-height: 1.5; letter-spacing: -0.01em; }
-/* The prototype's brand is the word alone. */
-.page-head .app-brand-mark { display: none; }
 /* The nav landmark spans the middle and right columns on a subgrid: sections centred on the
    whole bar, the gear at the end. (display: contents would drop the landmark's role.) */
 .page-head .main-navigation { grid-column: 2 / 4; display: grid; grid-template-columns: subgrid; align-items: center; gap: 16px; min-width: 0; }
@@ -76,8 +74,9 @@
   -webkit-backdrop-filter: blur(20px) saturate(1.4);
   backdrop-filter: blur(20px) saturate(1.4);
 }
-/* The traffic lights stand where the brand was: 24 px of padding and this cell make 84 px. */
-:root[data-window="mac"] .page-head .app-brand { width: 60px; }
+/* The traffic lights stand at the left edge: 24 px of padding and this cell make 84 px, and the bear starts at 88 px. */
+:root[data-window="mac"] .page-head .app-brand { min-width: 60px; }
+:root[data-window="mac"] .page-head .app-brand-mark { margin-left: 64px; }
 :root[data-window="mac"] .page-head .app-brand h1 { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 :root[data-window="mac"] .live-wrap { top: 60px; }
 /* A drag region takes the click from anything drawn over it, whatever its layer. Only the bar's own controls
@@ -113,6 +112,10 @@
   /* Five tabs, each at least 44px tall: Stats and Assistant live under More. */
   .page-head .main-navigation-tab { height: 44px; min-height: 44px; padding: 0 12px; font-size: 0.875rem; }
   .page-head .main-navigation-tab.nav-wide-only { display: none; }
+}
+/* Between phones and 820 px the sections need the bear's room. */
+@media (min-width: 641px) and (max-width: 820px) {
+  .page-head .app-brand-mark { display: none; }
 }
 /* Wide screens list every section, so the phone bar's More tab is not shown. */
 @media (min-width: 641px) {

@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { PRIMARY_BRAND_LOGOS } from "./assets/logos";
+import { PRIMARY_BRAND_LOGOS, TAB_ICONS } from "./assets/logos";
 
 export const APPEARANCE_KEY = "bearplans.appearance";
 export const APPEARANCE_EVENT = "bearplans:appearance";
@@ -36,10 +36,10 @@ function faviconHref(link: HTMLLinkElement): string {
   return link.getAttribute("href") ?? "";
 }
 
-/** Keep one icon link pointed at the mark for the effective theme. */
+/** Keep one icon link pointed at the tab icon for the effective theme. */
 export function syncFavicon(theme: ResolvedAppearance = resolvedAppearance()): void {
   if (typeof document === "undefined") return;
-  const href = brandLogoUrl(theme);
+  const href = TAB_ICONS[theme];
   const links = [...document.querySelectorAll<HTMLLinkElement>('link[rel="icon"]')];
   const keep = links[0];
   if (!keep) {

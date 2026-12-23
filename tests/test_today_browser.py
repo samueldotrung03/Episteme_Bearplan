@@ -53,8 +53,8 @@ def test_today_completion_reopen_and_focus(browser, evidence, tmp_path, width, t
         settings_box = settings_icon.bounding_box()
         assert settings_box and round(settings_box["width"]) == 14 and round(settings_box["height"]) == 14
         mark = page.locator(".app-brand img.app-brand-mark")
-        # The prototype brand is the word alone: the themed mark stays in the page but is not shown.
-        expect(mark).to_be_hidden()
+        # The bear stands beside the name, in the drawing for the current theme.
+        expect(mark).to_be_visible()
         expect(page.locator(".app-brand h1")).to_be_visible()
         page.wait_for_function(
             """() => {
@@ -62,10 +62,9 @@ def test_today_completion_reopen_and_focus(browser, evidence, tmp_path, width, t
               return !!el && el.complete && el.naturalWidth > 0;
             }"""
         )
-        chosen = "lotus-16a-gilded-nocturne" if theme == "dark" else "lotus-16b-ivory-gilded"
-        marker = "bg-16a" if theme == "dark" else "bg-16b"
+        chosen = "bear-mark-dark" if theme == "dark" else "bear-mark-light"
         current = mark.evaluate("el => el.currentSrc")
-        assert _brand_logo(current, chosen, marker), current
+        assert _brand_logo(current, chosen, chosen), current
         today = page.get_by_role("region", name="Today")
         checkbox = today.get_by_role("checkbox", name="Read the primary source — Seminar")
         expect(checkbox).to_be_visible()

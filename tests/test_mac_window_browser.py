@@ -21,6 +21,7 @@ BAR = """() => {
   const links = [...document.querySelectorAll(".page-head a, .page-head button")].filter((el) => el.getClientRects().length);
   return { mac: document.documentElement.dataset.window ?? null, bar: read(".page-head"),
     brand: document.querySelector(".app-brand h1").getBoundingClientRect().width,
+    bear: document.querySelector(".app-brand-mark").getBoundingClientRect().toJSON(),
     firstLeft: Math.min(...links.map((el) => el.getBoundingClientRect().left)),
     fixed: links.map((el) => getComputedStyle(el).webkitAppRegion), nav: read(".main-navigation-track") };
 }"""
@@ -46,8 +47,13 @@ def test_mac_window_bar(browser, evidence, tmp_path):
             assert bar["mac"] == "mac" and abs(bar["bar"]["height"] - 52) <= 1, bar
             assert bar["bar"]["drag"] == "drag" and set(bar["fixed"]) == {"no-drag"}, bar
             assert bar["brand"] <= 1, bar
+            if width == 800:
+                assert bar["bear"]["width"] == 0, bar  # The sections need its room.
+            else:
+                assert bar["bear"]["left"] >= 80 and bar["bear"]["width"] == 28, bar  # Beside the traffic lights.
+                assert bar["bear"]["top"] >= 0 and bar["bear"]["bottom"] <= 52, bar
             if width > 640:
-                assert bar["firstLeft"] >= 84, bar  # Clear of the traffic lights.
+                assert bar["firstLeft"] >= max(84, bar["bear"]["right"]), bar  # Clear of the bear and the traffic lights.
             else:
                 assert bar["nav"]["top"] > 500, bar  # The phone bar stays at the bottom of the window.
             no_horizontal_overflow(page)
