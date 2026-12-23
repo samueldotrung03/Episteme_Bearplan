@@ -1,5 +1,9 @@
 # BearPlans — completed work log
 
+## 2026-12-22 — Installed app updated to `e03d9fe` with the Mac design
+
+Before the install, the build was opened in a real Mac window on made-up data. Feed, Plan, Track, Projects and Assistant were looked at in light at 1280 px; Assistant and Projects were compared with their reference screenshots. With qwen3:8b, “Move it to Friday” after a question about a task gave the right card; it was not applied. After the install, every table matched the backup taken just before. The previous app and backup are kept. Not checked in the Mac window: dragging the bar, double-click to zoom, full screen, dark mode, narrow widths.
+
 ## 2026-12-22 — Mac design merged into main
 
 At the user's request, `claude/peaceful-galileo-7ep4tm` (29 commits) was merged with the Assistant changes on main (`86d5a52`, `c2e4bb7`). Three files conflicted: `Assistant.test.tsx` and the two record files; both sides' additions stay. The Assistant memory change is line for line the same after the merge. No new migration (schema 32). Checks on the merged code, the steps of `tools/check.py` run in parallel parts with the normal waits: frontend 604 passed (1 skipped), typecheck and build passed, backend 3,199 passed (1 skipped), desktop and extension unit tests passed, extension browser 9 passed. Browser tests: 122 of 123 passed; `test_within_day_reorder_keeps_time_conflict_retries_and_closed_week_is_read_only` timed out on its first page load, then passed three of three alone. No single uninterrupted all-pass run. The nine “Mac design” rows under G-12 still wait for the user.
