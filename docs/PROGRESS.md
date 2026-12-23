@@ -4,14 +4,46 @@ Updated December 23, 2026. Read [AGENTS.md](../AGENTS.md) before resuming.
 Finished work and evidence are in [COMPLETED.md](COMPLETED.md); this file is the
 single current handoff.
 
+## December 23 · New logo and app icon (Claude, light icon added to the Mac app)
+
+The user asked for a new BearPlans logo and app icon in Figma: Van Gogh, simple line, a
+bear writing in a notebook. After three rounds they chose E1 · Refined ("keep E1"). The final
+set is on the page "Logo and app icon" (`249:5`) of file `Sxhit2hudslGGvwqkxpX8G`:
+[board](https://www.figma.com/design/Sxhit2hudslGGvwqkxpX8G?node-id=254-1470) ·
+[picture](../frontend/design/brand/2026-12-23-logo-final.png).
+
+- Editable masters are in "BearPlans logo · Masters" (`254:1351`), bound to the "Color macOS"
+  collection: symbol and horizontal logo (outlined name) in light, dark, one-colour ink and
+  one-colour paper; a small symbol in light and dark; and the app icon in light and dark.
+- Each icon has a full drawing (64 px and up) and a heavier small drawing (32 and 16 px), as
+  a plain 1024 px square ("Artwork 1024") and as a Mac shape ("Mac 1024") with an 824 px tile
+  and 100 px margins. The margins were measured from Apple's bundled icons, about 10% a side.
+- Checked by screenshot in light and dark at 1024, 128, 32 and 16 px. Clear down to
+  32 px. At 16 px the bear's outline, pencil and page remain, but the face does not.
+- Earlier rounds, including E and E2–E5, are kept in "Earlier ideas (set aside)" (`250:938`); pictures:
+  [A–C](../frontend/design/brand/2026-12-23-logo-directions.png) ·
+  [D–G](../frontend/design/brand/2026-12-23-logo-options-d-to-g.png) ·
+  [E1–E5](../frontend/design/brand/2026-12-23-logo-one-line-e1-to-e5.png).
+- No app code, icon file, existing Figma page, colour or style was changed.
+
+**In the app (Dec 23).** The user said “go ahead” to the light icon. `makeIcon()` in
+`desktop/package.mjs` now builds it from `desktop/icon/`: the small drawing at 16 and 32 px,
+the full one above that. The SVGs are the Figma masters with the smooth tile outline put
+back, because Figma's SVG export drops it; the PNGs are drawn from them. A plain Figma PNG
+export of a master includes the board's background, so do not use one. Every size in the
+built app was looked at on light and dark backgrounds as macOS draws it.
+
+**Next:** the lotus mark is still used in the top bar and the browser tab. The user decides
+whether the bear replaces it there.
+
 ## December 23 · Morning email (Claude, built and installed)
 
 **Gate override (Dec 23).** Told that seven of the user's acceptance checks are still waiting, the user answered “Yes, build it” for one build: morning email. It covers that build only. Connecting the real mailboxes and updating the installed app each need their own OK. Design and choices: [plan](plans/2026-12-23-morning-email.md). The build is finished and the override is used up: [build record](reviews/2026-12-23-morning-email.md).
 
-Committed as `9f1bc5d` and installed at the user's request (Dec 23). Nothing is pushed. The user loaded a new client secret and connected both mailboxes the same day; at the user's request Claude labelled one course email in each. The first real check worked: two suggestions with exact quotes, none from an email with nothing to do, a working Gmail link, and no duplicates on a second check. The old client secret and the downloaded sign-in files are deleted.
+Committed as `9f1bc5d` and installed at the user's request (Dec 23). The user loaded a new client secret and connected both mailboxes the same day; at the user's request Claude labelled one course email in each. The first real check worked: two suggestions with exact quotes, none from an email with nothing to do, a working Gmail link, and no duplicates on a second check. The old client secret and the downloaded sign-in files are deleted.
 
 **Next:**
-1. Work whose due day had passed before the email arrived is no longer suggested, unless the email still asks for it (“late”, “overdue”, “missing”…). Committed as `d48ad7d` and installed on Dec 23. Pushing `main` waits for the user.
+1. Work whose due day had passed before the email arrived is no longer suggested, unless the email still asks for it (“late”, “overdue”, “missing”…). Committed as `d48ad7d` and installed on Dec 23. Pushed to `main` the same day.
 2. The user accepts morning email (G-21): add a suggestion as a task and disconnect one mailbox.
 
 ## December 22 · Track, Inbox and Study in chat (Claude, built and committed)

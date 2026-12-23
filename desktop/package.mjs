@@ -23,19 +23,21 @@ writeFileSync(path.join(here, "desktop.json"), `${JSON.stringify({
   path: [which("python3"), which("npm"), which("node")].filter(Boolean),
 }, null, 2)}\n`);
 
-// Dock icon from the app's lotus mark (light variant), via Quick Look, sips and iconutil.
+// Dock icon from the bear drawings exported from Figma, via sips and iconutil. The
+// small drawing has heavier lines, so it is used at 16 and 32 px.
 function makeIcon() {
-  const svg = path.join(root, "frontend/src/assets/logos/lotus-16b-ivory-gilded.svg");
-  if (!existsSync(svg)) return undefined;
+  const full = path.join(here, "icon/icon-full.png");
+  const small = path.join(here, "icon/icon-small.png");
+  if (!existsSync(full) || !existsSync(small)) return undefined;
   const work = mkdtempSync(path.join(tmpdir(), "bearplans-icon-"));
   try {
-    execFileSync("qlmanage", ["-t", "-s", "1024", "-o", work, svg], { stdio: "ignore" });
-    const png = path.join(work, `${path.basename(svg)}.png`);
     const set = path.join(work, "icon.iconset");
     mkdirSync(set);
+    const draw = (pixels, name) => execFileSync("sips",
+      ["-z", String(pixels), String(pixels), pixels <= 32 ? small : full, "--out", path.join(set, name)], { stdio: "ignore" });
     for (const size of [16, 32, 128, 256, 512]) {
-      execFileSync("sips", ["-z", String(size), String(size), png, "--out", path.join(set, `icon_${size}x${size}.png`)], { stdio: "ignore" });
-      execFileSync("sips", ["-z", String(size * 2), String(size * 2), png, "--out", path.join(set, `icon_${size}x${size}@2x.png`)], { stdio: "ignore" });
+      draw(size, `icon_${size}x${size}.png`);
+      draw(size * 2, `icon_${size}x${size}@2x.png`);
     }
     const icns = path.join(here, "icon.icns");
     execFileSync("iconutil", ["-c", "icns", set, "-o", icns]);
@@ -61,7 +63,7 @@ const [built] = await packager({
   icon,
   overwrite: true,
   prune: true,
-  ignore: [/^\/out($|\/)/, /^\/package\.mjs$/, /^\/README\.md$/, /^\/icon\.icns$/],
+  ignore: [/^\/out($|\/)/, /^\/package\.mjs$/, /^\/README\.md$/, /^\/icon\.icns$/, /^\/icon($|\/)/],
 });
 console.log(`Built ${path.join(built, "BearPlans.app")}`);
 console.log("Drag it to Applications or the Dock. It runs this checkout:", root);
