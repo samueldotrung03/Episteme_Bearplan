@@ -1,5 +1,9 @@
 # BearPlans — completed work log
 
+## 2026-12-23 — New bear icon in the installed app
+
+The Mac app icon is now the bear writing in a notebook the user chose in Figma (light), with a bolder drawing at 16 and 32 px. Changed: `desktop/package.mjs`, `desktop/icon/`. Desktop window tests: 14 passed; every icon size in the built app was looked at. Backend, frontend and browser tests were not rerun, since only the icon build changed. Installed as `899d3f1` at the user's request: every table matched the backup taken just before, and both mailboxes stayed connected. The top bar and browser tab still use the lotus mark. Design record: [PROGRESS.md](PROGRESS.md).
+
 ## 2026-12-23 — Morning email leaves out work that was already over
 
 Found on the first real check. Work due before the email arrived is no longer suggested, unless the email still asks for it. Backend 3,424 passed; the local model read 23 of 24 made-up emails as expected. Installed as `d48ad7d` at the user's request: every table matched the backup taken just before, and both mailboxes stayed connected. Details: [build record](reviews/2026-12-23-morning-email.md).

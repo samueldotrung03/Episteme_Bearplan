@@ -31,7 +31,9 @@ set is on the page "Logo and app icon" (`249:5`) of file `Sxhit2hudslGGvwqkxpX8G
 the full one above that. The SVGs are the Figma masters with the smooth tile outline put
 back, because Figma's SVG export drops it; the PNGs are drawn from them. A plain Figma PNG
 export of a master includes the board's background, so do not use one. Every size in the
-built app was looked at on light and dark backgrounds as macOS draws it.
+built app was looked at on light and dark backgrounds as macOS draws it. Committed as
+`899d3f1` and installed the same day. The user's Mac uses the Clear icon style, so macOS
+shows this and every other app icon in grey; the icon file itself is in colour.
 
 **Next:** the lotus mark is still used in the top bar and the browser tab. The user decides
 whether the bear replaces it there.
@@ -61,7 +63,7 @@ The user asked to check the chat's functions, cover edge cases and research how 
 **Gate override (Dec 22).** Told that six blocking gates are open against a limit of three, the user answered “yes, built it” for one build: the chat remembers the last task mentioned, so “move it to Friday” works. The override covered that build only and is used up. The build is finished, and committed and pushed to main at the user's request: [review record](reviews/2026-12-22-assistant-last-task.md).
 
 **Next:**
-1. The user retries the chat for G-06, in the installed app. It has had Track, Inbox and Study in chat since Dec 22 (now `d48ad7d`).
+1. The user retries the chat for G-06, in the installed app. It has had Track, Inbox and Study in chat since Dec 22 (now `899d3f1`).
 2. The user decides on more abilities. Six gates are still open, so each needs the user's OK. Suggested order: take a task off a day, correct an open card (“actually Sunday”), set a start time, several changes in one reviewed list, delete.
 3. The last round of last-task repairs has not been independently reviewed.
 4. `Feed.test.tsx` “a review item opens that task in Plan” can fail on a very busy computer: it checks a highlight that is removed after 1.6 seconds.
