@@ -19,7 +19,7 @@ The user asked to check the chat's functions, cover edge cases and research how 
 **Gate override (Dec 22).** Told that six blocking gates are open against a limit of three, the user answered “yes, built it” for one build: the chat remembers the last task mentioned, so “move it to Friday” works. The override covered that build only and is used up. The build is finished, and committed and pushed to main at the user's request: [review record](reviews/2026-12-22-assistant-last-task.md).
 
 **Next:**
-1. The user retries the chat for G-06, in the installed app. It was updated to `c48b629`, with the Mac design, on Dec 22.
+1. The user retries the chat for G-06, in the installed app. It was updated to `89d0308`, with Track, Inbox and Study in chat, on Dec 22.
 2. The user decides on more abilities. Six gates are still open, so each needs the user's OK. Suggested order: take a task off a day, correct an open card (“actually Sunday”), set a start time, several changes in one reviewed list, delete.
 3. The last round of last-task repairs has not been independently reviewed.
 4. `Feed.test.tsx` “a review item opens that task in Plan” can fail on a very busy computer: it checks a highlight that is removed after 1.6 seconds.

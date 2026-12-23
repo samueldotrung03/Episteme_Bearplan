@@ -40,4 +40,4 @@ macOS 26.6.2, made-up data only. The parts of the suite were run in parallel; `t
 
 ## Not checked
 
-No independent review. Not opened in the Mac window or on a phone. The installed app is unchanged. G-06 and G-20 stay open.
+No independent review. Not opened in the Mac window or on a phone. Installed afterwards from `89d0308`; the screens were not looked at in the Mac window. G-06 and G-20 stay open.

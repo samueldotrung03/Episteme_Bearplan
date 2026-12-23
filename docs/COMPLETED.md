@@ -1,5 +1,9 @@
 # BearPlans — completed work log
 
+## 2026-12-22 — Installed app updated to `89d0308` with Track, Inbox and Study in chat
+
+At the user's request. Built in a new release folder. After the install every table matched the backup taken just before, and three read-only questions were answered by the new code. The previous app and backup are kept. The screens were not looked at in the Mac window.
+
 ## 2026-12-22 — Assistant: Track, Inbox and Study in chat
 
 The chat now names the task on Track, lists and changes Inbox items, makes and finds study cards, and runs a quiz. Code reads these requests, so no Inbox or card text goes to the model. New `backend/domain/assistant_{track,inbox,study,pages}.py` and `AssistantQuiz.tsx`; no migration, dependency or prompt change. Rating hints on Study are readable in light mode again. Backend 3,314 and frontend 608 passed; browser 123 of 125 under load, the other two passed alone; model evaluation 30 of 30. Details and limits: [review record](reviews/2026-12-22-chat-track-inbox-study.md).
