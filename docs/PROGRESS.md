@@ -35,14 +35,16 @@ built app was looked at on light and dark backgrounds as macOS draws it. Committ
 `899d3f1` and installed the same day. The user's Mac uses the Clear icon style, so macOS
 shows this and every other app icon in grey; the icon file itself is in colour.
 
-**In the top bar and browser tab (Dec 23, built, not installed).** The user said “Yes, use the
+**In the top bar and browser tab (Dec 23, installed as `22f6952`).** The user said “Yes, use the
 bear”. The lotus was only in the browser tab: the top bar had it hidden, showing the name alone
 (nothing in the Mac window). The bear's small drawing now stands beside the name, and beside the
 traffic lights in the Mac window; it hides from 641 to 820 px, where the sections need the room.
 The browser tab uses the bear on its own tile, because a tab bar does not follow the app's theme.
 The lotus files are kept as the backup marks.
 
-**Next:** with the user's OK, commit it and update the installed app. Pushing `main` waits for the user.
+Seen in the real Mac window in light: clear of the buttons, about 8 px from the green one.
+
+**Next:** pushing `main` waits for the user.
 
 ## December 23 · Morning email (Claude, built and installed)
 
@@ -69,7 +71,7 @@ The user asked to check the chat's functions, cover edge cases and research how 
 **Gate override (Dec 22).** Told that six blocking gates are open against a limit of three, the user answered “yes, built it” for one build: the chat remembers the last task mentioned, so “move it to Friday” works. The override covered that build only and is used up. The build is finished, and committed and pushed to main at the user's request: [review record](reviews/2026-12-22-assistant-last-task.md).
 
 **Next:**
-1. The user retries the chat for G-06, in the installed app. It has had Track, Inbox and Study in chat since Dec 22 (now `899d3f1`).
+1. The user retries the chat for G-06, in the installed app. It has had Track, Inbox and Study in chat since Dec 22 (now `22f6952`).
 2. The user decides on more abilities. Six gates are still open, so each needs the user's OK. Suggested order: take a task off a day, correct an open card (“actually Sunday”), set a start time, several changes in one reviewed list, delete.
 3. The last round of last-task repairs has not been independently reviewed.
 4. `Feed.test.tsx` “a review item opens that task in Plan” can fail on a very busy computer: it checks a highlight that is removed after 1.6 seconds.

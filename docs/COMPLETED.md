@@ -2,7 +2,7 @@
 
 ## 2026-12-23 — The bear in the top bar and browser tab
 
-The bear stands beside the name in the top bar, and beside the traffic lights in the Mac window, in light and dark. It hides from 641 to 820 px so the sections keep their room. The browser tab shows it on its own tile. Changed: `frontend/index.html`, `appearance.ts`, `atelier-frame.css`, `assets/logos/` and their tests. Frontend 616 passed, 1 skipped; backend 3,424 passed, 1 skipped; browser 127 passed; typecheck and build passed. Looked at in Chrome in both themes, not in the real Mac window. Not in the installed app yet. The top bar had not been showing the lotus before: it was hidden there.
+The bear stands beside the name in the top bar, and beside the traffic lights in the Mac window, in light and dark. It hides from 641 to 820 px so the sections keep their room. The browser tab shows it on its own tile. Changed: `frontend/index.html`, `appearance.ts`, `atelier-frame.css`, `assets/logos/` and their tests. Frontend 616 passed, 1 skipped; backend 3,424 passed, 1 skipped; browser 127 passed; typecheck and build passed. Looked at in Chrome in both themes and in the real Mac window in light. Installed as `22f6952` at the user's request: every table matched the backup taken just before, and both mailboxes stayed connected. The top bar had not been showing the lotus before: it was hidden there.
 
 ## 2026-12-23 — New bear icon in the installed app
 
