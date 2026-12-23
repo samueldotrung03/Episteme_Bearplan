@@ -325,3 +325,9 @@ def test_what_is_left_today_is_only_incomplete_work(ask, scoped):
     text = ask("plan", "what do I have left today")
     assert text.startswith("Today (Tue 2026-12-22): 2 incomplete tasks left.")
     assert "Draft" in text and "Reading" in text and "Notes" not in text and "Late lab" not in text
+
+
+def test_a_task_titled_flashcards_is_not_a_study_question(db):
+    task = create_task(db, "Flashcards", deadline=None)
+    reply = answer(db, "tasks", "when is flashcards due", now=datetime.now(UTC))
+    assert reply is not None and "no deadline" in reply.answer and task.title in reply.answer

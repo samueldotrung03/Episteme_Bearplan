@@ -9,20 +9,24 @@ and only the user's Apply changes data.
 """
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 import re
 from typing import Any, Literal
+from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
 from backend.domain.assistant_actions import open_planned_days, propose_action
 from backend.domain.errors import InvalidInput
+from backend.domain.planning import list_placements
 from backend.domain.projects import list_projects
 # Day and name helpers are re-exported: other modules and tests import them from here.
 from backend.domain.request_words import (  # noqa: F401
-    _MONTHS, _WEEKDAY_NAMES, _WEEKDAYS, _day_phrases, _day_words, _normal, _unquoted, day_question, find_day, find_time, is_pronoun,
-    match_names, ordinal_choice, parse_day, parse_minutes, parse_shift, parse_week, resolve_day_reply, weekday_conflict,
+    STAND_IN, _MONTHS, _WEEKDAY_NAMES, _WEEKDAYS, _day_phrases, _day_words, _normal, _unquoted, day_question, find_day, find_time, has_stand_in,
+    is_pronoun, is_singular_reference, match_names, ordinal_choice, parse_day, parse_minutes, parse_shift, parse_week, resolve_day_reply, weekday_conflict,
+    _COUNTS,
 )
 from backend.domain.tasks import NOTES_MAX_LENGTH, Task, list_tasks
 from backend.domain.timer import TimerService
@@ -104,11 +108,13 @@ class Slots(BaseModel):
     shift_days: StrictInt | None = Field(default=None, ge=-7000, le=7000)
     # The ambiguous day words just asked about, so "saturday" is read inside "next weekend".
     day_words: str | None = Field(default=None, max_length=40)
+    # The tasks "it" could mean when that was asked. Once the chat moves on, "it" is asked about again.
+    among: list[str] | None = Field(default=None, max_length=5)
 
 
 # What the router may be told about a pending request.
 ROUTER_HIDDEN = {"task_id", "project_id", "parent_id", "clear", "append_notes", "field", "moving", "from_date",
-                 "shift_days", "day_words"}
+                 "shift_days", "day_words", "among"}
 
 
 class Pending(BaseModel):
@@ -136,7 +142,7 @@ def merge(pending: Pending | None, intent: ActionIntent, extracted: Slots) -> Pe
         if name in ("task", "project", "parent"):
             values[f"{name}_id"] = None
             if name == "task":
-                values["task_label"] = None
+                values["task_label"] = values["among"] = None
     return Pending(intent=intent, slots=Slots(**values), round=min(pending.round + 1, MAX_CLARIFICATION_ROUNDS))
 
 
@@ -145,7 +151,9 @@ def apply_choice(pending: Pending, choice: Choice) -> Pending:
     values[choice.slot] = choice.value
     if choice.slot == "task_id" and pending.intent != "create_task":
         # The chosen task is exact; a project named earlier only located it.
-        values["project"] = values["project_id"] = None
+        values["project"] = values["project_id"] = values["among"] = None
+        if values["task"] and is_pronoun(values["task"]):
+            values["task"] = None  # Now chosen by the user, no longer the last task mentioned.
     return Pending(intent=pending.intent, slots=Slots(**values), round=pending.round)
 
 
@@ -174,7 +182,7 @@ _NUMBER_WORDS = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "half": 0.5}
 
 EDIT_FIELDS = ("title", "notes", "deadline", "estimate_minutes")
 EDIT_NAMES = {"title": "title", "notes": "notes", "deadline": "deadline", "estimate_minutes": "estimate"}
-_POLITE = (r"^(?:(?:please|ok|okay|hey|and|now|also|so|then|but|yes|no|just|actually|go ahead and|(?:can|could|would|will) (?:you|we)"
+_POLITE = (r"^(?:(?:please|ok|okay|hey|and|now|also|so|then|but|yes|no|just|actually|great|cool|perfect|nice|sure|sorry|oh|alright|thanks|go ahead and|(?:can|could|would|will) (?:you|we)"
            r"|i want to|i d like to|i (?:need|want) you to|let s)\s+)*")
 _PLAN_VERB = r"(?:plan|schedule|reschedule|move|push|shift|postpone|delay|bump|slide|bring|carry over|carry|put)"
 _MOVE = re.compile(r"\b(?:mov(?:e|ing)|reschedul(?:e|ing)|push(?:ing)?|shift(?:ing)?|postpon(?:e|ing)|delay(?:ing)?|bump(?:ing)?|slid(?:e|ing)|bring\b.*\bforward|put off)\b")
@@ -214,6 +222,11 @@ _UNFINISHED = re.compile(
     r"|once|when|soon|percent|(?:some|part|most) of|some|a (?:bit|little)|get(?:ting)?\b.*\bdone)\b|\d\s?%")
 _NOT_DONE = re.compile(r"\b(?:(?:didn|haven|hasn|couldn|wasn|isn|can)\s*t|did not|have not|has not|could not|never|cannot"
                        r"|(?:need|needs|have|has|want|got|going|must|should|still)\s+to)\s+(?:\w+\s+){0,2}?(?:finish(?:ed)?|complete[d]?|done|do)\b")
+# "mark essay done? not yet" and "finish essay later" take the command back.
+_TAKEN_BACK = re.compile(r"\b(?:not(?:\s+(?:yet|really|now|quite|today))?|no|nope|nah|later(?:\s+on)?|wait|maybe|(?:just\s+)?kidding|never\s?mind|nvm|forget (?:it|that)|cancel(?: (?:it|that))?)$")
+# "mark essay done except the intro"
+_PARTLY = re.compile(r"\b(?:except|excluding|apart from|aside from|other than|besides|but not|all but|minus)\b")
+_STATUS_WORD = re.compile(r"\b(?:done|complete[d]?|finished|off)\b")
 _REOPEN_COMMAND = re.compile(r"\b(?:re-?open|undo|unmark|uncheck|untick|uncomplete)\b|\bmark\b.*\b(?:incomplete|unfinished|not (?:yet )?(?:done|complete|finished))\b")
 _TIMER_WORDS = {
     "start_timer": re.compile(r"\b(?:start|begin|focus|timer|countdown|track(?:ing)?|pomodoro|work(?:ing)?|study(?:ing)?|session|time|run|set|do|go|kick off|get going)\b"),
@@ -267,6 +280,11 @@ def _without(message: str, *texts: str | None) -> str:
 
 _VERBS = (_PLAN_VERB[3:-1] + r"|complete|finish|mark|check|tick|cross|reopen|start|begin|change|edit|update|modify|extend|rename|add|create"
           r"|make|set|do|pause|resume|stop|remove|clear|delete|touch|save|end")
+# "rename it to Essay and mark it done": a command or a report after the new title, not part of it.
+_SECOND_CHANGE = re.compile(
+    rf"(?:[,;.&+–—]|\s-\s|\b(?:and|then|also|plus)\b)\s*(?:(?:and|then|also|please|now|just)\s+)*"
+    rf"(?:(?:{_VERBS})\s+(?:(?:to|on|for|as|off|by|until)\b|.*\b(?:it|its|that|this|them|{_FIELD_WORDS}|done|complete[d]?)\b)"
+    rf"|(?:i|we)\b.*\b(?:finished|did|done|completed|submitted)\b|(?:it|that|this)(?:['’]?s|\s+is|\s+was)\b|its\s+{_FIELD_WORDS}\b)", re.IGNORECASE)
 _NEGATED = re.compile(rf"\b(?:don\s?t|do not|never|no need to|shouldn\s?t|should not|must not|mustn\s?t|not to)"
                       rf"(?:\s+(?:you|want|need|have|to|me|ever|please|just|actually|even))*\s+(?:{_VERBS})\b|\s(?:don\s?t|do not)$")
 _UNABLE = re.compile(rf"\b(?:can\s?t|cannot|can not|won\s?t|will not|didn\s?t|did not|haven\s?t|have not|couldn\s?t|not going to)"
@@ -399,6 +417,9 @@ def asks_a_question(message: str) -> bool:
     said = _normal(message)
     if _QUESTION_FORM.match(said) or _ADVICE.match(said):
         return True
+    noted = _NOTE_TEXT.search(message)
+    if noted and _ADD_NOTE.search(_normal(message[:noted.start("text" if noted["text"] else "said")])):
+        return False  # The question mark in "add a note to essay: ask Ana?" belongs to the note.
     return message.rstrip().endswith("?") and not re.match(r"(?:please\s+)?(?:can|could|would|will)\s+(?:you|we)\b", said)
 
 
@@ -424,6 +445,10 @@ def cannot_do(message: str, tasks: list[Task], today: date) -> str | None:
     # Moving a week's unfinished work is one supported change.
     if (_COMPLETE_MANY.match(said) or (_PLAN_MANY.match(said) and "week" not in said)) and not named_task(message, tasks):
         return CANNOT["many"]
+    # "add milk and mark essay done"
+    if re.match(_POLITE + r"(?:add|create)\b", said) and not re.search(rf"\b{_FIELD_WORDS}\b", said) and any(
+            named_task(part, tasks, exact=True) for part in re.split(r"[,;&]|\b(?:and|then)\b", _unquoted(message), flags=re.IGNORECASE)[1:]):
+        return CANNOT["together"]
     return None
 
 
@@ -553,6 +578,12 @@ def refusal(intent: str, message: str, task: str | None, project_names: list[str
         return "That sounds like news rather than a request, so nothing was changed. If you want a change, ask for it directly, naming the task."
     if intent in ("assign_task_date", "complete_task", "start_timer", "update_task") and _joined_tasks(message, tasks):
         return CANNOT["together"]
+    if intent == "update_task":
+        kind, at = _free_text(message)
+        if kind == "title" and _SECOND_CHANGE.search(_unquoted(message)[at:]):
+            return CANNOT["together"]
+        if not kind and re.match(_POLITE + r"(?:clear|cancel|drop|erase)\b", said) and _DEADLINE.search(said) and stated_days(message, today).mentioned:
+            return "Should the deadline be removed or changed? Say “remove the deadline from” and the task's title, or give the new day. Nothing was changed."
     if intent != "update_task" or not _clearing(said):
         if re.search(_POLITE + r"(?:un-?plan|un-?schedule|deschedule)\b", said):
             return CANNOT["take_off"]
@@ -573,7 +604,8 @@ def refusal(intent: str, message: str, task: str | None, project_names: list[str
     name = task if task and not is_pronoun(task) else None  # Advice repeats only the user's own words.
     if intent in ("complete_task", "finish_timer") and not _REOPEN_COMMAND.search(rest):
         later = re.match(_POLITE + r"(?:finish|complete)\b", rest) and stated_days(rest, today).mentioned  # "finish it tomorrow"
-        if _NOT_DONE.search(rest) or _UNFINISHED.search(re.sub(_POLITE.replace("|let s", ""), "", rest)) or _MARK_OTHER.search(rest) or later \
+        later = later or _TAKEN_BACK.search(rest) or _done_later(rest)
+        if _NOT_DONE.search(rest) or _UNFINISHED.search(re.sub(_POLITE.replace("|let s", ""), "", rest)) or _MARK_OTHER.search(rest) or later or _PARTLY.search(rest) \
                 or re.search(r"\blike to (?:finish|complete)\b", rest):
             if intent == "finish_timer":
                 return "That sounds unfinished, so I left the countdown as it is. To stop and save it, say “Finish the countdown”."
@@ -597,6 +629,29 @@ def refusal(intent: str, message: str, task: str | None, project_names: list[str
     return None
 
 
+def _done_later(said: str) -> bool:
+    """"mark essay done tomorrow" or "essay is done after class": not finished yet.
+
+    A bare weekday is one of this week's: on Tuesday, "done monday" has passed and "done friday" has not come.
+    """
+    status = _STATUS_WORD.search(said)
+    if status is None:
+        return False
+    from backend.domain.calendar import application_today
+    today = application_today()[0]
+    now = bool(_DONE_COMMAND.match(said) or re.search(r"\b(?:is|s|are)\b", said[:status.start()]))
+    tail = said[status.end():]
+
+    def later(words: str) -> bool:
+        if not now:  # "I finished essay dec 10" tells of a day gone by.
+            return bool(re.match(r"(?:tomorrow|tmrw?|tmw|next|coming|in)\b", words))
+        if words in _WEEKDAYS:
+            return _WEEKDAYS[words] > today.weekday() or bool(re.search(rf"\b(?:by|for|until|till)\s+{words}\b", tail))
+        day = parse_day(words, today, past=True)
+        return day is None or day > today
+    return now and bool(re.search(r"\b(?:after|before)\b", tail)) or any(map(later, map(_normal, stated_days(tail, today).named)))
+
+
 def _joined_tasks(message: str, tasks: list[Task]) -> bool:
     """"plan essay today and lab report tomorrow" names two tasks in one change."""
     noted = _NOTE_TEXT.search(message)
@@ -613,7 +668,7 @@ def _joined_tasks(message: str, tasks: list[Task]) -> bool:
 
 _ITEM_VERB = re.compile(
     r"(?:buy|call|pay|email|write|read|finish|do|clean|book|send|submit|study|review|go|get|pick|make|prepare|practi[cs]e|start|wash"
-    r"|cook|order|print|text|meet|fix|return|draft|take|visit|work|check|update|water|walk|renew|cancel|find|ask|watch|learn|revise)\b", re.IGNORECASE)
+    r"|talk|reply|respond|listen|speak|apply|cook|order|print|text|meet|fix|return|draft|take|visit|work|check|update|water|walk|renew|cancel|find|ask|watch|learn|revise)\b", re.IGNORECASE)
 
 
 def separate_items(message: str) -> list[str]:
@@ -629,6 +684,54 @@ def separate_items(message: str) -> list[str]:
     clear = len(parts) > 1 and all(len(part.split()) > 1 and _ITEM_VERB.match(part)
                                    and not re.search(r"\b(?:it|them)\b", part, re.IGNORECASE) for part in parts)
     return parts if clear else []
+
+
+_ADD_PLAIN = re.compile(_POLITE + r"add\s+(?:(?:a|an|new)\s+)*(?P<task>(?:task|to-?do)\b\s*(?:(?:to|called|named|titled)\s+)?:?\s*)?(?P<rest>.+?)[\s.!]*$",
+                        re.IGNORECASE)
+_ADD_THANKS = re.compile(r"(?:\s+please|\s*,\s*(?:please|thanks|thank you|thx))+$", re.IGNORECASE)
+_ADD_COMMAND = re.compile(rf"(?:[,;&]|\b(?:and|then)\b)\s*(?:(?:and|then|also|please)\s+)*(?:{_VERBS})\b", re.IGNORECASE)
+# First words of "add ..." that name no new item: something existing, an amount, or a thing other than a task.
+_NOT_NEW = frozenset(
+    "up me us him her in on off to for from at under back more extra another one everything nothing anything something all any some every each no none the my our "
+    "your this that these those it its them reminder reminders note notes habit habits event events task tasks subtask subtasks deadline deadlines project projects "
+    "to-do to-dos todo todos due date estimate priority tag label link file comment detail details timer countdown time half quarter hour hours minute minutes min "
+    "mins day days week weeks month months".split()) | frozenset(_COUNTS)
+
+
+def plain_addition(message: str, tasks: list[Task], today: date) -> str | None:
+    """The title in "add buy stamps" or "add milk friday", when the router called it unsupported.
+
+    Measured Dec 22 with qwen3:8b. Only a plainly new item counts: anything that may add to something else,
+    refer back or hold a second request is left alone.
+    """
+    found = _ADD_PLAIN.match(message.strip())
+    if not found or message.rstrip().endswith("?"):
+        return None
+    rest = title = _ADD_THANKS.sub("", found["rest"])
+    for pattern in (_DUE, _BY, _ON):
+        stated = pattern.search(title)
+        if stated and _stated_day(stated.group("when"), today):
+            title = title[:stated.start()].strip()
+    day = find_day(title, today)
+    if day and title.casefold().endswith(day[0].casefold()):
+        title = title[:-len(day[0])].strip()
+    said = _normal(title)
+    if not said or _GENERIC.fullmatch(said) or _day_phrases(title):
+        return None
+    target = re.search(r"\b(?:to|under)\s+(.+)$", found["task"] + rest if found["task"] else rest, re.IGNORECASE)
+    if target and (is_pronoun(target[1]) or _certain(target[1], tasks)):
+        return None
+    if found["task"]:
+        return title  # "add a task: ..." says it is one.
+    words = said.split()
+    if (words[0] in _NOT_NEW or words[0][0].isdigit() or words[-1] in ("again", "too", "back", "more", "instead") or set(words) <= _BESIDE
+            or {"it", "its", "them", "those", "these", "or"} & set(words) or _ADD_COMMAND.search(rest)):
+        return None
+    if _ITEM_VERB.match(title):
+        return re.sub(r"\s+to\s+(?:my|the)\s+(?:list|tasks|to-?dos?|to-?do list)$", "", title, flags=re.IGNORECASE)
+    # "outline to essay", "link: example.com", "break after essay"
+    beside = re.search(r"\b(?:for|on|in|after|before|from)\s+(.+)$", title, re.IGNORECASE)
+    return None if ":" in title or re.search(r"\bto\b", rest, re.IGNORECASE) or beside and _certain(beside[1], tasks) else title
 
 
 def ground(intent: str, extracted: Slots, message: str) -> tuple[Slots, list[str]]:
@@ -651,6 +754,9 @@ def ground(intent: str, extracted: Slots, message: str) -> tuple[Slots, list[str
             continue
         if name not in ALLOWED[intent]:
             ignored.append(name)
+            continue
+        if intent == "create_task" and name == "title" and is_pronoun(value) and not (_CALLED.search(message) or re.search(r"[\"“]", message)):
+            ignored.append(name)  # "leave it on friday" is not a new task named "it".
             continue
         if intent == "update_task" and name in _EDIT_WORDS and not _EDIT_WORDS[name].search(said):
             # "move lab report to friday" must not become a deadline or a rename.
@@ -694,6 +800,31 @@ def _label(task: Task, tasks: dict[str, Task], projects: dict[str, str]) -> str:
     return f"{task.title} — {where} ({state})" if where else f"{task.title} ({state})"
 
 
+def told_apart(task: Task, tasks: Sequence[Task], planned: dict[str, list[date]] | None = None) -> str:
+    """What separates a task from others with its title, place and state; empty when nothing else looks the same."""
+    def key(item: Task) -> tuple:
+        return _normal(item.title), item.project_id, item.parent_id, item.completed
+    same = [item for item in tasks if key(item) == key(task)]
+    if len(same) < 2:
+        return ""
+    from backend.domain.calendar import application_today
+    zone = ZoneInfo(application_today()[1])
+    details: list[Any] = [lambda item: f"due {_shown(item.deadline)}" if item.deadline else "no deadline"]
+    if planned is not None:
+        details.append(lambda item: "planned " + ", ".join(map(_shown, planned[item.id])) if planned.get(item.id) else "not planned")
+    details += [lambda item: f"created {_shown(item.created_at.astimezone(zone).date())}",
+                lambda item: f"created {item.created_at.astimezone(zone):%Y-%m-%d %H:%M:%S}"]
+    for detail in details:
+        if len({detail(item) for item in same}) == len(same):
+            return detail(task)
+    return f"{details[-1](task)}, number {[item.id for item in same].index(task.id) + 1} of {len(same)}"
+
+
+def memory_note(words: str, task: Task, projects: dict[str, str]) -> str:
+    where = projects.get(task.project_id)
+    return f"“{words}” = “{task.title}”{f' ({where})' if where else ''}, the last task mentioned here."
+
+
 @dataclass
 class Gate:
     """Outcome of the sufficiency check: a proposal, questions, or a blocked request."""
@@ -703,6 +834,7 @@ class Gate:
     choices: dict[str, list[dict[str, str]]] | None = None
     blocked: str | None = None
     notes: list[str] | None = None  # Stated details the change leaves out, or a caution.
+    guessed: bool = False  # The tasks offered only resemble the words, or are not where the user said.
 
 
 _CALLED = re.compile(r"\b(?:called|named|titled)\s+[\"“']?(.+?)[\"”']?(?=\s+(?:under|in|into|due|for|with|to|and)\b|[.?!,;]|$)", re.IGNORECASE)
@@ -858,6 +990,14 @@ _NOTE_TO = re.compile(r"\bnotes?\b(?:\s+(?:on|of|for)\s+.+?)?\s+to\s+(?P<text>\S
 _RENAME = re.compile(r"\b(?:rename|retitle)\b.+?\bto\s+(?P<text>\S.*)$|\btitle\b.*?\bto\s+(?P<title>\S.*)$", re.IGNORECASE)
 
 
+def _free_text(message: str) -> tuple[str | None, int]:
+    """Whether a new title or note text comes first, and where. Everything after that point is the user's own text."""
+    noted = _NOTE_TEXT.search(message) or (_NOTE_TO.search(message) if _REPLACE_NOTE.search(_normal(message)) else None)
+    starts = [(min(found.start(name) for name, text in found.groupdict().items() if text), order, kind)
+              for order, kind, found in ((0, "title", _RENAME.search(message)), (1, "notes", noted)) if found]
+    return (min(starts)[2], min(starts)[0]) if starts else (None, len(message))
+
+
 def _note_target(message: str) -> str | None:
     found = _NOTE_TARGET.search(message)
     return found["task"].strip(" \"“”'") if found else None
@@ -940,6 +1080,8 @@ def _fill_change(values: dict[str, Any], intent: str, message: str, tasks: list[
             outside = _without(message, values["title"] if intent == "update_task" else None, values["notes"])
             values["task"] = _whole_name(values["task"], outside, tasks, project_names)
     title = next((task.title for task in tasks if task.id == values["task_id"]), None)
+    if has_stand_in(values["task"] or ""):
+        title = None  # The message does not name it, so its words elsewhere belong to the change.
     rest = _without(message, values["task"], title)
     if intent == "update_task":
         return _fill_update(values, message, title, today)
@@ -985,11 +1127,19 @@ def _fill_update(values: dict[str, Any], message: str, title: str | None, today:
         for name in values["clear"]:
             values[name] = None
         return None
+    kind, at = _free_text(message)
+    if kind == "notes" or values["title"] and _normal(values["title"]) == _normal(values["task"] or ""):
+        values["title"] = None  # Words of the note, or the task's own name repeated by the router.
+    if kind == "title":
+        values["notes"] = None
+        text = message[at:].strip(" \"“”")
+        values["title"] = values["title"] or (text if 0 < len(text) <= 200 else None)
     outside = _without(message, values["task"], title)
     said = _normal(outside)
     noted = _NOTE_TEXT.search(outside)
-    if re.search(r"\bnotes?\b", said) and (values["notes"] or noted or _ADD_NOTE.search(said) or _REPLACE_NOTE.search(said)):
-        replaced = _NOTE_TO.search(outside) if _REPLACE_NOTE.search(said) else None
+    if kind != "title" and re.search(r"\bnotes?\b", said) and (values["notes"] or noted or _ADD_NOTE.search(said) or _REPLACE_NOTE.search(said)):
+        # The title was taken out: "the notes of _ to rename the file to v2".
+        replaced = _NOTE_TO.search(re.sub(r"\b(on|of|for)\s+to\b", r"\1 _ to", outside, count=1, flags=re.IGNORECASE)) if _REPLACE_NOTE.search(said) else None
         if noted:
             values["notes"] = (noted["text"] or noted["said"]).strip()
         elif not values["notes"] and replaced:
@@ -998,6 +1148,11 @@ def _fill_update(values: dict[str, Any], message: str, title: str | None, today:
         values["append_notes"] = bool(_ADD_NOTE.search(said)) or not _REPLACE_NOTE.search(said)
     rest = _without(outside, values["title"], values["notes"])
     several = None
+    if kind:  # A router detail copied from the free text is not a second change.
+        if values["deadline"] and f" {_normal(values['deadline'])} " not in f" {_normal(rest)} ":
+            values["deadline"] = None
+        if not _ESTIMATE.search(rest):
+            values["estimate_minutes"] = None
     days = stated_days(rest, today, moving=True)
     if _DEADLINE.search(_normal(rest)) or _EXTEND.match(said) or values["deadline"] or (days.mentioned and _BY.search(rest)):
         values["shift_days"] = None if days.mentioned else parse_shift(rest)
@@ -1006,17 +1161,11 @@ def _fill_update(values: dict[str, Any], message: str, title: str | None, today:
         several = _choose_day(values, "deadline", days)
     if values["estimate_minutes"] is not None or _ESTIMATE.search(rest):
         values["estimate_minutes"] = parse_minutes(rest) or values["estimate_minutes"]
-    if values["title"] and _normal(values["title"]) == _normal(values["task"] or ""):
-        values["title"] = None  # The router repeated the task's own name.
-    if not values["title"]:
-        renamed = _RENAME.search(message)
-        text = (renamed["text"] or renamed["title"]).strip(" \"“”") if renamed else ""
-        values["title"] = text if 0 < len(text) <= 200 else None
     if not any(values[name] is not None for name in EDIT_FIELDS) and not _COMPLETION_COMMAND.search(said):
         plain = _normal(rest)
         named = [name for name, words in (("deadline", _DEADLINE), ("notes", re.compile(r"\bnotes?\b")), ("estimate_minutes", _ESTIMATE),
                                           ("title", re.compile(r"\b(?:title|rename)\b"))) if words.search(plain)]
-        values["field"] = named[0] if len(named) == 1 else values["field"]
+        values["field"] = named[0] if len(named) == 1 else "deadline" if _EXTEND.match(said) and not named else values["field"]
     return several
 
 
@@ -1310,11 +1459,12 @@ def answer_choice(pending: Pending, gate: Gate, message: str, db: Database, toda
 
 
 def evaluate(db: Database, timer: TimerService | None, pending: Pending, today: date | None = None,
-             message: str = "", reply: str = "") -> Gate:
+             message: str = "", reply: str = "", recent: Sequence[str] = ()) -> Gate:
     """Resolve records and check every required detail; never guess a missing one.
 
     Details are filled from the message. A reply already read into the pending details is only
     checked for things to mention, because "saturday" alone would name a different day.
+    recent holds the tasks "it" may mean; empty when the message does not refer back to one.
     """
     spec = LIBRARY[pending.intent]
     values = pending.slots.model_dump()
@@ -1325,6 +1475,7 @@ def evaluate(db: Database, timer: TimerService | None, pending: Pending, today: 
     values["from_date"] = source_day.isoformat() if source_day else None
     questions: list[str] = []
     choices: dict[str, list[dict[str, str]]] = {}
+    guessed = False
     tasks = list_tasks(db)
     by_id = {task.id: task for task in tasks}
     projects = {project.id: project.name for project in list_projects(db)}
@@ -1332,13 +1483,36 @@ def evaluate(db: Database, timer: TimerService | None, pending: Pending, today: 
         from backend.domain.calendar import application_today
         today = application_today()[0]
     several: tuple[str, Days] | None = None  # A day the message leaves open.
+    if "task" in spec.required and is_singular_reference(values["task"] or ""):
+        # "it" was read from the memory of its own turn. After another subject it could mean either task.
+        held = [values["task_id"]] if values["task_id"] else values["among"]
+        if held and set(held) != set(recent):
+            values["task"] = values["task_id"] = values["task_label"] = values["among"] = None
+
+    def apart(task: Task) -> str:
+        if sum(_normal(other.title) == _normal(task.title) for other in tasks) < 2:
+            return ""
+        planned: dict[str, list[date]] = {}
+        for placement in list_placements(db):
+            planned.setdefault(placement.task_id, []).append(placement.planned_date)
+        return told_apart(task, tasks, {key: sorted(days) for key, days in planned.items()})
+
+    def option(task: Task) -> dict[str, str]:
+        extra = apart(task)
+        return {"value": task.id, "label": _label(task, by_id, projects) + (f", {extra}" if extra else "")}
+
+    referred = next(iter(re.findall(rf"\b{STAND_IN}\b", message)), None)
     if pending.intent == "create_task" and message:
         _fill_creation(values, message, list(projects.values()),
                        {task.title.casefold() for task in tasks if task.parent_id is None}, today)
         several = _unplaced_days(values, message, today)
     elif message:
+        said_task = values["task"]
+        values["task"] = referred or said_task
         several = _fill_change(values, pending.intent, message, tasks, today, projects)
-    if "task" in spec.required:
+        values["task"] = said_task if referred else values["task"]
+    # A remembered task was already checked against any project the message names.
+    if "task" in spec.required and not referred:
         _fill_locating_project(values, message, list(projects.values()))
 
     def resolve_project(missing: str) -> bool:
@@ -1365,6 +1539,7 @@ def evaluate(db: Database, timer: TimerService | None, pending: Pending, today: 
 
     def offer_elsewhere(text: str, where: str) -> None:
         """The task exists, but not where the user said: say where, never act on it."""
+        nonlocal guessed
         found, certain = match_names(tasks, text, lambda task: task.title)
         if not found or not certain:
             return
@@ -1373,9 +1548,11 @@ def evaluate(db: Database, timer: TimerService | None, pending: Pending, today: 
             questions.append(f"“{found[0].title}” is in {places[0]}, not {where}. Choose it below if you meant that task.")
         else:
             questions.append(f"Tasks matching “{text}” are in other projects. Choose one below if you meant it.")
-        choices["task_id"] = [{"value": task.id, "label": _label(task, by_id, projects)} for task in found[:MAX_CHOICES]]
+        choices["task_id"] = [option(task) for task in found[:MAX_CHOICES]]
+        guessed = True
 
     def resolve_task(slot: str, text_slot: str, pool: list[Task], prompt: str) -> None:
+        nonlocal guessed
         if values[slot] is not None:
             if values[slot] not in by_id or by_id[values[slot]] not in pool:
                 values[slot] = None
@@ -1389,7 +1566,17 @@ def evaluate(db: Database, timer: TimerService | None, pending: Pending, today: 
                 questions.append(QUESTIONS[text_slot])
             return
         if is_pronoun(text):
-            # Chat keeps no earlier messages, so "it" names nothing here.
+            possible = [task for task in pool if task.id in recent] if slot == "task_id" and is_singular_reference(text) else []
+            if len(possible) == 1:
+                values[slot] = possible[0].id
+                values["task_label"] = _label(possible[0], by_id, projects)
+                return
+            if possible:
+                questions.append(f"Which task do you mean by “{text}”?")
+                choices[slot] = [option(task) for task in sorted(possible, key=lambda task: list(recent).index(task.id))]
+                values["among"] = [task.id for task in possible]
+                return
+            # Nothing earlier in this chat says what "it" is.
             questions.append(f"I can't tell which task “{text}” means. {prompt}")
             values[text_slot] = None
             return
@@ -1422,7 +1609,8 @@ def evaluate(db: Database, timer: TimerService | None, pending: Pending, today: 
         else:
             questions.append(f"Several tasks match “{text}”. Which one do you mean?" if certain else
                              f"I couldn't find “{text}”. Did you mean one of these?")
-            choices[slot] = [{"value": task.id, "label": _label(task, by_id, projects)} for task in found[:MAX_CHOICES]]
+            choices[slot] = [option(task) for task in found[:MAX_CHOICES]]
+            guessed = guessed or not certain
             if len(found) > MAX_CHOICES:
                 questions.append(f"Showing {MAX_CHOICES} of {len(found)} matches; give a more exact title if yours is missing.")
 
@@ -1512,13 +1700,16 @@ def evaluate(db: Database, timer: TimerService | None, pending: Pending, today: 
         if active is not None and not general and not all(match_names([active.task_title], named, lambda title: title)):
             return Gate(resolved, blocked=f"The current countdown is for “{active.task_title}”, not “{values['task']}”. "
                                           "Nothing was changed.")
-    notes = _notes(pending.intent, values, message or reply, tasks, projects, today)
+    remembered = [memory_note(values["task"], by_id[values["task_id"]], projects)] if (
+        "task" in spec.required and values["task_id"] and is_singular_reference(values["task"] or "")) else []
+    notes = remembered + _notes(pending.intent, values, message or reply, tasks, projects, today)
     if questions:
-        return Gate(resolved, questions=questions, choices=choices or None, notes=notes)
+        return Gate(resolved, questions=questions, choices=choices or None, notes=notes, guessed=guessed)
     if pending.intent == "complete_task" and not by_id[values["task_id"]].subtask_count:
         wanted = values["complete"] is not False
         if by_id[values["task_id"]].completed == wanted:
-            return Gate(resolved, blocked=f"“{by_id[values['task_id']].title}” is already {'complete' if wanted else 'incomplete'}. Nothing needs to change.")
+            return Gate(resolved, blocked=f"“{by_id[values['task_id']].title}” is already {'complete' if wanted else 'incomplete'}. Nothing needs to change.",
+                        notes=remembered)
     if pending.intent == "carry_over_week":
         day = date.fromisoformat(values["date"]) if values["date"] else (
             today - timedelta(days=7) if re.search(r"\b(last|previous) week\b", message, re.IGNORECASE) else today)
@@ -1543,17 +1734,20 @@ def evaluate(db: Database, timer: TimerService | None, pending: Pending, today: 
         cleared = [name for name in values["clear"] or [] if getattr(task, name) not in (None, "")]
         if values["clear"] and not cleared and not any(values[name] is not None for name in EDIT_FIELDS):
             names = " or ".join(EDIT_NAMES[name] for name in values["clear"])
-            return Gate(resolved, blocked=f"“{task.title}” has no {names}. Nothing needs to change.")
+            return Gate(resolved, blocked=f"“{task.title}” has no {names}. Nothing needs to change.", notes=remembered)
         values["clear"] = cleared
         if values["notes"] is not None and values["append_notes"] and task.notes:
             values["notes"] = f"{task.notes}\n{values['notes']}"
             if len(values["notes"]) > NOTES_MAX_LENGTH:
                 return Gate(resolved, blocked=f"“{task.title}” already has notes, and adding this would pass the "
-                                              f"{NOTES_MAX_LENGTH:,}-character limit. Shorten it, or edit the notes in Plan.")
+                                              f"{NOTES_MAX_LENGTH:,}-character limit. Shorten it, or edit the notes in Plan.", notes=remembered)
     try:
         proposal = propose_action(db, timer, spec.tool, _arguments(pending.intent, values))
     except InvalidInput as exc:
-        return Gate(resolved, blocked=exc.message)
+        return Gate(resolved, blocked=exc.message, notes=remembered)
+    extra = apart(by_id[values["task_id"]]) if values["task_id"] else ""
+    if extra:
+        notes.append(f"Another task in the same place has this title; this one: {extra}.")
     return Gate(resolved, proposal=proposal, notes=notes)
 
 

@@ -611,6 +611,24 @@ def is_pronoun(text: str) -> bool:
     return bool(_PRONOUN.fullmatch(_normal(text)))
 
 
+def is_singular_reference(text: str) -> bool:
+    """"it" or "that task": exactly one thing named earlier."""
+    return is_pronoun(text) and not re.search(r"\b(?:them|those|these|tasks|things|items|ones)\b", _normal(text))
+
+
+# Stands for a remembered task inside a message, so that code never reads the words of its
+# title as commands or days. It holds the exact ID and is never shown or sent to a model.
+STAND_IN = r"recalledtask[0-9a-z]+"
+
+
+def stand_in(task_id: str) -> str:
+    return "recalledtask" + re.sub(r"[^0-9a-z]", "", task_id.casefold())
+
+
+def has_stand_in(text: str) -> bool:
+    return bool(re.search(rf"\b{STAND_IN}\b", text))
+
+
 def _name_words(text: str) -> list[str]:
     said = re.sub(r"'s\b", "", text.replace("’", "'").replace("‘", "'").casefold()).replace("'", "")
     words = re.sub(r"[^\w\s#.]|(?<!\d)\.|\.(?!\d)", " ", said).split()

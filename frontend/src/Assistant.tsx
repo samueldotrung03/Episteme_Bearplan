@@ -85,10 +85,13 @@ function keepCompletionReceiptVisible(receipt: HTMLParagraphElement) {
   if (visibleBottom > 0 && clearance > 0) window.scrollBy({ top: clearance, behavior: "instant" });
 }
 
+/** Called when Apply is pressed; the returned function receives the saved result. */
+type ApplyStarted = (proposal: AssistantProposal) => (result: AssistantActionResult) => void;
+
 /** A proposed change shown as the answer's task card. Its state lives in the parent so
  *  switching chats can never reset an applied card back to Apply. */
-function Proposal({ proposal, state, update, onChanged, onPendingChanged }: {
-  proposal: AssistantProposal; state: CardState; update: (next: (current: CardState) => CardState) => void; onChanged?: (action?: AppliedAssistantAction) => void; onPendingChanged?: (operationId: string, proposal: AssistantProposal | null) => void;
+function Proposal({ proposal, state, update, onApplying, onChanged, onPendingChanged }: {
+  proposal: AssistantProposal; state: CardState; update: (next: (current: CardState) => CardState) => void; onApplying: ApplyStarted; onChanged?: (action?: AppliedAssistantAction) => void; onPendingChanged?: (operationId: string, proposal: AssistantProposal | null) => void;
 }) {
   const card = useRef<HTMLElement>(null);
   const outcome = useRef<HTMLParagraphElement>(null);
@@ -120,6 +123,7 @@ function Proposal({ proposal, state, update, onChanged, onPendingChanged }: {
     const origin = rect ? { top: rect.top, left: rect.left, width: rect.width, height: rect.height } : undefined;
     const applyKey = state.applyKey ?? crypto.randomUUID();
     onPendingChanged?.(applyKey, proposal);
+    const applied = onApplying(proposal);
     update((current) => ({ ...current, phase: "applying", applyKey, error: undefined }));
     try {
       const result = await applyAssistantAction(proposal, applyKey);
@@ -127,6 +131,7 @@ function Proposal({ proposal, state, update, onChanged, onPendingChanged }: {
         throw new Error("Unmatched action receipt");
       }
       update((current) => ({ ...current, phase: "applied", result, uncertain: false }));
+      applied(result);
       onChanged?.({ proposal, result, origin });
       onPendingChanged?.(applyKey, null);
     } catch (caught) {
@@ -182,9 +187,15 @@ function Proposal({ proposal, state, update, onChanged, onPendingChanged }: {
 
 /** One question and its reply. Chats live only in this page; nothing here is saved. */
 interface Turn { id: string; question: string; reply?: AssistantReply }
-interface Chat { id: string; created: number; turns: Turn[]; pending: Record<string, unknown> | null; name?: string }
+interface Chat { id: string; created: number; turns: Turn[]; pending: Record<string, unknown> | null; recent: string[]; name?: string }
 interface Flight { chatId: string; turnId: string; newChat: boolean }
 const CHAT_NAME_MAX = 80;
+
+/** The one task an applied card changed. Week and countdown controls name none, so "it" keeps its meaning. */
+function appliedTask(proposal: AssistantProposal, result: AssistantActionResult): string | undefined {
+  if (proposal.kind === "create_task") return result.task?.id;
+  return typeof proposal.arguments.task_id === "string" ? proposal.arguments.task_id : undefined;
+}
 
 const derivedTitle = (chat: Chat) => chat.turns[0]?.reply ? chat.turns[0].question : "New chat";
 const chatTitle = (chat: Chat) => {
@@ -291,6 +302,10 @@ export function Assistant({ visible, projectId, date, onChanged, onPendingChange
   const request = useRef<AbortController | null>(null);
   const statusRequest = useRef<AbortController | null>(null);
   const flight = useRef<Flight | null>(null);
+  // When each chat's "it" was last decided. An Apply that started before that no longer changes it.
+  const moment = useRef(0);
+  const decided = useRef<Record<string, number>>({});
+  const decideSubject = (chatId: string) => { decided.current[chatId] = ++moment.current; };
   const newChatButton = useRef<HTMLButtonElement | null>(null);
   const railToggle = useRef<HTMLButtonElement | null>(null);
   const lastTurn = useRef<HTMLDivElement | null>(null);
@@ -362,21 +377,26 @@ export function Assistant({ visible, projectId, date, onChanged, onPendingChange
     const chatId = active?.id ?? crypto.randomUUID();
     const carried = active?.pending ?? null;
     flight.current = { chatId, turnId: turn.id, newChat: !active };
+    const sent = active?.recent ?? [];
     if (active) setChats((list) => list.map((chat) => chat.id === chatId ? { ...chat, turns: [...chat.turns, turn] } : chat));
     else {
-      setChats((list) => [{ id: chatId, created: Date.now(), turns: [turn], pending: null }, ...list]);
+      setChats((list) => [{ id: chatId, created: Date.now(), turns: [turn], pending: null, recent: [] }, ...list]);
       setActiveId(chatId);
     }
     const controller = new AbortController();
     request.current = controller;
     setBusy(true); setAskError(null); setQuery("");
     try {
-      const result = await askAssistant(model, text, { project_id: projectId, date: date ?? null }, controller.signal, { pending: carried, choice: options.choice });
+      const result = await askAssistant(model, text, { project_id: projectId, date: date ?? null }, controller.signal, { pending: carried, choice: options.choice, recent: sent });
       if (!controller.signal.aborted) {
         flight.current = null;
+        // The same tasks as were sent means the reply named none, so an Apply that finished meanwhile still counts.
+        const about = result.recent ?? [];
+        const named = about.length !== sent.length || about.some((id, index) => id !== sent[index]);
+        if (named) decideSubject(chatId);
         // The service returns pending state only while a change still needs details.
         setChats((list) => list.map((chat) => chat.id !== chatId ? chat : {
-          ...chat, pending: result.clarification?.pending ?? null,
+          ...chat, pending: result.clarification?.pending ?? null, recent: named ? about : chat.recent,
           turns: chat.turns.map((item) => item.id === turn.id ? { ...item, reply: result } : item),
         }));
         if (options.fromComposer) setPrompt("");
@@ -406,7 +426,8 @@ export function Assistant({ visible, projectId, date, onChanged, onPendingChange
   }
 
   function startOver() {
-    setChats((list) => list.map((chat) => chat.id === activeId ? { ...chat, pending: null } : chat));
+    if (activeId) decideSubject(activeId);
+    setChats((list) => list.map((chat) => chat.id === activeId ? { ...chat, pending: null, recent: [] } : chat));
     setAskError(null);
   }
 
@@ -459,6 +480,17 @@ export function Assistant({ visible, projectId, date, onChanged, onPendingChange
 
   const updateCard = (key: string) => (next: (current: CardState) => CardState) =>
     setCards((current) => ({ ...current, [key]: next(current[key] ?? READY) }));
+
+  /** "It" becomes the applied task unless a reply, Start over or a newer applied change decided it after this Apply started. */
+  const rememberApplied = (chatId: string): ApplyStarted => (proposal) => {
+    const started = ++moment.current;
+    return (result) => {
+      const taskId = appliedTask(proposal, result);
+      if (!taskId || (decided.current[chatId] ?? 0) > started) return;
+      decided.current[chatId] = started;
+      setChats((list) => list.map((chat) => chat.id === chatId ? { ...chat, recent: [taskId] } : chat));
+    };
+  };
 
   const offline = statusError?.code === "ollama_unavailable";
   const noModels = Boolean(status && !status.models.length);
@@ -542,7 +574,7 @@ export function Assistant({ visible, projectId, date, onChanged, onPendingChange
               return <div key={turn.id} className="ask-turn" ref={last ? lastTurn : undefined}>
                 <p className="ask-question">{turn.question}</p>
                 {turn.reply ? <Reply reply={turn.reply} turnId={turn.id} open={last && Boolean(active.pending)} busy={busy} cards={cards} updateCard={updateCard}
-                  onChanged={onChanged} onPendingChanged={onPendingChanged} onChoice={(slot, value, label) => void send("", { choice: { slot, value }, label })} />
+                  onApplying={rememberApplied(active.id)} onChanged={onChanged} onPendingChanged={onPendingChanged} onChoice={(slot, value, label) => void send("", { choice: { slot, value }, label })} />
                   : <p className="ask-thinking" role="status">Reading saved records… You can still use Plan, Track and Stats.</p>}
               </div>;
             })}
@@ -582,9 +614,9 @@ export function Assistant({ visible, projectId, date, onChanged, onPendingChange
   </section>;
 }
 
-function Reply({ reply, turnId, open, busy, cards, updateCard, onChanged, onPendingChanged, onChoice }: {
+function Reply({ reply, turnId, open, busy, cards, updateCard, onApplying, onChanged, onPendingChanged, onChoice }: {
   reply: AssistantReply; turnId: string; open: boolean; busy: boolean; cards: Record<string, CardState>;
-  updateCard: (key: string) => (next: (current: CardState) => CardState) => void; onChanged?: (action?: AppliedAssistantAction) => void; onPendingChanged?: (operationId: string, proposal: AssistantProposal | null) => void;
+  updateCard: (key: string) => (next: (current: CardState) => CardState) => void; onApplying: ApplyStarted; onChanged?: (action?: AppliedAssistantAction) => void; onPendingChanged?: (operationId: string, proposal: AssistantProposal | null) => void;
   onChoice: (slot: string, value: string, label: string) => void;
 }) {
   // The validated action card owns the instruction and live outcome. Do not keep
@@ -606,7 +638,7 @@ function Reply({ reply, turnId, open, busy, cards, updateCard, onChanged, onPend
     </div> : <div className="ask-answer"><p className="ask-answer-body">{questions.join(" ")}</p></div> : null}
     {reply.proposals?.map((proposal, index) => {
       const key = `${turnId}:${index}`;
-      return <Proposal key={key} proposal={proposal} state={cards[key] ?? READY} update={updateCard(key)} onChanged={onChanged} onPendingChanged={onPendingChanged} />;
+      return <Proposal key={key} proposal={proposal} state={cards[key] ?? READY} update={updateCard(key)} onApplying={onApplying} onChanged={onChanged} onPendingChanged={onPendingChanged} />;
     })}
     {!reply.kind || reply.kind === "answer" ? reply.sources.length ? <details className="ask-sources">
       <summary><span className="icon icon-chevron" aria-hidden="true" />Sources used · {reply.sources.length}</summary>

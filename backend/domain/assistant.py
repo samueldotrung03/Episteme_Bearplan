@@ -14,10 +14,14 @@ to a model. Other requests use these stages:
    asks the user for anything missing or ambiguous until the request is complete.
 4. Apply (backend.domain.assistant_actions): only the user's explicit Apply
    changes data, with revision checks, replay and Undo.
+
+"It" is the task the last reply was about (backend.domain.assistant_memory). The browser
+sends those task IDs back each turn; the service keeps nothing between turns.
 """
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta
 import json
 import re
@@ -29,14 +33,15 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 from backend.domain.action_library import (
     CANNOT, LIBRARY, MAX_CLARIFICATION_ROUNDS, ROUTER_HIDDEN, Choice, Gate, Pending, Slots, answer_choice, answer_question,
     apply_choice, asks_a_question, cannot_do, continue_pending, correct_intent, declines, evaluate, existing_work, ground, is_negated,
-    is_offered, is_stalling, next_state, refusal, separate_items,
+    is_offered, is_stalling, memory_note, named_task, next_state, plain_addition, refusal, separate_items,
 )
-from backend.domain.assistant_answers import answer as direct_answer, correct_topic, study_answer, study_request
+from backend.domain.assistant_memory import MAX_RECENT, about, acts_on_it, answers_task_question, bounded, refer, remembered, subject
+from backend.domain.assistant_answers import Direct, answer as direct_answer, correct_topic, study_answer, study_request
 from backend.domain.assistant_tools import TOOL_MODELS, read_tool, tool_schemas
 from backend.domain.calendar import application_today
 from backend.domain.errors import InvalidInput
 from backend.domain.projects import list_projects
-from backend.domain.request_words import is_cancel, is_neither
+from backend.domain.request_words import is_cancel, is_neither, is_pronoun
 from backend.domain.tasks import list_tasks
 from backend.domain.timer import TimerService
 from backend.storage.db import Database
@@ -210,20 +215,21 @@ class AssistantService:
                 "agents": ["router", "reader", "action_library", "apply"], "prompt_version": PROMPT_VERSION}
 
     async def ask(self, model: str, prompt: str, context: dict | None = None, *,
-                  pending: dict | None = None, choice: dict | None = None) -> dict:
+                  pending: dict | None = None, choice: dict | None = None, recent: list[str] | None = None) -> dict:
         # All entry points are async on the service loop; assignment precedes await.
         if self._busy:
             raise AssistantError("assistant_busy", "Another assistant request is running. Cancel it or try again shortly.", 409)
         self._busy = True
         try:
             async with asyncio.timeout(REQUEST_SECONDS):
-                return await self._pipeline(model, prompt, context or {}, pending, choice)
+                return await self._pipeline(model, prompt, context or {}, pending, choice, recent)
         except TimeoutError:
             raise AssistantError("assistant_timeout", "The assistant took too long. Try a shorter question or another local model. Your records were unchanged.", 504) from None
         finally:
             self._busy = False
 
-    async def _pipeline(self, model: str, prompt: str, context: dict, pending_raw: dict | None, choice_raw: dict | None) -> dict:
+    async def _pipeline(self, model: str, prompt: str, context: dict, pending_raw: dict | None, choice_raw: dict | None,
+                        recent_raw: list[str] | None = None) -> dict:
         started = time.monotonic()
         try:
             pending = Pending.model_validate(pending_raw) if pending_raw is not None else None
@@ -231,33 +237,45 @@ class AssistantService:
         except ValidationError:
             raise AssistantError("assistant_pending", "That earlier request can no longer be continued. Start over with the full request.", 422) from None
 
+        if recent_raw is not None and not (isinstance(recent_raw, list) and len(recent_raw) <= MAX_RECENT
+                                           and all(isinstance(item, str) and 1 <= len(item) <= 100 for item in recent_raw)):
+            raise AssistantError("assistant_recent", "The tasks mentioned earlier could not be read. Start a new chat; nothing was changed.", 422)
+        known = await asyncio.to_thread(list_tasks, self.db)
+        recent = remembered(recent_raw, known) if recent_raw else []
+        recent_ids = [task.id for task in recent]
+        named = subject(prompt, known) if choice is None else None
+        now_about = recent_ids if named is None else named
+
+        # A message that names no task leaves what "it" means unchanged; one that does replaces it, even when refused.
         def reply(answer: str, kind: str, agents: list[str], intent: str | None = None, **extra) -> dict:
             return {"answer": answer, "kind": kind, "sources": [], "proposals": [], "clarification": None,
                     "model": model, "elapsed_seconds": round(time.monotonic() - started, 3), "read_only": True,
-                    "rounds": 0, **extra, "route": {"intent": intent or kind, "agents": agents}}
+                    "rounds": 0, "recent": now_about, **extra, "route": {"intent": intent or kind, "agents": agents}}
 
         if choice is not None:
             # A selected choice is the user's own answer; no model is needed.
             if pending is None:
                 raise AssistantError("assistant_pending", "Choose from a current question, or start over.", 422)
             # The choices are recomputed: a record that was not offered is never accepted.
-            if not is_offered(await asyncio.to_thread(evaluate, self.db, self.timer, pending), choice):
+            if not is_offered(await asyncio.to_thread(evaluate, self.db, self.timer, pending, recent=recent_ids), choice):
                 raise AssistantError("assistant_pending", "That is not one of the current choices. Start over with the full request; nothing was changed.", 422)
-            return await self._gate(apply_choice(pending, choice), reply, ["action_library", "gate"])
+            return await self._gate(apply_choice(pending, choice), reply, ["action_library", "gate"], recent=recent_ids)
 
-        early = await self._without_model(prompt, pending, reply)
+        early = await self._without_model(prompt, pending, recent, reply)
         if early is not None:
             return early
         await self.provider.check_model(model)
         keep = {"clarification": {"questions": [], "choices": None, "pending": pending.model_dump()}} if pending else {}
         study = study_request(prompt)
+        if study == "unsupported" and named_task(prompt, known, exact=True):
+            study = None  # "mark flashcards done" for a task called Flashcards.
         if study == "unsupported":
             return reply("I can show how many Study cards are due now or later today, alongside today's plan. "
                          "Ask about that on its own. Open Study for card text or to review or change cards.",
                          "unsupported", ["study_direct"], **keep)
         if study is not None:
             direct = await asyncio.to_thread(study_answer, self.db, include_plan=study == "plan", now=datetime.now(UTC))
-            return {**reply(direct.answer, "answer", ["study_direct"], intent="question", **keep), "sources": direct.sources}
+            return _answered(direct, reply, ["study_direct"], keep)
 
         parts = separate_items(prompt)
         if parts:
@@ -271,46 +289,61 @@ class AssistantService:
             return reply(impossible, "unsupported", ["action_library"], intent="unsupported", **keep)
 
         route = await self._route(model, prompt, pending)
-        projects = [project.name for project in await asyncio.to_thread(list_projects, self.db)]
+        by_id = {project.id: project.name for project in await asyncio.to_thread(list_projects, self.db)}
+        projects = list(by_id.values())
         intent = correct_intent(route.intent, prompt, tasks, _today())
         try:
             extracted = Slots(**{name: value for name, value in route.model_dump(exclude={"intent", "topic"}).items()
                                  if value not in (None, "")})
         except ValidationError:
             raise AssistantError("assistant_response", "The request details were too long or unclear. Rephrase it more briefly; nothing was changed.", 422) from None
+        original = extracted
+        if intent in ("unsupported", "other") and _elsewhere(prompt) == GENERIC:
+            added = plain_addition(prompt, tasks, _today())
+            if added:
+                intent, extracted = "create_task", Slots(title=added[:200])
         existing = existing_work(prompt, extracted.title, tasks, _today(), intent) if intent in ("create_task", "complete_task", "assign_task_date") else None
         if existing:
             # The router's title names the existing task here; it must not become a rename.
             intent, extracted = existing[0], existing[1].model_copy(update={"project": extracted.project})
         if pending is not None and intent == "other" and extracted.model_dump(exclude_none=True):
             intent = pending.intent  # A bare answer ("45 minutes") continues the pending request.
-        if pending is not None:
+        reference = refer(prompt, recent, tasks, by_id, _today()) if recent_raw is not None else None
+        if pending is not None and not (reference and reference.intent == "complete_task"):
             continued = continue_pending(pending, prompt, intent, tasks, _today(),
                                          new_task=bool(ground(pending.intent, extracted, prompt)[0].task))
             if continued is not None:
-                return await self._gate(continued, reply, ["router", "action_library", "gate"], said=prompt)
+                return await self._gate(continued, reply, ["router", "action_library", "gate"], said=prompt, recent=recent_ids)
+        if reference is not None:
+            found = await self._remembered(reference, original, prompt, route.topic, by_id, reply, keep)
+            if found is not None:
+                return found
         if intent in LIBRARY:
             grounded, ignored = ground(intent, extracted, prompt)
             refused = refusal(intent, prompt, grounded.task, projects, continuing=pending is not None and pending.intent == intent, tasks=tasks)
             if refused:
                 return reply(refused, "unsupported", ["router", "action_library"], intent=intent, **keep)
             state, words = next_state(pending, intent, grounded, prompt, tasks, _today())
-            return await self._gate(state, reply, ["router", "grounding", "action_library", "gate"], message=words, ignored=ignored)
+            # refer() found no task here, so only a pronoun kept from the open question may still find one.
+            return await self._gate(state, reply, ["router", "grounding", "action_library", "gate"], message=words, ignored=ignored,
+                                    recent=recent_ids if state.slots.task and not grounded.task else ())
         if intent in ("unsupported", "other") and asks_a_question(prompt):
             # A misfiled question still gets the answer its own words fix; otherwise the usual reply follows.
             direct = await asyncio.to_thread(direct_answer, self.db, None, prompt, now=datetime.now(UTC), timer=self.timer)
             if direct is not None:
-                return {**reply(direct.answer, "answer", ["router", "direct"], intent="question", **keep), "sources": direct.sources}
+                return _answered(direct, reply, ["router", "direct"], keep)
         if intent == "question":
             topic = correct_topic(route.topic if route.topic in SPECIALISTS else None, prompt)
             stated, _ = ground("question", extracted, prompt)
             direct = await asyncio.to_thread(direct_answer, self.db, topic, prompt, task=stated.task, project=stated.project,
                                              day_words=stated.date, now=datetime.now(UTC), timer=self.timer)
             if direct is not None:
-                return {**reply(direct.answer, "answer", ["router", "direct"], intent="question", **keep), "sources": direct.sources}
+                return _answered(direct, reply, ["router", "direct"], keep)
             result = await self._read(model, prompt, context, started, topic)
             agent = f"{topic}_specialist" if topic else "reader"
-            return {**reply(result["answer"], "answer", ["router", agent], intent="question", **keep),
+            # A model's answer may be about any task, so only what the user's own words name stays remembered.
+            kept = named if named is not None else recent_ids if acts_on_it(prompt) else []
+            return {**reply(result["answer"], "answer", ["router", agent], intent="question", **keep, recent=kept),
                     "sources": result["sources"], "rounds": result["rounds"]}
         if intent == "multiple":
             return reply("Please ask for one change at a time. Send the first one on its own, then the next.", "unsupported", ["router"], intent="multiple", **keep)
@@ -318,7 +351,32 @@ class AssistantService:
             return reply(_elsewhere(prompt), "unsupported", ["router"], intent="unsupported", **keep)
         return reply("Ask about your plans, tasks or saved time, or ask for one change. Say “help” for examples.", "answer", ["router"], intent="other", **keep)
 
-    async def _without_model(self, prompt: str, pending: Pending | None, reply) -> dict | None:
+    async def _remembered(self, reference, extracted: Slots, prompt: str, topic: str | None,
+                          projects: dict[str, str], reply, keep: dict) -> dict | None:
+        """A request about "it": the same checks as for a named task, on a message whose stand-in holds the exact ID."""
+        possible = [task.id for task in reference.possible]
+        if reference.answer is not None:
+            asked = possible and not reference.unclear and reference.intent in ("question", "either") and reference.answer != CANNOT["together"]
+            return reply(reference.answer, "answer" if asked else "unsupported", ["router", "memory"],
+                         intent="update_task" if reference.intent == "either" else reference.intent, **({"recent": possible} if asked else {}), **keep)
+        if reference.intent == "question":
+            direct = await asyncio.to_thread(direct_answer, self.db, correct_topic(topic if topic in SPECIALISTS else None, prompt),
+                                             reference.message, now=datetime.now(UTC), timer=self.timer)
+            if direct is None:
+                return None
+            note = memory_note(reference.words, reference.task, projects)
+            direct = Direct(f"{reference.readable(direct.answer)}\n{note}", direct.sources, direct.about)
+            return _answered(direct, reply, ["router", "memory", "direct"], keep)
+        intent, details = reference.slots(extracted, _today())
+        grounded, ignored = ground(intent, details.model_copy(update={"task": None, "task_id": None}), prompt)
+        refused = refusal(intent, reference.message, reference.name, list(projects.values()), tasks=list(reference.tasks))
+        if refused:
+            return reply(reference.readable(refused), "unsupported", ["router", "memory", "action_library"], intent=intent, **keep)
+        state = Pending(intent=intent, slots=grounded.model_copy(update={"task": details.task, "task_id": details.task_id}))
+        return await self._gate(state, reply, ["router", "memory", "grounding", "action_library", "gate"], message=reference.message,
+                                ignored=ignored, recent=possible)
+
+    async def _without_model(self, prompt: str, pending: Pending | None, recent: list, reply) -> dict | None:
         """Short replies with one meaning: cancel, a listed choice, undo, thanks and help."""
         said = " ".join(re.sub(r"[^\w\s]", " ", prompt.casefold()).split())
         if is_cancel(prompt) or (pending is not None and declines(prompt)):
@@ -331,7 +389,8 @@ class AssistantService:
             return None
         if pending is not None:
             # Choices are recomputed from current records; labels from the browser are never used.
-            gate = await asyncio.to_thread(evaluate, self.db, self.timer, pending)
+            recent_ids = [task.id for task in recent]
+            gate = await asyncio.to_thread(evaluate, self.db, self.timer, pending, recent=recent_ids)
             if (gate.choices or pending.slots.moving) and is_neither(prompt):
                 return reply("OK, cancelled. Nothing was changed.", "answer", ["action_library"], intent=pending.intent)
             chosen = await asyncio.to_thread(answer_choice, pending, gate, prompt, self.db, _today())
@@ -340,7 +399,10 @@ class AssistantService:
                 return reply(" ".join(questions), "clarify", ["action_library", "gate"], intent=pending.intent,
                              clarification={"questions": questions, "choices": gate.choices, "pending": pending.model_dump()})
             if chosen is not None:
-                return await self._gate(chosen, reply, ["action_library", "gate"])
+                return await self._gate(chosen, reply, ["action_library", "gate"], recent=recent_ids)
+            pointed = answers_task_question(pending, gate, prompt, recent)
+            if pointed is not None:
+                return await self._gate(pointed[0], reply, ["memory", "action_library", "gate"], recent=pointed[1])
             if is_stalling(prompt):
                 questions = ["Nothing was changed.", *(gate.questions or [])]
                 return reply(" ".join(questions), "clarify", ["action_library", "gate"], intent=pending.intent,
@@ -353,11 +415,12 @@ class AssistantService:
                             (_THANKS, "You're welcome."), (_HELP, HELP)):
             if words.fullmatch(said):
                 return reply(text, "answer", ["action_library"], intent="other", **keep)
-        if pending is not None:
+        # "it's done" is about the remembered task, not the title just asked for.
+        if pending is not None and not (recent and refer(prompt, recent, tasks, {}, _today())):
             projects = [project.name for project in await asyncio.to_thread(list_projects, self.db)]
             answered = answer_question(pending, gate, prompt, tasks, projects, _today())
             if answered is not None:
-                return await self._gate(answered, reply, ["action_library", "gate"], message=prompt)
+                return await self._gate(answered, reply, ["action_library", "gate"], message=prompt, recent=recent_ids)
         return None
 
     async def _route(self, model: str, prompt: str, pending: Pending | None) -> Route:
@@ -365,7 +428,9 @@ class AssistantService:
         # Dates are resolved later by code, so the router needs no calendar arithmetic.
         system = ROUTER
         if pending is not None:
-            known = pending.slots.model_dump(exclude_none=True, exclude=ROUTER_HIDDEN)
+            # A label is shown to the model only when the user wrote the title; a remembered one never is.
+            named = pending.slots.task and not is_pronoun(pending.slots.task)
+            known = pending.slots.model_dump(exclude_none=True, exclude=ROUTER_HIDDEN | (set() if named else {"task_label"}))
             system += (f"\nA {pending.intent} request is waiting for details. Already known: {json.dumps(known)}. "
                        f"If the message supplies missing details, return intent {pending.intent} with them.")
         result = await self.provider.classify(model, [{"role": "system", "content": system},
@@ -376,16 +441,16 @@ class AssistantService:
             raise AssistantError("assistant_route", "The local model could not classify that request. Rephrase it; nothing was changed.") from None
 
     async def _gate(self, state: Pending, reply, agents: list[str], *, message: str = "", said: str = "",
-                    ignored: list[str] | None = None) -> dict:
-        gate: Gate = await asyncio.to_thread(evaluate, self.db, self.timer, state, None, message, said)
+                    ignored: list[str] | None = None, recent: Sequence[str] = ()) -> dict:
+        gate: Gate = await asyncio.to_thread(evaluate, self.db, self.timer, state, None, message, said, recent)
         intent = state.intent
-        reply = _with_ignored(reply, ignored or [])
+        reply = _with_ignored(_with_recent(reply, gate), ignored or [])
         noted = "".join(f" {note}" for note in gate.notes or [])
         if gate.proposal is not None:
             return reply(f"Ready to apply: {gate.proposal['summary']}. Review it, then choose Apply. Nothing has changed yet.{noted}",
                          "proposal", agents, intent=intent, proposals=[gate.proposal])
         if gate.blocked is not None:
-            return reply(f"I can't prepare that change: {gate.blocked}", "blocked", agents, intent=intent)
+            return reply(f"I can't prepare that change: {gate.blocked}{noted}", "blocked", agents, intent=intent)
         if state.round >= MAX_CLARIFICATION_ROUNDS:
             return reply("I still don't have enough details after several questions. Start over with the full request "
                          "in one message. Nothing was changed.", "stopped", agents, intent=intent)
@@ -448,6 +513,19 @@ class AssistantService:
                     sources.append({"tool": fn["name"], "arguments": fn["arguments"], "data": data})
                 messages.append({"role": "tool", "tool_name": fn["name"], "content": json.dumps(data)})
         raise AssertionError("bounded loop must return or raise")
+
+
+def _answered(direct: Direct, reply, agents: list[str], keep: dict) -> dict:
+    named = {} if direct.about is None else {"recent": bounded(direct.about)}
+    return {**reply(direct.answer, "answer", agents, intent="question", **named, **keep), "sources": direct.sources}
+
+
+def _with_recent(reply, gate: Gate):
+    """The reply's tasks, taken from what the gate resolved or offered."""
+    def wrapped(*args, **kwargs):
+        result = reply(*args, **kwargs)
+        return {**result, "recent": about(gate, result["recent"])}
+    return wrapped
 
 
 def _with_ignored(reply, ignored: list[str]):

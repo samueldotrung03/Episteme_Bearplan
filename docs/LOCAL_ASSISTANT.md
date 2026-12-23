@@ -29,7 +29,11 @@ fields change.
 “Move Lab report to Friday” moves its one planned day and the card shows both
 dates; “Plan Lab report on Friday” adds a day and says which days stay. “By
 Friday” sets a deadline. Close spellings are offered as choices, never used
-directly, and “it” asks which task, because earlier messages are not remembered.
+directly. “It” or “that task” means the last task this chat mentioned: ask “when
+is Lab report due?”, then say “move it to Friday”. The reply names the task it
+used. After an answer about several tasks, or when part of the message is
+unclear, it asks instead. Each chat remembers separately, a new chat or
+**Start over** forgets, and only task IDs are kept, in the open window.
 You can also add to or clear notes, clear a deadline, and write durations as
 “45m”, “1h 30m” or “half an hour”. Say “never mind” to cancel a question and
 “help” for examples. Chat does not delete, take a task off a day, or save a
@@ -52,8 +56,8 @@ Task and plan changes show **Undo** while the record is unchanged since; timer
 changes are controlled in Track afterward. “Move last week's unfinished to next
 week” shows one card listing each task on the same weekday next week (due dates
 unchanged); the week must be closed first, and Undo removes every carried plan. Larger replans and the full 30-case
-write-acceptance gate remain later tickets. Each question is
-independent; selected project/week IDs provide context. Conversation text is not
+write-acceptance gate remain later tickets. Apart from
+that last task, each question is independent; selected project/week IDs provide context. Conversation text is not
 written to the database or browser storage.
 
 ## Keep the trial copy separate

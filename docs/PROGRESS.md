@@ -8,10 +8,12 @@ single current handoff.
 
 The user asked to check the chat's functions, cover edge cases and research how people rely on chat. Wrong cards, wrong answers and unread dates were repaired, and moving a planned day now really moves it. **G-06 stays open** until the user retries the chat. Details, proposed defaults and known limits: [review record](reviews/2026-12-22-assistant-everyday-requests.md). Research: [how people rely on chat](plans/second-brain/research/chat-reliance/README.md).
 
+**Gate override (Dec 22).** Told that six blocking gates are open against a limit of three, the user answered “yes, built it” for one build: the chat remembers the last task mentioned, so “move it to Friday” works. The override covered that build only and is used up. The build is finished, and committed and pushed to main at the user's request: [review record](reviews/2026-12-22-assistant-last-task.md).
+
 **Next:**
 1. The user retries the chat for G-06. The installed app does not have these changes until it is updated.
-2. The user decides on new abilities. Six blocking gates are open and the limit is three, so none was started. Suggested order: remember the last task, take a task off a day, set a start time, several changes in one reviewed list, delete.
-3. The last round of repairs has not been independently reviewed.
+2. The user decides on more abilities. Six gates are still open, so each needs the user's OK. Suggested order: take a task off a day, correct an open card (“actually Sunday”), set a start time, several changes in one reviewed list, delete.
+3. The last round of last-task repairs has not been independently reviewed.
 4. `Feed.test.tsx` “a review item opens that task in Plan” can fail on a very busy computer: it checks a highlight that is removed after 1.6 seconds.
 
 ## December 21 · Backend infrastructure and Inbox screen, merged to main

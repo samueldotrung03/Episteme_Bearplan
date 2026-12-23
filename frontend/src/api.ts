@@ -94,9 +94,11 @@ export interface AssistantReply {
   kind?: "answer" | "proposal" | "clarify" | "blocked" | "unsupported" | "stopped";
   clarification?: AssistantClarification | null;
   route?: { intent: string; agents: string[] };
+  /** IDs of the tasks this chat is now about, sent back so "it" can name one. */
+  recent?: string[];
 }
-export interface AssistantTurn { pending?: Record<string, unknown> | null; choice?: { slot: string; value: string } | null }
-export interface AssistantActionResult { operation_id: string; kind: string; summary: string; applied_at: string; undoable: boolean; replayed: boolean }
+export interface AssistantTurn { pending?: Record<string, unknown> | null; choice?: { slot: string; value: string } | null; recent?: string[] }
+export interface AssistantActionResult { operation_id: string; kind: string; summary: string; applied_at: string; undoable: boolean; replayed: boolean; task?: { id: string } }
 export interface AssistantUndoResult { operation_id: string; action_operation_id: string; undone_at: string; summary: string; replayed: boolean }
 export function applyAssistantAction(proposal: AssistantProposal, operationId: string): Promise<AssistantActionResult> {
   return request<AssistantActionResult>("/api/assistant/actions/apply", json("POST", { proposal, operation_id: operationId }));
@@ -108,7 +110,8 @@ export function getAssistantStatus(signal?: AbortSignal): Promise<AssistantStatu
   return request<AssistantStatus>("/api/assistant/status", { signal });
 }
 export function askAssistant(model: string, prompt: string, context: { project_id: string | null; date: string | null }, signal?: AbortSignal, turn: AssistantTurn = {}): Promise<AssistantReply> {
-  const body = { model, prompt, context, ...(turn.pending ? { pending: turn.pending } : {}), ...(turn.choice ? { choice: turn.choice } : {}) };
+  const body = { model, prompt, context, ...(turn.pending ? { pending: turn.pending } : {}), ...(turn.choice ? { choice: turn.choice } : {}),
+    ...(turn.recent ? { recent: turn.recent } : {}) };
   return request<AssistantReply>("/api/assistant/chat", { ...json("POST", body), signal });
 }
 

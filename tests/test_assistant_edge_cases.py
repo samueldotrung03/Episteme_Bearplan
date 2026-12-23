@@ -560,12 +560,14 @@ SINGLE = [
     ("I can't finish essay today, move it to friday", ESSAY_FRIDAY, PLANNED),
     # Not finished
     *((message, ESSAY_DONE, None) for message in (
+        "essay is done tomorrow", "mark essay done, never mind", "mark essay done except the intro", "mark essay done after class",
         "I'm almost done with the essay", "half done with essay", "essay is nearly finished", "the essay won't be done by friday",
         "remind me to finish essay", "I should finish the essay today", "mark essay as in progress", "finish essay tomorrow",
         "let's finish the essay", "my partner finished the essay", "mark essay and lab report done")),
     ("I'm almost done with the essay", {"intent": "finish_timer", "task": "essay"}, None),
     *((message, ESSAY_DONE, COMPLETED) for message in (
-        "mark essay done", "I finished the essay", "essay is done", "can you mark essay complete?", "complete essay", "handed in the essay")),
+        "mark essay done", "I finished the essay", "essay is done", "can you mark essay complete?", "complete essay", "handed in the essay",
+        "mark essay done monday", "mark essay done on monday", "mark essay done, I finished it monday")),
     # Field and date
     ("set essay deadline to friday", ESSAY_FRIDAY, ("update_task", {"task_id": "Essay", "deadline": FRI})),
     ("change the deadline of essay from monday to friday", {"intent": "update_task", "task": "essay", "deadline": "monday"},
@@ -734,3 +736,47 @@ def test_the_reader_is_told_which_weekday_each_date_is():
 
     words = _calendar_words(date(2026, 12, 22))
     assert words.startswith("Today is Tuesday.") and "Fri 2026-12-25" in words and "Sun 2027-01-03" in words
+
+
+@pytest.mark.parametrize("message, expected", [
+    ("add buy stamps", {"title": "buy stamps"}), ("Add milk", {"title": "milk"}),
+    ("please add call mom tomorrow", {"title": "call mom", "planned_date": "2026-12-23"}),
+    ("add read chapters 3 and 4 by friday", {"title": "read chapters 3 and 4", "deadline": "2026-12-25"}),
+    ("add talk to Sam", {"title": "talk to Sam"}), ("add buy stamps please", {"title": "buy stamps"}), ("add buy stamps, thanks", {"title": "buy stamps"}),
+    ("add buy stamps to my list", {"title": "buy stamps"}), ("add essay due jan 5", {"title": "essay", "deadline": "2027-01-05"}),
+    ("add mac and cheese", {"title": "mac and cheese"})])
+def test_a_plain_addition_is_not_refused(db, message, expected):
+    """Measured Dec 22: qwen3:8b called "add buy stamps" unsupported."""
+    arguments = card(say(db, message, {"intent": "unsupported"}), "create_task")["arguments"]
+    assert {name: arguments.get(name) for name in expected} == expected
+
+
+@pytest.mark.parametrize("message", [
+    "add it", "add it to my list", "add that too", "add milk to it", "add milk to lab report", "add 20 minutes to lab report", "add a reminder", "add a note",
+    "add an event to my calendar", "add a project called X", "add friday", "add up my hours", "add me to the list", "add 30 minutes to its estimate",
+    "add essay to friday", "add a week to the deadline", "add everything to friday", "add nothing", "add a subtask to essay: outline",
+    "add a note to it: ask Ana?", "add a task to essay", "add milk?", "add milk or not", "add another one", "add essay on friday to history"])
+@pytest.mark.parametrize("intent", ["unsupported", "other"])
+def test_other_additions_do_not_become_tasks(db, lab, message, intent):
+    create_task(db, "Essay")
+    assert say(db, message, {"intent": intent})["proposals"] == []
+
+
+@pytest.mark.parametrize("route", [{"intent": "unsupported"}, {"intent": "other"}, create("milk")], ids=str)
+def test_adding_and_changing_together_is_refused(db, route):
+    create_task(db, "Essay")
+    reply = say(db, "add milk and mark essay done", route)
+    assert reply["proposals"] == [] and reply["answer"] == CANNOT["together"]
+
+
+@pytest.mark.parametrize("intent", ["unsupported", "other"])
+def test_a_note_may_end_with_a_question_mark(db, intent):
+    essay = create_task(db, "Essay")
+    assert card(say(db, "add a note to essay: ask Ana?", {"intent": intent}), "update_task")["arguments"] == {"task_id": essay.id, "notes": "ask Ana?"}
+
+
+def test_a_task_titled_flashcards_is_not_study(db):
+    route = {"intent": "complete_task", "task": "flashcards"}
+    assert say(db, "mark flashcards done", route)["model_calls"] == 0  # Without such a task it is about Study.
+    task = create_task(db, "Flashcards")
+    assert card(say(db, "mark flashcards done", route), "complete_task")["arguments"] == {"task_id": task.id, "complete": True}

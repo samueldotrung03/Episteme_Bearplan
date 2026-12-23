@@ -20,7 +20,7 @@ from backend.domain.errors import InvalidInput
 from backend.domain.planning import list_placements
 from backend.domain.projects import list_projects
 from backend.domain.request_words import (
-    _normal, day_question, find_day, is_pronoun, match_names, parse_day, parse_week,
+    _normal, day_question, find_day, has_stand_in, is_pronoun, match_names, parse_day, parse_week, stand_in,
 )
 from backend.domain.statistics import get_statistics
 from backend.domain.study import due_summary
@@ -71,6 +71,13 @@ def correct_topic(topic: str | None, message: str) -> str | None:
 class Direct:
     answer: str
     sources: list[dict[str, Any]]
+    # The tasks this answer names or lists; None when it is not about tasks at all. Empty after a close
+    # spelling: the user has not confirmed that task, so "it" must not mean it.
+    about: tuple[str, ...] | None = None
+
+
+def _ids(*lists: list[dict]) -> tuple[str, ...]:
+    return tuple(dict.fromkeys(item.get("task_id") or item["id"] for items in lists for item in items))
 
 
 # Explicit Study timing requests only. A recognized stem with an unsupported
@@ -118,14 +125,16 @@ def study_answer(db: Database, *, include_plan: bool, now: datetime) -> Direct:
         # At a DST transition the later card can have a different offset
         # from the as-of instant's service-local timezone label.
         lines.append(f"Next later review: {clock_and_offset[:5]} (UTC{clock_and_offset[5:]}).")
+    about = None
     if include_plan:
         plan = _show_plan(db, application_today(now)[0], now)
         sources += plan.sources
+        about = plan.about
         lines.append(plan.answer)
         if summary.due_now or summary.due_later_today:
             lines.append("If you want to review today, set aside a separate block around your planned work. "
                          "I haven't changed the plan or checked for free time.")
-    return Direct("\n".join(lines), sources)
+    return Direct("\n".join(lines), sources, about)
 
 
 def _day(value: str) -> str:
@@ -243,7 +252,9 @@ def _each_project(db: Database, topic: str | None, message: str, names: list[str
     parts = [answer(db, topic, message[:joined.start()] + name + message[joined.end():], **details) for name in names]
     if any(part is None or not part.sources for part in parts):
         return None
-    return Direct("\n".join(part.answer for part in parts), [source for part in parts for source in part.sources])
+    listed = [part.about for part in parts if part.about is not None]
+    return Direct("\n".join(part.answer for part in parts), [source for part in parts for source in part.sources],
+                  tuple(dict.fromkeys(task_id for about in listed for task_id in about)) if listed else None)
 
 
 # ------------------------------------------------------------------ questions recognized from their own words
@@ -335,6 +346,28 @@ def _points_back(words: str) -> bool:
     return is_pronoun(words) and not re.search(r"\b(?:tasks|things|items|ones)$", _normal(words))
 
 
+def asks_about(message: str, words: str, today: date) -> bool:
+    """Whether the message is a question answered here whose subject is exactly these words."""
+    message = message.replace("’", "'")
+    said = message.casefold()
+
+    def named(patterns: tuple[re.Pattern[str], ...], text: str, *, whole: bool) -> bool:
+        found = next((match for pattern in patterns if (match := pattern.fullmatch(text) if whole else pattern.search(text))), None)
+        return found is not None and found["x"].strip(" ?.!,").casefold() == words.casefold()
+
+    if named(_STATUS_OF, _normal(message), whole=True):
+        return True
+    stated, week = find_day(message, today, past=True), parse_week(said, today)
+    rest = _without(message, stated[0] if stated else week[2] if week else "")
+    if _DUE.search(said) or _OVERDUE.search(said) or re.search(r"\bwhen do i (?:have|need) to\b", said):
+        return named(_DUE_OF, message, whole=False) and not re.search(r"\bdue to\b", said)
+    if _PLANNED.search(said):
+        return named(_PLANNED_WHEN, _normal(rest), whole=True)
+    if _SPENT.search(said) and _WORK_VERB.search(said) and _WORKED.search(said) and not _NOT_YET_WORKED.search(said):
+        return named(_SPENT_ON, _TOTAL_SAID.sub(" ", rest).strip(" ?.!,"), whole=False)
+    return False
+
+
 def _without(message: str, words: str) -> str:
     start = message.casefold().find(words.casefold())
     return message if start < 0 else message[:start] + " " + message[start + len(words):]
@@ -384,7 +417,8 @@ def _specific(db: Database, topic: str | None, message: str, task: str | None, p
     asks_time = (_SPENT.search(said) and _WORK_VERB.search(said) and _WORKED.search(said)
                  and not _NOT_YET_WORKED.search(said) and not _DUE.search(said))
     cards = _FLASHCARDS.search(said)
-    if cards and not (asks_time and any(cards[0] in item.title.casefold() for item in list_tasks(db))):
+    titles = [item.title.casefold() for item in list_tasks(db)] if cards else []
+    if cards and cards[0] not in titles and not (asks_time and any(cards[0] in title for title in titles)):
         return None  # Study cards, unless the user has a task about flashcards.
     planned = _planned(db, message, project, week, now)
     if planned is not None:
@@ -469,7 +503,7 @@ def _countdown(db: Database, message: str, timer: TimerService) -> Direct:
         text = (f"The countdown for {title} was interrupted and needs your review, so it is not running now. "
                 f"Confirmed so far: {duration(round(session.active_seconds) * 1_000_000)}; "
                 f"{left} would be left if you resume it ({length}).")
-    return Direct(other + text, [])
+    return Direct(other + text, [], (session.task_id,))
 
 
 def _next_up(db: Database, now: datetime) -> Direct:
@@ -477,16 +511,16 @@ def _next_up(db: Database, now: datetime) -> Direct:
     source = _source("get_day_plan", {}, data)
     label = f"today ({_day(data['start_date'])})"
     if not data["items"]:
-        return Direct(f"Nothing is planned {label}.", source)
+        return Direct(f"Nothing is planned {label}.", source, ())
     left = [item for item in data["items"] if not item["completed"]]
     if not left:
         if data["truncated"]:
             raise _Unclear
-        return Direct(f"Everything planned {label} is complete.", source)
+        return Direct(f"Everything planned {label} is complete.", source, ())
     text = f"Next {label}: {_quote(left[0]['title'])}\n{_plan_line(left[0])}"
     if left[1:]:
         text += "\nAfter that:\n" + "\n".join(_plan_line(item) for item in left[1:])
-    return Direct(text, source)
+    return Direct(text, source, _ids(left))
 
 
 def _availability(db: Database, message: str, week: tuple[date, date, str] | None, now: datetime) -> Direct:
@@ -504,11 +538,13 @@ def _availability(db: Database, message: str, week: tuple[date, date, str] | Non
             _understood(message, _FREE_TIME, re.compile(r"\b(?:when|time|open|today|really)\b"))
         plan = _show_plan(db, when or today, now)
     return Direct(plan.answer + "\nThis is only what BearPlans has planned. I did not check your calendar, "
-                  "so I can't tell whether that time is open.", plan.sources)
+                  "so I can't tell whether that time is open.", plan.sources, plan.about)
 
 
 def _match(items: list[Any], words: str, project: str | None, name: Any) -> tuple[list[Any], bool]:
     """match_names, except that words holding a project or a whole title plus more are not simply unknown."""
+    if has_stand_in(words):
+        return [item for item in items if stand_in(item[0] if isinstance(item, tuple) else item.id) == words.casefold()], True
     found, certain = match_names(items, words, name)
     said = f" {_normal(words)} "
     if not found and any(f" {_normal(known)} " in said for known in (project, *map(name, items)) if known and _normal(known)):
@@ -531,7 +567,7 @@ def _status(db: Database, message: str, project: str | None, week: tuple[date, d
     words, tasks = _in_project(db, subject, project)
     found, certain = _match(tasks, words, project, lambda item: item.title)
     if not found:
-        return None if _FLASHCARDS.search(said) else Direct(f"No current task matches {_quote(words)}.", [])
+        return None if _FLASHCARDS.search(said) else Direct(f"No current task matches {_quote(words)}.", [], ())
     records = [read_tool(db, "get_task", {"task_id": item.id}, now=now) for item in found[:8]]
     titles = {item.id: item.title for item in tasks}
     lines = []
@@ -543,7 +579,7 @@ def _status(db: Database, message: str, project: str | None, week: tuple[date, d
         lines.append(line + ".")
     text = ("" if certain else _closest(words, [item.title for item in found])) + _listed(lines, len(found))
     return Direct(text, [entry for item, record in zip(found, records)
-                         for entry in _source("get_task", {"task_id": item.id}, record)])
+                         for entry in _source("get_task", {"task_id": item.id}, record)], tuple(item.id for item in found) if certain else ())
 
 
 def _in_project(db: Database, words: str, project: str | None) -> tuple[str, list[Task]]:
@@ -642,7 +678,7 @@ def _task_time(db: Database, words: str, project: str | None, dated: bool, now: 
     if project and _names_project(words, project) and not any(item[1].casefold() == words.casefold() for item in found):
         raise _Unclear  # The words name a project, not a task.
     if not found:
-        return Direct(f"No task matches {_quote(words)}, so there is no time to report for it.", [])
+        return Direct(f"No task matches {_quote(words)}, so there is no time to report for it.", [], ())
     lines, records = [], []
     titles = {item.id: item.title for item in current}
     for task_id, title, parent_id in found[:8]:
@@ -663,7 +699,7 @@ def _task_time(db: Database, words: str, project: str | None, dated: bool, now: 
     if dated:
         text += "\nThis is the all-time total. I can't split one task's time by day or week here."
     data = {**read_tool(db, "get_time_summary", {}, now=now), "tasks": records}
-    return Direct(text, _source("get_time_summary", {}, data))
+    return Direct(text, _source("get_time_summary", {}, data), tuple(item[0] for item in found) if certain else ())
 
 
 def _finished(db: Database, message: str, topic: str | None, project: str | None,
@@ -696,9 +732,9 @@ def _completions(db: Database, start: date, end: date, label: str, project: str 
     source = _source("list_tasks", arguments, data)
     where = f" in {project}" if project else ""
     if not data["tasks"]:
-        return Direct(f"You completed no tasks {label}{where}.", source)
+        return Direct(f"You completed no tasks {label}{where}.", source, ())
     return Direct(f"You completed {_count(data['total'], 'task')} {label}{where}:\n"
-                  + "\n".join(_task_line(item) for item in data["tasks"]) + _more(data), source)
+                  + "\n".join(_task_line(item) for item in data["tasks"]) + _more(data), source, _ids(data["tasks"]))
 
 
 def _day_done(db: Database, message: str, project: str | None, week: tuple[date, date, str] | None, now: datetime) -> Direct:
@@ -719,7 +755,7 @@ def _day_done(db: Database, message: str, project: str | None, week: tuple[date,
         label = label[0].lower() + label[1:] if label.endswith(")") else f"on {label}"
         time = _day_time(db, message, when, None, now)
     done = _completions(db, start, end, label, None, now)
-    return Direct(f"{done.answer}\n{time.answer}", done.sources + time.sources)
+    return Direct(f"{done.answer}\n{time.answer}", done.sources + time.sources, done.about)
 
 
 def _due(db: Database, message: str, topic: str | None, task: str | None, project: str | None,
@@ -760,9 +796,9 @@ def _due(db: Database, message: str, topic: str | None, task: str | None, projec
         source = _source("list_tasks", arguments, data)
         if not data["tasks"]:
             nothing = "Nothing is overdue" if level == "any" else f"No incomplete {_NOUNS[level]} is overdue"
-            return Direct(f"{nothing}{where} as of today ({_day(today.isoformat())}).", source)
+            return Direct(f"{nothing}{where} as of today ({_day(today.isoformat())}).", source, ())
         return Direct(f"{_count(data['total'], f'overdue {_NOUNS[level]}')}{where}, earliest first:\n"
-                      + "\n".join(_due_line(item, today) for item in data["tasks"]) + _more(data), source)
+                      + "\n".join(_due_line(item, today) for item in data["tasks"]) + _more(data), source, _ids(data["tasks"]))
     if when is None:
         # A deadline question is never answered with a plan, even when routed as one.
         return _tasks(db, message, None, project, now) if topic == "plan" and not week else None
@@ -782,9 +818,9 @@ def _due(db: Database, message: str, topic: str | None, task: str | None, projec
     source = _source("list_tasks", arguments, data)
     label = f"By {_day(when.isoformat())}" if by else _day_label(when, today)
     if not data["tasks"]:
-        return Direct(f"{label}: {'nothing incomplete' if level == 'any' else f'no incomplete {_NOUNS[level]}'} is due{where}.", source)
+        return Direct(f"{label}: {'nothing incomplete' if level == 'any' else f'no incomplete {_NOUNS[level]}'} is due{where}.", source, ())
     return Direct(f"{label}: {_count(data['total'], f'incomplete {_NOUNS[level]}')} due{where}:\n"
-                  + "\n".join(_due_line(item, today) for item in data["tasks"]) + _more(data), source)
+                  + "\n".join(_due_line(item, today) for item in data["tasks"]) + _more(data), source, _ids(data["tasks"]))
 
 
 def _without_deadline(db: Database, message: str, project: str | None, now: datetime) -> Direct:
@@ -796,9 +832,10 @@ def _without_deadline(db: Database, message: str, project: str | None, now: date
     where = f" in {project}" if project else " across all projects"
     noun = _NOUNS[level]
     if not data["tasks"]:
-        return Direct(f"Every incomplete {noun}{where} has a deadline.", _source("list_tasks", arguments, data))
+        return Direct(f"Every incomplete {noun}{where} has a deadline.", _source("list_tasks", arguments, data), ())
     return Direct(f"{_count(data['total'], f'incomplete {noun}')} without a deadline{where}:\n"
-                  + "\n".join(_task_line(item) for item in data["tasks"]) + _more(data), _source("list_tasks", arguments, data))
+                  + "\n".join(_task_line(item) for item in data["tasks"]) + _more(data), _source("list_tasks", arguments, data),
+                  _ids(data["tasks"]))
 
 
 def _due_for(db: Database, message: str, words: str, project: str | None, now: datetime) -> Direct:
@@ -807,14 +844,14 @@ def _due_for(db: Database, message: str, words: str, project: str | None, now: d
     if not found and re.search(r"\bdeadlines\b", message.casefold()):
         raise _Unclear  # "deadlines for christmas eve" may name a time, not a task.
     if not found:
-        return Direct(f"No current task matches {_quote(words)}, so I can't give a deadline for it.", [])
+        return Direct(f"No current task matches {_quote(words)}, so I can't give a deadline for it.", [], ())
     today = application_today(now)[0]
     found = sorted(found, key=lambda item: (item.completed, item.deadline is None, item.deadline or date.max))
     records = [read_tool(db, "get_task", {"task_id": item.id}, now=now) for item in found[:8]]
     lines = [_deadline_line(item, record["task"]["project_name"], today) for item, record in zip(found, records)]
     text = ("" if certain else _closest(words, [item.title for item in found])) + _listed(lines, len(found))
     return Direct(text, [entry for item, record in zip(found, records)
-                         for entry in _source("get_task", {"task_id": item.id}, record)])
+                         for entry in _source("get_task", {"task_id": item.id}, record)], tuple(item.id for item in found) if certain else ())
 
 
 def _deadline_line(item: Task, project_name: str, today: date) -> str:
@@ -892,12 +929,12 @@ def _show_plan(db: Database, day: date, now: datetime, *, week: bool = False) ->
         span = f"Today ({_day(data['start_date'])})" if day == today else _day(data["start_date"])
     history = " Closed week: showing the frozen snapshot." if data["historical"] else ""
     if not data["items"]:
-        return Direct(f"{span}: nothing is planned.{history}", _source(tool, arguments, data))
+        return Direct(f"{span}: nothing is planned.{history}", _source(tool, arguments, data), ())
     lines = [_plan_line(item) + (f" · {_day(item['planned_date'])}" if week else "") for item in data["items"]]
     more = f"\nShowing {len(data['items'])} of {data['total_placements']} placements." if data["truncated"] else ""
     head = (f"{span}: {_count(data['total_placements'], 'planned item')}; {data['completed_leaf_total']} of "
             f"{data['unique_leaf_total']} work items complete.{history}")
-    return Direct(head + "\n" + "\n".join(lines) + more, _source(tool, arguments, data))
+    return Direct(head + "\n" + "\n".join(lines) + more, _source(tool, arguments, data), _ids(data["items"]))
 
 
 def _week(db: Database, message: str, week: tuple[date, date, str], project: str | None, now: datetime) -> Direct:
@@ -929,7 +966,7 @@ def _week(db: Database, message: str, week: tuple[date, date, str], project: str
     today = application_today(now)[0]
     due_text = (f"Due that week, not yet complete ({due['total']}):\n" + "\n".join(_due_line(item, today) for item in due["tasks"])
                 + _more(due) if due["tasks"] else "Due that week, not yet complete: nothing.")
-    return Direct(f"{head}:\n{planned}\n{due_text}", sources + _source("list_tasks", due_args, due))
+    return Direct(f"{head}:\n{planned}\n{due_text}", sources + _source("list_tasks", due_args, due), _ids(items, due["tasks"]))
 
 
 def _time(db: Database, message: str, day_words: str | None, now: datetime) -> Direct | None:
@@ -968,18 +1005,19 @@ def _tasks(db: Database, message: str, task: str | None, project: str | None, no
         arguments = {"status": "incomplete", "level": "work_items", "has_deadline": True, "order": "deadline", **scope}
         data = read_tool(db, "list_tasks", arguments, now=now)
         if not data["tasks"]:
-            return Direct(f"No incomplete tasks{where} have a deadline.", _source("list_tasks", arguments, data))
+            return Direct(f"No incomplete tasks{where} have a deadline.", _source("list_tasks", arguments, data), ())
         today = application_today(now)[0]
         return Direct(f"Upcoming deadlines{where}, earliest first:\n" + "\n".join(_due_line(item, today) for item in data["tasks"])
-                      + _more(data), _source("list_tasks", arguments, data))
+                      + _more(data), _source("list_tasks", arguments, data), _ids(data["tasks"]))
     if task and status is None and level is None:
         _understood(message, task, project, re.compile(r"\b(?:titled|named|called|search)\b"))
         arguments = {"query": task, **scope}
         data = read_tool(db, "search_tasks", arguments, now=now)
         if not data["tasks"]:
-            return Direct(f"No current tasks match “{task}”{where}.", _source("search_tasks", arguments, data))
+            return Direct(f"No current tasks match “{task}”{where}.", _source("search_tasks", arguments, data), ())
         return Direct(f"{_count(data['total'], 'task')} {'matches' if data['total'] == 1 else 'match'} “{task}”{where}:\n"
-                      + "\n".join(_task_line(item) for item in data["tasks"]) + _more(data), _source("search_tasks", arguments, data))
+                      + "\n".join(_task_line(item) for item in data["tasks"]) + _more(data), _source("search_tasks", arguments, data),
+                      _ids(data["tasks"]))
     if task or (status is None and level is None) or not _LIST.search(said):
         return None
     _understood(message, project, _INCOMPLETE if status == "incomplete" else _DONE_SAID, _SUBTASKS, _TOP_LEVEL)
@@ -997,12 +1035,12 @@ def _task_list(db: Database, status: str, level: str, project: str | None, now: 
     data = read_tool(db, "list_tasks", arguments, now=now)
     kind = _NOUNS[level] if status == "any" else f"{status} {_NOUNS[level]}"
     if not data["tasks"]:
-        return Direct(f"No {kind}s{where}.", _source("list_tasks", arguments, data))
+        return Direct(f"No {kind}s{where}.", _source("list_tasks", arguments, data), ())
     if count and level == "any":
         subtasks = read_tool(db, "list_tasks", {**arguments, "level": "subtasks"}, now=now)["total"]
         where += f", counting {_count(data['total'] - subtasks, 'top-level task')} and {_count(subtasks, 'subtask')}"
     return Direct(f"{_count(data['total'], kind)}{where}:\n" + "\n".join(_task_line(item) for item in data["tasks"]) + _more(data),
-                  _source("list_tasks", arguments, data))
+                  _source("list_tasks", arguments, data), _ids(data["tasks"]))
 
 
 def _day_work(db: Database, day: date, project: str | None, now: datetime) -> Direct:
@@ -1017,7 +1055,8 @@ def _day_work(db: Database, day: date, project: str | None, now: datetime) -> Di
     due = f"Due that day, not yet complete ({data['total']}):\n" + "\n".join(
         _due_line(item, today) for item in data["tasks"]) + _more(data) if data["tasks"] \
         else "Due that day, not yet complete: nothing."
-    return Direct(f"{plan.answer}\n{due}", plan.sources + _source("list_tasks", arguments, data))
+    return Direct(f"{plan.answer}\n{due}", plan.sources + _source("list_tasks", arguments, data),
+                  tuple(dict.fromkeys((*(plan.about or ()), *_ids(data["tasks"])))))
 
 
 def _left_on(db: Database, message: str, day: date, project: str | None, now: datetime) -> Direct:
@@ -1041,12 +1080,12 @@ def _left_on(db: Database, message: str, day: date, project: str | None, now: da
     where = f" in {project}" if project else ""
     label = _day_label(day, today)
     if not items and not also:
-        return Direct(f"{label}: nothing incomplete is planned or due{where}.", sources)
+        return Direct(f"{label}: nothing incomplete is planned or due{where}.", sources, ())
     text = f"{label}: {_count(len(planned) + len(also), 'incomplete task')} left{where}.\n" + (
         f"Planned ({len(items)}):\n" + "\n".join(_plan_line(item) for item in items) if items else "Planned: nothing.")
     if also:
         text += "\nAlso due that day:\n" + "\n".join(_due_line(item, today) for item in also)
-    return Direct(text, sources)
+    return Direct(text, sources, _ids(items, also))
 
 
 def _planned(db: Database, message: str, project: str | None, week: tuple[date, date, str] | None, now: datetime) -> Direct | None:
@@ -1068,7 +1107,7 @@ def _planned(db: Database, message: str, project: str | None, week: tuple[date, 
     words, tasks = _in_project(db, subject, project)
     found, certain = _match(tasks, words, project, lambda item: item.title)
     if not found:
-        return Direct(f"No current task matches {_quote(words)}, so I can't say when it is planned.", [])
+        return Direct(f"No current task matches {_quote(words)}, so I can't say when it is planned.", [], ())
     days: dict[str, set[date]] = {}
     for placement in list_placements(db):
         days.setdefault(placement.task_id, set()).add(placement.planned_date)
@@ -1089,7 +1128,8 @@ def _planned(db: Database, message: str, project: str | None, week: tuple[date, 
             lines.append(f"{name} is planned for {', '.join(shown)}.")
         sources += _source("get_task", {"task_id": item.id}, {**record, "planned": [
             {"date": day.isoformat(), "task_id": member.id, "title": member.title} for day, member in planned]})
-    return Direct(("" if certain else _closest(words, [item.title for item in found])) + _listed(lines, len(found)), sources)
+    return Direct(("" if certain else _closest(words, [item.title for item in found])) + _listed(lines, len(found)), sources,
+                  tuple(item.id for item in found) if certain else ())
 
 
 def _unplanned(db: Database, project: str | None, now: datetime) -> Direct:
@@ -1106,6 +1146,6 @@ def _unplanned(db: Database, project: str | None, now: datetime) -> Direct:
     source = _source("list_tasks", arguments, {**data, "offset": 0, "total": len(tasks), "tasks": shown})
     where = f" in {project}" if project else " across all projects"
     if not tasks:
-        return Direct(f"Every incomplete task{where} is planned for today or later.", source)
+        return Direct(f"Every incomplete task{where} is planned for today or later.", source, ())
     text = f"{_count(len(tasks), 'incomplete task')} not planned for today or later{where}:\n" + "\n".join(map(_task_line, shown))
-    return Direct(text + (f"\nShowing {len(shown)} of {len(tasks)}." if len(tasks) > len(shown) else ""), source)
+    return Direct(text + (f"\nShowing {len(shown)} of {len(tasks)}." if len(tasks) > len(shown) else ""), source, _ids(tasks))

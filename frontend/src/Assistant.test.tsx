@@ -546,3 +546,172 @@ test("a delayed completion does not steal focus or scroll once the user moves to
     expect(question).toHaveFocus(); expect(scroll).not.toHaveBeenCalled();
   } finally { scroll.mockRestore(); }
 });
+
+describe("the last task mentioned", () => {
+  const applying = (kind: string, extra: object = {}) => (_url: unknown, init?: RequestInit) => Promise.resolve(json({
+    operation_id: JSON.parse(init?.body as string).operation_id, kind, summary: "Saved", applied_at: "x", undoable: true, replayed: false, ...extra }));
+  const say = async (user: ReturnType<typeof userEvent.setup>, text: string, answer: string) => {
+    await user.type(screen.getByRole("textbox", { name: "Question" }), text);
+    await user.click(screen.getByRole("button", { name: "Ask" }));
+    await screen.findByText(answer);
+  };
+  const open = async (...replies: (object | ((url: unknown, init?: RequestInit) => Promise<Response>))[]) => {
+    const fetcher = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(json(status));
+    for (const item of replies) {
+      if (typeof item === "function") fetcher.mockImplementationOnce(item as typeof fetch);
+      else fetcher.mockResolvedValueOnce(json({ ...reply, sources: [], ...item }));
+    }
+    render(<Assistant visible projectId={null} />);
+    await screen.findByRole("option", { name: "qwen3:4b" });
+    return { user: userEvent.setup(), recent: (call: number) => JSON.parse((fetcher.mock.calls[call][1] as RequestInit).body as string).recent };
+  };
+
+  test("a new chat starts with none, each reply replaces it, and it stays out of browser storage", async () => {
+    const stored = vi.spyOn(Storage.prototype, "setItem");
+    const { user, recent } = await open({ answer: "One.", recent: ["t1"] }, { answer: "Two.", recent: ["t2", "t3"] }, { answer: "Three.", recent: [] }, { answer: "Four." });
+    for (const [text, answer] of [["a", "One."], ["b", "Two."], ["c", "Three."], ["d", "Four."]]) await say(user, text, answer);
+    expect([1, 2, 3, 4].map(recent)).toEqual([[], ["t1"], ["t2", "t3"], []]);
+    expect(stored).not.toHaveBeenCalled();
+  });
+
+  test("each chat keeps its own", async () => {
+    const { user, recent } = await open({ answer: "One.", recent: ["t1"] }, { answer: "Two.", recent: ["t2"] }, { answer: "Three.", recent: ["t1"] });
+    await say(user, "First chat", "One.");
+    const rail = within(screen.getByRole("complementary", { name: "Chats" }));
+    await user.click(rail.getByRole("button", { name: "New chat" }));
+    await say(user, "Second chat", "Two.");
+    await user.click(rail.getByRole("button", { name: "First chat" }));
+    await say(user, "again", "Three.");
+    expect([1, 2, 3].map(recent)).toEqual([[], [], ["t1"]]);
+  });
+
+  test("Apply remembers the changed task, or the created one", async () => {
+    const created = { ...proposal, kind: "create_task", arguments: { title: "Quiz" }, summary: 'Create task "Quiz"' };
+    const { user, recent } = await open({ answer: "Card.", proposals: [proposal], recent: [] }, applying("complete_task"),
+      { answer: "Made.", proposals: [created], recent: [] }, applying("create_task", { task: { id: "new" } }), { answer: "Done.", recent: ["new"] });
+    await user.type(screen.getByRole("textbox", { name: "Question" }), "a");
+    await user.click(screen.getByRole("button", { name: "Ask" }));
+    await user.click(await screen.findByRole("button", { name: "Mark complete" }));
+    await screen.findByRole("button", { name: "Undo" });
+    await say(user, "b", "Made.");
+    expect(recent(3)).toEqual(["t1"]);
+    const card = within(screen.getByRole("article", { name: 'Proposed change: Create task "Quiz"' }));
+    await user.click(card.getAllByRole("button")[1]);
+    await card.findByRole("button", { name: "Undo" });
+    await say(user, "c", "Done.");
+    expect(recent(5)).toEqual(["new"]);
+  });
+
+  test("a countdown control leaves it unchanged", async () => {
+    const pause = { ...proposal, kind: "pause_timer", arguments: {}, summary: "Pause", undoable: false };
+    const { user, recent } = await open({ answer: "Card.", proposals: [pause], recent: ["t9"] }, applying("pause_timer", { undoable: false }), { answer: "Next.", recent: [] });
+    await user.type(screen.getByRole("textbox", { name: "Question" }), "pause");
+    await user.click(screen.getByRole("button", { name: "Ask" }));
+    const card = within(await screen.findByRole("article", { name: "Proposed change: Pause" }));
+    await user.click(card.getAllByRole("button")[1]);
+    await card.findByRole("status");
+    await say(user, "b", "Next.");
+    expect(recent(3)).toEqual(["t9"]);
+  });
+
+  test("Start over clears it", async () => {
+    const clarification = { questions: ["Which date?"], choices: null, pending: { intent: "assign_task_date", slots: {}, round: 1 } };
+    const { user, recent } = await open({ kind: "clarify", answer: "Which date?", clarification, recent: ["t1"] }, { answer: "Next.", recent: [] });
+    await say(user, "move it", "Which date?");
+    await user.click(screen.getByRole("button", { name: "Start over" }));
+    await say(user, "b", "Next.");
+    expect(recent(2)).toEqual([]);
+  });
+
+  describe("an Apply that finishes late", () => {
+    const created = { ...proposal, kind: "create_task", arguments: { title: "Quiz" }, summary: 'Create task "Quiz"' };
+    const clarification = { questions: ["Which date?"], choices: null, pending: { intent: "assign_task_date", slots: {}, round: 1 } };
+    const slow = (kind: string, extra: object = {}) => {
+      let finish = () => {};
+      const response = (_url: unknown, init?: RequestInit) => new Promise<Response>((resolve) => {
+        finish = () => void applying(kind, extra)(_url, init).then(resolve);
+      });
+      return { response, finish: () => act(async () => finish()) };
+    };
+    const press = async (user: ReturnType<typeof userEvent.setup>, summary: string) => {
+      const card = within(await screen.findByRole("article", { name: `Proposed change: ${summary}` }));
+      await user.click(card.getAllByRole("button")[1]);
+      return card;
+    };
+
+    test.each([["a changed task", proposal, {}], ["a created task", created, { task: { id: "new" } }]])("%s does not replace a later question's", async (_name, item, extra) => {
+      const saving = slow(item.kind, extra);
+      const { user, recent } = await open({ answer: "Card.", proposals: [item], recent: [] }, saving.response, { answer: "Later.", recent: ["t2"] }, { answer: "Next.", recent: [] });
+      await user.type(screen.getByRole("textbox", { name: "Question" }), "a");
+      await user.click(screen.getByRole("button", { name: "Ask" }));
+      const card = await press(user, item.summary);
+      await say(user, "b", "Later.");
+      await saving.finish();
+      await card.findByRole("button", { name: "Undo" });
+      await say(user, "c", "Next.");
+      expect(recent(4)).toEqual(["t2"]);
+    });
+
+    test.each([["names nothing", ["t0"], ["t1"]], ["names a task", ["t2"], ["t2"]], ["names something unknown", [], []]])(
+      "during a question whose reply %s", async (_name, about, expected) => {
+        const saving = slow("complete_task");
+        let answer = () => {};
+        const asked = () => new Promise<Response>((resolve) => { answer = () => resolve(json({ ...reply, sources: [], answer: "Later.", recent: about })); });
+        const { user, recent } = await open({ answer: "Card.", proposals: [proposal], recent: ["t0"] }, saving.response, asked, { answer: "Next.", recent: [] });
+        await user.type(screen.getByRole("textbox", { name: "Question" }), "a");
+        await user.click(screen.getByRole("button", { name: "Ask" }));
+        const card = await press(user, proposal.summary);
+        await user.type(screen.getByRole("textbox", { name: "Question" }), "b");
+        await user.click(screen.getByRole("button", { name: "Ask" }));
+        await saving.finish();
+        await card.findByRole("button", { name: "Undo" });
+        await act(async () => answer());
+        await screen.findByText("Later.");
+        await say(user, "c", "Next.");
+        expect(recent(3)).toEqual(["t0"]);
+        expect(recent(4)).toEqual(expected);
+      });
+
+    const pause = { ...proposal, kind: "pause_timer", arguments: {}, summary: "Pause", undoable: false };
+    const refused = () => Promise.resolve(json({ error: { code: "action_conflict", message: "It changed." } }, 409));
+    test.each([["a failed Apply", created, refused], ["a countdown control", pause, applying("pause_timer", { undoable: false })]])(
+      "is still remembered after %s", async (_name, item, response) => {
+        const saving = slow("complete_task");
+        const { user, recent } = await open({ answer: "Cards.", proposals: [proposal, item], recent: [] }, saving.response, response, { answer: "Next.", recent: [] });
+        await user.type(screen.getByRole("textbox", { name: "Question" }), "a");
+        await user.click(screen.getByRole("button", { name: "Ask" }));
+        const card = await press(user, proposal.summary);
+        const other = await press(user, item.summary);
+        await other.findByRole(item === pause ? "status" : "alert");
+        await saving.finish();
+        await card.findByRole("button", { name: "Undo" });
+        await say(user, "b", "Next.");
+        expect(recent(4)).toEqual(["t1"]);
+      });
+
+    test("does not come back after Start over", async () => {
+      const saving = slow("complete_task");
+      const { user, recent } = await open({ answer: "Card.", proposals: [proposal], recent: ["t1"], clarification }, saving.response, { answer: "Next.", recent: [] });
+      await user.type(screen.getByRole("textbox", { name: "Question" }), "a");
+      await user.click(screen.getByRole("button", { name: "Ask" }));
+      const card = await press(user, proposal.summary);
+      await user.click(screen.getByRole("button", { name: "Start over" }));
+      await saving.finish();
+      await card.findByRole("button", { name: "Undo" });
+      await say(user, "b", "Next.");
+      expect(recent(3)).toEqual([]);
+    });
+
+    test("is remembered when nothing happened in between", async () => {
+      const saving = slow("create_task", { task: { id: "new" } });
+      const { user, recent } = await open({ answer: "Card.", proposals: [created], recent: [] }, saving.response, { answer: "Next.", recent: [] });
+      await user.type(screen.getByRole("textbox", { name: "Question" }), "a");
+      await user.click(screen.getByRole("button", { name: "Ask" }));
+      const card = await press(user, created.summary);
+      await saving.finish();
+      await card.findByRole("button", { name: "Undo" });
+      await say(user, "b", "Next.");
+      expect(recent(3)).toEqual(["new"]);
+    });
+  });
+});

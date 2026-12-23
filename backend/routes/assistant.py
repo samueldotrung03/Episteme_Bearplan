@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import asyncio
+from typing import Annotated
 
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from backend.domain.assistant import AssistantError
 from backend.domain.assistant_actions import apply_action, undo_action
+from backend.domain.assistant_memory import MAX_RECENT
 
 router = APIRouter(prefix="/api/assistant")
 
@@ -25,6 +27,8 @@ class ChatRequest(BaseModel):
     # Clarification state from the previous reply and an optional selected choice.
     pending: dict | None = None
     choice: dict | None = None
+    # IDs of the tasks the previous reply was about, which "it" may mean.
+    recent: list[Annotated[str, Field(min_length=1, max_length=100)]] | None = Field(default=None, max_length=MAX_RECENT)
 
 
 @router.get("/status")
@@ -37,7 +41,7 @@ async def chat(body: ChatRequest, request: Request) -> dict:
     if not body.prompt.strip() and body.choice is None:
         raise AssistantError("assistant_prompt", "Enter a question.", 422)
     work = asyncio.create_task(request.app.state.assistant.ask(
-        body.model, body.prompt.strip(), body.context.model_dump(), pending=body.pending, choice=body.choice))
+        body.model, body.prompt.strip(), body.context.model_dump(), pending=body.pending, choice=body.choice, recent=body.recent))
     try:
         while not work.done():
             await asyncio.wait({work}, timeout=0.1)

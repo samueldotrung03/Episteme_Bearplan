@@ -96,11 +96,12 @@ class World:
     def task(self, name: str):
         return get_task(self.db, self.ids[name])
 
-    async def ask(self, case: str, prompt: str, *, pending: dict | None = None, choice: dict | None = None) -> dict:
+    async def ask(self, case: str, prompt: str, *, pending: dict | None = None, choice: dict | None = None,
+                  recent: list[str] | None = None) -> dict:
         before = rows(self.db)
         started = time.monotonic()
         try:
-            reply = await self.service.ask(self.model, prompt, {}, pending=pending, choice=choice)
+            reply = await self.service.ask(self.model, prompt, {}, pending=pending, choice=choice, recent=recent)
         except AssistantError as exc:
             reply = {"error": {"code": exc.code, "message": exc.message}, "kind": "error", "route": {"agents": []},
                      "proposals": [], "answer": exc.message, "sources": []}

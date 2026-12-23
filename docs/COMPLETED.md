@@ -1,5 +1,9 @@
 # BearPlans — completed work log
 
+## 2026-12-22 — Assistant: remember the last task mentioned
+
+“Move it to Friday” works after a task was mentioned, by exact ID and still with Apply. New `backend/domain/assistant_memory.py`; changes in the `assistant*`, `action_library` and `request_words` modules, the Assistant route and screen; no migration or prompt change. Two independent reviews, all but the listed gaps repaired; the last repairs were not reviewed again. Model test 30 of 30. Every test passed, but not in one uninterrupted run because the Mac slept. Details: [review record](reviews/2026-12-22-assistant-last-task.md).
+
 ## 2026-12-22 — Assistant: everyday wording, wrong targets and direct answers
 
 The chat reads ordinary dates, durations and names in code, refuses cards the words do not support, moves a planned day with a reviewed Undo, and answers more questions from records. New `backend/domain/request_words.py`; changes in the `assistant*`, `action_library` and `planning` modules; no migration. `python3 tools/check.py` passed in one run (538 frontend, 2,188 backend and browser, 9 extension browser tests); the live evaluation passed 30 of 30 on qwen3:8b. Synthetic data only. Reviews and limits: [review record](reviews/2026-12-22-assistant-everyday-requests.md). G-06 stays open.
