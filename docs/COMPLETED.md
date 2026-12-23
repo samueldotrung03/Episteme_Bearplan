@@ -1,8 +1,12 @@
 # BearPlans — completed work log
 
+## 2026-12-23 — Installed app updated to `9f1bc5d` with morning email
+
+At the user's request. Built in a new release folder. The database upgrade (schema 32 to 33) was first rehearsed on a private copy. After the install every existing table matched the backup taken just before; only the migration records changed. The previous app and backup are kept, but the previous app cannot open the upgraded database. The screens were not looked at in the Mac window.
+
 ## 2026-12-23 — Morning email built, tested on made-up email only
 
-After 7 am BearPlans can check two mailboxes for email labelled “BearPlans”, read-only, and the local model puts what it finds in the Inbox with its source. Nothing becomes a task until the user adds it. New `backend/domain/mail.py`, `mail_tasks.py`, `backend/platform/gmail.py`, `backend/routes/mail.py`, `frontend/src/Mail.tsx`, migration 0033. Backend 3,414, frontend 616 and browser 127 passed; the local model read 21 of 22 made-up emails as expected. No real mailbox is connected, the app is not updated, and nothing is committed. Details and limits: [build record](reviews/2026-12-23-morning-email.md).
+After 7 am BearPlans can check two mailboxes for email labelled “BearPlans”, read-only, and the local model puts what it finds in the Inbox with its source. Nothing becomes a task until the user adds it. New `backend/domain/mail.py`, `mail_tasks.py`, `backend/platform/gmail.py`, `backend/routes/mail.py`, `frontend/src/Mail.tsx`, migration 0033. Backend 3,414, frontend 616 and browser 127 passed; the local model read 21 of 22 made-up emails as expected. No real mailbox is connected. Details and limits: [build record](reviews/2026-12-23-morning-email.md).
 
 ## 2026-12-22 — Gmail sign-in test built and run on both accounts (Dec 23: both allow read-only access)
 

@@ -2,8 +2,9 @@
 
 December 23, 2026 · Claude · [plan and decisions](../plans/2026-12-23-morning-email.md)
 
-Built and tested on made-up email only. **No real mailbox is connected, the installed
-app is unchanged, and no one else has reviewed this.** The user's check is
+Built and tested on made-up email only. **No real mailbox is connected, and no one else has
+reviewed this.** Installed afterwards from `9f1bc5d`; the new screens were not looked
+at in the Mac window. The user's check is
 [G-21](../GATES.md#gates-that-block-the-alpha).
 
 ## What was built
@@ -64,4 +65,3 @@ is more varied than this set.
    record on Dec 23. Creating a new one, loading its file and deleting the old one is
    the user's step or needs the user's OK.
 2. Put the label **BearPlans** on a course email in both mailboxes.
-3. Update the installed app, with the user's OK.

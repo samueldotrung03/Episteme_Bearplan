@@ -4,14 +4,15 @@ Updated December 23, 2026. Read [AGENTS.md](../AGENTS.md) before resuming.
 Finished work and evidence are in [COMPLETED.md](COMPLETED.md); this file is the
 single current handoff.
 
-## December 23 · Morning email (Claude, built, not committed)
+## December 23 · Morning email (Claude, built and installed)
 
 **Gate override (Dec 23).** Told that seven of the user's acceptance checks are still waiting, the user answered “Yes, build it” for one build: morning email. It covers that build only. Connecting the real mailboxes and updating the installed app each need their own OK. Design and choices: [plan](plans/2026-12-23-morning-email.md). The build is finished and the override is used up: [build record](reviews/2026-12-23-morning-email.md).
 
-**Next, each with the user's OK:**
-1. Commit.
-2. Replace the exposed client secret in Google Cloud, before any real mailbox is connected.
-3. Update the installed app. The user labels a course email “BearPlans” in both mailboxes and connects them (G-21).
+Committed as `9f1bc5d` and installed at the user's request (Dec 23). No mailbox is connected and nothing is pushed.
+
+**Next:**
+1. With the user's OK, replace the exposed client secret in Google Cloud, before any real mailbox is connected.
+2. The user labels a course email “BearPlans” in both mailboxes, adds the new sign-in file and connects them (G-21).
 
 ## December 22 · Track, Inbox and Study in chat (Claude, built and committed)
 
@@ -28,7 +29,7 @@ The user asked to check the chat's functions, cover edge cases and research how 
 **Gate override (Dec 22).** Told that six blocking gates are open against a limit of three, the user answered “yes, built it” for one build: the chat remembers the last task mentioned, so “move it to Friday” works. The override covered that build only and is used up. The build is finished, and committed and pushed to main at the user's request: [review record](reviews/2026-12-22-assistant-last-task.md).
 
 **Next:**
-1. The user retries the chat for G-06, in the installed app. It was updated to `89d0308`, with Track, Inbox and Study in chat, on Dec 22.
+1. The user retries the chat for G-06, in the installed app. It has had Track, Inbox and Study in chat since Dec 22 (now `9f1bc5d`).
 2. The user decides on more abilities. Six gates are still open, so each needs the user's OK. Suggested order: take a task off a day, correct an open card (“actually Sunday”), set a start time, several changes in one reviewed list, delete.
 3. The last round of last-task repairs has not been independently reviewed.
 4. `Feed.test.tsx` “a review item opens that task in Plan” can fail on a very busy computer: it checks a highlight that is removed after 1.6 seconds.
