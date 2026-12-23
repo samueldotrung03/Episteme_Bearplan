@@ -109,6 +109,9 @@ _WEEKDAY = re.compile(r"\b(?:mon|tues?|wed(?:nes)?|thur?s?|fri|sat(?:ur)?|sun)(?
 _ASKS_BY = re.compile(r"\b(?:due|deadline|by|submit|closes?|rsvp)\b")
 # Words meant for a program, not for a student.
 _FOR_A_MACHINE = re.compile(r"^system\s*:|\b(?:ignore|disregard|forget)\b.{0,30}\b(?:instructions?|prompts?|rules)\b|\bsystem prompt\b")
+# The email still wants it although the day has passed. When unsure, the user sees it.
+_STILL_WANTED = re.compile(r"\b(?:late|overdue|past due|still|exten\w+|missing|outstanding|unpaid|pay\w*|return|resubmit|make-?up"
+                           r"|not (?:yet )?(?:been )?(?:received|submitted|turned|completed)|have ?n[o']t|has ?n[o']t|did ?n[o']t)\b")
 NEAR = 30
 
 
@@ -137,6 +140,22 @@ def _due(said: str, email: str, quote: str, received: date) -> date | None:
         weekday = _WEEKDAY.search(quote)
         day = _resolved(weekday[0] if weekday else found[0].casefold(), email, quote, received) if found else None
     return day
+
+
+def _over(said: str, email: str, quote: str, received: date) -> bool:
+    """Its one due day had passed when the email came, and nothing says it is still wanted."""
+    text = quote
+    if not _FULL_DATE.search(quote):
+        beside = re.search(rf"\bdue\W{{0,3}}(?:on |by )?{re.escape(_flat(said).strip(' .,;:()').casefold())}", email) if said.strip() else None
+        text = beside[0] if beside else ""
+    days = [match[0] for match in _FULL_DATE.finditer(text)]
+    if len(days) != 1 or "/" in days[0] or not re.search(r"\b(?:due|deadline|closed?)\b", text) or _STILL_WANTED.search(email):
+        return False
+    day = parse_day(days[0], received)
+    if day is None:
+        return False
+    # Without a year, parse_day gives the next one: December 16 read on December 19 is almost a year away.
+    return day < received or (day - received > FURTHEST_WITHOUT_YEAR and not re.search(r"\b20\d\d\b", days[0]))
 
 
 def _another_part(said: str, email: str, quote: str) -> bool:
@@ -208,6 +227,8 @@ async def find_tasks(provider: Model, model: str, mail: Mail, received: date) ->
             if title.casefold() in names:
                 continue
             names.add(title.casefold())
+            if _over(finding.date_text, whole, quote.casefold(), received):
+                continue
             kept.append(MailTask(title, quote, _due(finding.date_text, whole, quote.casefold(), received)))
     if refused and not kept:
         raise UnreadableMail

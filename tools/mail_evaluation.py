@@ -60,6 +60,11 @@ CASES: list[tuple[str, str, Expected]] = [
     ("Seminar tomorrow", "Join us tomorrow at 4pm for a talk on birds by a guest speaker. Snacks provided. All welcome!", []),
     ("Your receipt", "Thank you for your order. Total: $12.50. Your order will arrive by December 29.", []),
     ("Homework 6 deadline", "Homework 6 was due yesterday. Late work is accepted until Sunday with a 10% penalty.", [("homework 6", date(2026, 12, 27))]),
+    # Written after the first real check, in the shape of a course site's weekly report.
+    ("Recent Canvas Notifications", "Below is the report for the week ending Dec 23:\n\nAssignment Created - Final Exam, Example Studies (Fall 2026)\n\n"
+     "due: Dec 16 at 11:59pm\n\nClick to view\n\nAssignment Created - Reflection, Example Thought (Fall 2026)\n\ndue: Jan 6 at 11:59pm\n\nClick to view",
+     [("reflection", date(2027, 1, 6))]),
+    ("Overdue library fee", "Your library fee of $5 was due December 10 and is still unpaid. Please pay it online.", [("fee", None)]),
 ]
 
 

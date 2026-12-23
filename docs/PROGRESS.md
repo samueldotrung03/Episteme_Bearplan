@@ -8,11 +8,11 @@ single current handoff.
 
 **Gate override (Dec 23).** Told that seven of the user's acceptance checks are still waiting, the user answered “Yes, build it” for one build: morning email. It covers that build only. Connecting the real mailboxes and updating the installed app each need their own OK. Design and choices: [plan](plans/2026-12-23-morning-email.md). The build is finished and the override is used up: [build record](reviews/2026-12-23-morning-email.md).
 
-Committed as `9f1bc5d` and installed at the user's request (Dec 23). No mailbox is connected and nothing is pushed.
+Committed as `9f1bc5d` and installed at the user's request (Dec 23). Nothing is pushed. The user loaded a new client secret and connected both mailboxes the same day; at the user's request Claude labelled one course email in each. The first real check worked: two suggestions with exact quotes, none from an email with nothing to do, a working Gmail link, and no duplicates on a second check. The old client secret and the downloaded sign-in files are deleted.
 
 **Next:**
-1. With the user's OK, replace the exposed client secret in Google Cloud, before any real mailbox is connected.
-2. The user labels a course email “BearPlans” in both mailboxes, adds the new sign-in file and connects them (G-21).
+1. Work whose due day had passed before the email arrived is no longer suggested, unless the email still asks for it (“late”, “overdue”, “missing”…). Fixed and tested on Dec 23; with the user's OK, commit it and update the installed app.
+2. The user accepts morning email (G-21): add a suggestion as a task and disconnect one mailbox.
 
 ## December 22 · Track, Inbox and Study in chat (Claude, built and committed)
 

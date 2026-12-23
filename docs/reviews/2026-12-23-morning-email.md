@@ -46,9 +46,21 @@ is more varied than this set.
   needed (“Attend section”, from a room change).
 - A schema 32 database upgraded to 33 with its task kept and a pre-upgrade backup.
 
+## After the first real check (Dec 23)
+
+- The first check of both real mailboxes read one labelled email in each. Quotes were
+  exact, the Gmail link opened the right email, an email with nothing to do gave
+  nothing, and later checks added no duplicates.
+- It also suggested an exam that was over before the email arrived. Such work is now
+  left out, unless the email still asks for it (“late”, “overdue”, “missing”…) or the
+  date is unclear. Evaluation with two more emails: 23 of 24, same miss as before.
+  Backend 3,424 passed, 1 skipped; the two morning email browser tests passed. Other
+  browser and frontend tests were not rerun, since no frontend code changed.
+- The old client secret and the downloaded sign-in files are deleted.
+
 ## Not checked
 
-- Real mail in either mailbox, including whether the Gmail link opens the right email.
+- Real mail beyond those two emails.
 - The Mac app window: sign-in and Gmail links there, and 640 to 1200 px widths.
 - A real weekly sign-in ending. Only the pretend one was tested.
 
@@ -59,7 +71,7 @@ is more varied than this set.
   labelled is missed.
 - Disconnecting ends all access that Google account gave this Google project.
 
-## Before connecting real mailboxes
+## Before connecting real mailboxes (done Dec 23)
 
 1. **Replace the client secret** in Google Cloud. The present one was shown in a chat
    record on Dec 23. Creating a new one, loading its file and deleting the old one is

@@ -1,5 +1,9 @@
 # BearPlans — completed work log
 
+## 2026-12-23 — Morning email leaves out work that was already over
+
+Found on the first real check. Work due before the email arrived is no longer suggested, unless the email still asks for it. Backend 3,424 passed; the local model read 23 of 24 made-up emails as expected. Not in the installed app yet. Details: [build record](reviews/2026-12-23-morning-email.md).
+
 ## 2026-12-23 — Installed app updated to `9f1bc5d` with morning email
 
 At the user's request. Built in a new release folder. The database upgrade (schema 32 to 33) was first rehearsed on a private copy. After the install every existing table matched the backup taken just before; only the migration records changed. The previous app and backup are kept, but the previous app cannot open the upgraded database. The screens were not looked at in the Mac window.

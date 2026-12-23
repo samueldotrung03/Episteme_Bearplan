@@ -137,3 +137,26 @@ def test_a_day_for_the_other_half_of_a_sentence_is_not_used():
     assert [item.due for item in found] == [None, date(2026, 12, 27)]
     (kept,), _ = find("Submit homework 5 by Friday.", task(title="Submit homework 5", quote="Submit homework 5", date_text="Friday"))
     assert kept.due == date(2026, 12, 25)
+
+
+DIGEST = "Assignment Created - Final Exam, Example Studies (Fall 2026) due: Dec 16 at 11:59pm"
+
+
+def test_work_that_was_over_before_the_email_came_is_not_suggested():
+    found, _ = find(f"Your weekly report.\n{DIGEST}\nAssignment Created - Essay due: Jan 9 at 5pm",
+                    task(title="Prepare for final exam", quote=DIGEST, date_text="Dec 16 at 11:59pm"),
+                    task(title="Write the essay", quote="Assignment Created - Essay due: Jan 9 at 5pm", date_text="Jan 9"))
+    assert [(item.title, item.due) for item in found] == [("Write the essay", date(2027, 1, 9))]
+    # Nothing left is a normal answer, not an email that could not be read.
+    assert find(DIGEST, task(title="Prepare for final exam", quote=DIGEST, date_text="Dec 16"))[0] == []
+    assert find("The form was due December 1, 2026.", task(title="Send the form", quote="The form was due December 1, 2026", date_text=""))[0] == []
+
+
+@pytest.mark.parametrize("text", [
+    "Your payment was due December 1. Please pay now.", "Essay 2 was due December 16 and is still missing.",
+    "Lab 4 was due December 16. Late work is accepted.", "The form was due December 16, and we have not received it.",
+    "Your book was due December 16 and is overdue.", "The class on December 16 covered chapter 4. Please read it.",
+    "The draft due December 16 is now due January 6.", "Essay 2 is due today, December 23.", "Essay 2 was due 1/2."])
+def test_an_email_still_asking_for_late_work_is_kept(text):
+    (found,), _ = find(text, task(title="Do it", quote=text, date_text=""))
+    assert found.due is None or found.due >= date(2026, 12, 23)
