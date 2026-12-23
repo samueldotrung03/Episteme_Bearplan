@@ -103,12 +103,13 @@ Follow these in every slice so the screens stay consistent:
 
 ## After the UI/UX update: update the installed app (deferred by the user, Dec 21)
 
-**Done, Dec 22:** the app was first updated to `c2e4bb7` without the Mac design, which was still on its own branch. After that branch was merged, it was updated again to `e03d9fe`, then to `c48b629` for the top bar's pill, then to `89d0308` for Track, Inbox and Study in chat, then on Dec 23 to `9f1bc5d` for morning email. Use the same steps for later updates, check every branch for unmerged work first, and ask the user before starting.
+**Done, Dec 22:** the app was first updated to `c2e4bb7` without the Mac design, which was still on its own branch. After that branch was merged, it was updated again to `e03d9fe`, then to `c48b629` for the top bar's pill, then to `89d0308` for Track, Inbox and Study in chat, then on Dec 23 to `9f1bc5d` for morning email and `d48ad7d` for a fix to it. Use the same steps for later updates, check every branch for unmerged work first, and ask the user before starting.
 
 **Where things stand**
 
-- The user's daily app is `/Applications/BearPlans.app`. It runs a fixed release folder, `~/Desktop/Projects/BearPlans-Releases/2026-12-23-9f1bc5d-runtime` (database schema 33), with the Mac design, the Inbox, the last-task memory, Track, Inbox and Study in chat, and morning email. Restarting it does not load newer code.
-- The app before this one (`89d0308`, schema 32) and a backup from before the update are in `~/Library/Application Support/BearPlans Rollback 2026-12-23 9f1bc5d`. It **cannot** open the upgraded database; see “Going back”.
+- The user's daily app is `/Applications/BearPlans.app`. It runs a fixed release folder, `~/Desktop/Projects/BearPlans-Releases/2026-12-23-d48ad7d-runtime` (database schema 33), with the Mac design, the Inbox, the last-task memory, Track, Inbox and Study in chat, and morning email. Restarting it does not load newer code.
+- The app before this one (`9f1bc5d`, schema 33) and a backup are in `~/Library/Application Support/BearPlans Rollback 2026-12-23 d48ad7d`. It can open the current database.
+- The app before morning email (`89d0308`, schema 32) and a backup from before the update are in `~/Library/Application Support/BearPlans Rollback 2026-12-23 9f1bc5d`. It **cannot** open the upgraded database; see “Going back”.
 - The older app (`c18dfb7`, schema 28) and two backups from before the update are in `~/Library/Application Support/BearPlans Rollback 2026-12-22 c2e4bb7`, with a receipt. The previous release folder is kept.
 - No app before `9f1bc5d` can open the upgraded database.
 - If main gains a newer migration, do not run `python3 launch.py` from main on the real data folder before the next update: it would upgrade the database and lock out the installed version.

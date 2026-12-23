@@ -2,7 +2,7 @@
 
 ## 2026-12-23 — Morning email leaves out work that was already over
 
-Found on the first real check. Work due before the email arrived is no longer suggested, unless the email still asks for it. Backend 3,424 passed; the local model read 23 of 24 made-up emails as expected. Not in the installed app yet. Details: [build record](reviews/2026-12-23-morning-email.md).
+Found on the first real check. Work due before the email arrived is no longer suggested, unless the email still asks for it. Backend 3,424 passed; the local model read 23 of 24 made-up emails as expected. Installed as `d48ad7d` at the user's request: every table matched the backup taken just before, and both mailboxes stayed connected. Details: [build record](reviews/2026-12-23-morning-email.md).
 
 ## 2026-12-23 — Installed app updated to `9f1bc5d` with morning email
 

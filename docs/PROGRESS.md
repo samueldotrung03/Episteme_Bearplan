@@ -11,7 +11,7 @@ single current handoff.
 Committed as `9f1bc5d` and installed at the user's request (Dec 23). Nothing is pushed. The user loaded a new client secret and connected both mailboxes the same day; at the user's request Claude labelled one course email in each. The first real check worked: two suggestions with exact quotes, none from an email with nothing to do, a working Gmail link, and no duplicates on a second check. The old client secret and the downloaded sign-in files are deleted.
 
 **Next:**
-1. Work whose due day had passed before the email arrived is no longer suggested, unless the email still asks for it (“late”, “overdue”, “missing”…). Fixed and tested on Dec 23; with the user's OK, commit it and update the installed app.
+1. Work whose due day had passed before the email arrived is no longer suggested, unless the email still asks for it (“late”, “overdue”, “missing”…). Committed as `d48ad7d` and installed on Dec 23. Pushing `main` waits for the user.
 2. The user accepts morning email (G-21): add a suggestion as a task and disconnect one mailbox.
 
 ## December 22 · Track, Inbox and Study in chat (Claude, built and committed)
@@ -29,7 +29,7 @@ The user asked to check the chat's functions, cover edge cases and research how 
 **Gate override (Dec 22).** Told that six blocking gates are open against a limit of three, the user answered “yes, built it” for one build: the chat remembers the last task mentioned, so “move it to Friday” works. The override covered that build only and is used up. The build is finished, and committed and pushed to main at the user's request: [review record](reviews/2026-12-22-assistant-last-task.md).
 
 **Next:**
-1. The user retries the chat for G-06, in the installed app. It has had Track, Inbox and Study in chat since Dec 22 (now `9f1bc5d`).
+1. The user retries the chat for G-06, in the installed app. It has had Track, Inbox and Study in chat since Dec 22 (now `d48ad7d`).
 2. The user decides on more abilities. Six gates are still open, so each needs the user's OK. Suggested order: take a task off a day, correct an open card (“actually Sunday”), set a start time, several changes in one reviewed list, delete.
 3. The last round of last-task repairs has not been independently reviewed.
 4. `Feed.test.tsx` “a review item opens that task in Plan” can fail on a very busy computer: it checks a highlight that is removed after 1.6 seconds.
