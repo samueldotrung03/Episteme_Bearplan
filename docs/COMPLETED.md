@@ -1,5 +1,11 @@
 # BearPlans — completed work log
 
+## 2026-12-24 — Assistant memory tests pass on any date
+
+16 tests failed on December 24 and 25 because the answers said “tomorrow (Fri 2026-12-25)” or “today (…)”. That wording is intended. The fixture replaced `application_today` only in `calendar`; modules that import it by name, such as `assistant_answers`, still used the real date. From December 31 it would have been 40 tests, plus one in `test_assistant_changes.py`, which shares the fixture. The fixture now sets the clock in every loaded `backend.domain` module, and six new cases check the wording a week before, the day before and on the planned day, and around the deadline. Only that test file changed; no app code.
+
+Checks, with the test process's clock moved: the three files that share the fixture passed (1,221) on December 18, 24, 25 and 31 (23:50). Before the fix, all backend tests ran on six dates from December 22, 2026 to December 24, 2027 to find other date problems; the one found is in [PROGRESS](PROGRESS.md). Backend at today's date after the fix, one process per file and ten at a time: 3,617 passed, 1 skipped, 1 failed; the failure was a request timeout in `test_local_cli.py` on the busy Mac, and that file then passed three times alone. A last change to the helper came after that run; the three files passed again on all four dates. Frontend and browser tests were not run (no app code changed). Committed on `claude/friendly-yalow-7d0656`.
+
 ## 2026-12-24 — Lists from Claude's Code tab are named “Claude”
 
 Found while testing the connector in the installed app: the Inbox card said “From An AI app”. `ai_proposals.py` now knows the name the Code tab sends, `local-agent-mode-bearplans`; the new case in `tests/test_ai_proposals.py` failed first. Committed on the branch `chatgpt-claude-connector`, not installed. Connector tests: 64 passed. Full check: typecheck, build and frontend tests passed (664 passed, 1 skipped); backend with browser tests 3,792 passed, 1 skipped, 16 failed, all of them the known date failures in `test_assistant_memory.py`. The check stops there, so the extension steps were not run (no extension change). Four check agents found no problem in the fix; one unclear line in PROGRESS.md was corrected. Real-app results: [build record](reviews/2026-12-23-chatgpt-claude-connector.md#real-app-test-december-24).
