@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from backend.domain.assistant import AssistantError
 from backend.domain.assistant_actions import apply_action, undo_action
 from backend.domain.assistant_memory import MAX_RECENT
+from backend.domain.assistant_understanding import MAX_HISTORY, Exchange
 
 router = APIRouter(prefix="/api/assistant")
 
@@ -32,6 +33,10 @@ class ChatRequest(BaseModel):
     # The Inbox items the previous reply showed, and the task picked on Track. Both are looked up again.
     focus: dict | None = None
     tracking: str | None = Field(default=None, max_length=100)
+    # The details of the change card that is still open, so "actually Sunday" can replace it. Checked again.
+    draft: dict | None = None
+    # The last questions and replies of this chat, so a follow-up makes sense. Used for this reply only.
+    history: list[Exchange] | None = Field(default=None, max_length=MAX_HISTORY)
 
 
 @router.get("/status")
@@ -45,7 +50,8 @@ async def chat(body: ChatRequest, request: Request) -> dict:
         raise AssistantError("assistant_prompt", "Enter a question.", 422)
     work = asyncio.create_task(request.app.state.assistant.ask(
         body.model, body.prompt.strip(), body.context.model_dump(), pending=body.pending, choice=body.choice, recent=body.recent,
-        focus=body.focus, tracking=body.tracking))
+        focus=body.focus, tracking=body.tracking, draft=body.draft,
+        history=[item.model_dump() for item in body.history] if body.history else None))
     try:
         while not work.done():
             await asyncio.wait({work}, timeout=0.1)

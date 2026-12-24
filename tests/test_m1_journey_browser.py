@@ -7,7 +7,7 @@ import pytest
 
 from tests.conftest import Service, free_port, http_json
 from tests.row_actions import row_action
-from tests.test_e2e_browser import browser, evidence, no_horizontal_overflow, playwright_sync
+from tests.test_e2e_browser import browser, evidence, no_horizontal_overflow, open_screen, playwright_sync
 
 pytestmark = pytest.mark.e2e
 
@@ -21,7 +21,7 @@ def test_m1_create_plan_move_close_revisit_and_carry_same_work(browser, evidence
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto(service.url + "/#plan")
-        page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
+        open_screen(page, "Projects")
         page.get_by_role("button", name="+ Add project", exact=True).click()
         page.get_by_label("New project").fill("M1 review seminar")
         page.get_by_role("button", name="Add project", exact=True).click()
@@ -80,7 +80,7 @@ def test_m1_create_plan_move_close_revisit_and_carry_same_work(browser, evidence
         assert moved_placement["created_at"] == original_placement["created_at"]
         assert moved["tasks"] == created["tasks"]
 
-        page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
+        open_screen(page, "Projects")
         page.get_by_label("Check the lemma", exact=True).click()
         expect(page.get_by_label("Check the lemma", exact=True)).to_be_checked()
         expect(page.get_by_label("Prove the theorem", exact=True)).not_to_be_checked()
@@ -103,7 +103,7 @@ def test_m1_create_plan_move_close_revisit_and_carry_same_work(browser, evidence
         assert next(item for item in frozen["placements"] if item["task_id"] == draft["id"]) == moved_placement
 
         # A current edit must not rewrite the saved closed view or its deadline.
-        page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
+        open_screen(page, "Projects")
         row = page.locator(".steps-list > .project-task").filter(has=page.get_by_label("Draft the argument", exact=True))
         row.get_by_role("button", name=re.compile("^Edit ")).click()
         editor = page.get_by_role("dialog", name="Edit subtask")
@@ -114,7 +114,7 @@ def test_m1_create_plan_move_close_revisit_and_carry_same_work(browser, evidence
         assert service.stop() == 0
         service = Service(data_dir, port).start()
         page.reload()
-        page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
+        open_screen(page, "Projects")
         # Projects are sections now: pressing inside one chooses it.
         page.get_by_role("heading", name="M1 review seminar", exact=True).click()
         page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Plan", exact=True).click()
@@ -158,7 +158,7 @@ def test_m1_create_plan_move_close_revisit_and_carry_same_work(browser, evidence
         page.screenshot(path=evidence / "m1-joined-03-carried-narrow.png", full_page=True)
 
         # Current completion follows the original children, with frozen history untouched.
-        page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
+        open_screen(page, "Projects")
         page.get_by_label("Revise the argument", exact=True).click()
         expect(page.get_by_label("Prove the theorem", exact=True)).to_be_checked()
         expect(page.get_by_text("2 of 2 done", exact=True)).to_be_visible()

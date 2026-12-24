@@ -4,6 +4,17 @@ Updated December 23, 2026. Read [AGENTS.md](../AGENTS.md) before resuming.
 Finished work and evidence are in [COMPLETED.md](COMPLETED.md); this file is the
 single current handoff.
 
+## December 23 · Smarter assistant (Claude, built, not committed or installed)
+
+User request. The Assistant understands shortened and misspelled task names and follow-ups, offers buttons
+when unsure, takes a task off a day, saves start times, lets “actually Sunday” replace an open card, and
+turns several changes into one reviewed list with one Undo. It still runs only on the local model.
+Database schema 33 to 34. Details, review findings, limits and checks:
+[build record](reviews/2026-12-23-smarter-assistant.md).
+
+**Next:** the user tries it (see [GATES](GATES.md)), then commits and decides whether to install it. The
+app now installed cannot open the database after the upgrade, so back up first.
+
 ## December 23 · New logo and app icon (Claude, light icon added to the Mac app)
 
 The user asked for a new BearPlans logo and app icon in Figma: Van Gogh, simple line, a
@@ -44,7 +55,36 @@ The lotus files are kept as the backup marks.
 
 Seen in the real Mac window in light: clear of the buttons, about 8 px from the green one.
 
-**Next:** pushing `main` waits for the user.
+Pushed to `main` the same day.
+
+## December 23 · Slower countdown motion and a four-section small-window bar (Claude, built and installed)
+
+User request. The countdown bar that rises after starting a task in chat, and the completion
+celebration, last 1.25 times as long; the bar's two sides closing last 1.5 times as long
+(`LIVE_MOTION` in `LiveBar.tsx`). At 640 px and below the bottom bar is Feed, Plan, Track and
+Assistant. Projects, Inbox, Study and Stats moved under a More button beside the gear, so they stay
+reachable. At 200% text the bar now scrolls to the current section (left open on Dec 22).
+
+Installed the same day at the user's request, before a commit: the release folder
+`2026-12-23-tree-11b9dd8-runtime` holds `e00d8f1` plus these staged changes.
+
+**Next:** the user looks at the speeds and commits.
+The motion was checked by timing tests, not watched in the Mac window.
+
+## December 23 · Google and bCourses connected in the installed app (setup only, no code change)
+
+Google Calendar/Tasks and bCourses are connected in the installed app. Calendar uses a copy of the
+sign-in file added for email, so both share one Google Cloud project: disconnecting Calendar may
+also end email access for that same account. At the user's request Claude turned on the Calendar
+and Tasks APIs there and started fresh with the signed-in account, because the November links had
+no recorded owner. The user signed in to Google and added the bCourses token.
+
+First syncs worked: 4 lists and 17 tasks sent to Google, 5 calendars found with 1 followed, and
+bCourses read 12 courses (5 followed) and 94 assignments. Tasks were identical before and after the
+Google sync. Nothing was checked inside Google itself, and G-09 stays open.
+
+**Next:** the user picks calendars and courses, and removes the old BearPlans lists in Google Tasks
+if they appear twice. Known flaw: in a narrow window the bear touches the green window button.
 
 ## December 23 · Morning email (Claude, built and installed)
 

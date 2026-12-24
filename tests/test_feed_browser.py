@@ -173,12 +173,13 @@ def test_navigation_lens_tracks_grab_and_commits_on_release(browser, tmp_path):
         page.goto(service.url)
         nav = page.get_by_role("navigation", name="Main navigation")
         feed = nav.get_by_role("link", name="Feed")
-        # Stats is reached through More on phone widths, so the lens is dragged to Projects.
-        stats = nav.get_by_role("link", name="Projects")
+        # The small window's bar is Feed, Plan, Track and Assistant; the lens is dragged to the last.
+        assistant = nav.get_by_role("link", name="Assistant")
         lens = nav.locator(".app-navigation-glass")
+        expect(nav.locator(".main-navigation-track a:visible")).to_have_text(["Feed", "Plan", "Track", "Assistant"])
         expect(feed).to_have_attribute("aria-current", "page")
         start = lens.bounding_box()
-        target = stats.bounding_box()
+        target = assistant.bounding_box()
         assert start and target
         x, y = start["x"] + 9, start["y"] + start["height"] / 2
         page.mouse.move(x, y)
@@ -189,8 +190,8 @@ def test_navigation_lens_tracks_grab_and_commits_on_release(browser, tmp_path):
         expect(feed).to_have_attribute("aria-current", "page")
         page.mouse.move(target["x"] + target["width"] / 2, y)
         page.mouse.up()
-        expect(stats).to_have_attribute("aria-current", "page")
-        stats.press("Home")
+        expect(assistant).to_have_attribute("aria-current", "page")
+        assistant.press("Home")
         expect(feed).to_be_focused()
         expect(feed).to_have_attribute("aria-current", "page")
     finally:

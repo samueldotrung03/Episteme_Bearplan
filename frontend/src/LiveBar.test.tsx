@@ -13,14 +13,14 @@ const ended = { ...timer, active: null, state: { active_session: null, last_sess
 const complete = { proposal: { kind: "complete_task", arguments: { task_id: "t1", complete: true }, expected: { session_id: "s1" } }, result: { kind: "complete_task", operation_id: "complete1" } } as unknown as AppliedAssistantAction;
 let reduced = false;
 let nativeQuery: MediaQueryList;
-let animations: { frames: Keyframe[]; value: Animation }[];
+let animations: { frames: Keyframe[]; duration: number; value: Animation }[];
 beforeEach(() => {
   vi.resetModules(); reduced = false; localStorage.clear(); animations = [];
   nativeQuery = Object.defineProperties(new EventTarget(), { matches: { get: () => reduced }, media: { value: "(prefers-reduced-motion: reduce)" } }) as MediaQueryList;
   window.matchMedia = () => nativeQuery;
-  Object.defineProperty(Element.prototype, "animate", { configurable: true, value: vi.fn((frames: Keyframe[]) => {
+  Object.defineProperty(Element.prototype, "animate", { configurable: true, value: vi.fn((frames: Keyframe[], { duration }: { duration: number }) => {
     const value = { cancel: vi.fn(), onfinish: null, finished: new Promise(() => {}) } as unknown as Animation;
-    animations.push({ frames, value }); return value;
+    animations.push({ frames, duration, value }); return value;
   }) });
 });
 afterEach(() => {
@@ -125,4 +125,18 @@ test("leaving Track and returning never replays an old start flight", async () =
   page.rerender(<LiveSlot {...props} action={start} hidden />);
   page.rerender(<LiveSlot {...props} action={start} hidden={false} />);
   expect(animations).toHaveLength(count);
+});
+
+test("the rise and celebration run 1.25 times, and the closing sides 1.5 times, their first lengths", async () => {
+  const { LiveSlot, props } = await setup(); const page = render(<LiveSlot {...props} />);
+  const start = { ...complete, proposal: { ...complete.proposal, kind: "start_timer" }, result: { ...complete.result, kind: "start_timer", operation_id: "start1" } };
+  page.rerender(<LiveSlot {...props} action={start} />);
+  expect(animations.map(a => a.duration)).toEqual([360 * 1.25]);
+  page.rerender(<LiveSlot {...props} timer={ended} action={complete} />);
+  expect(animations.find(a => a.frames.some(f => f.clipPath))?.duration).toBe(440 * 1.5);
+  const before = animations.length; finishClose();
+  const [ring, ...bits] = animations.slice(before).map(a => a.duration);
+  expect(ring).toBe(560 * 1.25);
+  expect(Math.min(...bits)).toBeGreaterThanOrEqual(820 * 1.25);
+  expect(Math.max(...bits)).toBeLessThanOrEqual(1100 * 1.25);
 });

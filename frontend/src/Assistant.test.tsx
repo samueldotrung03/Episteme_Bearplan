@@ -816,3 +816,236 @@ test("an Inbox reply's items and Track's picked task go back with the next messa
   expect(asked[1]).toMatchObject({ focus });
   expect(asked[2]).toMatchObject({ focus: one });
 });
+
+describe("follow-ups, suggestions and lists", () => {
+  const none = { tasks: {}, session_id: null, session_revision: null };
+  const base = { ...reply, sources: [], recent: [] };
+  const plan = { kind: "assign_task_date", arguments: { task_id: "t1", date: "2026-12-25", start_time: "15:00" }, summary: 'Plan "Essay" on Fri 2026-12-25 at 3:00 PM', undoable: true, expected: { ...none, tasks: { t1: 3 } }, preview: {} };
+  const draft = { intent: "assign_task_date", slots: { task: "Essay", date: "2026-12-25" }, round: 1 };
+  const planned = { ...base, kind: "proposal", answer: "Ready to apply.", proposals: [plan], draft };
+  const sunday = { ...planned, answer: "Changed to Sunday.", replaces: true, proposals: [{ ...plan, summary: 'Plan "Essay" on Sun 2026-12-27' }] };
+  const rows = [
+    { kind: "assign_task_date", arguments: { task_id: "t1", date: "2026-12-25" }, expected: { ...none, tasks: { t1: 3 } }, summary: 'Plan "Essay" on Fri 2026-12-25' },
+    { kind: "remove_from_day", arguments: { task_id: "t2", placement_id: "p2" }, expected: { ...none, placements: { p2: 1 } }, summary: 'Take "Lab" off Thu 2026-12-24. The task itself stays' },
+    { kind: "create_task", arguments: { title: "Quiz" }, expected: none, summary: 'Create task "Quiz"' },
+  ];
+  const list = { kind: "change_list", arguments: { changes: rows }, summary: "3 changes", undoable: true, expected: none, preview: {} };
+  const listed = { ...base, kind: "proposal", answer: "Three changes are ready.", proposals: [list] };
+  type Sent = { url: string; raw: string; body: Record<string, any> };
+  type Answer = object | ((sent: Sent) => Response | Promise<Response>);
+  const refuse = (code: number) => () => json({ error: { code: "x", message: "It changed." } }, code);
+  const saved = (extra: object = {}) => ({ body }: Sent) => json({ operation_id: body.operation_id, kind: body.proposal.kind, summary: "Saved", applied_at: "x", undoable: true, replayed: false, ...extra });
+  const savedList = (sent: Sent) => { const kept = sent.body.proposal.arguments.changes as typeof rows;
+    return saved({ summary: `${kept.length} changes`, changes: kept.map(({ kind, summary }) => ({ kind, summary, task: { id: summary } })) })(sent); };
+
+  /** Answers every request after the status check in order and keeps what was sent. */
+  const open = async (...answers: Answer[]) => {
+    const sent: Sent[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      if (String(input).endsWith("/status")) return json(status);
+      const raw = String(init?.body);
+      sent.push({ url: String(input), raw, body: JSON.parse(raw) });
+      const answer = answers[sent.length - 1];
+      return typeof answer === "function" ? answer(sent.at(-1)!) : json(answer);
+    });
+    const changed = vi.fn();
+    const user = userEvent.setup();
+    render(<Assistant visible projectId={null} onChanged={changed} />);
+    await screen.findByRole("option", { name: "qwen3:4b" });
+    const say = async (text: string) => { await user.type(screen.getByRole("textbox", { name: "Question" }), `${text}{Enter}`); await screen.findByRole("button", { name: "Ask" }); };
+    const card = (summary: string) => within(screen.getByRole("article", { name: `Proposed change: ${summary}` }));
+    return { user, sent, changed, say, card };
+  };
+
+  test("history holds the last six answered questions, without failed or cancelled ones", async () => {
+    const answers: Answer[] = Array.from({ length: 7 }, (_, index) => ({ ...base, answer: `Answer ${index}.` }));
+    answers.splice(1, 0, refuse(422), () => new Promise<Response>(() => {}));
+    const { user, sent, say } = await open(...answers, { ...base, answer: "Last." });
+    await say("q0");
+    await say("bad");
+    await user.clear(screen.getByRole("textbox", { name: "Question" }));
+    await user.type(screen.getByRole("textbox", { name: "Question" }), "stopped{Enter}");
+    await user.click(await screen.findByRole("button", { name: "Stop answering" }));
+    await user.clear(screen.getByRole("textbox", { name: "Question" }));
+    for (let index = 1; index < 7; index += 1) await say(`q${index}`);
+    await say("end");
+    expect(sent[0].body).not.toHaveProperty("history");
+    expect(sent[3].body.history).toEqual([{ question: "q0", answer: "Answer 0." }]);
+    expect(sent.at(-1)!.body.history).toEqual([1, 2, 3, 4, 5, 6].map((index) => ({ question: `q${index}`, answer: `Answer ${index}.` })));
+  });
+
+  test("history cuts long text by whole characters and names a pressed choice; a new chat has none", async () => {
+    const clarify = { ...base, kind: "clarify", answer: "Which one?", draft, clarification: { questions: ["Which one?"], pending: { intent: "complete_task", slots: {}, round: 1 }, choices: { task_id: [{ value: "a", label: "Reading in History" }] } } };
+    const { user, sent, say } = await open(clarify, { ...base, answer: "😀".repeat(4001) }, base, base);
+    await say("Complete Reading");
+    await user.click(screen.getByRole("button", { name: "Reading in History" }));
+    await screen.findByRole("button", { name: "Ask" });
+    await say("next");
+    expect(sent[1].body).not.toHaveProperty("draft");
+    expect(sent[2].body.history[1]).toEqual({ question: "Reading in History", answer: "😀".repeat(4000) });
+    await user.click(screen.getByRole("button", { name: "New chat" }));
+    await say("fresh");
+    expect(sent[3].body).not.toHaveProperty("history");
+    expect(sent[3].body).not.toHaveProperty("draft");
+  });
+
+  test("Start over drops the history", async () => {
+    const clarify = { ...base, kind: "clarify", answer: "Which date?", clarification: { questions: ["Which date?"], pending: { intent: "assign_task_date", slots: {}, round: 1 }, choices: null } };
+    const { user, sent, say } = await open(clarify, { ...base, answer: "Fresh." }, base);
+    await say("move it");
+    await user.click(screen.getByRole("button", { name: "Start over" }));
+    await say("a");
+    await say("b");
+    expect(sent[1].body).not.toHaveProperty("history");
+    expect(sent[2].body.history).toEqual([{ question: "a", answer: "Fresh." }]);
+  });
+
+  test("the draft goes back while the card is open, and the replaced card has no Apply", async () => {
+    const { sent, say, card } = await open(planned, sunday);
+    await say("plan essay friday 3pm");
+    expect(card(plan.summary).getByRole("button", { name: "Apply" })).toBeEnabled();
+    await say("actually Sunday");
+    expect(sent[1].body.draft).toEqual(draft);
+    expect(card(plan.summary).getByRole("status")).toHaveTextContent("Closed by your next message. Nothing was changed.");
+    expect(card(plan.summary).queryByRole("button")).not.toBeInTheDocument();
+    expect(card('Plan "Essay" on Sun 2026-12-27, starts at 3:00 PM').getByRole("button", { name: "Apply" })).toBeEnabled();
+  });
+
+  test.each([["applied", saved(), "Undo"], ["unverified", refuse(500), "Apply"]])("an %s card sends no draft and is never replaced", async (_name, answer, button) => {
+    const { user, sent, say, card } = await open(planned, answer, sunday);
+    await say("plan essay");
+    await user.click(card(plan.summary).getByRole("button", { name: "Apply" }));
+    await card(plan.summary).findByText(button === "Undo" ? "Applied." : /Save result unverified/);
+    await say("actually Sunday");
+    expect(sent[2].body).not.toHaveProperty("draft");
+    expect(card(plan.summary).getByRole("button", { name: button })).toBeEnabled();
+    expect(screen.queryByText(/Closed by your next message/)).not.toBeInTheDocument();
+  });
+
+  test("a dismissed card sends no draft; a refused one still does", async () => {
+    const { user, sent, say, card } = await open(planned, refuse(409), { ...planned, proposals: [{ ...plan, summary: "Second" }], replaces: true }, base);
+    await say("plan essay");
+    await user.click(card(plan.summary).getByRole("button", { name: "Apply" }));
+    await screen.findByRole("alert");
+    await say("actually Sunday");
+    expect(sent[2].body.draft).toEqual(draft);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await say("thanks");
+    expect(sent[3].body).not.toHaveProperty("draft");
+  });
+
+  test("suggestions send their prompt as a message and go once a newer turn exists", async () => {
+    let finish = (_response: Response) => {};
+    const { user, sent, say } = await open({ ...base, suggestions: [{ label: "Start Essay", prompt: "Start Essay part 2" }, { label: "Help", prompt: "Help" }] },
+      () => new Promise<Response>((resolve) => { finish = resolve; }));
+    await say("hm");
+    const group = screen.getByRole("group", { name: "Suggested messages" });
+    expect(within(group).getAllByRole("button").map((button) => button.textContent)).toEqual(["Start Essay", "Help"]);
+    within(group).getByRole("button", { name: "Start Essay" }).focus();
+    await user.keyboard("{Enter}");
+    expect(sent[1].body.prompt).toBe("Start Essay part 2");
+    expect(sent[1].body).not.toHaveProperty("choice");
+    expect(screen.getByText("Start Essay part 2")).toBeVisible();
+    expect(screen.queryByRole("group", { name: "Suggested messages" })).not.toBeInTheDocument();
+    await act(async () => finish(json({ ...base, answer: "Done." })));
+    expect(await screen.findByText("Done.")).toBeVisible();
+    expect(screen.queryByRole("group", { name: "Suggested messages" })).not.toBeInTheDocument();
+  });
+
+  test("a list sends only ticked rows, shows what was saved and has one Undo", async () => {
+    const { user, sent, changed, say, card } = await open(listed, savedList, { operation_id: "u", action_operation_id: "op", undone_at: "y", summary: "Undid", replayed: false });
+    await say("three things");
+    const shown = card("3 changes");
+    expect(shown.getByRole("heading", { name: "Review these changes" })).toBeVisible();
+    expect(shown.getByText("3 of 3 selected")).toBeVisible();
+    for (const box of shown.getAllByRole("checkbox")) { expect(box).toBeChecked(); await user.click(box); }
+    expect(shown.getByText("0 of 3 selected")).toBeVisible();
+    expect(shown.getByRole("button", { name: "Apply" })).toBeDisabled();
+    await user.click(shown.getByRole("checkbox", { name: rows[2].summary }));
+    await user.click(shown.getByRole("checkbox", { name: rows[0].summary }));
+    await user.click(shown.getByRole("button", { name: "Apply" }));
+    const kept = await shown.findByRole("list", { name: "Saved changes" });
+    expect(sent[1].body.proposal).toEqual({ ...list, arguments: { changes: [rows[0], rows[2]] } });
+    expect(within(kept).getAllByRole("listitem").map((item) => item.textContent)).toEqual([rows[0].summary, rows[2].summary]);
+    expect(shown.queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(shown.getByRole("heading", { name: "2 changes" })).toBeVisible();
+    expect(changed).toHaveBeenCalledTimes(1);
+    await user.click(shown.getByRole("button", { name: "Undo" }));
+    expect(await shown.findByText(/Undone/)).toBeVisible();
+    expect(changed).toHaveBeenCalledTimes(2);
+  });
+
+  test("after a lost reply the ticks stay locked and the retry is byte-identical", async () => {
+    const { user, sent, say, card } = await open(listed, () => Promise.reject(new TypeError("lost")), savedList);
+    await say("three things");
+    const shown = card("3 changes");
+    await user.click(shown.getByRole("checkbox", { name: rows[1].summary }));
+    await user.click(shown.getByRole("button", { name: "Apply" }));
+    await shown.findByRole("alert");
+    for (const box of shown.getAllByRole("checkbox")) expect(box).toBeDisabled();
+    await user.click(shown.getByRole("checkbox", { name: rows[1].summary }));
+    expect(shown.getByText("2 of 3 selected")).toBeVisible();
+    await user.click(shown.getByRole("button", { name: "Apply" }));
+    await shown.findByRole("button", { name: "Undo" });
+    expect(sent[2].raw).toBe(sent[1].raw);
+  });
+
+  test("a clearly refused list can be cancelled, like other cards", async () => {
+    const { user, say, card } = await open(listed, refuse(409));
+    await say("three things");
+    const shown = card("3 changes");
+    await user.click(shown.getByRole("button", { name: "Apply" }));
+    expect(await shown.findByRole("alert")).toHaveTextContent("It changed.");
+    await user.click(shown.getByRole("button", { name: "Cancel" }));
+    expect(shown.getByText("Cancelled. Nothing was changed.")).toBeVisible();
+    expect(shown.queryByRole("checkbox")).not.toBeInTheDocument();
+  });
+
+  test.each([
+    ["remove_from_day", { task_id: "t1", placement_id: "p1" }, "Remove from day", "Removed from that day. The task itself is still saved."],
+    ["set_start_time", { task_id: "t1", placement_id: "p1", start_time: "15:00" }, "Set time", "Start time set to 3:00 PM."],
+  ])("%s applies, refreshes the screens and offers Undo", async (kind, args, confirm, text) => {
+    const { user, sent, changed, say, card } = await open({ ...planned, proposals: [{ ...plan, kind, arguments: args, summary: "Change Essay at 3:00 PM" }] }, saved());
+    await say("change it");
+    const shown = card("Change Essay at 3:00 PM");
+    await user.click(shown.getByRole("button", { name: confirm }));
+    expect(await shown.findByText(text)).toBeVisible();
+    expect(shown.getByRole("button", { name: "Undo" })).toBeVisible();
+    expect(sent[1].body.proposal.arguments).toEqual(args);
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+
+  test("a reopened task offers to start it", async () => {
+    const reopen = { ...proposal, arguments: { task_id: "t1", complete: false }, summary: 'Reopen "Essay"' };
+    const { user, sent, say, card } = await open({ ...base, proposals: [reopen] }, saved({ task: { id: "t1", title: "Essay" } }), { ...base, answer: "How long?" });
+    await say("reopen essay");
+    expect(screen.queryByRole("button", { name: "Start Essay" })).not.toBeInTheDocument();
+    await user.click(card('Reopen "Essay"').getByRole("button", { name: "Reopen task" }));
+    await user.click(await screen.findByRole("button", { name: "Start Essay" }));
+    expect(await screen.findByText("How long?")).toBeVisible();
+    expect(sent[2].body.prompt).toBe("Start Essay");
+    expect(screen.queryByRole("button", { name: "Start Essay" })).not.toBeInTheDocument();
+  });
+
+  test("parts left out of a request stay readable above a timer or completion card", async () => {
+    const { say } = await open({ ...base, answer: "Ready to apply.\nNot included: “sing”. I can't do that.", proposals: [proposal], route: { intent: "multiple", agents: [] } });
+    await say("complete essay and sing");
+    expect(screen.getByText(/Not included: “sing”/)).toBeVisible();
+  });
+
+  const tasks = (...titles: string[]) => ({ tool: "list_tasks", arguments: {}, data: { status: "incomplete", level: "all", items: titles.map((title) => ({ task_id: title, title, completed: false })) } });
+  test("an empty source is hidden only beside one that has something", async () => {
+    const week = { ...tasks("Essay"), tool: "get_week_plan" };
+    const { user, say } = await open({ ...base, sources: [tasks(), week, summary] }, { ...base, sources: [tasks()] });
+    await say("due");
+    await user.click(screen.getByText("1 record used"));
+    expect(screen.getByText("Week plan")).toBeVisible();
+    expect(screen.getByText("Saved time and completion")).toBeVisible();
+    expect(screen.queryByText("Task list")).not.toBeInTheDocument();
+    await say("tasks");
+    await user.click(screen.getByText("Sources used · 1"));
+    expect(screen.getByText("Task list")).toBeVisible();
+    expect(screen.getByText("No matching planned work or tasks.")).toBeVisible();
+  });
+});

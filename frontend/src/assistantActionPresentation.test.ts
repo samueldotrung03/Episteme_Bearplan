@@ -1,5 +1,5 @@
 import type { AssistantProposal } from "./api";
-import { actionPresentation, carriesCountdownMotion } from "./assistantActionPresentation";
+import { actionPresentation, carriesCountdownMotion, changeTitle, clockWords } from "./assistantActionPresentation";
 const proposal: AssistantProposal = { kind: "complete_task", undoable: true, expected: { tasks: {}, session_id: null, session_revision: null }, preview: {}, summary: "Start now, Stop & save, fake model text", arguments: { complete: true } };
 test.each([
   ["start_timer", "Start now"], ["finish_timer", "Stop & save"], ["pause_timer", "Pause now"],
@@ -19,4 +19,17 @@ test("unrelated successful actions cannot replace a countdown completion receipt
   for (const kind of ["create_task", "update_task", "finish_timer", "pause_timer", "resume_timer"]) {
     expect(carriesCountdownMotion({ ...matching, proposal: { ...matching.proposal, kind }, result: { ...matching.result, kind } })).toBe(false);
   }
+});
+
+test("a planned day's removal and start time have their own wording; times read as 3:00 PM", () => {
+  const day = { ...proposal, arguments: { task_id: "t1", placement_id: "p1" } };
+  expect(actionPresentation({ ...day, kind: "remove_from_day" })).toMatchObject({ confirm: "Remove from day", saved: "Removed from that day. The task itself is still saved." });
+  expect(actionPresentation({ ...day, kind: "set_start_time", arguments: { ...day.arguments, start_time: "15:00" } })).toMatchObject({ confirm: "Set time", saved: "Start time set to 3:00 PM." });
+  expect(["00:05", "09:30", "12:00", "23:59"].map(clockWords)).toEqual(["12:05 AM", "9:30 AM", "12:00 PM", "11:59 PM"]);
+});
+
+test("a title names the start time once", () => {
+  expect(changeTitle({ summary: 'Plan "Essay" on Fri 2026-12-25', arguments: { start_time: "15:00" } })).toBe('Plan "Essay" on Fri 2026-12-25, starts at 3:00 PM');
+  expect(changeTitle({ summary: 'Plan "Essay" on Fri 2026-12-25 at 3:00 PM', arguments: { start_time: "15:00" } })).toBe('Plan "Essay" on Fri 2026-12-25 at 3:00 PM');
+  expect(changeTitle({ summary: 'Create task "Quiz"', arguments: { start_time: null } })).toBe('Create task "Quiz"');
 });

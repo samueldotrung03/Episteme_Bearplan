@@ -22,7 +22,7 @@ from backend.platform.paths import FRONTEND_DIST
 from backend.storage.db import open_database
 from tests.conftest import free_port
 from tests.row_actions import row_action
-from tests.test_e2e_browser import browser, evidence, frontend_dist, no_horizontal_overflow, playwright_sync
+from tests.test_e2e_browser import browser, evidence, frontend_dist, no_horizontal_overflow, open_screen, playwright_sync
 from tests.test_google_calendar import FakeCalendar
 from tests.test_google_controls import _signed_in
 from tests.test_google_tasks import FakeTasks
@@ -157,7 +157,7 @@ def test_calendars_events_start_time_and_ticks_from_google(browser, evidence, se
         previous = page.request.get(url + "/api/google").json()["tasks"]["last_success_at"]
         google_task["status"] = "needsAction"
         calendar.fail_event_read = True
-        page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
+        open_screen(page, "Projects")
         page.get_by_role("button", name="+ Add task", exact=True).click()
         draft = page.get_by_label("Title", exact=True)
         draft.fill("Draft kept during Google sync")
@@ -180,7 +180,7 @@ def test_calendars_events_start_time_and_ticks_from_google(browser, evidence, se
         expect(settings.get_by_text("Last synced", exact=False)).to_be_visible()
         page.screenshot(path=evidence / "google-partial-sync.png")
         page.get_by_role("button", name="Back to work").click()
-        page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
+        open_screen(page, "Projects")
         page.get_by_role("button", name="Continue task draft").click()
         expect(draft).to_have_value("Draft kept during Google sync")
         page.get_by_role("button", name="Keep draft while this page is open").click()

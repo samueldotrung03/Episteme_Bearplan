@@ -14,7 +14,7 @@ import pytest
 
 from tests.conftest import Service, free_port, http_json
 from tests.row_actions import row_action
-from tests.test_e2e_browser import browser, evidence, no_horizontal_overflow, playwright_sync
+from tests.test_e2e_browser import browser, evidence, no_horizontal_overflow, open_screen, playwright_sync
 
 pytestmark = pytest.mark.e2e
 expect = playwright_sync.expect
@@ -143,7 +143,7 @@ def test_native_move_alt_move_cancel_controls_keyboard_and_narrow_days(browser, 
         expect(day_column(page, monday).locator(".wk-task-context")).to_have_text("Inbox / Seminar paper · 35 min · Due Nov 20, 2099")
         check_context_grip(page, monday)
         check_board_dates(page, placements=1)
-        page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
+        open_screen(page, "Projects")
         summary = page.locator(".planning-summary")
         today = initial["today"]
         short = f"{monday:%b} {monday.day}" if today[:4] == str(monday.year) else shown(monday)

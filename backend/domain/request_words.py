@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from calendar import monthrange
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import date, timedelta
 from difflib import SequenceMatcher
 from fractions import Fraction
@@ -529,6 +530,43 @@ def find_time(message: str) -> str | None:
     return found[0]
 
 
+_AT_HOUR = re.compile(r"\bat\s+(1[0-2]|[1-9])(?=\s*(?:$|[.!?,;]|(?:on|please|today|tomorrow|for|and|then|instead)\b))", re.IGNORECASE)
+
+
+def clock_time(words: str) -> tuple[str, bool] | None:
+    """"3pm" as ("15:00", False). True when the half of the day was not said and the likelier one was taken."""
+    said = words.strip().casefold().replace(".", "").replace("o'clock", "").strip()
+    if said in ("noon", "midnight"):
+        return ("12:00" if said == "noon" else "00:00"), False
+    found = re.fullmatch(r"(\d{1,2})(?::(\d\d))?\s*(am|pm)?", said)
+    if not found:
+        return None
+    hour, minute, half = int(found[1]), int(found[2] or 0), found[3]
+    if hour > 23 or minute > 59 or half and not 1 <= hour <= 12:
+        return None
+    if half:
+        return f"{hour % 12 + (12 if half == 'pm' else 0):02d}:{minute:02d}", False
+    if found[1].startswith("0") or hour == 0 or hour > 12:
+        return f"{hour:02d}:{minute:02d}", False
+    # Study hours: 1 to 6 is the afternoon, 7 to 12 is as written.
+    return f"{hour + 12 if hour <= 6 else hour:02d}:{minute:02d}", True
+
+
+def clock_words(value: str) -> str:
+    """"15:00" as "3:00 PM"."""
+    hour = int(value[:2])
+    return f"{hour % 12 or 12}:{value[3:]} {'PM' if hour >= 12 else 'AM'}"
+
+
+def stated_time(message: str) -> str | None:
+    """The one clock time in a message, also "at 5"."""
+    found = find_time(message)
+    if found:
+        return found
+    hours = [] if _TIME.search(_unquoted(message)) else _AT_HOUR.findall(_unquoted(message))
+    return hours[0] if len(hours) == 1 else None
+
+
 # --------------------------------------------------------------------------- durations
 
 _UNITS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9}
@@ -695,6 +733,99 @@ def match_names(items: list[Any], text: str, name: Callable[[Any], str]) -> tupl
             close.append((ratio, item))
     close.sort(key=lambda pair: -pair[0])
     return [item for _, item in close], not close
+
+
+# Short forms students write for words in assignment titles.
+_SHORT = {"hw": ("homework",), "pset": ("problem", "set"), "ps": ("problem", "set"), "ch": ("chapter",), "chap": ("chapter",),
+          "prof": ("professor",), "calc": ("calculus",), "chem": ("chemistry",), "stats": ("statistics",),
+          "assn": ("assignment",), "asgn": ("assignment",), "pt": ("part",), "wk": ("week",)}
+
+
+@dataclass(frozen=True)
+class NameFit:
+    places: frozenset[int]  # Which of the user's words fit the title.
+    joined: frozenset[int]  # Of those, words that fit only together, such as "thanks giving".
+    loose: frozenset[int] = frozenset()  # Of those, words that may be a different word, such as "statistics" for "Statics".
+
+
+# A slip in one of these never points at another subject.
+_KIND_OF_WORK = frozenset("assignment homework project report chapter problem reading worksheet essay paper quiz exam presentation week".split())
+_OPPOSED = tuple(frozenset(pair) for pair in (("micro", "macro"), ("inter", "intra"), ("hyper", "hypo"), ("pre", "pro"), ("under", "over"), ("ex", "in")))
+
+
+def _edits(first: str, second: str) -> int:
+    """Letters added, dropped, changed or swapped."""
+    rows = [list(range(len(second) + 1))]
+    for i, a in enumerate(first, 1):
+        rows.append([i])
+        for j, b in enumerate(second, 1):
+            best = min(rows[i - 1][j] + 1, rows[i][j - 1] + 1, rows[i - 1][j - 1] + (a != b))
+            if i > 1 and j > 1 and a == second[j - 2] and first[i - 2] == b:
+                best = min(best, rows[i - 2][j - 2] + 1)
+            rows[i].append(best)
+    return rows[-1][-1]
+
+
+def _slip_of(said: str, word: str) -> bool:
+    """Close enough to be the same word misspelled, and not the start of a longer one or another subject."""
+    if said == word or _same_word(said, word) or word in _KIND_OF_WORK or said.startswith(word) and said[len(word):] in ("s", "es", "ed", "ing"):
+        return True
+    if any(said.startswith(a) and word.startswith(b) for pair in _OPPOSED for a in pair for b in pair - {a}):
+        return False
+    return said[0] == word[0] and _edits(said, word) <= (1 if len(word) < 8 else 2)
+
+
+def _close_word(said: str, word: str) -> bool:
+    """The same word, its beginning or a slip of spelling. Numbers must be exact."""
+    if said == word or _same_word(said, word):
+        return True
+    if any(character.isdigit() for character in said + word):
+        return False
+    if len(said) >= 3 and word.startswith(said):
+        return True
+    if len(word) >= 4 and said.startswith(word) and len(said) - len(word) <= 3:
+        return True  # "reading" for "read"
+    return min(len(said), len(word)) >= 5 and SequenceMatcher(None, said, word).ratio() >= 0.8
+
+
+def name_fit(words: list[str], title: str) -> NameFit:
+    """Which words of a message fit words of a title, in any order. Each title word is used once."""
+    free = _name_words(re.sub(r"[-/–—_]", " ", title))
+    places: set[int] = set()
+    joined: set[int] = set()
+    loose: set[int] = set()
+    for index in range(len(words) - 1):
+        pair = words[index] + words[index + 1]
+        match = next((word for word in free if len(pair) >= 6 and word.isalpha() and SequenceMatcher(None, pair, word).ratio() >= 0.9), None)
+        # "part 2" is two words of its own; "thanks giving" is one.
+        if match and not any(words[at] in free for at in (index, index + 1)):
+            free.remove(match)
+            places |= {index, index + 1}
+            joined |= {index, index + 1}
+    for exact in (True, False):
+        for index, said in enumerate(words):
+            if index in places:
+                continue
+            wanted = (said,) if said in free else _SHORT.get(said, (said,))
+            matched = [next((word for word in free if (word == part if exact else _close_word(part, word))), None) for part in wanted]
+            if all(matched):
+                if not all(_slip_of(part, word) for part, word in zip(wanted, matched)):
+                    loose.add(index)
+                for word in matched:
+                    if word in free:
+                        free.remove(word)
+                places.add(index)
+    return NameFit(frozenset(places), frozenset(joined), frozenset(loose))
+
+
+def loose_matches(items: list[Any], text: str, name: Callable[[Any], str]) -> list[Any]:
+    """Items sharing at least half of the user's words, best first. Only ever offered as choices."""
+    words = [word for word in re.findall(r"[^\W_]+", text.casefold()) if word not in ("the", "my", "a", "an", "of", "for", "and", "one", "task")]
+    if not words or is_pronoun(text):
+        return []
+    fits = [(len(name_fit(words, name(item)).places) / len(words), item) for item in items]
+    best = max((share for share, _ in fits), default=0)
+    return [item for share, item in sorted(fits, key=lambda pair: -pair[0]) if share == best] if best >= 0.5 else []
 
 
 _ORDINALS = {name: index for index, name in enumerate((

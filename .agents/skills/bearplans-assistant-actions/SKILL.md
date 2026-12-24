@@ -48,7 +48,14 @@ and acts:
 6. **Questions** (not changes): a direct code answer (`assistant_answers`) when
    the request is fully specified, else one read-only specialist (plan, tasks or
    time, each with only its own lookups), else the general reader. None of them
-   holds change tools. At most two model calls per request.
+   holds change tools. At most two model calls per request (a list: one more per row).
+
+Added 2026-12-23 (user decision): the router may see titles that resemble the message
+(`assistant_understanding.candidates`) and the last three exchanges, only when code cannot
+already tell the task. Its pick counts only if the user's words fit that title and no other.
+`assistant_changes` reads "take X off Friday", corrections of the open card (`draft`) and splits
+several changes. Each part of a list is routed on its own, so a list may take one router call per
+row. `change_list` checks every row first and has one receipt and one Undo.
 
 When adding an action: add its schema to `assistant_actions`, its spec to
 `LIBRARY` and `ALLOWED`, questions for its required slots, router intent text

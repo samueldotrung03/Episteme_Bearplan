@@ -2,7 +2,7 @@
 import re
 import pytest
 from tests.conftest import Service, free_port, http_json
-from tests.test_e2e_browser import browser, evidence, no_horizontal_overflow, playwright_sync
+from tests.test_e2e_browser import browser, evidence, no_horizontal_overflow, open_screen, playwright_sync
 
 pytestmark = pytest.mark.e2e
 
@@ -15,7 +15,7 @@ def test_reopen_compact_task_by_keyboard(browser, evidence, tmp_path, width, the
         _, task = http_json("POST", service.url + "/api/tasks", {"title": "Review the source", "notes": "Keep this detail", "estimate_minutes": 30})
         http_json("PUT", service.url + f"/api/tasks/{task['id']}/completion", {"complete": True})
         page.goto(service.url + "/#plan")
-        page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
+        open_screen(page, "Projects")
         checkbox = page.get_by_label("Review the source", exact=True)
         row = checkbox.locator("xpath=ancestor::div[contains(@class, 'project-row')]")
         expect(checkbox).to_be_checked()

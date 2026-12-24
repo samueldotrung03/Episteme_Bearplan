@@ -5,7 +5,7 @@ import re
 
 from tests.conftest import Service, free_port, http_json
 from tests.row_actions import row_action
-from tests.test_e2e_browser import browser, evidence, no_horizontal_overflow, playwright_sync
+from tests.test_e2e_browser import browser, evidence, no_horizontal_overflow, open_screen, playwright_sync
 
 import pytest
 
@@ -42,7 +42,7 @@ def test_weekly_assignment_movement_completion_and_recovery(browser, evidence, t
         page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Week", exact=True).click()
         expect(page.get_by_role("region", name="Weekly plan")).to_be_visible()
         expect(page.get_by_text("America/Los_Angeles", exact=False)).to_be_visible()
-        page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
+        open_screen(page, "Projects")
         expect(page.get_by_label("Homework", exact=True)).to_be_disabled()
         parent_row = page.locator(".project-task-list > .project-task").filter(has=page.get_by_label("Homework", exact=True))
         expect(parent_row.locator(".project-row").first.get_by_role("button", name=re.compile("^Start "))).to_have_count(0)
@@ -72,7 +72,7 @@ def test_weekly_assignment_movement_completion_and_recovery(browser, evidence, t
         page.screenshot(path=evidence / "single-day-01-wide.png", full_page=True)
 
         # A stale tab cannot add another placement for the same task/date.
-        page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
+        open_screen(page, "Projects")
         backlog_row = page.locator(".project-task-list > .project-task").filter(has=page.get_by_label("Unscheduled reading", exact=True))
         row_action(page, backlog_row, "Plan…")
         backlog_assign = backlog_row.locator(".planning-form").first
@@ -95,14 +95,14 @@ def test_weekly_assignment_movement_completion_and_recovery(browser, evidence, t
         boxes.first.click()
         expect(boxes.first).to_be_checked()
         expect(boxes.last).not_to_be_checked()
-        page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
+        open_screen(page, "Projects")
         expect(page.get_by_label("Homework", exact=True)).not_to_be_checked()
         expect(page.get_by_label("Draft proof", exact=True)).to_be_checked()
         expect(page.get_by_text("1 of 2 subtasks done", exact=True)).to_be_visible()
         page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Plan", exact=True).click()
         page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Week", exact=True).click()
         boxes.last.click()
-        page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
+        open_screen(page, "Projects")
         expect(page.get_by_label("Homework", exact=True)).to_be_checked()
         expect(page.get_by_text("2 of 2 subtasks done", exact=True)).to_be_visible()
 
@@ -143,7 +143,7 @@ def test_weekly_assignment_movement_completion_and_recovery(browser, evidence, t
         assert len(after_remove["placements"]) == 1
         assert after_remove["placements"][0]["planned_date"] == tuesday.isoformat()
         assert len(after_remove["tasks"]) == 4
-        page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
+        open_screen(page, "Projects")
         page.get_by_label("Draft proof", exact=True).click()
         expect(page.get_by_label("Draft proof", exact=True)).to_be_checked()
         _, after_remove = http_json("GET", service.url + "/api/planning")
@@ -181,7 +181,7 @@ def test_weekly_assignment_movement_completion_and_recovery(browser, evidence, t
         expect(page.locator(".wk-board .wk-day.is-today")).to_have_class(re.compile(r"\bis-selected\b"))
 
         # A stopped service must retain the intended date; retry succeeds after restart.
-        page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
+        open_screen(page, "Projects")
         child_row = page.locator(".steps-list > .project-task").filter(has=page.get_by_label("Draft proof", exact=True))
         child_row.get_by_label("Draft proof", exact=True).click()
         expect(child_row.get_by_label("Draft proof", exact=True)).not_to_be_checked()

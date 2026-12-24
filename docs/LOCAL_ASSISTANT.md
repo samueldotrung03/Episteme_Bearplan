@@ -36,8 +36,22 @@ unclear, it asks instead. Each chat remembers separately, a new chat or
 **Start over** forgets, and only task IDs are kept, in the open window.
 You can also add to or clear notes, clear a deadline, and write durations as
 “45m”, “1h 30m” or “half an hour”. Say “never mind” to cancel a question and
-“help” for examples. Chat does not delete, take a task off a day, or save a
-start time; the reply names where to do it.
+“help” for examples. Chat does not delete; the reply names where to do it.
+
+**Names and typing.** You can shorten or misspell a task: “start thanksgiving part 2”,
+“done with pset 4”. If exactly one task fits all the words that name it, the card uses it.
+Otherwise the reply asks “Did you mean one of these?”. When a request is not understood, or a
+task is already complete, buttons offer the likely next message. To do this the local model may
+see the titles that resemble your message and the last three questions and replies. They stay on
+this computer, are used for that reply only and are never saved.
+
+**Days and times.** “Take Lab report off Friday” removes that planned day and keeps the task;
+Undo puts it back in its place with its start time. “Move Lab report to Friday at 3pm” or “start
+Lab report at 3pm” saves a start time. “At 5” is read as 5:00 PM and the reply says so. “By 5pm”
+is not a start time.
+
+**Correcting a card.** While a card is open, “actually Sunday”, “make it 3pm” or “45 minutes”
+replaces it, and “never mind” closes it.
 
 **Track.** “What am I tracking?” or “what is on the Track page?” names the
 countdown, its time left, or the task picked for the next one. The answer comes
@@ -57,7 +71,12 @@ Inbox and Study changes have no Undo in chat. Reopen an item, or edit or archive
 the card in Study. BearPlans code reads these requests; Inbox text and card text
 are never sent to the model by them.
 
-Ask for one change at a time. Day words such as “Tuesday”, “next Friday” or
+**Several changes.** “Finish course evaluation and move lab report to Friday” becomes one list of
+up to five changes. Untick any you don't want, then Apply. They are saved together or not at all,
+and one Undo reverses them all. Countdowns stay on their own card, and one list cannot change the
+same task record twice. Any part that could not be prepared is quoted in the reply.
+
+Day words such as “Tuesday”, “next Friday” or
 “November 12” are converted by BearPlans, not the model; check the weekday on
 the card. A weekday before a date (“Wednesday, Nov 18th 2026”) must agree with
 it, otherwise the Assistant asks. Numeric dates like 11/12 are ambiguous and will be asked.
@@ -66,6 +85,7 @@ weekend” asks which day.
 “This week”, “next week” and “last week” mean Monday–Sunday. “Check the todos
 for next week” answers, across all projects unless you name one, with two
 labelled lists: what is planned that week and the incomplete tasks due that week.
+“What's due this week?” starts with what is still due, or “Nothing left due this week.”
 Lists of incomplete tasks are ordered by deadline, then title.
 Completing a task also finishes its matching active timer and saves confirmed
 time. Needs review must be resolved in Track first. Undo reopens the task while
@@ -75,7 +95,7 @@ changes are controlled in Track afterward. “Move last week's unfinished to nex
 week” shows one card listing each task on the same weekday next week (due dates
 unchanged); the week must be closed first, and Undo removes every carried plan. Larger replans and the full 30-case
 write-acceptance gate remain later tickets. Apart from
-that last task, each question is independent; selected project/week IDs provide context. Conversation text is not
+the last task and the recent messages described above, each question is independent; selected project/week IDs provide context. Conversation text is not
 written to the database or browser storage.
 
 ## Keep the trial copy separate

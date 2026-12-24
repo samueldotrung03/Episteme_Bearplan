@@ -25,8 +25,10 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, Valida
 from backend.domain.assistant_pages import apply_page_action, is_page_proposal
 from backend.domain.errors import InvalidInput
 from backend.domain.planning import (
-    PlacementConflict, WeekConflict, _create_placement_tx, _move_placement_tx, _remove_placement_tx, _require_placement, week_bounds,
+    PlacementConflict, WeekConflict, _create_placement_tx, _move_placement_tx, _placement_state, _remove_placement_tx, _require_placement,
+    _restore_placement_tx, _set_position_tx, _set_placement_time_tx, week_bounds,
 )
+from backend.domain.request_words import clock_words
 from backend.domain.tasks import (
     _clean_deadline, _create_task_tx, _delete_unused_task_tx, _read_task, _require_task, _set_completion_tx, _update_task_tx,
     require_deadline_not_past,
@@ -34,7 +36,9 @@ from backend.domain.tasks import (
 from backend.domain.timer import TimerService
 from backend.storage.db import Database, utc_now
 
-TASK_KINDS = ("create_task", "update_task", "assign_task_date", "complete_task")
+TASK_KINDS = ("create_task", "update_task", "assign_task_date", "complete_task", "remove_from_day", "set_start_time")
+LIST_KIND = "change_list"
+MAX_LISTED = 5
 TIMER_KINDS = ("start_timer", "pause_timer", "resume_timer", "finish_timer")
 WEEK_KINDS = ("carry_over_week",)
 MAX_CARRY = 50
@@ -60,6 +64,7 @@ class CreateTaskArguments(Arguments):
     estimate_minutes: int | None = Field(default=None, ge=1, le=10080)
     # Saved with the task in one change, like the app's task form (A-02).
     planned_date: str | None = Field(default=None, min_length=10, max_length=10)
+    start_time: str | None = Field(default=None, min_length=5, max_length=5)
 
 
 class UpdateTaskArguments(Arguments):
@@ -75,6 +80,16 @@ class AssignDateArguments(Arguments):
     date: str = Field(min_length=10, max_length=10)
     # Set by code when the user asked to move one planned day instead of adding another.
     placement_id: str | None = Field(default=None, min_length=1, max_length=100)
+    start_time: str | None = Field(default=None, min_length=5, max_length=5)
+
+
+class RemoveFromDayArguments(Arguments):
+    task_id: str = Field(min_length=1, max_length=100)
+    placement_id: str = Field(min_length=1, max_length=100)
+
+
+class StartTimeArguments(RemoveFromDayArguments):
+    start_time: str = Field(min_length=5, max_length=5)
 
 
 class CompleteTaskArguments(Arguments):
@@ -103,6 +118,8 @@ ACTION_MODELS: dict[str, tuple[type[Arguments], str]] = {
     "update_task": (UpdateTaskArguments, "Propose editing title, notes, deadline (YYYY-MM-DD) or estimate of one task by exact ID. Include only fields to change; null clears notes/deadline/estimate. Not applied until the user presses Apply."),
     "assign_task_date": (AssignDateArguments, "Propose planning one incomplete leaf task by exact ID on a date (YYYY-MM-DD) in an open week. With placement_id, move that planned day instead. Not applied until the user presses Apply."),
     "complete_task": (CompleteTaskArguments, "Propose marking one leaf task by exact ID complete (or complete=false to reopen). Parents complete through subtasks. Not applied until the user presses Apply."),
+    "remove_from_day": (RemoveFromDayArguments, "Propose taking one task off one planned day in an open week. The task stays. Not applied until the user presses Apply."),
+    "set_start_time": (StartTimeArguments, "Propose a start time (HH:MM, 24-hour) for one planned day. Not applied until the user presses Apply."),
     "start_timer": (StartTimerArguments, "Propose starting a countdown of 1–180 minutes on one incomplete leaf task by exact ID. Not applied until the user presses Apply."),
     "pause_timer": (Arguments, "Propose pausing the running countdown. Not applied until the user presses Apply."),
     "resume_timer": (Arguments, "Propose resuming the paused countdown. Not applied until the user presses Apply."),
@@ -124,7 +141,7 @@ class Proposal(BaseModel):
     """What the browser sends back to apply. Summary/preview are display-only and excluded."""
     model_config = ConfigDict(extra="ignore", strict=True)
     kind: Literal["create_task", "update_task", "assign_task_date", "complete_task",
-                  "start_timer", "pause_timer", "resume_timer", "finish_timer", "carry_over_week"]
+                  "start_timer", "pause_timer", "resume_timer", "finish_timer", "carry_over_week", "remove_from_day", "set_start_time", "change_list"]
     arguments: dict[str, Any]
     expected: Expected
 
@@ -198,7 +215,7 @@ def _check_expected(conn: sqlite3.Connection, kind: str, args: dict[str, Any], e
 
 def _reviewed_days(conn: sqlite3.Connection, kind: str, args: dict[str, Any]) -> dict[str, int]:
     """The planned days a card names: the one it moves, or every other day the task stays planned on."""
-    if kind != "assign_task_date":
+    if kind not in ("assign_task_date", "remove_from_day", "set_start_time"):
         return {}
     days = {placement_id: revision for _, placement_id, revision in open_planned_days(conn, args["task_id"])}
     moving = args.get("placement_id")
@@ -215,7 +232,7 @@ def _summary(kind: str, args: dict[str, Any], task: dict[str, Any] | None) -> st
         due = f", due {_day(args['deadline'])}" if args.get("deadline") else ""
         estimate = f", estimate {args['estimate_minutes']} min" if args.get("estimate_minutes") else ""
         notes = ", with notes" if args.get("notes") else ""
-        planned = f", planned {_day(args['planned_date'])}" if args.get("planned_date") else ""
+        planned = f", planned {_day(args['planned_date'])}{_at(args)}" if args.get("planned_date") else ""
         return f'Create task "{args["title"]}"{where}{project}{planned}{due}{estimate}{notes}'
     if kind == "update_task":
         # Notes are described as saved, because blank space around them is trimmed.
@@ -225,11 +242,16 @@ def _summary(kind: str, args: dict[str, Any], task: dict[str, Any] | None) -> st
     if kind == "assign_task_date":
         if args.get("placement_id"):
             source = f" from {_day(task['moved_from'])}" if task and task.get("moved_from") else ""
-            return f"Move {title}{source} to {_day(args['date'])}"
+            return f"Move {title}{source} to {_day(args['date'])}{_at(args)}"
         others = (task or {}).get("also_planned") or []
         more = f" and {len(others) - MAX_NAMED_DAYS} more" if len(others) > MAX_NAMED_DAYS else ""
         stays = f"; it also stays planned on {', '.join(map(_day, others[:MAX_NAMED_DAYS]))}{more}" if others else ""
-        return f"Plan {title} on {_day(args['date'])}{stays}"
+        return f"Plan {title} on {_day(args['date'])}{_at(args)}{stays}"
+    if kind == "remove_from_day":
+        return f"Take {title} off {_day(task['planned_on'])}. The task itself stays"
+    if kind == "set_start_time":
+        before = f" (was {clock_words(task['time_before'])})" if task.get("time_before") else ""
+        return f"Start {title} at {clock_words(args['start_time'])} on {_day(task['planned_on'])}{before}"
     if kind == "complete_task":
         summary = f"{'Mark' if args['complete'] else 'Reopen'} {title}{' complete' if args['complete'] else ''}"
         if args['complete']:
@@ -240,6 +262,10 @@ def _summary(kind: str, args: dict[str, Any], task: dict[str, Any] | None) -> st
     if kind == "resume_timer":
         return f"Resume the paused countdown for {title}"
     return f"{'Pause' if kind == 'pause_timer' else 'Finish and save'} the current countdown for {title}"
+
+
+def _at(args: dict[str, Any]) -> str:
+    return f" at {clock_words(args['start_time'])}" if args.get("start_time") else ""
 
 
 def _change(name: str, value: Any, notes_before: str) -> str:
@@ -268,7 +294,8 @@ def _before(result: dict[str, Any]) -> dict[str, Any]:
     """The task as the user knew it, with the earlier state a summary names."""
     before = result.get("before", {})
     return {**result["task"], **{k: v for k, v in before.items() if k == "title"}, "notes_before": before.get("notes"),
-            "moved_from": result.get("moved_from"), "also_planned": result.get("also_planned")}
+            "moved_from": result.get("moved_from"), "also_planned": result.get("also_planned"),
+            "planned_on": result.get("planned_on"), "time_before": result.get("time_before")}
 
 
 def _day(value: str) -> str:
@@ -302,6 +329,8 @@ def _apply_task_kind(conn: sqlite3.Connection, kind: str, args: dict[str, Any]) 
             return {"task": _task_view(conn, task.id)}, undo
         # One change: the task and its planned day are saved, and undone, together.
         placement = _create_placement_tx(conn, task.id, args["planned_date"])
+        if args.get("start_time"):
+            placement = _set_placement_time_tx(conn, placement.id, args["start_time"])
         return {"task": _task_view(conn, task.id), "placement": placement.model_dump(mode="json")}, {
             **undo, "placement_id": placement.id, "placement_after_revision": placement.revision}
     if kind == "update_task":
@@ -313,6 +342,22 @@ def _apply_task_kind(conn: sqlite3.Connection, kind: str, args: dict[str, Any]) 
         restore = {name: before[name] for name in fields}
         return {"task": _task_view(conn, task.id), "before": restore}, {
             "task_id": task.id, "after_revision": task.revision, "before": restore}
+    if kind == "create_task" and args.get("start_time"):
+        raise InvalidInput("start_time", "A start time needs a planned day.")
+    if kind in ("remove_from_day", "set_start_time"):
+        source = _require_placement(conn, args["placement_id"])
+        if source["task_id"] != args["task_id"]:
+            raise InvalidInput("placement_id", "That planned day belongs to a different task. Ask again; nothing was changed.")
+        shown = {"task": _task_view(conn, args["task_id"]), "planned_on": source["planned_date"]}
+        if kind == "remove_from_day":
+            state = _placement_state(conn, source["id"])
+            _remove_placement_tx(conn, source["id"])
+            return shown, {"removed": state}
+        if source["start_time"] == args["start_time"]:
+            raise InvalidInput("start_time", f"It already starts at {clock_words(args['start_time'])} that day. Nothing needs to change.")
+        placement = _set_placement_time_tx(conn, source["id"], args["start_time"])
+        return {**shown, "placement": placement.model_dump(mode="json"), "time_before": source["start_time"]}, {
+            "placement_id": placement.id, "after_revision": placement.revision, "before_time": source["start_time"]}
     if kind == "assign_task_date" and _require_task(conn, args["task_id"])["completed_at"] is not None:
         raise InvalidInput("task_id", "This task is complete. Reopen it before planning it. Nothing was changed.")
     if kind == "assign_task_date" and args.get("placement_id"):
@@ -321,13 +366,19 @@ def _apply_task_kind(conn: sqlite3.Connection, kind: str, args: dict[str, Any]) 
             raise InvalidInput("placement_id", "That planned day belongs to a different task. Ask again; nothing was changed.")
         if source["planned_date"] == args["date"]:
             raise PlacementConflict(args["date"])
+        place = _placement_state(conn, source["id"])["position"]
         placement = _move_placement_tx(conn, source["id"], args["date"])
+        timed = {"before_time": source["start_time"]} if args.get("start_time") else {}
+        if timed:
+            placement = _set_placement_time_tx(conn, source["id"], args["start_time"])
         return {"task": _task_view(conn, args["task_id"]), "placement": placement.model_dump(mode="json"),
                 "moved_from": source["planned_date"]}, {
-            "placement_id": placement.id, "after_revision": placement.revision, "before_date": source["planned_date"]}
+            "placement_id": placement.id, "after_revision": placement.revision, "before_date": source["planned_date"], "before_position": place, **timed}
     if kind == "assign_task_date":
         others = [day for day, _, _ in open_planned_days(conn, args["task_id"])]
         placement = _create_placement_tx(conn, args["task_id"], args["date"])
+        if args.get("start_time"):
+            placement = _set_placement_time_tx(conn, placement.id, args["start_time"])
         return {"task": _task_view(conn, args["task_id"]), "placement": placement.model_dump(mode="json"),
                 **({"also_planned": others} if others else {})}, {
             "placement_id": placement.id, "after_revision": placement.revision}
@@ -504,6 +555,8 @@ def apply_action(db: Database, timer: TimerService | None, proposal: object, ope
         json.dumps(parsed.model_dump(), ensure_ascii=False).encode()
     except (ValidationError, TypeError, UnicodeEncodeError):
         raise InvalidInput("proposal", "This proposal is malformed. Ask the assistant again; nothing was changed.") from None
+    if parsed.kind == LIST_KIND:
+        return _apply_list(db, timer, key, parsed)
     args = _arguments(parsed.kind, parsed.arguments)
     if args.get("placement_id") and set(parsed.expected.placements) != {args["placement_id"]}:
         raise InvalidInput("expected", "This move lacks its reviewed planned day. Ask again; nothing was changed.")
@@ -525,14 +578,93 @@ def apply_action(db: Database, timer: TimerService | None, proposal: object, ope
             items = _carried_items(conn, result["placements"])
             return _receipt(conn, key, parsed, args, fingerprint, _week_summary(args["week_start"], items), result, undo)
         if finishing:
-            active = conn.execute("SELECT id, revision FROM timer_sessions WHERE task_id = ? AND state <> 'finished'", (args["task_id"],)).fetchone()
-            current = (active["id"], active["revision"]) if active else (None, None)
-            if current != (parsed.expected.session_id, parsed.expected.session_revision):
-                raise ActionConflict("session", "The timer changed after this proposal. Ask again to review the current task and timer.")
+            _check_session(conn, args["task_id"], parsed.expected)
         result, undo = _apply_task_kind(conn, parsed.kind, args)
         if finishing:
             timer.finish_completed_task(conn, args["task_id"])
         return _receipt(conn, key, parsed, args, fingerprint, _summary(parsed.kind, args, _before(result)), result, undo)
+
+
+def _listed(changes: object) -> list[tuple[Proposal, dict[str, Any]]]:
+    """The rows of a reviewed list, each checked like a card of its own."""
+    if not isinstance(changes, list) or not 1 <= len(changes) <= MAX_LISTED:
+        raise InvalidInput("changes", f"Choose between 1 and {MAX_LISTED} changes. Nothing was changed.")
+    rows: list[tuple[Proposal, dict[str, Any]]] = []
+    touched: set[tuple[str, str]] = set()
+    for change in changes:
+        try:
+            parsed = Proposal.model_validate(change)
+        except ValidationError:
+            raise InvalidInput("changes", "One of these changes is malformed. Ask the assistant again; nothing was changed.") from None
+        if parsed.kind not in TASK_KINDS:
+            raise InvalidInput("changes", "Countdown and week changes go on their own card. Nothing was changed.")
+        args = _arguments(parsed.kind, parsed.arguments)
+        # Each record changes once, so every row can be checked first and undone exactly.
+        record = (("task", args["task_id"]) if parsed.kind in ("update_task", "complete_task")
+                  else ("day", args.get("placement_id") or f"{args['task_id']} {args['date']}") if parsed.kind != "create_task" else None)
+        if record in touched:
+            raise InvalidInput("changes", "Two of these change the same thing. Send them one at a time. Nothing was changed.")
+        if record:
+            touched.add(record)
+        rows.append((parsed, args))
+    return rows
+
+
+def _save_list(conn: sqlite3.Connection, timer: TimerService | None, rows: list[tuple[Proposal, dict[str, Any]]],
+               *, finishing: bool) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Check every row, then save every row. Any failure leaves the caller's transaction to roll back."""
+    for row, args in rows:
+        _check_expected(conn, row.kind, args, row.expected)
+        if finishing and row.kind == "complete_task" and args["complete"]:
+            _check_session(conn, args["task_id"], row.expected)
+    saved, undo = [], []
+    for row, args in rows:
+        result, restore = _apply_task_kind(conn, row.kind, args)
+        if finishing and row.kind == "complete_task" and args["complete"] and timer is not None:
+            timer.finish_completed_task(conn, args["task_id"])
+        saved.append({"kind": row.kind, "summary": _summary(row.kind, args, _before(result)), "task": result["task"]})
+        undo.append({"kind": row.kind, "undo": restore})
+    return saved, undo
+
+
+def _list_summary(saved: list[dict[str, Any]]) -> str:
+    return f"{len(saved)} change{'s' if len(saved) != 1 else ''}"
+
+
+def propose_list(db: Database, proposals: list[dict[str, Any]]) -> dict[str, Any]:
+    """One card for several prepared changes, tried together first and then rolled back."""
+    rows = _listed(proposals)
+    try:
+        with db.write() as conn:
+            raise _DryRun(_save_list(conn, None, rows, finishing=False)[0])
+    except _DryRun as dry:
+        saved = dry.value
+    changes = [{"kind": row.kind, "arguments": args, "expected": proposal["expected"], "summary": done["summary"]}
+               for (row, args), proposal, done in zip(rows, proposals, saved)]
+    return {"kind": LIST_KIND, "arguments": {"changes": changes}, "expected": {"tasks": {}, "session_id": None, "session_revision": None},
+            "summary": _list_summary(saved), "undoable": True, "preview": {}}
+
+
+def _apply_list(db: Database, timer: TimerService | None, key: str, proposal: Proposal) -> dict[str, Any]:
+    """Save the rows the user kept: all of them, or none."""
+    if set(proposal.arguments) != {"changes"}:
+        raise InvalidInput("arguments", "This list is malformed. Ask the assistant again; nothing was changed.")
+    rows = _listed(proposal.arguments["changes"])
+    args = {"changes": [{"kind": row.kind, "arguments": values, "expected": row.expected.model_dump()} for row, values in rows]}
+    fingerprint = _fingerprint(proposal, args)
+    finishing = timer is not None and any(row.kind == "complete_task" and values["complete"] for row, values in rows)
+    with (timer.task_completion_write() if finishing and timer is not None else db.write()) as conn:
+        prior = conn.execute("SELECT * FROM assistant_actions WHERE operation_id = ?", (key,)).fetchone()
+        if prior is not None:
+            return _replay(prior, fingerprint)
+        saved, undo = _save_list(conn, timer, rows, finishing=finishing)
+        return _receipt(conn, key, proposal, args, fingerprint, _list_summary(saved), {"changes": saved}, {"changes": undo})
+
+
+def _check_session(conn: sqlite3.Connection, task_id: str, expected: Expected) -> None:
+    active = conn.execute("SELECT id, revision FROM timer_sessions WHERE task_id = ? AND state <> 'finished'", (task_id,)).fetchone()
+    if ((active["id"], active["revision"]) if active else (None, None)) != (expected.session_id, expected.session_revision):
+        raise ActionConflict("session", "The timer changed after this proposal. Ask again to review the current task and timer.")
 
 
 def _carried_items(conn: sqlite3.Connection, placements: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -574,6 +706,44 @@ def _require_after(conn: sqlite3.Connection, table: str, record_id: str, revisio
                              "so nothing was changed. Edit it in Plan instead.")
 
 
+def _undo_one(conn: sqlite3.Connection, kind: str, undo: dict[str, Any]) -> None:
+    if kind == "carry_over_week":
+        # All or nothing: any carried plan moved, removed or in a closed week leaves every plan as is.
+        for placement in undo["placements"]:
+            _require_after(conn, "planned_items", placement["id"], placement["after_revision"], "carried plan")
+        for placement in undo["placements"]:
+            _remove_placement_tx(conn, placement["id"])
+    elif kind == "remove_from_day":
+        if conn.execute("SELECT 1 FROM tasks WHERE id = ?", (undo["removed"]["task_id"],)).fetchone() is None:
+            raise ActionConflict("undo", "The task no longer exists, so this change cannot be undone. Nothing was changed.")
+        _restore_placement_tx(conn, undo["removed"])
+    elif kind == "set_start_time":
+        _require_after(conn, "planned_items", undo["placement_id"], undo["after_revision"], "planned date")
+        _set_placement_time_tx(conn, undo["placement_id"], undo["before_time"])
+    elif kind == "assign_task_date":
+        _require_after(conn, "planned_items", undo["placement_id"], undo["after_revision"], "planned date")
+        if "before_date" in undo:
+            _move_placement_tx(conn, undo["placement_id"], undo["before_date"])
+            _set_position_tx(conn, undo["placement_id"], undo["before_date"], undo.get("before_position"))
+            if "before_time" in undo:
+                _set_placement_time_tx(conn, undo["placement_id"], undo["before_time"])
+        else:
+            _remove_placement_tx(conn, undo["placement_id"])
+    else:
+        _require_after(conn, "tasks", undo["task_id"], undo["after_revision"], "task")
+        if kind == "create_task":
+            if "placement_id" in undo:
+                # Both or neither: a moved or removed plan leaves the new task as it is.
+                _require_after(conn, "planned_items", undo["placement_id"], undo["placement_after_revision"], "planned date")
+                _remove_placement_tx(conn, undo["placement_id"])
+            _delete_unused_task_tx(conn, undo["task_id"])
+        elif kind == "update_task":
+            _update_task_tx(conn, undo["task_id"], undo["before"])
+        else:
+            before = undo["before_completed_at"]
+            _set_completion_tx(conn, undo["task_id"], before is not None, completed_at=before)
+
+
 def undo_action(db: Database, operation_id: object, undo_operation_id: object) -> dict[str, Any]:
     """Restore an applied action's before-state if nothing has changed since; replay-safe."""
     key = _key(operation_id)
@@ -593,31 +763,8 @@ def undo_action(db: Database, operation_id: object, undo_operation_id: object) -
             raise ActionConflict("undo", "Timer changes cannot be undone here. Use Track to pause, resume or finish the countdown.")
         undo = json.loads(receipt["undo_json"])
         kind = receipt["kind"]
-        if kind == "carry_over_week":
-            # All or nothing: any carried plan moved, removed or in a closed week leaves every plan as is.
-            for placement in undo["placements"]:
-                _require_after(conn, "planned_items", placement["id"], placement["after_revision"], "carried plan")
-            for placement in undo["placements"]:
-                _remove_placement_tx(conn, placement["id"])
-        elif kind == "assign_task_date":
-            _require_after(conn, "planned_items", undo["placement_id"], undo["after_revision"], "planned date")
-            if "before_date" in undo:
-                _move_placement_tx(conn, undo["placement_id"], undo["before_date"])
-            else:
-                _remove_placement_tx(conn, undo["placement_id"])
-        else:
-            _require_after(conn, "tasks", undo["task_id"], undo["after_revision"], "task")
-            if kind == "create_task":
-                if "placement_id" in undo:
-                    # Both or neither: a moved or removed plan leaves the new task as it is.
-                    _require_after(conn, "planned_items", undo["placement_id"], undo["placement_after_revision"], "planned date")
-                    _remove_placement_tx(conn, undo["placement_id"])
-                _delete_unused_task_tx(conn, undo["task_id"])
-            elif kind == "update_task":
-                _update_task_tx(conn, undo["task_id"], undo["before"])
-            else:
-                before = undo["before_completed_at"]
-                _set_completion_tx(conn, undo["task_id"], before is not None, completed_at=before)
+        for change in reversed(undo["changes"]) if kind == LIST_KIND else [{"kind": kind, "undo": undo}]:
+            _undo_one(conn, change["kind"], change["undo"])
         summary = json.loads(receipt["result_json"])["summary"]
         now = utc_now()
         body = {"operation_id": undo_key, "action_operation_id": key, "undone_at": now, "summary": f"Undid: {summary}"}

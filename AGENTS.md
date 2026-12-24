@@ -334,7 +334,9 @@ python3 tools/check.py --fast
   [actions review](docs/reviews/2026-11-01-assistant-actions.md#decisions)): Undo
   deletes an assistant-created task only while unused; Undo of a completion change
   restores the exact previous `completed_at`; timer actions have no Undo (Track is
-  the control); one change per request with at most 4 clarification rounds; proposals
+  the control); at most 4 clarification rounds; one message may prepare up to five
+  task and plan changes as one reviewed list, saved and undone all together (user
+  decision, 2026-12-23, replacing one change per request); proposals
   are stateless and fully revalidated by the service on Apply.
   For assistant write actions use the
   [assistant actions skill](.agents/skills/bearplans-assistant-actions/SKILL.md).

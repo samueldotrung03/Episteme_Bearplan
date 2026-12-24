@@ -10,7 +10,7 @@ and only the user's Apply changes data.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 import re
 from typing import Any, Literal
@@ -24,8 +24,8 @@ from backend.domain.planning import list_placements
 from backend.domain.projects import list_projects
 # Day and name helpers are re-exported: other modules and tests import them from here.
 from backend.domain.request_words import (  # noqa: F401
-    STAND_IN, _MONTHS, _WEEKDAY_NAMES, _WEEKDAYS, _day_phrases, _day_words, _normal, _unquoted, day_question, find_day, find_time, has_stand_in,
-    is_pronoun, is_singular_reference, match_names, ordinal_choice, parse_day, parse_minutes, parse_shift, parse_week, resolve_day_reply, weekday_conflict,
+    STAND_IN, _MONTHS, _WEEKDAY_NAMES, _WEEKDAYS, _day_phrases, _day_words, _normal, _unquoted, day_question, find_day, find_time, has_stand_in, clock_time, clock_words, stated_time,
+    is_pronoun, is_singular_reference, loose_matches, match_names, ordinal_choice, parse_day, parse_minutes, parse_shift, parse_week, resolve_day_reply, weekday_conflict,
     _COUNTS,
 )
 from backend.domain.tasks import NOTES_MAX_LENGTH, Task, list_tasks
@@ -33,7 +33,7 @@ from backend.domain.timer import TimerService
 from backend.storage.db import Database
 
 ActionIntent = Literal["create_task", "update_task", "assign_task_date", "complete_task",
-                       "start_timer", "pause_timer", "resume_timer", "finish_timer", "carry_over_week"]
+                       "start_timer", "pause_timer", "resume_timer", "finish_timer", "carry_over_week", "remove_from_day"]
 MAX_CLARIFICATION_ROUNDS = 4
 MAX_CHOICES = 8
 
@@ -54,6 +54,8 @@ LIBRARY: dict[str, ActionSpec] = {
     "update_task": ActionSpec("update_task", "Edit a task's title, notes, deadline or estimate", ("task", "change"),
                               ("title", "notes", "deadline", "estimate_minutes", "clear")),
     "assign_task_date": ActionSpec("assign_task_date", "Plan a task on a date, or move its planned day", ("task", "date")),
+    # Read from the user's words by code, never by the router (assistant_changes.day_removal).
+    "remove_from_day": ActionSpec("remove_from_day", "Take a task off a planned day; the task stays", ("task",), ("date",)),
     "complete_task": ActionSpec("complete_task", "Mark a task complete or reopen it", ("task",), ("complete",)),
     "start_timer": ActionSpec("start_timer", "Start a countdown on a task", ("task", "duration_minutes")),
     "pause_timer": ActionSpec("pause_timer", "Pause the running countdown", ()),
@@ -104,6 +106,7 @@ class Slots(BaseModel):
     field: EditField | None = None  # The field being edited while its value is still missing.
     moving: StrictBool | None = None
     from_date: str | None = Field(default=None, max_length=40)
+    start_time: str | None = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
     # "by 3 days", kept until the task is known because it counts from that task's deadline.
     shift_days: StrictInt | None = Field(default=None, ge=-7000, le=7000)
     # The ambiguous day words just asked about, so "saturday" is read inside "next weekend".
@@ -114,7 +117,7 @@ class Slots(BaseModel):
 
 # What the router may be told about a pending request.
 ROUTER_HIDDEN = {"task_id", "project_id", "parent_id", "clear", "append_notes", "field", "moving", "from_date",
-                 "shift_days", "day_words", "among"}
+                 "shift_days", "day_words", "among", "start_time"}
 
 
 class Pending(BaseModel):
@@ -164,6 +167,7 @@ ALLOWED = {
     # On existing-task actions a project only locates the task; it never moves it.
     "update_task": ("task", "project", "title", "notes", "deadline", "estimate_minutes"),
     "assign_task_date": ("task", "project", "date"),
+    "remove_from_day": ("task", "project", "date"),
     "complete_task": ("task", "project", "complete"),
     "start_timer": ("task", "project", "duration_minutes"),
     # A task named with a countdown control only checks it is the countdown's task.
@@ -260,11 +264,11 @@ _COMPLETE_MANY = re.compile(_POLITE + r"(?:mark|complete|finish|(?:check|tick|cr
 _PLAN_MANY = re.compile(_POLITE + r"(?!bring\b(?!.*\bforward\b))" + _PLAN_VERB + _MANY)
 
 CANNOT = {
-    "many": "Chat changes one task at a time. Name one task and I can prepare that change.",
+    "many": "I need each task by name. Name up to five and I can prepare those changes together.",
     "together": "I can change one task at a time. Send each change in its own message.",
     "negated": "OK, nothing was changed.",
-    "take_off": "I can't take a task off a day from chat. In Plan, open that day and remove it there. The task itself stays.",
-    "delete": "I can't delete anything from chat. Subtasks can be removed in Projects, and Plan lets you take a task off a day.",
+    "take_off": "I couldn't tell which task to take off a day. Name one, for example “Take TASK off Friday”. Nothing was changed.",
+    "delete": "I can't delete anything from chat. Subtasks can be removed in Projects. To take a task off a day, say “Take TASK off Friday”.",
     "new_project": "I can't create or rename projects from chat. Use Projects.",
     "move_project": "I can't move a task to another project from chat. You can add it again in the right project.",
 }
@@ -504,6 +508,12 @@ def correct_intent(intent: str, message: str, tasks: list[Task] | None = None, t
     today = today or date.today()
     if _clearing(said) or re.match(_POLITE + r"(?:rename|retitle)\b(?!.*\bproject\b)", said):
         return "update_task"
+    if intent in ("start_timer", "update_task", "assign_task_date", "create_task", "other", "question", "unsupported") and _AT_TIME.match(said) and (
+            named_task(message, tasks) or _mentioned_title(message, tasks)) and not re.search(rf"\b{_FIELD_WORDS}\b", said) and not _COUNTDOWN_WORDS.search(said):
+        outside = _without(message, _mentioned_title(message, tasks))
+        clock = plan_time(outside)
+        if clock and parse_minutes(outside.replace(clock, " ")) is None:
+            return "assign_task_date"  # "start essay at 3pm", "set essay to 3pm": a time on its day, not a countdown.
     if _BY_ME.match(said) and intent in ("create_task", "update_task", "assign_task_date"):
         finished = _finished_words(message)
         if finished and _certain(finished, tasks):
@@ -522,7 +532,9 @@ def correct_intent(intent: str, message: str, tasks: list[Task] | None = None, t
         return "update_task"
     command = _COMMAND.match(said)
     verb = command["verb"] if command else ""
-    if verb in ("start", "begin") and intent in ("create_task", "update_task", "assign_task_date", "complete_task") and named_task(message, tasks):
+    # Measured Dec 23: "start Thanksgiving week assignment part 2" was filed as "other".
+    if verb in ("start", "begin") and intent in ("create_task", "update_task", "assign_task_date", "complete_task", "other", "question", "unsupported") and (
+            named_task(message, tasks)):
         return "start_timer"
     if re.match(_POLITE + r"(?:add|create)\b", said) and intent in ("update_task", "assign_task_date", "complete_task", "start_timer") and not (
             re.search(rf"\b{_FIELD_WORDS}\b", said) or _mentioned_title(message, tasks)):
@@ -536,6 +548,8 @@ def correct_intent(intent: str, message: str, tasks: list[Task] | None = None, t
     planning = bool(command) and bool(re.fullmatch(_PLAN_VERB, verb))
     if planning and re.search(r"\b(?:deadline|due (?:date|day))\b", said) and _MOVE.search(said):
         return "update_task"
+    if intent == "assign_task_date" and re.match(_POLITE + r"(?:work|focus)\s+on\b", said) and not stated_days(message, today).mentioned:
+        return "start_timer"  # "I want to work on essay now"
     if intent == "assign_task_date" and _DEADLINE.search(said) and not planning:
         return "update_task"  # "set essay deadline to friday", "essay due jan 5"
     if intent == "carry_over_week":
@@ -553,6 +567,31 @@ def correct_intent(intent: str, message: str, tasks: list[Task] | None = None, t
         if past and past[1] < today and not re.match(r"(?:for|on)\b", command["rest"]) and not _GENERIC.fullmatch(command["rest"]):
             return "assign_task_date"
     return intent
+
+
+_AT_TIME = re.compile(_POLITE + r"(?:start|begin|do|set|put|make|work on|" + _PLAN_VERB[3:])
+_NOT_START = re.compile(r"(?:\b(?:by|before|after|until|till|around|due|not|except|submit|closes?|ends?|is)|n['’]t|['’]s)\s+(?:at\s+)?$", re.IGNORECASE)
+# After a comma, only words that still ask to start keep the time: "class is at 5pm" says something else.
+_STILL_STARTING = re.compile(r"(?:(?:and|then|please|to|it|that|this|for|on|at|from|in|the|say|maybe|starting|instead)\s+)*", re.IGNORECASE)
+
+
+def plan_time(words: str) -> str | None:
+    """The clock time to start at. "by 5pm" and "due Friday at 5pm" say when to end, so they do not count."""
+    clock = stated_time(words)
+    if clock is None or clock_time(clock) is None:
+        return None
+    before = words[:words.find(clock)]
+    clause = re.split(r"[,;.]\s|\b(?:but|because|since|as|and\s+then)\b", before)[-1].strip()
+    today = date.today()  # Only tells day words from other words.
+    if clause != before.strip() and not _AT_TIME.match(_normal(clause)) and not re.match(_POLITE + r"add\b", _normal(clause)):
+        dated = find_day(clause, today)
+        left = clause.replace(dated[0], " ") if dated else clause
+        if _STILL_STARTING.sub("", f"{' '.join(left.split())} ", count=1).strip():
+            return None
+    ends = re.search(r"\bby\s+(.+?)\s*(?:\bat\s*)?$", before, re.IGNORECASE)
+    if ends and parse_day(ends[1], today):
+        return None
+    return None if _NOT_START.search(before) or re.search(r"\b(?:due|deadline)\b[^,;]*$", before, re.IGNORECASE) else clock
 
 
 def _certain(text: str, tasks: list[Task]) -> bool:
@@ -834,6 +873,7 @@ class Gate:
     choices: dict[str, list[dict[str, str]]] | None = None
     blocked: str | None = None
     notes: list[str] | None = None  # Stated details the change leaves out, or a caution.
+    days: list[str] | None = None  # Planned days to choose from when taking a task off one.
     guessed: bool = False  # The tasks offered only resemble the words, or are not where the user said.
 
 
@@ -1175,8 +1215,14 @@ def _notes(intent: str, values: dict[str, Any], message: str, tasks: list[Task],
     title = next((task.title for task in tasks if task.id == values["task_id"]), None)
     rest = _without(message, values["title"], values["task"], title)
     if intent in ("create_task", "assign_task_date"):
-        clock = find_time(rest)
-        if clock:
+        clock = stated_time(rest)
+        read = clock_time(clock) if clock else None
+        if values["start_time"]:
+            if read and read[1] and read[0] == values["start_time"]:
+                notes.append(f"I read “{clock}” as {clock_words(read[0])}.")
+        elif intent == "create_task" and not values["date"] and clock and plan_time(rest):
+            notes.append(f"{clock} isn't saved without a planned day. Say the day too, such as “today at {clock}”.")
+        elif find_time(rest):
             notes.append(f"Chat saves the day but not {clock}; set the time in Plan.")
         if re.search(r"\b(?:every|each)\s+(?:other\s+)?(?:day|week|month|weekday|" + "|".join(_WEEKDAYS) + r")\b|\bdaily\b", _normal(rest)):
             notes.append("This is one time only; chat can't set up repeats.")
@@ -1300,7 +1346,7 @@ def _stated_values(intent: str, text: str, today: date) -> dict[str, Any]:
     if intent == "start_timer":
         minutes = parse_minutes(text)
         return {"duration_minutes": minutes} if minutes else {}
-    slot = {"assign_task_date": "date", "update_task": "deadline"}.get(intent)
+    slot = {"assign_task_date": "date", "remove_from_day": "date", "update_task": "deadline"}.get(intent)
     days = stated_days(text, today, moving=True)
     return {slot: " or ".join(days.named)[:40]} if slot and days.named else {}
 
@@ -1362,8 +1408,11 @@ def continue_pending(pending: Pending, message: str, intent: str, tasks: list[Ta
             found = {"field": field}
     else:
         answer = _answer(text, pending, today)
-        if "day" in answer and slots.date is None and pending.intent == "assign_task_date":
-            found = {"date": answer["day"]}
+        clock = plan_time(text) if pending.intent in ("assign_task_date", "create_task") and not answer else None
+        if clock:  # "friday at 3pm"
+            answer = _answer(re.sub(rf"(?:\bat\s+|@\s*)?{re.escape(clock)}", " ", text, count=1, flags=re.IGNORECASE).strip(), pending, today)
+        if "day" in answer and slots.date is None and pending.intent in ("assign_task_date", "remove_from_day"):
+            found = {"date": answer["day"], **({"start_time": (clock_time(clock) or [None])[0]} if clock else {})}
         elif "day" in answer and pending.intent == "create_task" and slots.title:
             slot = "deadline" if slots.field == "deadline" else "date"
             found = {slot: answer["day"]} if getattr(slots, slot) is None else {}
@@ -1506,7 +1555,7 @@ def evaluate(db: Database, timer: TimerService | None, pending: Pending, today: 
         _fill_creation(values, message, list(projects.values()),
                        {task.title.casefold() for task in tasks if task.parent_id is None}, today)
         several = _unplaced_days(values, message, today)
-    elif message:
+    elif message and pending.intent != "remove_from_day":  # day_removal already read the whole message.
         said_task = values["task"]
         values["task"] = referred or said_task
         several = _fill_change(values, pending.intent, message, tasks, today, projects)
@@ -1586,6 +1635,11 @@ def evaluate(db: Database, timer: TimerService | None, pending: Pending, today: 
             inside = [task for task in pool if f" {_normal(task.title)} " in f" {_normal(text)} "]
             found = [task for task in inside if len(task.title) == max(len(other.title) for other in inside)]
             certain = not found
+        if not found and slot == "task_id":
+            # "the thanksgiving assignment": words in another order or partly right, so only offered.
+            found = loose_matches(pool, text, lambda task: task.title)
+            found.sort(key=lambda task: task.completed)
+            certain = not found
         if len(found) > 1 and message:
             # "Reading in History": a project the user named narrows duplicates.
             said = f" {_normal(message)} "
@@ -1638,6 +1692,10 @@ def evaluate(db: Database, timer: TimerService | None, pending: Pending, today: 
             questions.append(f"“{task.title}” has no deadline to count from.")
             values["field"] = "deadline"
         values["shift_days"] = None
+    if pending.intent == "start_timer" and values["task_id"] and by_id[values["task_id"]].completed:
+        # Said before asking for minutes that could not be used.
+        return Gate(Pending(intent=pending.intent, slots=Slots(**values), round=pending.round),
+                    blocked=f"“{by_id[values['task_id']].title}” is already complete. Reopen it first if there is more to do.")
     asked_day = several is not None
     if several is not None:
         slot, days = several
@@ -1649,6 +1707,30 @@ def evaluate(db: Database, timer: TimerService | None, pending: Pending, today: 
     if pending.intent == "carry_over_week" and values["date"] and parse_week(values["date"], today):
         values["date"] = None  # "next week" is where the work goes; the message says which week it leaves.
     planning = pending.intent in ("create_task", "assign_task_date")
+    if planning and message:
+        clock = plan_time(_without(message, values["title"], referred or values["task"], by_id[values["task_id"]].title if values["task_id"] else None))
+        if clock is None and values["title"] and values["date"] and not re.search(r"[\"“]", message) and (inside := plan_time(values["title"])):
+            stripped = re.sub(rf"\s+(?:at\s+|@\s*)?{re.escape(inside)}$", "", values["title"], flags=re.IGNORECASE)
+            if stripped != values["title"]:
+                values["title"], clock = stripped, inside  # The router copied "gym at 6pm" whole.
+        read = clock_time(clock) if clock else None
+        if read and values["date"] and clock_time(values["date"]):
+            values["date"] = None  # The router copied "3pm" as if it were the day.
+        if read and (pending.intent == "assign_task_date" or values["date"]):
+            values["start_time"] = read[0]
+        if pending.intent == "assign_task_date" and values["start_time"] and values["task_id"] and values["date"] is None and several is None and not (
+                stated_days(message, today).mentioned):
+            # A time alone belongs to the day it is planned on, or today.
+            with db.read() as conn:
+                planned_days = [day for day, _, _ in open_planned_days(conn, values["task_id"]) if day >= today.isoformat()]
+            if not planned_days or today.isoformat() in planned_days:
+                values["date"] = today.isoformat()
+            elif len(planned_days) == 1:
+                values["date"] = planned_days[0]
+    if pending.intent == "remove_from_day" and values["task_id"]:
+        gate = _removal(db, timer, pending, values, by_id[values["task_id"]].title, today, message)
+        remembered = [memory_note(values["task"], by_id[values["task_id"]], projects)] if is_singular_reference(values["task"] or "") else []
+        return replace(gate, notes=remembered)
     for slot in ("date", "deadline"):
         if values[slot] is None:
             continue
@@ -1714,6 +1796,12 @@ def evaluate(db: Database, timer: TimerService | None, pending: Pending, today: 
         day = date.fromisoformat(values["date"]) if values["date"] else (
             today - timedelta(days=7) if re.search(r"\b(last|previous) week\b", message, re.IGNORECASE) else today)
         values = {**values, "week_start": (day - timedelta(days=day.weekday())).isoformat()}
+    tool = spec.tool
+    if pending.intent == "assign_task_date" and values["start_time"]:
+        with db.read() as conn:
+            here = next((key for day, key, _ in open_planned_days(conn, values["task_id"]) if day == values["date"]), None)
+        if here:
+            tool, values["placement_id"] = "set_start_time", here  # Already on that day: only the time changes.
     if pending.intent == "assign_task_date" and values["moving"]:
         with db.read() as conn:
             planned = open_planned_days(conn, values["task_id"])
@@ -1742,7 +1830,7 @@ def evaluate(db: Database, timer: TimerService | None, pending: Pending, today: 
                 return Gate(resolved, blocked=f"“{task.title}” already has notes, and adding this would pass the "
                                               f"{NOTES_MAX_LENGTH:,}-character limit. Shorten it, or edit the notes in Plan.", notes=remembered)
     try:
-        proposal = propose_action(db, timer, spec.tool, _arguments(pending.intent, values))
+        proposal = propose_action(db, timer, tool, _arguments(tool, values))
     except InvalidInput as exc:
         return Gate(resolved, blocked=exc.message, notes=remembered)
     extra = apart(by_id[values["task_id"]]) if values["task_id"] else ""
@@ -1751,18 +1839,54 @@ def evaluate(db: Database, timer: TimerService | None, pending: Pending, today: 
     return Gate(resolved, proposal=proposal, notes=notes)
 
 
+def _removal(db: Database, timer: TimerService | None, pending: Pending, values: dict[str, Any], title: str, today: date, message: str) -> Gate:
+    """Which planned day to take the task off. Only days it is really planned on are offered."""
+    with db.read() as conn:
+        planned = open_planned_days(conn, values["task_id"])
+    days = {day: key for day, key, _ in planned}
+    said, chosen = values["date"], None
+    if said:
+        wanted = [day.isoformat() for day in (parse_day(said, today), parse_day(said, today, past=True)) if day]
+        week = None if wanted else parse_week(said, today)
+        chosen = next((day for day in wanted if day in days), None)
+        if chosen is None and wanted and not re.search(r"\d", message):
+            # "monday" on a Wednesday may be the one just past.
+            chosen = next((day for day in ((date.fromisoformat(wanted[0]) - timedelta(days=7)).isoformat(),) if day in days), None)
+        if week:
+            inside = [day for day in days if week[0].isoformat() <= day <= week[1].isoformat()]
+            chosen = inside[0] if len(inside) == 1 else None
+    elif len(days) == 1:
+        chosen = next(iter(days))
+    values["date"] = chosen
+    resolved = Pending(intent=pending.intent, slots=Slots(**values), round=pending.round)
+    if not days:
+        return Gate(resolved, blocked=f"“{title}” isn't planned on an open day, so there is nothing to take off.")
+    if chosen is None:
+        listed = " and ".join(_shown(date.fromisoformat(day)) for day in days)
+        wrong = "" if said is None or parse_week(said, today) else "It isn't planned on that day. "
+        return Gate(resolved, questions=[f"{wrong}“{title}” is planned on {listed}. Which day should it come off?"], days=list(days))
+    try:
+        proposal = propose_action(db, timer, "remove_from_day", {"task_id": values["task_id"], "placement_id": days[chosen]})
+    except InvalidInput as exc:
+        return Gate(resolved, blocked=exc.message)
+    return Gate(resolved, proposal=proposal)
+
+
 def _arguments(intent: str, values: dict[str, Any]) -> dict[str, Any]:
     """Map sufficient details onto the tool's fixed schema."""
     if intent == "create_task":
         names = ("title", "project_id", "parent_id", "notes", "deadline", "estimate_minutes")
-        planned = {"planned_date": values["date"]} if values["date"] is not None else {}
+        planned = {"planned_date": values["date"], **({"start_time": values["start_time"]} if values["start_time"] else {})} if values["date"] is not None else {}
         return {**{name: values[name] for name in names if values[name] is not None}, **planned}
     if intent == "update_task":
         return {"task_id": values["task_id"], **{name: values[name] for name in EDIT_FIELDS if values[name] is not None},
                 **{name: None for name in values["clear"] or []}}
     if intent == "assign_task_date":
         moved = {"placement_id": values["placement_id"]} if values.get("placement_id") else {}
-        return {"task_id": values["task_id"], "date": values["date"], **moved}
+        timed = {"start_time": values["start_time"]} if values["start_time"] else {}
+        return {"task_id": values["task_id"], "date": values["date"], **moved, **timed}
+    if intent == "set_start_time":
+        return {"task_id": values["task_id"], "placement_id": values["placement_id"], "start_time": values["start_time"]}
     if intent == "complete_task":
         return {"task_id": values["task_id"], "complete": values["complete"] is not False}
     if intent == "start_timer":

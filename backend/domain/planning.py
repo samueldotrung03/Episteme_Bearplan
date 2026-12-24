@@ -519,31 +519,65 @@ _TIME = re.compile(r"([01][0-9]|2[0-3]):[0-5][0-9]")
 
 def set_placement_time(db: Database, placement_id: str, start_time: str | None) -> Placement:
     """Set or clear a placement's optional start time ("HH:MM", 24-hour, local)."""
+    with db.write() as conn:
+        return _set_placement_time_tx(conn, placement_id, start_time)
+
+
+def _set_placement_time_tx(conn: sqlite3.Connection, placement_id: str, start_time: str | None) -> Placement:
+    """set_placement_time inside a caller's write transaction (shared with assistant actions)."""
     if start_time is not None and (not isinstance(start_time, str) or not _TIME.fullmatch(start_time)):
         raise InvalidInput("start_time", "Start time must look like 14:30 (24-hour), or be empty.")
-    with db.write() as conn:
-        row = _require_placement(conn, placement_id)
-        _require_open_week(conn, row["planned_date"])
-        if row["start_time"] != start_time:
-            if start_time is None:
-                conn.execute("DELETE FROM placement_times WHERE placement_id = ?", (placement_id,))
-            else:
-                conn.execute(
-                    "INSERT INTO placement_times (placement_id, start_time) VALUES (?, ?) "
-                    "ON CONFLICT(placement_id) DO UPDATE SET start_time = excluded.start_time",
-                    (placement_id, start_time),
-                )
+    row = _require_placement(conn, placement_id)
+    _require_open_week(conn, row["planned_date"])
+    if row["start_time"] != start_time:
+        if start_time is None:
+            conn.execute("DELETE FROM placement_times WHERE placement_id = ?", (placement_id,))
+        else:
             conn.execute(
-                "UPDATE planned_items SET updated_at = ?, revision = revision + 1 WHERE id = ?",
-                (utc_now(), placement_id),
+                "INSERT INTO placement_times (placement_id, start_time) VALUES (?, ?) "
+                "ON CONFLICT(placement_id) DO UPDATE SET start_time = excluded.start_time",
+                (placement_id, start_time),
             )
-        return _placement(_require_placement(conn, placement_id))
+        conn.execute(
+            "UPDATE planned_items SET updated_at = ?, revision = revision + 1 WHERE id = ?",
+            (utc_now(), placement_id),
+        )
+    return _placement(_require_placement(conn, placement_id))
 
 
 def remove_placement(db: Database, placement_id: str) -> str:
     with db.write() as conn:
         _remove_placement_tx(conn, placement_id)
     return placement_id
+
+
+def _placement_state(conn: sqlite3.Connection, placement_id: str) -> dict[str, object]:
+    """What removing a planned day loses, so an Undo can put it back."""
+    row = _require_placement(conn, placement_id)
+    block = conn.execute("SELECT start_minute, end_minute, locked FROM dayplan_blocks WHERE placement_id = ? AND start_minute IS NOT NULL",
+                         (placement_id,)).fetchone()
+    return {"task_id": row["task_id"], "planned_date": row["planned_date"], "start_time": row["start_time"], "position": row["position"],
+            "block": list(block) if block else None}
+
+
+def _set_position_tx(conn: sqlite3.Connection, placement_id: str, day: str, position: int | None) -> None:
+    """Put a planned task back at its earlier place in the day, for Undo."""
+    if position is not None:
+        order = [row["id"] for row in _day_order(conn, day) if row["id"] != placement_id]
+        order.insert(min(position, len(order)), placement_id)
+        _save_order(conn, order)
+
+
+def _restore_placement_tx(conn: sqlite3.Connection, state: dict) -> Placement:
+    """Plan a removed day again as it was. It is a new planned day, so its ID differs."""
+    placement = _create_placement_tx(conn, state["task_id"], state["planned_date"])
+    _set_position_tx(conn, placement.id, state["planned_date"], state["position"])
+    if state["start_time"] is not None:
+        _set_placement_time_tx(conn, placement.id, state["start_time"])
+    if state["block"] is not None:
+        conn.execute("INSERT INTO dayplan_blocks (placement_id, start_minute, end_minute, locked) VALUES (?, ?, ?, ?)",
+                     (placement.id, *state["block"]))
+    return _placement(_require_placement(conn, placement.id))
 
 
 def _remove_placement_tx(conn: sqlite3.Connection, placement_id: str) -> sqlite3.Row:

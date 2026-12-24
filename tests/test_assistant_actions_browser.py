@@ -215,3 +215,78 @@ def test_week_carryover_card_apply_and_undo(browser, evidence, tmp_path, monkeyp
     finally:
         page.close()
         app.stop()
+
+
+def test_a_list_a_correction_and_suggestions(browser, evidence, tmp_path, monkeypatch):
+    """The real pipeline behind the page: untick a row, Apply, one Undo; then "actually Sunday" replaces the open card."""
+    monkeypatch.setenv("BEARPLANS_TIMEZONE", "America/Los_Angeles")
+    expect = playwright_sync.expect
+    data_dir = tmp_path / "AssistantList"
+    data_dir.mkdir()
+    db = open_database(data_dir / DATABASE_FILENAME)
+    essay, lab = create_task(db, "Essay"), create_task(db, "Thanksgiving Week Assignment: Part 2")
+    service = AssistantService(db, FakeProvider(routes=[{"intent": "multiple"}, *[{"intent": "other"}] * 9]))
+    app = Service(data_dir, free_port()).start()
+    requests = []
+
+    def chat(route):
+        body = route.request.post_data_json
+        requests.append(body)
+        route.fulfill(json=run(service.ask("fixture:local", body["prompt"], recent=body.get("recent") or [], draft=body.get("draft"), history=body.get("history"))))
+
+    page = browser.new_page(viewport={"width": 1440, "height": 1000})
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+
+    def ask(words):
+        page.get_by_label("Question", exact=True).fill(words)
+        page.get_by_role("button", name="Ask", exact=True).click()
+
+    try:
+        page.route("**/api/assistant/status", lambda route: route.fulfill(json=STATUS))
+        page.route("**/api/assistant/chat", chat)
+        page.goto(app.url + "/#assistant")
+        page.get_by_label("Local model").select_option("fixture:local")
+        before = all_rows(db)
+        ask("finish essay, move thanksgiving week assignment: part 2 to friday and add buy milk")
+        card = page.get_by_role("article", name="Proposed change: 3 changes")
+        expect(card.get_by_role("checkbox")).to_have_count(3)
+        assert all_rows(db) == before
+        for scheme in ("light", "dark"):
+            page.emulate_media(color_scheme=scheme)
+            for width in (375, 800, 1440):
+                page.set_viewport_size({"width": width, "height": 900})
+                assert no_horizontal_overflow(page)
+                card.scroll_into_view_if_needed()
+                page.screenshot(path=str(evidence / f"assistant-list-{scheme}-{width}.png"))
+        page.emulate_media(color_scheme="light")
+        card.get_by_role("checkbox").nth(2).uncheck()
+        expect(card.get_by_text("2 of 3 selected")).to_be_visible()
+        card.get_by_role("button", name="Apply", exact=False).click()
+        expect(card.get_by_role("button", name="Undo", exact=True)).to_be_visible()
+        tasks = {t["id"]: t for t in http_json("GET", app.url + "/api/planning")[1]["tasks"]}
+        assert tasks[essay.id]["completed"] and len(tasks) == 2
+        card.get_by_role("button", name="Undo", exact=True).click()
+        expect(card.get_by_role("status")).to_contain_text("Undone.")
+        assert not any(t["completed"] for t in http_json("GET", app.url + "/api/planning")[1]["tasks"])
+
+        ask("plan essay friday")
+        first = page.get_by_role("article", name="Proposed change: Plan").last
+        expect(first).to_be_visible()
+        assert requests[-1]["history"][0]["question"].startswith("finish essay")
+        ask("actually sunday")
+        expect(page.get_by_text("Closed by your next message. Nothing was changed.")).to_be_visible()
+        assert requests[-1]["draft"]["intent"] == "assign_task_date"
+        expect(page.get_by_role("article", name="Proposed change: Plan").last).to_contain_text("Sun ")
+        assert http_json("GET", app.url + "/api/planning")[1]["placements"] == []
+
+        ask("hmm thanksgiving part 2")
+        suggested = page.get_by_role("group", name="Suggested messages")
+        expect(suggested.get_by_role("button", name=f"Start {lab.title}", exact=True)).to_be_visible()
+        page.set_viewport_size({"width": 375, "height": 850})
+        assert no_horizontal_overflow(page)
+        page.screenshot(path=str(evidence / "assistant-suggestions-narrow.png"))
+        assert errors == []
+    finally:
+        page.close()
+        app.stop()

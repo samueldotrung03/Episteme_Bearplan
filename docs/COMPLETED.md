@@ -1,5 +1,17 @@
 # BearPlans — completed work log
 
+## 2026-12-23 — Smarter assistant
+
+Loose names, follow-ups, suggestions, taking a task off a day, start times, correcting an open card, and up to five changes as one reviewed list with one Undo. New `assistant_understanding.py`, `assistant_changes.py`, migration 0034; changed the assistant modules, `planning.py`, `request_words.py`, `Assistant.tsx` and their tests. Not committed or installed. Backend 3,540 passed, 1 skipped; frontend 635 passed, 1 skipped; typecheck and build passed; live model 43 of 43 trials and 30 of 30 evaluation cases; extension 9 passed. Browser: all 128 passed, 24 of them only on rerun because of timeouts on a busy Mac. Details: [build record](reviews/2026-12-23-smarter-assistant.md).
+
+## 2026-12-23 — Slower countdown motion and a four-section small-window bar
+
+Rise 360 to 450 ms, closing sides 440 to 660 ms, celebration 1.25 times its old length. The bottom bar at 640 px and below is Feed, Plan, Track and Assistant; the other sections are under a More button at the top. Changed: `LiveBar.tsx`, `App.tsx`, `More.tsx`, `NavigationTrack.tsx`, `atelier-frame.css`, their tests, and browser tests that opened Projects from the bar. Frontend 617 passed, 1 skipped; backend 3,424 passed, 1 skipped; extension unit 17 passed; typecheck and build passed. Browser: 118 of 127 passed with four groups running at once; the other nine passed when rerun alone. The extension's own browser check was not run (no extension change). Looked at in Chrome at 320, 375, 640 and 800 px. Installed at the user's request from the staged changes (git tree `11b9dd8`, on `e00d8f1`): tried first on throwaway data, and every table matched the backup taken just before. The previous app and backup are kept. The new screens were not looked at in the Mac window.
+
+## 2026-12-23 — Google and bCourses connected in the installed app
+
+Setup only, no code change and no tests run. Both first syncs finished without errors, the 17 tasks were identical before and after the Google sync, and both mailboxes stayed connected. Counts and follow-ups: [PROGRESS](PROGRESS.md).
+
 ## 2026-12-23 — The bear in the top bar and browser tab
 
 The bear stands beside the name in the top bar, and beside the traffic lights in the Mac window, in light and dark. It hides from 641 to 820 px so the sections keep their room. The browser tab shows it on its own tile. Changed: `frontend/index.html`, `appearance.ts`, `atelier-frame.css`, `assets/logos/` and their tests. Frontend 616 passed, 1 skipped; backend 3,424 passed, 1 skipped; browser 127 passed; typecheck and build passed. Looked at in Chrome in both themes and in the real Mac window in light. Installed as `22f6952` at the user's request: every table matched the backup taken just before, and both mailboxes stayed connected. The top bar had not been showing the lotus before: it was hidden there.

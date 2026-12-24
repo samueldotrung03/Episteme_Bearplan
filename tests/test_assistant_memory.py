@@ -10,9 +10,10 @@ from backend.app import create_app
 from backend.domain.action_library import CANNOT
 from backend.domain.assistant import ROUTER, AssistantError, AssistantService
 from backend.domain.assistant_actions import apply_action, undo_action
+from backend.domain.assistant_understanding import candidates
 from backend.domain.planning import create_placement
 from backend.domain.projects import create_project
-from backend.domain.tasks import create_task, get_task, set_task_completion
+from backend.domain.tasks import create_task, get_task, list_tasks, set_task_completion
 from backend.domain.timer import TimerService
 from backend.domain.weeks import close_week, preview_close
 from tests.test_assistant import FakeProvider, rows
@@ -55,9 +56,11 @@ def say(db, message, route=None, *, recent=None, pending=None, choice=None, time
     # The constant prompts use “Lab report” and “Essay” in their own examples.
     sent = json.dumps([provider.route_messages, provider.messages], ensure_ascii=False).replace(json.dumps(ROUTER, ensure_ascii=False)[1:-1], "")
     for title in hidden:
-        assert title.casefold() in message.casefold() or title not in sent
+        # A title may be sent only when the message itself resembles it (user decision, 2026-12-23).
+        assert title.casefold() in message.casefold() or title not in sent or title in [task.title for task in candidates(message, list_tasks(db))]
     assert "recalledtask" not in json.dumps(reply) + sent
-    assert len(provider.route_messages) + len(provider.messages) <= 2
+    # Several changes are read one at a time, so a list may take one call for each of its five rows.
+    assert len(provider.route_messages) + len(provider.messages) <= (6 if reply["route"]["intent"] == "multiple" else 2)
     assert isinstance(reply["recent"], list) and len(reply["recent"]) <= 5
     return reply
 
@@ -148,12 +151,11 @@ UNREAD = [
     ("mark it done? not yet", None, ["lab"]), ("mark it done, not finished", None, ["lab"]),
     ("finish it later", None, ["lab"]), ("finish it not", None, ["lab"]),
     ("move it to friday? no", None, ["lab"]), ("move it to friday but not really", None, ["lab"]),
-    ("move it to friday, mark it done", CANNOT["together"], ["lab"]),
-    ("rename it to essay and mark it done", CANNOT["together"], ["lab"]),
-    ("rename it to essay, mark it done", CANNOT["together"], ["lab"]),
-    *((f"rename it to Essay{more}", CANNOT["together"], ["lab"]) for more in (
-        " and set the deadline to friday", " & mark it done", " - mark it done", ", I finished it", " and it's done", " and mark as done", " and move to friday",
-        " and add a note: hi", " and its deadline to friday")),
+    # Two changes of one task record cannot share a list, because Undo could not tell them apart.
+    ("rename it to essay and mark it done", "Two of these change the same thing", ["lab"]),
+    ("rename it to essay, mark it done", "Two of these change the same thing", ["lab"]),
+    *((f"rename it to Essay{more}", CANNOT["together"], ["lab"]) for more in (" - mark it done", " and it's done", " and its deadline to friday")),
+    *((f"rename it to Essay{more}", "Two of these change the same thing", ["lab"]) for more in (" & mark it done", ", I finished it", " and mark as done")),
     ("remove its notes and deadline", CANNOT["together"], ["lab"]), ("clear its deadline and estimate", CANNOT["together"], ["lab"]),
     ("clear its deadline till friday", "removed or changed", ["lab"]),
     *((message, None, ["lab"]) for message in (
@@ -236,7 +238,8 @@ UPDATE_ESSAY = {"intent": "update_task", "task": "essay"}
 
 @pytest.mark.parametrize("message,route,expected", [
     *((f"rename essay to Draft{more}", {**UPDATE_ESSAY, **details}, None) for more in (
-        " and set the deadline to friday", " & mark it done", ", I finished it", " and it's done") for details in ({}, {"title": "Draft"})),
+        " & mark it done", ", I finished it", " and it's done") for details in ({}, {"title": "Draft"})),
+    ("rename essay to Draft and set the deadline to friday", UPDATE_ESSAY, {"title": "Draft", "deadline": FRI}),
     ("rename essay to Plan and design poster", UPDATE_ESSAY, {"title": "Plan and design poster"}),
     ("add a note to essay: rename it to X", {**UPDATE_ESSAY, "title": "X"}, {"notes": "rename it to X"}),
     ("add a note to essay: rename the file to v2", {"intent": "unsupported"}, {"notes": "rename the file to v2"}),
@@ -246,7 +249,7 @@ UPDATE_ESSAY = {"intent": "update_task", "task": "essay"}
 def test_a_named_task_gets_one_change_and_free_text_stays_text(db, essay, message, route, expected):
     reply = say(db, message, route)
     if expected is None:
-        assert not reply["proposals"] and reply["answer"] == CANNOT["together"]
+        assert not reply["proposals"] and (reply["answer"] == CANNOT["together"] or "Two of these change the same thing" in reply["answer"])
     else:
         assert card(reply) == ("update_task", {"task_id": essay.id, **expected})
 
@@ -272,7 +275,7 @@ def test_make_it_friday_asks_which_day_is_meant(db, lab):
 
 @pytest.mark.parametrize("message,words", [
     ("don't move it to friday", CANNOT["negated"]), ("should I move it to friday?", "That's your decision"),
-    ("my prof moved it to friday", "sounds like news"), ("move it to friday and mark it done", CANNOT["together"]),
+    ("my prof moved it to friday", "sounds like news"),
     ("move them to friday", CANNOT["many"]), ("mark those done", CANNOT["many"]), ("finish it tomorrow", "say “Plan Lab report”"),
     ("start it for 25 minutes tomorrow", "only start a countdown now"),
 ])

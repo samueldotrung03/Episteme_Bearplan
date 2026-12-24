@@ -87,6 +87,8 @@
 .ask-start .ask-pills { justify-content: center; }
 .ask-pills, .ask-choices, .ask-proposal-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .ask-choices { margin-top: 10px; }
+/* A button named after a task wraps instead of running past a narrow window. */
+.ask-screen .ask-long-button { flex-shrink: 1; max-width: 100%; height: auto; min-height: 40px; padding-block: 8px; white-space: normal; overflow-wrap: anywhere; text-align: left; }
 
 /* ---- Transcript ---- */
 /* The inset leaves room for focus rings and glass edges, which the scroller would clip. */
@@ -114,7 +116,7 @@
   background: linear-gradient(light-dark(rgb(255 255 255 / 0.6), rgb(255 255 255 / 0.05)), light-dark(rgb(255 255 255 / 0.6), rgb(255 255 255 / 0.05)));
   overflow-wrap: anywhere;
 }
-.ask-proposal.is-dismissed, .ask-proposal.is-undone { opacity: 0.7; }
+.ask-proposal.is-dismissed, .ask-proposal.is-replaced, .ask-proposal.is-undone { opacity: 0.7; }
 .ask-proposal-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .ask-proposal-tile { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 20px; height: 20px; color: var(--color-accent-ink); }
 .ask-proposal-text { min-width: 0; flex: 1 1 220px; }
@@ -125,6 +127,16 @@
 .ask-carry { display: grid; gap: 6px; padding: 0; list-style: none; font-size: 0.8125rem; line-height: 1.5; }
 .ask-carry li { display: flex; flex-wrap: wrap; column-gap: 8px; }
 .ask-carry .muted { color: var(--color-ink-muted); }
+
+/* Several changes on one card */
+.ask-changes { display: grid; gap: 8px; min-width: 0; }
+.ask-changes label { min-width: 0; color: var(--color-ink); font-size: 0.875rem; line-height: 1.5; cursor: pointer; }
+.ask-changes label > span { min-width: 0; overflow-wrap: anywhere; }
+.ask-changes input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--color-accent); }
+.ask-changes input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.ask-changes label:has(input:disabled) { cursor: default; }
+.ask-changes label:not(:has(input:checked)) { color: var(--color-ink-muted); }
+.ask-changes-saved { padding-left: 20px; font-size: 0.875rem; line-height: 1.5; }
 
 /* Sources */
 .ask-sources { min-width: 0; }

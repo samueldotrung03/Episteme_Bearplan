@@ -7,6 +7,9 @@ import { prefersReducedMotion, subscribeSystemMotion } from "./motionPreference"
 import { useRewardsHidden } from "./rewardVisibility";
 
 type BarView = { id: string; taskId: string; title: string; project: string; remaining: number; state: "running" | "paused" | "needs_review" };
+// Milliseconds. The user asked for these to be slow enough to follow (Dec 23): the rise and the
+// celebration last 1.25 times their first length, and the two sides closing 1.5 times.
+export const LIVE_MOTION = { rise: 450, close: 660, closeWords: 150, ring: 700, bit: 1025, bitSpread: 350 };
 type Exit = { view: BarView; completed: boolean };
 
 /** A disappearance alone never means success. Both the exact Apply receipt and the
@@ -84,12 +87,12 @@ function LiveBar({ view, busy, leaving, waiting, completed, entry, onLeft, onRes
       if (!node.animate || reduced) { onLeft(); return; }
       // Clip the two edges toward their center without scaling readable text.
       const words = [...node.children].map((child) => (child as HTMLElement).animate(
-        [{ opacity: 1 }, { opacity: 0 }], { duration: 100, fill: "forwards" }));
+        [{ opacity: 1 }, { opacity: 0 }], { duration: LIVE_MOTION.closeWords, fill: "forwards" }));
       const close = node.animate([
         { clipPath: "inset(0 0% round 26px)", opacity: 1 },
         { clipPath: "inset(0 49% round 26px)", opacity: 1, offset: 0.85 },
         { clipPath: "inset(0 50% round 26px)", opacity: 0 },
-      ], { duration: 440, easing: "cubic-bezier(0.5, 0, 0.2, 1)", fill: "forwards" });
+      ], { duration: LIVE_MOTION.close, easing: "cubic-bezier(0.5, 0, 0.2, 1)", fill: "forwards" });
       close.onfinish = () => {
         if (completed && !rewardsHidden && !prefersReducedMotion()) {
           const rect = node.getBoundingClientRect();
@@ -109,7 +112,7 @@ function LiveBar({ view, busy, leaving, waiting, completed, entry, onLeft, onRes
     const flight = node.animate([
       { transform: `translateY(${distance}px)`, opacity: 0 },
       { transform: "translateY(0px)", opacity: 1 },
-    ], { duration: 360, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
+    ], { duration: LIVE_MOTION.rise, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
     return () => flight.cancel();
   }, [leaving, waiting, completed, entry, reduced, rewardsHidden, onLeft, onRestoreFocus]);
 
@@ -148,7 +151,7 @@ export function celebrate(x: number, y: number) {
   const ring = document.createElement("span");
   ring.className = "celebrate-ring";
   layer.append(ring);
-  const animations = [ring.animate([{ transform: "translate(-50%, -50%) scale(0.4)", opacity: 0.7 }, { transform: "translate(-50%, -50%) scale(2.6)", opacity: 0 }], { duration: 560, easing: "cubic-bezier(0.2, 0.7, 0.3, 1)", fill: "forwards" })];
+  const animations = [ring.animate([{ transform: "translate(-50%, -50%) scale(0.4)", opacity: 0.7 }, { transform: "translate(-50%, -50%) scale(2.6)", opacity: 0 }], { duration: LIVE_MOTION.ring, easing: "cubic-bezier(0.2, 0.7, 0.3, 1)", fill: "forwards" })];
   const count = 22;
   for (let i = 0; i < count; i += 1) {
     const bit = document.createElement("span");
@@ -165,7 +168,7 @@ export function celebrate(x: number, y: number) {
       { transform: "translate(-50%, -50%) scale(0.6) rotate(0deg)", opacity: 1 },
       { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(1) rotate(${spin * 0.6}deg)`, opacity: 1, offset: 0.45 },
       { transform: `translate(calc(-50% + ${dx * 1.15}px), calc(-50% + ${dy + fall}px)) scale(0.7) rotate(${spin}deg)`, opacity: 0 },
-    ], { duration: 820 + Math.random() * 280, easing: "cubic-bezier(0.15, 0.75, 0.35, 1)", fill: "forwards" }));
+    ], { duration: LIVE_MOTION.bit + Math.random() * LIVE_MOTION.bitSpread, easing: "cubic-bezier(0.15, 0.75, 0.35, 1)", fill: "forwards" }));
   }
   const remove = () => { unsubscribe(); layer.remove(); };
   const unsubscribe = subscribeSystemMotion(() => {

@@ -6,7 +6,7 @@ import re
 import pytest
 
 from tests.conftest import Service, free_port, http_json
-from tests.test_e2e_browser import browser, evidence, no_horizontal_overflow, playwright_sync
+from tests.test_e2e_browser import browser, evidence, no_horizontal_overflow, open_screen, playwright_sync
 
 pytestmark = pytest.mark.e2e
 
@@ -41,7 +41,7 @@ def test_weekly_entry_completed_choices_stale_start_and_active_completion(browse
         page.screenshot(path=evidence / "eligibility-01-choices-wide.png", full_page=True)
 
         page.get_by_role("link", name="Plan", exact=True).click()
-        page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
+        open_screen(page, "Projects")
         completed_row = page.locator(".project-task-list > .project-task").filter(has=page.get_by_label(done["title"], exact=True))
         expect(completed_row.get_by_role("button", name=re.compile("^Start "))).to_have_count(0)
         expect(completed_row).not_to_contain_text("Reopen this task")

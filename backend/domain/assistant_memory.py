@@ -1,7 +1,7 @@
 """Which task "it" means: the browser sends back the IDs the last reply was about.
 
-Nothing is stored here or anywhere else in the service, and no remembered title is sent to a
-model. A message refers back only through a wording listed below, read from the user's own
+Nothing is stored here or anywhere else in the service, and a message read here sends no remembered
+title to a model. A message refers back only through a wording listed below, read from the user's own
 words, so a wrong router guess cannot turn "add it to my list" into a change to a task.
 The reference is replaced by a stand-in that holds the exact ID, and the request then takes
 the same path, with the same checks, as one that names its task.
@@ -19,7 +19,7 @@ import re
 
 from backend.domain.action_library import (
     _BESIDE, _DEADLINE, _FIELD_WORDS, _GENERIC, _NOTE_TEXT, _PAST_CHANGE, _PLAN_VERB, _POLITE, _RENAME, _VERBS, CANNOT, LIBRARY, Choice, Gate, Pending, Slots,
-    apply_choice, asks_a_question, correct_intent, existing_work, memory_note, parse_shift, stated_days, told_apart,
+    apply_choice, asks_a_question, correct_intent, existing_work, memory_note, parse_shift, plan_time, stated_days, told_apart,
 )
 from backend.domain.assistant_answers import _DONE_SAID, _DUE_WORDS, _PLAIN, _PLAN_SAID, _TIME_SAID, asks_about
 from backend.domain.request_words import (
@@ -284,6 +284,9 @@ def unread(intent: str, before: str, after: str, projects: dict[str, str]) -> st
 
     The listed wording already fixed the words before the reference, except in a question or "start a ... timer for it".
     """
+    clock = plan_time(after) if intent in ("assign_task_date", "start_timer") else None
+    if clock:  # "move it to friday at 3pm": the time is saved with the day.
+        after = re.sub(rf"(?:\b(?:at|to|for)\s+|@\s*)?{re.escape(clock)}", " ", after, count=1, flags=re.IGNORECASE)
     around = _normal(f"{before} | {after}")
     if intent == "update_task" and re.search(r"\b(?:rename|retitle|title|notes?)\b", around) and _FREE.match(after):
         return ""
