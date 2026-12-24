@@ -193,6 +193,20 @@
 
 .live-bar.is-confirming .live-state { display: block; flex-basis: 100%; }
 
+/* Track's clock turning into the bar when you leave Track (clockFlight.tsx) */
+.clock-flight { position: absolute; inset: 0 auto auto 0; z-index: 1; pointer-events: none; }
+.clock-flight-shape {
+  position: absolute;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--color-accent-ink) 18%, transparent);
+  background: linear-gradient(light-dark(rgb(251 248 241 / .9), rgb(255 255 255 / .07)), light-dark(rgb(251 248 241 / .9), rgb(255 255 255 / .07)));
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  backdrop-filter: blur(14px) saturate(1.2);
+  box-shadow: 0 12px 32px light-dark(color-mix(in srgb, var(--color-accent) 12%, transparent), rgb(0 0 0 / 0.4));
+}
+.clock-flight-shape > .dial { position: absolute; left: 50%; top: 50%; width: min(220px, 70vw); margin: 0; }
+.clock-flight-time { position: absolute; left: 0; top: 0; font-weight: 600; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--color-ink); }
+
 /* The celebration only after confirmed completion */
 .celebrate { position: fixed; z-index: 70; width: 0; height: 0; pointer-events: none; }
 .celebrate-ring { position: absolute; left: 0; top: 0; width: 56px; height: 56px; border: 2px solid color-mix(in srgb, var(--color-accent-ink) 58%, transparent); border-radius: 50%; }

@@ -1,15 +1,16 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { GlassButton } from "@/components/liquid-glass";
 import { formatRemaining, type Countdown } from "./Countdown";
 import type { AppliedAssistantAction, PendingAssistantAction } from "./assistantActionPresentation";
+import { ClockWatcher, flyClock, type ClockOrigin } from "./clockFlight";
 import { GLASS_ACCENT } from "./glassTheme";
 import { prefersReducedMotion, subscribeSystemMotion } from "./motionPreference";
 import { useRewardsHidden } from "./rewardVisibility";
 
 type BarView = { id: string; taskId: string; title: string; project: string; remaining: number; state: "running" | "paused" | "needs_review" };
-// Milliseconds. The user asked for these to be slow enough to follow (Dec 23): the rise and the
-// celebration last 1.25 times their first length, and the two sides closing 1.5 times.
-export const LIVE_MOTION = { rise: 450, close: 660, closeWords: 150, ring: 700, bit: 1025, bitSpread: 350 };
+// Milliseconds. The user asked twice for these to be slow enough to follow; the second time (Dec 23)
+// the rise, the two sides closing and the celebration each became half a second longer.
+export const LIVE_MOTION = { rise: 950, clock: 950, close: 1160, closeWords: 260, ring: 1200, bit: 1525, bitSpread: 350 };
 type Exit = { view: BarView; completed: boolean };
 
 /** A disappearance alone never means success. Both the exact Apply receipt and the
@@ -33,6 +34,7 @@ export function LiveSlot({ timer, hidden, onOpen, action, pending = [] }: {
   const shown = useRef<BarView | null>(null);
   const consumed = useRef(new Set<string>());
   const slot = useRef<HTMLDivElement>(null);
+  const clockFrom = useRef<ClockOrigin | null>(null);
   const clearExit = useCallback(() => setLeaving(null), []);
   const restoreFocus = useCallback(() => slot.current?.focus({ preventScroll: true }), []);
   useEffect(() => {
@@ -56,6 +58,7 @@ export function LiveSlot({ timer, hidden, onOpen, action, pending = [] }: {
       if (!hidden) setEntry({ id: active.id, action });
     }
     shown.current = view && !hidden ? view : null;
+    clockFrom.current = null; // Only the bar shown by the same change of page may use it.
   });
   const waiting = Boolean(!view && leaving && !leaving.completed && pending.some((item) =>
     item.proposal.expected.session_id === leaving.view.id
@@ -63,15 +66,16 @@ export function LiveSlot({ timer, hidden, onOpen, action, pending = [] }: {
         && item.proposal.arguments.complete === true && item.proposal.arguments.task_id === leaving.view.taskId))));
   const displayed = !hidden && view ? view : !hidden ? leaving?.view : null;
   return <div ref={slot} tabIndex={-1} aria-label="Focus countdown" className={`live-wrap${displayed ? "" : " is-empty"}`}>
-    {displayed ? <LiveBar key={displayed.id} view={displayed} busy={timer.busy}
+    <ClockWatcher hidden={hidden} onLeave={(origin) => { clockFrom.current = origin; }} />
+    {displayed ? <LiveBar key={displayed.id} view={displayed} clockFrom={clockFrom} busy={timer.busy}
       leaving={!view} waiting={waiting} completed={Boolean(!view && leaving?.completed)}
       entry={view && entry?.id === view.id ? entry.action : null} onLeft={clearExit} onRestoreFocus={restoreFocus}
       onPause={() => void timer.control("pause")} onResume={() => void timer.control("resume")} onOpen={onOpen} /> : null}
   </div>;
 }
 
-function LiveBar({ view, busy, leaving, waiting, completed, entry, onLeft, onRestoreFocus, onPause, onResume, onOpen }: {
-  view: BarView; busy: boolean; leaving: boolean; waiting: boolean; completed: boolean; entry: AppliedAssistantAction | null;
+function LiveBar({ view, clockFrom, busy, leaving, waiting, completed, entry, onLeft, onRestoreFocus, onPause, onResume, onOpen }: {
+  view: BarView; /** Set only when this bar appears because Track was left. */ clockFrom: RefObject<ClockOrigin | null>; busy: boolean; leaving: boolean; waiting: boolean; completed: boolean; entry: AppliedAssistantAction | null;
   onLeft: () => void; onRestoreFocus: () => void; onPause: () => void; onResume: () => void; onOpen: () => void;
 }) {
   const bar = useRef<HTMLElement>(null);
@@ -115,6 +119,17 @@ function LiveBar({ view, busy, leaving, waiting, completed, entry, onLeft, onRes
     ], { duration: LIVE_MOTION.rise, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
     return () => flight.cancel();
   }, [leaving, waiting, completed, entry, reduced, rewardsHidden, onLeft, onRestoreFocus]);
+
+  const clock = useRef<ReturnType<typeof flyClock>>(null);
+  const still = reduced || leaving;
+  useLayoutEffect(() => {
+    const node = bar.current;
+    const from = clockFrom.current;
+    if (!node?.animate || !from || still) return;
+    clock.current = flyClock(node, from, LIVE_MOTION.clock, node.querySelector(".live-time")?.textContent ?? "");
+    return () => { clock.current?.stop(); clock.current = null; };
+  }, [clockFrom, still]);
+  useLayoutEffect(() => { clock.current?.say(formatRemaining(view.remaining)); }, [view.remaining]);
 
   useLayoutEffect(() => () => {
     if (bar.current?.contains(document.activeElement)) onRestoreFocus();

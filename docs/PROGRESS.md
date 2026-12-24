@@ -4,6 +4,14 @@ Updated December 23, 2026. Read [AGENTS.md](../AGENTS.md) before resuming.
 Finished work and evidence are in [COMPLETED.md](COMPLETED.md); this file is the
 single current handoff.
 
+## December 23 · Slower countdown effects and the clock turning into the top bar (Claude, built, not installed)
+
+The rise, the closing sides and the celebration each last 0.5 s longer (`LIVE_MOTION` in `LiveBar.tsx`), and
+leaving Track turns its clock into the top bar (`clockFlight.tsx`). Details: [COMPLETED](COMPLETED.md).
+These changes sit on top of the staged countdown changes in `LiveBar.tsx` and `atelier-frame.css`.
+
+**Next:** the user decides whether to install it, then checks the speeds.
+
 ## December 23 · Smarter assistant (Claude, built and installed, not committed)
 
 User request. The Assistant understands shortened and misspelled task names and follow-ups, offers buttons
@@ -18,11 +26,11 @@ database is now schema 34, so no earlier app can open it. Do not run `launch.py`
 migration 0034 on the real data folder. Going back:
 [installed app](plans/2026-12-11-prototype-becomes-app.md#after-the-uiux-update-update-the-installed-app-deferred-by-the-user-dec-21).
 
-Fix after the install (Dec 23, not installed): “I just finish, end it” offered only to stop the countdown.
+Fix after the install (Dec 23, installed the same day from `2026-12-23-tree-7de4df0-runtime`): “I just finish, end it” offered only to stop the countdown.
 The card now asks “Did you finish …?” with Mark complete and Stop & save. Naming the countdown, or just
 “end it”, still only stops it. No migration or prompt change.
 
-**Next:** the user decides whether to install the fix, tries it (see [GATES](GATES.md)) and commits: the staged countdown
+**Next:** the user tries it in the installed app (see [GATES](GATES.md)) and commits: the staged countdown
 changes first, then this work.
 
 ## December 23 · New logo and app icon (Claude, light icon added to the Mac app)
