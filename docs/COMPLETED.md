@@ -1,5 +1,11 @@
 # BearPlans — completed work log
 
+## 2026-12-24 — Add tasks from ChatGPT and Claude
+
+A local connector lets either app send a project with 1–50 tasks to the Inbox. Nothing is saved until Add; Undo takes the list back while unused. Settings › Connections connects, shows one Terminal command per app and disconnects. The Assistant says when a list is waiting. New: `backend/connector/`, `ai_connector.py`, `ai_proposals.py`, `routes/ai.py`, migration 0035, `AiConnection.tsx`, `AiProposals.tsx`. Google sync now skips projects and tasks removed by Undo. Committed on the branch `chatgpt-claude-connector`. Installed December 24 from tree `e939bda` after a verified backup and a rehearsal on a copy; record counts were unchanged (19 tasks, 4 projects, 13 sessions, 8 trees).
+
+Checks, final code: backend 3,656 passed, 16 failed, 1 skipped (the 16 are in `test_assistant_memory.py` and fail the same way on merged `8382986`); frontend 664 passed, 1 skipped; typecheck, build and extension tests passed. Browser: 123 passed and 10 failed in the full run, during which the Mac slept; every failed file passed on rerun. One independent review and four check agents: [build record](reviews/2026-12-23-chatgpt-claude-connector.md). Not tried in the real ChatGPT or Claude apps (G-22).
+
 ## 2026-12-23 — Countdown effects no longer jump the first time they play
 
 The user found the effects lagging. Measured in the Mac app on throwaway data (M3 Max, 120 Hz): an effect or page drawn before runs at 120 fps, but the first time, the graphics process prepares it and freezes the screen for 120–290 ms, up to four times in a row. The animation clock ran on, so parts skipped up to 392 ms. macOS keeps the prepared work per app identity, so new effects stutter on first use. Removing the blur did not help.

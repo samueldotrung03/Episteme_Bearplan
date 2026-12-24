@@ -9,6 +9,7 @@ import {
 } from "@/components/liquid-glass/glass-dropdown-menu";
 import { GLASS_HIGHLIGHT } from "./glassTheme";
 import { GlassTextField } from "./GlassTextField";
+import { AiProposals } from "./AiProposals";
 import { MailNote } from "./Mail";
 import { TintedButton } from "./TintedButton";
 import { addDays } from "./WeeklyPlanner";
@@ -52,13 +53,15 @@ type Props = {
   tasks: Task[];
   /** A task was created: refresh the task and planning views. */
   onChanged: () => void;
+  /** A list from ChatGPT or Claude was added or undone, so a project may have come or gone too. */
+  onListsChanged: () => void;
   /** The day may have changed while the app stayed open. */
   onCheckDay: () => void;
   onOpenToday: () => void;
 };
 
 /** Capture first, sort later. Stays mounted across navigation so drafts survive. */
-export function Inbox({ visible, projects, selectedProjectId, today, tasks, onChanged, onCheckDay, onOpenToday }: Props) {
+export function Inbox({ visible, projects, selectedProjectId, today, tasks, onChanged, onListsChanged, onCheckDay, onOpenToday }: Props) {
   const [initial] = useState(firstPending);
   const [items, setItems] = useState<InboxItem[] | null>(null);
   const [loadError, setLoadError] = useState("");
@@ -275,6 +278,7 @@ export function Inbox({ visible, projects, selectedProjectId, today, tasks, onCh
   return <section ref={section} className="inbox-screen" aria-labelledby="inbox-heading" hidden={!visible}>
     <div className="screen-head"><h2 id="inbox-heading" className="inbox-title" ref={heading} tabIndex={-1}>Inbox</h2></div>
     <MailNote visible={visible} onChecked={() => { if (!sending.current) void load(); }} />
+    <AiProposals visible={visible} projects={projects} onChanged={onListsChanged} />
     <form className="panel inbox-capture" aria-label="Add to Inbox" onSubmit={capture}>
       <label className="visually-hidden" htmlFor="inbox-new">New item</label>
       <textarea id="inbox-new" ref={box} rows={2} placeholder="What's on your mind?" maxLength={INBOX_TEXT_MAX_LENGTH} value={draft} readOnly={boxHeld}

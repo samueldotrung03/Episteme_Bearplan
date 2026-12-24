@@ -19,6 +19,7 @@ import uvicorn
 
 from backend import __version__
 from backend.app import create_app
+from backend.domain.ai_connector import refresh_script
 from backend.domain.backups import automatic_backups
 from backend.domain.rewards import RewardConfig
 from backend.platform.instance_lock import acquire_instance_lock, describe_running_instance, report_running_instance
@@ -126,6 +127,10 @@ def main(argv: list[str] | None = None) -> int:
               "connections may show as not set up.", file=sys.stderr)
     if copied:  # Counts only; names of credential files are not secret, their contents are.
         print(f"BearPlans: copied {len(copied)} credential file(s) from .secrets/ into {data_dir / 'secrets'}")
+    try:
+        refresh_script(data_dir)
+    except OSError as exc:  # The last installed copy keeps working.
+        print(f"BearPlans: could not update the ChatGPT and Claude connector ({exc.strerror or exc}).", file=sys.stderr)
 
     sock = None
     try:

@@ -335,6 +335,34 @@ def test_uncertain_task_create_never_retries_without_review(db, monkeypatch, fai
     assert len(matches) == 1
 
 
+def test_work_removed_between_two_creates_is_not_sent_and_later_syncs_run(db, monkeypatch):
+    """A list from ChatGPT can be undone while its tasks are still going to Google, one by one."""
+    from backend.domain import google_tasks
+    fake, project = FakeTasks(), create_project(db, "Undone")
+    first, second = (create_task(db, title, project_id=project.id) for title in ("First", "Second"))
+    kept = create_project(db, "Last")
+    create_task(db, "Kept", project_id=kept.id)
+    real = google_tasks.publish
+
+    def publish_then_remove(db, intent, save):
+        real(db, intent, save)
+        if intent.local_id == first.id:
+            with db.write() as conn:
+                conn.execute("DELETE FROM tasks WHERE id IN (?, ?)", (first.id, second.id))
+                conn.execute("DELETE FROM projects WHERE id = ?", (project.id,))
+        elif intent.local_id == kept.id:
+            with db.write() as conn:
+                conn.execute("DELETE FROM projects WHERE id = ?", (gone.id,))
+    gone = create_project(db, "Zone")
+    monkeypatch.setattr(google_tasks, "publish", publish_then_remove)
+    assert run(db, fake).last_error is None
+    assert "Zone" not in fake.lists_by_id.values()
+    titles = [item["title"] for items in fake.items.values() for item in items.values()]
+    assert "Second" not in titles and "Kept" in titles
+    assert run(db, fake).last_error is None
+    assert all(item.get("deleted") for items in fake.items.values() for item in items.values() if item["title"] == "First")
+
+
 def test_uncertain_list_create_never_retries_without_review(db, monkeypatch):
     from backend.domain import google_tasks
     fake = FakeTasks()

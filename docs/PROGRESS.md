@@ -4,6 +4,21 @@ Updated December 23, 2026. Read [AGENTS.md](../AGENTS.md) before resuming.
 Finished work and evidence are in [COMPLETED.md](COMPLETED.md); this file is the
 single current handoff.
 
+## December 24 · Add tasks from ChatGPT and Claude (Claude, built and installed)
+
+An AI app on this Mac sends one project with up to 50 tasks. The list waits in the Inbox, and only the user's Add
+saves it. Undo is offered for an hour while nothing was used. [Build record](reviews/2026-12-23-chatgpt-claude-connector.md),
+[design](superpowers/specs/2026-12-23-chatgpt-claude-connector-design.md). Committed on the branch `chatgpt-claude-connector`.
+
+Installed the same day at the user's request from `2026-12-24-tree-e939bda-runtime`. The database is now schema 35,
+so no earlier app can open it. Do not run `launch.py` from a checkout without migration 0035 on the real data folder.
+
+**Next:** the user does G-22 in [GATES.md](GATES.md#gates-that-block-the-alpha).
+
+**Follow-ups:** 16 checks in `tests/test_assistant_memory.py` fail on December 24 with or without this work: they
+expect "Fri 2026-12-25" where the app says "tomorrow". Remove the throwaway `bearplans-test` connector
+from ChatGPT's and Claude's settings and `~/Library/Application Support/BearPlans Connector Test` with the user.
+
 ## December 23 · Countdown effects no longer jump on first use (Claude, built and installed)
 
 The lag came from the graphics process preparing pages and effects the first time they are drawn. Effects now wait for
