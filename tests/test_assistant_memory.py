@@ -1,7 +1,9 @@
 """"It" is the last task mentioned in the chat: one exact task or a question, never a guess, and nothing saved before Apply."""
 import asyncio
-from datetime import date
+from datetime import date, datetime, time
 import json
+import sys
+from zoneinfo import ZoneInfo
 
 from fastapi.testclient import TestClient
 import pytest
@@ -26,10 +28,31 @@ WRONG = [{"intent": intent, "task": task} for intent in ("question", "other", "u
 NOTE = "“it” = “Lab report” (Biology), the last task mentioned here."
 
 
+def freeze(monkeypatch, day):
+    """Noon on this day in Los Angeles, for every loaded backend.domain module that reads the clock.
+
+    Replacing application_today alone missed modules that import it by name, so their answers followed the real date.
+    """
+    noon = datetime.combine(day, time(12), ZoneInfo("America/Los_Angeles"))
+
+    class RealInstances(type):
+        def __instancecheck__(cls, value):  # The app's own isinstance checks still accept real datetimes.
+            return isinstance(value, datetime)
+
+    class FrozenDatetime(datetime, metaclass=RealInstances):
+        @classmethod
+        def now(cls, tz=None):
+            return noon.astimezone(tz) if tz else noon.replace(tzinfo=None)
+
+    monkeypatch.setenv("BEARPLANS_TIMEZONE", "America/Los_Angeles")
+    for name, module in list(sys.modules.items()):
+        if name.startswith("backend.domain.") and hasattr(getattr(module, "datetime", None), "now"):
+            monkeypatch.setattr(module, "datetime", FrozenDatetime)
+
+
 @pytest.fixture(autouse=True)
 def today(monkeypatch):
-    import backend.domain.calendar as calendar
-    monkeypatch.setattr(calendar, "application_today", lambda now=None: (TODAY, "America/Los_Angeles"))
+    freeze(monkeypatch, TODAY)
 
 
 @pytest.fixture
@@ -203,6 +226,18 @@ def test_questions_about_the_remembered_task_are_answered_by_code(db, timer, lab
     reply = say(db, message, route, recent=[lab.id], timer=timer)
     assert reply["kind"] == "answer" and words in reply["answer"] and reply["answer"].endswith(NOTE), reply["answer"]
     assert reply["answer"].count("“Lab report”") == 2 and reply["recent"] == [lab.id]
+
+
+@pytest.mark.parametrize("day,planned,due", [
+    ("2026-12-18", "is planned for Fri 2026-12-25.", "is due Wed 2026-12-30."), ("2026-12-24", "is planned for tomorrow (Fri 2026-12-25).", "is due Wed 2026-12-30."),
+    ("2026-12-25", "is planned for today (Fri 2026-12-25).", "is due Wed 2026-12-30."), ("2026-12-29", "is not planned for today or later.", "is due Wed 2026-12-30, tomorrow."),
+    ("2026-12-30", "is not planned for today or later.", "is due Wed 2026-12-30, today."), ("2026-12-31", "is not planned for today or later.", "was due Wed 2026-12-30 and is overdue."),
+])
+def test_answers_name_today_and_tomorrow_by_the_service_clock(db, monkeypatch, lab, day, planned, due):
+    create_placement(db, lab.id, FRI)
+    freeze(monkeypatch, date.fromisoformat(day))
+    for message, words in (("is it planned?", planned), ("when is it due?", due)):
+        assert words in say(db, message, {"intent": "other"}, recent=[lab.id])["answer"]
 
 
 @pytest.mark.parametrize("message", ["is it friday today?", "add it to my list", "what time is it", "it is done raining", "how does it work",

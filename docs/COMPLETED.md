@@ -1,5 +1,11 @@
 # BearPlans — completed work log
 
+## 2026-12-24 — Assistant memory tests pass on any date
+
+16 tests failed on December 24 and 25 because the answers said “tomorrow (Fri 2026-12-25)” or “today (…)”. That wording is intended. The fixture replaced `application_today` only in `calendar`; modules that import it by name, such as `assistant_answers`, still used the real date. From December 31 it would have been 40 tests, plus one in `test_assistant_changes.py`, which shares the fixture. The fixture now sets the clock in every loaded `backend.domain` module, and six new cases check the wording a week before, the day before and on the planned day, and around the deadline. Only that test file changed; no app code.
+
+Checks, with the test process's clock moved: the three files that share the fixture passed (1,221) on December 18, 24, 25 and 31 (23:50). Before the fix, all backend tests ran on six dates from December 22, 2026 to December 24, 2027 to find other date problems; the one found is in [PROGRESS](PROGRESS.md). Backend at today's date after the fix, one process per file and ten at a time: 3,617 passed, 1 skipped, 1 failed; the failure was a request timeout in `test_local_cli.py` on the busy Mac, and that file then passed three times alone. A last change to the helper came after that run; the three files passed again on all four dates. Frontend and browser tests were not run (no app code changed). Committed on `claude/friendly-yalow-7d0656`, not merged.
+
 ## 2026-12-23 — Countdown effects no longer jump the first time they play
 
 The user found the effects lagging. Measured in the Mac app on throwaway data (M3 Max, 120 Hz): an effect or page drawn before runs at 120 fps, but the first time, the graphics process prepares it and freezes the screen for 120–290 ms, up to four times in a row. The animation clock ran on, so parts skipped up to 392 ms. macOS keeps the prepared work per app identity, so new effects stutter on first use. Removing the blur did not help.

@@ -1,8 +1,18 @@
 # BearPlans — current progress
 
-Updated December 23, 2026. Read [AGENTS.md](../AGENTS.md) before resuming.
+Updated December 24, 2026. Read [AGENTS.md](../AGENTS.md) before resuming.
 Finished work and evidence are in [COMPLETED.md](COMPLETED.md); this file is the
 single current handoff.
+
+## December 24 · Assistant memory tests no longer depend on today's date (Claude, committed on `claude/friendly-yalow-7d0656`, not merged)
+
+`tests/test_assistant_memory.py` now sets the clock in every loaded `backend.domain` module (`freeze`). The app was right: it says
+“tomorrow” and “today” for near days. Details: [COMPLETED](COMPLETED.md).
+
+**Open, not changed:** `test_routes` in `tests/test_google_reading.py` compares a fixed 2027-12-31 with a 62-day limit
+and will fail from October 29, 2027 until December 30, 2027. `test_assistant_edge_cases.py`, `test_assistant_understanding.py` and `nov_11` in
+`test_assistant_actions.py` still use the old partial fixture. They passed on all six dates tried, but a new test there
+that checks “today” or “tomorrow” in an answer would follow the real date; use `freeze` for it.
 
 ## December 23 · Countdown effects no longer jump on first use (Claude, built and installed)
 
