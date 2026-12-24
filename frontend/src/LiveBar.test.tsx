@@ -19,7 +19,7 @@ beforeEach(() => {
   nativeQuery = Object.defineProperties(new EventTarget(), { matches: { get: () => reduced }, media: { value: "(prefers-reduced-motion: reduce)" } }) as MediaQueryList;
   window.matchMedia = () => nativeQuery;
   Object.defineProperty(Element.prototype, "animate", { configurable: true, value: vi.fn((frames: Keyframe[], { duration }: { duration: number }) => {
-    const value = { cancel: vi.fn(), onfinish: null, finished: new Promise(() => {}) } as unknown as Animation;
+    const value = { cancel: vi.fn(), play: vi.fn(), pause: vi.fn(), onfinish: null, finished: new Promise(() => {}) } as unknown as Animation;
     animations.push({ frames, duration, value }); return value;
   }) });
 });

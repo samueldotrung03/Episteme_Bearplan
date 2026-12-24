@@ -1,10 +1,16 @@
 # BearPlans — completed work log
 
+## 2026-12-23 — Countdown effects no longer jump the first time they play
+
+The user found the effects lagging. Measured in the Mac app on throwaway data (M3 Max, 120 Hz): an effect or page drawn before runs at 120 fps, but the first time, the graphics process prepares it and freezes the screen for 120–290 ms, up to four times in a row. The animation clock ran on, so parts skipped up to 392 ms. macOS keeps the prepared work per app identity, so new effects stutter on first use. Removing the blur did not help.
+
+`playSmoothly` (`frontend/src/smoothStart.ts`) now holds every effect on its first frame until frames arrive on time (about 20–30 ms normally, up to 0.6 s seen on first use, 1.2 s at most) and winds it back after a later freeze. Used by the rise, the clock, the closing sides and the celebration. Largest skip while moving afterwards: 25 ms on first use (light and dark), 17 ms later. The freezes themselves remain on first use, as short pauses. Frontend 647 passed, 1 skipped; typecheck and build passed; browser files that touch the bar 32 of 33 passed, the other passed twice when its file ran alone. Not committed. Installed at the user's request as git tree `0aaadd9` (on `e00d8f1`): the effects were measured in that build first on throwaway data, and every table matched the backup taken just before. The previous app and backup are kept.
+
 ## 2026-12-23 — A loose name finds the task being timed
 
 User agreed to start from real messages the Assistant got wrong. “I'm done with my final exam prep, end it” now gives the “Did you finish …?” card for the running or paused countdown, and “mark the final exam prep done” completes that task. Code decides this without the model (`finished_timed` in `assistant_understanding.py`); every word must fit the timed task and no other unfinished one. The user's real messages are permanent tests in `tests/test_assistant_real_messages.py`.
 
-An independent read-only review found four wrong offers in the first version (“part of the assignment”, macro- for microeconomics, “finish essay today”, “so am I done…”) and one missed name (“Mom's …”). All were fixed with tests, and “finished part of the assignment” is now refused even when the model says complete. Checks: Assistant 1,823 passed; other backend 1,661 passed; timers 128 passed, 1 skipped; Assistant action browser tests 4 passed; the 30-case evaluation on qwen3:8b passed. Not committed or installed.
+An independent read-only review found four wrong offers in the first version (“part of the assignment”, macro- for microeconomics, “finish essay today”, “so am I done…”) and one missed name (“Mom's …”). All were fixed with tests, and “finished part of the assignment” is now refused even when the model says complete. Checks: Assistant 1,823 passed; other backend 1,661 passed; timers 128 passed, 1 skipped; Assistant action browser tests 4 passed; the 30-case evaluation on qwen3:8b passed. Not committed. Installed at the user's request as git tree `3b02e9f` (on `e00d8f1`): tried first on throwaway data, every table matched the backup taken just before, and the accounts stayed connected. The previous app and backup are kept.
 
 ## 2026-12-23 — Slower countdown effects, and Track's clock turns into the top bar
 

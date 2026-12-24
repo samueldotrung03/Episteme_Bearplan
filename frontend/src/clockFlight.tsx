@@ -1,4 +1,5 @@
 import { Component } from "react";
+import { playSmoothly } from "./smoothStart";
 
 /** Where Track's clock was, and a copy of it, taken just before its page went away. */
 export interface ClockOrigin { dial: DOMRect; time: DOMRect; timeSize: number; copy: HTMLElement }
@@ -62,9 +63,10 @@ export function flyClock(bar: HTMLElement, from: ClockOrigin, duration: number, 
     // The real bar takes over at the end, when the copy already has its shape.
     bar.animate([{ opacity: 0 }, { opacity: 0, offset: 0.7 }, { opacity: 1 }], { duration }),
     flight.animate([{ opacity: 1 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }], { duration, fill: "forwards" })];
+  const stopWaiting = playSmoothly(animations);
   move.onfinish = () => flight.remove();
   return {
     say: (now: string) => { words.textContent = now; },
-    stop: () => { move.onfinish = null; animations.forEach((animation) => animation.cancel()); flight.remove(); },
+    stop: () => { stopWaiting(); move.onfinish = null; animations.forEach((animation) => animation.cancel()); flight.remove(); },
   };
 }

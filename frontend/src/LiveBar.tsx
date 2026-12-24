@@ -6,6 +6,7 @@ import { ClockWatcher, flyClock, type ClockOrigin } from "./clockFlight";
 import { GLASS_ACCENT } from "./glassTheme";
 import { prefersReducedMotion, subscribeSystemMotion } from "./motionPreference";
 import { useRewardsHidden } from "./rewardVisibility";
+import { playSmoothly } from "./smoothStart";
 
 type BarView = { id: string; taskId: string; title: string; project: string; remaining: number; state: "running" | "paused" | "needs_review" };
 // Milliseconds. The user asked twice for these to be slow enough to follow; the second time (Dec 23)
@@ -104,7 +105,8 @@ function LiveBar({ view, clockFrom, busy, leaving, waiting, completed, entry, on
         }
         onLeft();
       };
-      return () => { close.onfinish = null; [close, ...words].forEach((animation) => animation.cancel()); };
+      const stopWaiting = playSmoothly([close, ...words]);
+      return () => { stopWaiting(); close.onfinish = null; [close, ...words].forEach((animation) => animation.cancel()); };
     }
     if (!entry || entryPlayed.current === entry.result.operation_id) return;
     entryPlayed.current = entry.result.operation_id;
@@ -117,7 +119,8 @@ function LiveBar({ view, clockFrom, busy, leaving, waiting, completed, entry, on
       { transform: `translateY(${distance}px)`, opacity: 0 },
       { transform: "translateY(0px)", opacity: 1 },
     ], { duration: LIVE_MOTION.rise, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
-    return () => flight.cancel();
+    const stopWaiting = playSmoothly([flight]);
+    return () => { stopWaiting(); flight.cancel(); };
   }, [leaving, waiting, completed, entry, reduced, rewardsHidden, onLeft, onRestoreFocus]);
 
   const clock = useRef<ReturnType<typeof flyClock>>(null);
@@ -185,7 +188,8 @@ export function celebrate(x: number, y: number) {
       { transform: `translate(calc(-50% + ${dx * 1.15}px), calc(-50% + ${dy + fall}px)) scale(0.7) rotate(${spin}deg)`, opacity: 0 },
     ], { duration: LIVE_MOTION.bit + Math.random() * LIVE_MOTION.bitSpread, easing: "cubic-bezier(0.15, 0.75, 0.35, 1)", fill: "forwards" }));
   }
-  const remove = () => { unsubscribe(); layer.remove(); };
+  const stopWaiting = playSmoothly(animations);
+  const remove = () => { stopWaiting(); unsubscribe(); layer.remove(); };
   const unsubscribe = subscribeSystemMotion(() => {
     if (prefersReducedMotion()) { animations.forEach((animation) => animation.cancel()); remove(); }
   });

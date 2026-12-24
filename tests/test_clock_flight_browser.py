@@ -12,9 +12,11 @@ from tests.test_e2e_browser import browser, evidence, no_horizontal_overflow, pl
 pytestmark = [pytest.mark.e2e, pytest.mark.skipif(not (FRONTEND_DIST / "index.html").is_file(), reason="frontend not built")]
 
 # Click in the page and stop the change at once, so each moment can be looked at without racing it.
-LEAVE = """hash => { document.querySelector(`nav a[href="${hash}"]`).click();
-  return new Promise(done => requestAnimationFrame(() => { window.flying = document.querySelector('.live-wrap').getAnimations({subtree: true})
-    .filter(a => !(a instanceof CSSTransition)); flying.forEach(a => a.pause()); done(flying.length); })); }"""
+LEAVE = """async hash => { document.querySelector(`nav a[href="${hash}"]`).click();
+  const frame = () => new Promise(done => requestAnimationFrame(done)); await frame();
+  window.flying = document.querySelector('.live-wrap').getAnimations({subtree: true}).filter(a => !(a instanceof CSSTransition));
+  while (flying.some(a => a.playState === 'paused')) await frame();  // The clock holds still until the page draws smoothly.
+  flying.forEach(a => a.pause()); return flying.length; }"""
 AT = "ms => { flying.forEach(a => { a.currentTime = ms; }); }"
 BOX = "s => { const r = document.querySelector(s).getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; }"
 
