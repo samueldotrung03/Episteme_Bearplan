@@ -14,6 +14,8 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from backend import __version__
+from backend.domain.ai_connector import CONNECTOR_PATHS, TOKEN_HEADER, token_matches as connector_token_matches
+from backend.domain.ai_proposals import ProposalConflict, ProposalNotFound
 from backend.domain.assistant import AssistantError, AssistantService, Provider
 from backend.domain.assistant_actions import ActionConflict
 from backend.platform.bcourses import BCoursesUnavailable
@@ -35,14 +37,14 @@ from backend.domain.rewards import RewardConfig, ShopConflict, ShopService
 from backend.domain.streaks import StreakDataError
 from backend.domain.study import StudyConflict, StudyNotFound, StudyService
 from backend.domain.timer import Clock, TimerConflict, TimerService
-from backend.routes import academic, assistant, bcourses, chain, connections, corrections, dayplan, extension, forest, google, inbox, intake, mail, planning, profile, projects, shop, statistics, streaks, study, tasks, timer, weeks
+from backend.routes import academic, ai, assistant, bcourses, chain, connections, corrections, dayplan, extension, forest, google, inbox, intake, mail, planning, profile, projects, shop, statistics, streaks, study, tasks, timer, weeks
 from backend.storage.db import Database, StorageError
 
 LOCAL_HOSTNAMES = frozenset({"127.0.0.1", "localhost", "[::1]"})
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 # A full page of 100 items is about 13 MB when every character is JSON-escaped.
 MAX_SOURCE_BYTES = 16 * 1024 * 1024
-PRIVATE_PATHS = {"/api/study/": "Study", "/api/inbox/": "Inbox", "/api/intake/": "Source", "/api/academic/": "Course", "/api/dayplan/": "Plan", "/api/mail/": "Email"}
+PRIVATE_PATHS = {"/api/study/": "Study", "/api/inbox/": "Inbox", "/api/intake/": "Source", "/api/academic/": "Course", "/api/dayplan/": "Plan", "/api/mail/": "Email", "/api/ai/": "AI"}
 
 NOT_BUILT_PAGE = """<!doctype html><title>BearPlans</title>
 <p>The BearPlans interface has not been built. Start the app with <code>python3 launch.py</code>,
@@ -83,6 +85,9 @@ class LocalOnlyMiddleware:
     - The extension read/draft routes accept a chrome-extension origin, or no
       Origin header, and always require the pairing token. Any other Origin is
       rejected. Pairing itself stays on the BearPlans page.
+    - The ChatGPT and Claude connector has its own token for its two routes. It is
+      not a web page, so any browser header there is rejected, and a request that
+      carries its token anywhere else is rejected too.
     """
 
     def __init__(self, app: ASGIApp) -> None:
@@ -98,6 +103,12 @@ class LocalOnlyMiddleware:
             await _reject(scope, receive, send, 400, "invalid_host", "Requests must address this computer.")
             return
         path = _request_path(scope)
+        if path in CONNECTOR_PATHS:
+            await self._connector(scope, receive, send, headers)
+            return
+        if TOKEN_HEADER.lower() in headers:
+            await _reject(scope, receive, send, 403, "connector_not_allowed", "Only you can do this, in BearPlans.")
+            return
         if path in EXTENSION_PATHS:
             await self._extension(scope, receive, send, headers)
             return
@@ -126,6 +137,18 @@ class LocalOnlyMiddleware:
             if _sized_path(path) and _body_too_large(headers, _body_limit(path)):
                 await _reject(scope, receive, send, 413, "payload_too_large", "That request is too large.")
                 return
+        await self.app(scope, receive, send)
+
+    async def _connector(self, scope: Scope, receive: Receive, send: Send, headers: dict[str, str]) -> None:
+        if "origin" in headers or "sec-fetch-site" in headers:
+            await _reject(scope, receive, send, 403, "cross_origin", "Web pages cannot use the connector.")
+            return
+        if not connector_token_matches(headers.get(TOKEN_HEADER.lower(), "").strip()):
+            await _reject(scope, receive, send, 401, "connector_disconnected", "Connect again in BearPlans Settings, then try again.")
+            return
+        if scope["method"] not in SAFE_METHODS and _body_too_large(headers):
+            await _reject(scope, receive, send, 413, "payload_too_large", "That list is too large.")
+            return
         await self.app(scope, receive, send)
 
     async def _extension(self, scope: Scope, receive: Receive, send: Send, headers: dict[str, str]) -> None:
@@ -241,6 +264,11 @@ def create_app(
             # Only a decision can add a task; the other Inbox saves never affect Google.
             if not _request_path(request.scope).endswith("/decide"):
                 return response
+        if path.startswith("/api/ai/"):
+            response.headers["Cache-Control"] = "no-store"
+            # Only the user's Add and Undo change projects and tasks.
+            if not _request_path(request.scope).endswith(("/add", "/undo")):
+                return response
         if path.startswith("/api/dayplan/"):
             response.headers["Cache-Control"] = "no-store"
             # Apply and Reverse move planned dates; previews, preferences and blocks stay local.
@@ -261,6 +289,14 @@ def create_app(
     @app.exception_handler(ActionConflict)
     async def action_conflict(_: Request, exc: ActionConflict) -> JSONResponse:
         return JSONResponse({"error": {"code": "assistant_action_conflict", "field": exc.field, "message": exc.message}}, status_code=409)
+
+    @app.exception_handler(ProposalConflict)
+    async def proposal_conflict(_: Request, exc: ProposalConflict) -> JSONResponse:
+        return JSONResponse({"error": {"code": "proposal_conflict", "field": exc.field, "message": exc.message}}, status_code=409)
+
+    @app.exception_handler(ProposalNotFound)
+    async def proposal_not_found(_: Request, exc: ProposalNotFound) -> JSONResponse:
+        return JSONResponse({"error": {"code": "not_found", "message": exc.message}}, status_code=404)
 
     @app.exception_handler(BCoursesUnavailable)
     async def bcourses_unavailable(_: Request, exc: BCoursesUnavailable) -> JSONResponse:
@@ -412,6 +448,7 @@ def create_app(
     app.include_router(statistics.router)
     app.include_router(corrections.router)
     app.include_router(assistant.router)
+    app.include_router(ai.router)
     app.include_router(bcourses.router)
     app.include_router(google.router)
     app.include_router(connections.router)

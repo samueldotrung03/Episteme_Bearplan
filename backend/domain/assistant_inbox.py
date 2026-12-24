@@ -11,6 +11,7 @@ from datetime import date
 import re
 from typing import Any
 
+from backend.domain.ai_proposals import waiting_count
 from backend.domain.assistant_answers import _quote
 from backend.domain.assistant_pages import DECISIONS, MAX_FOCUS, Focus, Found, decision_summary, proposal, ready, save_summary, task_place
 from backend.domain.errors import InvalidInput
@@ -71,7 +72,7 @@ def inbox_reply(db: Database, message: str, focus: Focus | None, tasks: Sequence
     """An answer or a card for an Inbox message; None when it is about something else."""
     said = _POLITE.sub("", message.replace("’", "'").strip()).strip()
     if _LIST.fullmatch(_normal(said)):
-        return _listed(list_items(db, today=today).items)
+        return _listed(list_items(db, today=today).items, waiting_count(db))
     bare = re.sub(r"[\s,]*(?:\bplease|\bthanks)?[\s.!?]*$", "", said, flags=re.IGNORECASE)
     returned = _RETURN.match(bare)
     if returned is None or not re.search(r"\binbox\b", bare, re.IGNORECASE):
@@ -90,13 +91,16 @@ def inbox_reply(db: Database, message: str, focus: Focus | None, tasks: Sequence
     return _prepare(db, box, kind, words, tail, own=own or mentioned, message=asked)
 
 
-def _listed(items: list[InboxItem]) -> Found:
+def _listed(items: list[InboxItem], lists: int) -> Found:
     active = [item for item in items if item.status in _ACTIVE]
     aside = sum(item.status in _SET_ASIDE for item in items)
     more = f" {_items(aside)} {'is' if aside == 1 else 'are'} set aside." if aside else ""
+    if lists:
+        more += f" {lists} {'list' if lists == 1 else 'lists'} from ChatGPT or Claude {'is' if lists == 1 else 'are'} waiting there for you to add or dismiss."
     shown = active[:MAX_FOCUS]
     if not shown:
-        return Found(f"There is nothing open in your Inbox.{more} Say “save … to my inbox” to add a note.", sources=_records([]))
+        nothing = "Your Inbox has no open notes." if lists else "There is nothing open in your Inbox."
+        return Found(f"{nothing}{more} Say “save … to my inbox” to add a note.", sources=_records([]))
     first = "" if len(active) == len(shown) else f" Here are the newest {len(shown)}."
     return Found(f"Your Inbox has {_items(len(active))}.{first}{more}\n{_numbered(shown)}\n"
                  "Say “make 1 a task”, “bring 1 back Friday” or “dismiss 1”.",

@@ -148,6 +148,9 @@ python3 tools/check.py --fast
   user's MacBook; development may also happen on Windows. Normal core operation is
   offline after setup. No hosting, public accounts, cloud models, cross-device sync,
   mobile, payments, distraction blocking or animated character in the current scope.
+  One exception (user decision, 2026-12-23, [design](docs/superpowers/specs/2026-12-23-chatgpt-claude-connector-design.md)):
+  ChatGPT and Claude on this Mac may read project names and propose lists of tasks through
+  the local connector. Only the user's Add saves them. BearPlans itself uses no cloud model.
 - Work within the authorized build. Keep one small ticket active; put new ideas in
   a later list. A calendar date is a target, not proof of completion. Current status
   and the next eligible build belong in progress; do not start it merely on handoff.

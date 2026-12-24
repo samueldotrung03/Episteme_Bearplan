@@ -19,6 +19,7 @@ import "./atelier-projects.css";
 import "./atelier-week.css";
 import "./atelier-feed.css";
 import "./atelier-inbox.css";
+import "./atelier-ai-proposals.css";
 import "./atelier-insights.css";
 import "./atelier-ask-screen.css";
 import "./atelier-settings-screen.css";

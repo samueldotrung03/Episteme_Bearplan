@@ -28,12 +28,13 @@ beforeEach(() => {
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
   server = [thought];
   vi.spyOn(api, "listInboxItems").mockImplementation(async () => server);
+  vi.spyOn(api, "getAiProposals").mockResolvedValue({ proposals: [], undoable: [] });
   vi.spyOn(api, "listTasks").mockResolvedValue({ tasks: [], progress: { completed: 0, total: 0 } });
   vi.spyOn(api, "createInboxItem");
   vi.spyOn(api, "decideInboxItem");
 });
 function show(over: Partial<Parameters<typeof Inbox>[0]> = {}) {
-  const props = { visible: true, projects, selectedProjectId: "cs", today: "2026-12-21", tasks: [], onChanged: vi.fn(), onOpenToday: vi.fn(), onCheckDay: vi.fn(), ...over };
+  const props = { visible: true, projects, selectedProjectId: "cs", today: "2026-12-21", tasks: [], onChanged: vi.fn(), onListsChanged: vi.fn(), onOpenToday: vi.fn(), onCheckDay: vi.fn(), ...over };
   return { ...render(<Inbox {...props} />), props };
 }
 const box = () => screen.getByLabelText("New item");

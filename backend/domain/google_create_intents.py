@@ -8,6 +8,7 @@ from __future__ import annotations
 import sqlite3
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Literal
 from uuid import uuid4
 
 from backend.storage.db import Database, utc_now
@@ -15,6 +16,10 @@ from backend.storage.db import Database, utc_now
 
 class PendingCreate(RuntimeError):
     """A prior create has an uncertain remote outcome or the account changed."""
+
+
+class LocalItemGone(RuntimeError):
+    """The item was removed in BearPlans before its create began, so nothing was sent."""
 
 
 @dataclass(frozen=True)
@@ -32,8 +37,9 @@ def pending_for(db: Database, account_key: str) -> CreateIntent | None:
     return CreateIntent(*(row[k] for k in ("operation_id", "account_key", "resource_kind", "local_id", "parent_id"))) if row else None
 
 
-def begin(db: Database, account_key: str, resource_kind: str, local_id: str, parent_id: str = "") -> CreateIntent:
-    """Save one intent only if the currently adopted account still matches."""
+def begin(db: Database, account_key: str, resource_kind: str, local_id: str, parent_id: str = "",
+          must_exist_in: Literal["tasks", "projects"] | None = None) -> CreateIntent:
+    """Save one intent only if the currently adopted account still matches and the task or project still exists."""
     intent = CreateIntent(str(uuid4()), account_key, resource_kind, local_id, parent_id)
     with db.write() as conn:
         owner = conn.execute("SELECT account_key FROM google_sync WHERE id = 1").fetchone()
@@ -41,6 +47,8 @@ def begin(db: Database, account_key: str, resource_kind: str, local_id: str, par
             raise PendingCreate("Google account changed before the create could start.")
         if conn.execute("SELECT 1 FROM google_create_intents WHERE account_key = ?", (account_key,)).fetchone():
             raise PendingCreate("A previous Google create needs review before syncing this account.")
+        if must_exist_in is not None and not conn.execute(f"SELECT 1 FROM {must_exist_in} WHERE id = ?", (local_id,)).fetchone():
+            raise LocalItemGone()
         conn.execute("INSERT INTO google_create_intents VALUES (?, ?, ?, ?, ?, ?)",
                      (intent.operation_id, account_key, resource_kind, local_id, parent_id, utc_now()))
     return intent
