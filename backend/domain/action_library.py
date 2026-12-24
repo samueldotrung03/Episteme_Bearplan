@@ -230,6 +230,7 @@ _NOT_DONE = re.compile(r"\b(?:(?:didn|haven|hasn|couldn|wasn|isn|can)\s*t|did no
 _TAKEN_BACK = re.compile(r"\b(?:not(?:\s+(?:yet|really|now|quite|today))?|no|nope|nah|later(?:\s+on)?|wait|maybe|(?:just\s+)?kidding|never\s?mind|nvm|forget (?:it|that)|cancel(?: (?:it|that))?)$")
 # "mark essay done except the intro"
 _PARTLY = re.compile(r"\b(?:except|excluding|apart from|aside from|other than|besides|but not|all but|minus)\b")
+_IN_PART = re.compile(r"\bpart of (?:the|my|this|that|it)\b")
 _STATUS_WORD = re.compile(r"\b(?:done|complete[d]?|finished|off)\b")
 _REOPEN_COMMAND = re.compile(r"\b(?:re-?open|undo|unmark|uncheck|untick|uncomplete)\b|\bmark\b.*\b(?:incomplete|unfinished|not (?:yet )?(?:done|complete|finished))\b")
 _TIMER_WORDS = {
@@ -252,6 +253,7 @@ _INSTEAD = re.compile(r"\binstead\b")
 _COUNTDOWN_WORDS = re.compile(r"\b(?:timer|countdown|session|pomodoro|clock)\b")
 _STOP_COUNTDOWN = re.compile(_POLITE + r"(?:finish|stop|end|save|complete|done with)\s+(?:(?:the|my|this|current)\s+)*(?:timer|countdown|session)\b")
 _FINISH_WORD = re.compile(r"\b(?:done|finish(?:ed)?|complete[d]?)\b")
+_ASKS_BACK = re.compile(r"\b(?:am|are|have|did)\s+(?:i|we)\b")  # "so am I done": a question even without its mark.
 _DENIED = re.compile(r"\b(?:not|never|(?:did|have|has|is|was)n)\b")
 _BARE_FINISH = re.compile(r"(?:(?:i|we|ve|have|m|am|just|ok|okay|yes|yeah|yep|so|and|now|already|all|it|this|that|s|is|the|my|with|for|today|please|thanks"
                           r"|task|work|working|end|stop|save|close|done|finish(?:ed)?|complete[d]?)\s*\b)+")
@@ -434,7 +436,7 @@ def asks_a_question(message: str) -> bool:
 def says_finished(message: str) -> bool:
     """Work is finished, and nothing says whether that means the task or only its countdown."""
     said = _normal(message)
-    return bool(_FINISH_WORD.search(said)) and not (_COUNTDOWN_WORDS.search(said) or _DENIED.search(said) or asks_a_question(message) or _QUESTION_FORM.match(said))
+    return bool(_FINISH_WORD.search(said)) and not (_COUNTDOWN_WORDS.search(said) or _DENIED.search(said) or asks_a_question(message) or _QUESTION_FORM.match(said) or _ASKS_BACK.search(said))
 
 
 def bare_finish(message: str) -> bool:
@@ -659,7 +661,9 @@ def refusal(intent: str, message: str, task: str | None, project_names: list[str
     if intent in ("complete_task", "finish_timer") and not _REOPEN_COMMAND.search(rest):
         later = re.match(_POLITE + r"(?:finish|complete)\b", rest) and stated_days(rest, today).mentioned  # "finish it tomorrow"
         later = later or _TAKEN_BACK.search(rest) or _done_later(rest)
-        if _NOT_DONE.search(rest) or _UNFINISHED.search(re.sub(_POLITE.replace("|let s", ""), "", rest)) or _MARK_OTHER.search(rest) or later or _PARTLY.search(rest) \
+        # "finished part of the assignment", although "part" may be a word of the title.
+        in_part = _IN_PART.search(said) and not any(_IN_PART.search(_normal(item.title)) for item in tasks)
+        if _NOT_DONE.search(rest) or _UNFINISHED.search(re.sub(_POLITE.replace("|let s", ""), "", rest)) or _MARK_OTHER.search(rest) or later or _PARTLY.search(rest) or in_part \
                 or re.search(r"\blike to (?:finish|complete)\b", rest):
             if intent == "finish_timer":
                 return "That sounds unfinished, so I left the countdown as it is. To stop and save it, say “Finish the countdown”."

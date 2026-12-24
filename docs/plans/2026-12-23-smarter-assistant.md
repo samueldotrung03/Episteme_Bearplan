@@ -57,6 +57,8 @@ Lead: this session (Opus 5.6). It owns the server code, tests in `tests/`, docs 
 | T1 | Server: new actions, corrections, lists | Lead | `backend/`, `tests/` | integrated |
 | T2 | Chat screen for the contract below | Worker 1 | `frontend/src/Assistant*.tsx`, `assistantActionPresentation*`, assistant parts of `api.ts`, its CSS and tests | integrated |
 | T3 | Read-only review of the combined change | Reviewer, not a builder | none | done: 11 findings, all fixed by the lead ([record](../reviews/2026-12-23-smarter-assistant.md)) |
+| T4 | A loose name for the task being timed (“I'm done with my final exam prep, end it”) gives the “Did you finish …?” card; the user's real messages become permanent tests in `tests/test_assistant_real_messages.py`. Must not fire on part of the work, later days, questions, refusals, another task or two equal fits | Lead | `assistant_understanding.py`, `assistant.py`, `action_library.py`, that test | integrated |
+| T5 | Read-only challenge of T4 | Reviewer, not a builder | none | done: 4 wrong offers and 1 gap, all fixed by the lead ([record](../reviews/2026-12-23-smarter-assistant.md)) |
 
 **Contract.** Request adds `history` (last 6 `{question, answer}`, at most 2,000 / 4,000 characters) and `draft` (the last
 reply's `draft` while its card is open). Reply adds `suggestions` (`{label, prompt}`), `draft` and `replaces` (close the

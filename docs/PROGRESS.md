@@ -4,13 +4,24 @@ Updated December 23, 2026. Read [AGENTS.md](../AGENTS.md) before resuming.
 Finished work and evidence are in [COMPLETED.md](COMPLETED.md); this file is the
 single current handoff.
 
-## December 23 · Slower countdown effects and the clock turning into the top bar (Claude, built, not installed)
+## December 23 · A loose name finds the task being timed (Claude, built, not installed)
+
+“I'm done with my final exam prep, end it” offers Mark complete or Stop & save for the running countdown. Real messages
+that went wrong are kept in `tests/test_assistant_real_messages.py`; add new ones there. Details: [COMPLETED](COMPLETED.md).
+
+**Next:** the user decides whether to install it. **Open, from the review and older than this change:** when the model
+reads a message as “finish the countdown”, one naming another task (“finished week 4 notes, end it” while Week 3 is timed) gets the timed
+task's card, and “finished exam prep and move essay to friday” does not mention the move.
+
+## December 23 · Slower countdown effects and the clock turning into the top bar (Claude, built and installed, not committed)
 
 The rise, the closing sides and the celebration each last 0.5 s longer (`LIVE_MOTION` in `LiveBar.tsx`), and
 leaving Track turns its clock into the top bar (`clockFlight.tsx`). Details: [COMPLETED](COMPLETED.md).
 These changes sit on top of the staged countdown changes in `LiveBar.tsx` and `atelier-frame.css`.
 
-**Next:** the user decides whether to install it, then checks the speeds.
+Installed the same day from `2026-12-23-tree-6685ebf-runtime`.
+
+**Next:** the user checks the speeds in the installed app.
 
 ## December 23 · Smarter assistant (Claude, built and installed, not committed)
 

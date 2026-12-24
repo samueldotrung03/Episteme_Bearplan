@@ -16,7 +16,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from backend.domain.action_library import LIBRARY, asks_a_question
+from backend.domain.action_library import LIBRARY, asks_a_question, says_finished
 from backend.domain.assistant_memory import _KNOWN, _VERB, Reference, _read, unread
 from backend.domain.request_words import _normal, _DURATION, _TIME, _day_phrases, _unquoted, name_fit, stand_in
 from backend.domain.tasks import Task
@@ -154,6 +154,9 @@ def understand(message: str, picked: Task | None, routed: str, tasks: list[Task]
     intent, said, _ = read
     if intent == "question" and not certain:
         return None
+    if intent == "complete_task" and certain and _part_of(naming.words, naming.task.title):
+        certain, name = False, stand_in("unknown")  # The user confirms that the whole task is done.
+        said = message[:naming.start] + name + message[naming.end:]
     left = unread(intent, message[:naming.start], message[naming.end:], projects) if intent in LIBRARY or intent == "question" else ""
     if intent == "either":
         intent = "assign_task_date"  # A named task: the card says which day it changes.
@@ -171,6 +174,53 @@ def understand(message: str, picked: Task | None, routed: str, tasks: list[Task]
         return Reference(naming.words[:200], intent, said, name, (), tuple(tasks))
     alias = naming.task.model_copy(update={"title": name})
     return Reference(naming.words[:200], intent, said, name, (naming.task,), (*tasks, alias))
+
+
+_DONE_WITH = re.compile(
+    r"(?:(?:ok|okay|so|and|yes|yeah|yep|great|i|we|ve|have|m|am|just|all|already|now)\s+)*(?:finish(?:ed)?|completed|done)\s+(?:with\s+)?"
+    r"(?:(?:studying|study|working|work)\s+(?:(?:for|on)\s+)?)?(?P<name>.+)")
+_MARKED = re.compile(r"(?:(?:ok|okay|so|and|please|just|now)\s+)*mark\s+(?P<name>.+?)\s+(?:as\s+)?(?:done|finished|completed?)(?:\s+(?:now|please))?")
+# What may follow the name: "end it", "stop it please", "for today".
+_ENDING = re.compile(r"(?:\s+(?:(?:and|so|please|now|already|thanks|(?:for\s+)?today)|(?:end|stop|save|close)(?:\s+(?:it|this|that))?))+$")
+_SMALL = frozenset("the my this that a an of for and s".split())  # "s" is what is left of "mom's".
+
+
+def finished_timed(message: str, timed: Task, tasks: Sequence[Task]) -> str | None:
+    """The change meant when the user finished the task being timed but named it loosely.
+
+    "done with my final exam prep, end it" gives finish_timer, whose card asks whether the task is done as well;
+    "mark the exam prep done" gives complete_task. Every word of the name must fit the timed task and no other
+    unfinished one, so "half of the exam prep" or a second exam takes the usual path, which asks.
+    """
+    if not says_finished(message):
+        return None
+    said = _normal(message)
+    marked = _MARKED.fullmatch(said)
+    found = marked or _DONE_WITH.fullmatch(said)
+    if found is None:
+        return None
+    name = found["name"] if marked else _ENDING.sub("", " " + found["name"]).strip()
+    if not marked and re.search(r"\bfinish\b", said) and re.search(r"\btoday$", said):
+        return None  # "finish essay today" is a plan.
+    if _part_of(name, timed.title):
+        return None
+    words = [word for word in name.split() if word not in _SMALL]
+    if not any(word not in _KNOWN and not word.isdigit() for word in words) or not _covers(words, timed.title):
+        return None
+    if any(_covers(words, task.title) for task in tasks if task.id != timed.id and not task.completed):
+        return None
+    return "complete_task" if marked or name == found["name"] and _normal(timed.title) == re.sub(r"^(?:the|my)\s+", "", name) else "finish_timer"
+
+
+def _part_of(name: str, title: str) -> bool:
+    """"part of the assignment" and "the intro of the essay" are not the whole task, unless the title says so ("History of art")."""
+    return any(whole not in _normal(title) for whole in re.findall(r"\w+ of\b", _normal(name)))
+
+
+def _covers(words: list[str], title: str) -> bool:
+    """Every word is in the title, spelled alike or shortened as "prep" is for "prepare". "Macro" is not "micro"."""
+    fits = name_fit(words, title)
+    return len(fits.places) == len(words) and all(any(part.startswith(words[at]) for part in _normal(title).split()) for at in fits.loose)
 
 
 def suggestions(message: str, tasks: list[Task]) -> list[dict[str, str]]:

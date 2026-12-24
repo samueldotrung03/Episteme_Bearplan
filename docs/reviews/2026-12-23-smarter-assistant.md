@@ -58,3 +58,11 @@ wrong card, order or label. All are fixed, ten with tests in `tests/test_assista
   this work, run beside them, failed one of those 8, so the failures come from timing.
 - Seen in screenshots from the new browser test: the list card in light and dark at 375, 800 and 1440 px, and a corrected card
   at 375 px. Not seen: the Mac window.
+
+## Follow-up: a loose name for the task being timed (2026-12-23)
+
+Built by the lead, then challenged by a reviewer who did not build it (about 215 messages, each with six forced model answers,
+compared with the change switched off). Found and fixed: “part of” read as the title word “Part”; macro- taken for microeconomics
+and inorganic for organic; “finish essay today” read as done; questions behind “so” or “ok”; and “Mom's” not matched.
+Left open, and older than this change: on a “finish the countdown” reading, a message naming another task gets the timed task's
+card, and a second request in the same message is not mentioned.

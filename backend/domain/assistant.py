@@ -33,7 +33,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 from backend.domain.action_library import (
     CANNOT, LIBRARY, MAX_CLARIFICATION_ROUNDS, ROUTER_HIDDEN, Choice, Gate, Pending, Slots, answer_choice, answer_question,
     apply_choice, asks_a_question, bare_finish, cannot_do, continue_pending, correct_intent, declines, evaluate, existing_work, ground, is_negated,
-    is_offered, is_stalling, memory_note, named_task, next_state, plain_addition, refusal, separate_items, stated_days,
+    is_offered, is_stalling, memory_note, named_task, next_state, plain_addition, refusal, says_finished, separate_items, stated_days,
 )
 from backend.domain.assistant_memory import MAX_RECENT, about, acts_on_it, answers_task_question, bounded, refer, remembered, subject
 from backend.domain.assistant_answers import Direct, answer as direct_answer, correct_topic, study_answer, study_request
@@ -44,7 +44,7 @@ from backend.domain.assistant_pages import Focus, Found
 from backend.domain.assistant_tools import TOOL_MODELS, read_tool, tool_schemas
 from backend.domain.assistant_study import study_reply
 from backend.domain.assistant_track import track_answer
-from backend.domain.assistant_understanding import MAX_HISTORY, Exchange, candidates, earlier, router_context, say, suggestions, understand
+from backend.domain.assistant_understanding import MAX_HISTORY, Exchange, candidates, earlier, finished_timed, router_context, say, suggestions, understand
 from backend.domain.calendar import application_today
 from backend.domain.errors import InvalidInput
 from backend.domain.projects import list_projects
@@ -556,6 +556,13 @@ class AssistantService:
                 return await self._gate(Pending(intent="finish_timer", slots=Slots()), reply, ["action_library", "gate"], message=prompt,
                                         recent=[task.id for task in recent])
         tasks = await asyncio.to_thread(list_tasks, self.db)
+        if pending is None and self.timer is not None and says_finished(prompt) and not bare_finish(prompt):
+            session = (await asyncio.to_thread(self.timer.get)).active_session
+            timed = next((task for task in tasks if session is not None and task.id == session.task_id), None)
+            meant = finished_timed(prompt, timed, tasks) if timed is not None else None
+            if timed is not None and meant is not None:
+                slots = Slots(task=timed.title[:200], task_id=timed.id, complete=True) if meant == "complete_task" else Slots()
+                return await self._gate(Pending(intent=meant, slots=slots), reply, ["action_library", "gate"], message="" if meant == "complete_task" else prompt, recent=[timed.id])
         if is_negated(prompt, tasks):
             return reply(CANNOT["negated"], "answer", ["action_library"], intent="other")
         keep = {"clarification": {"questions": [], "choices": None, "pending": pending.model_dump()}} if pending else {}
