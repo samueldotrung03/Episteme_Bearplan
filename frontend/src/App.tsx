@@ -283,6 +283,15 @@ export default function App() {
     void loadProjects();
   }, [loadProjects]);
 
+  /** Undoing a list from ChatGPT or Claude can remove the open project. New projects also reload every task. */
+  const reloadLists = useCallback(async () => {
+    try {
+      const loaded = await listProjects();
+      setProjects(loaded);
+      setSelectedId((current) => loaded.some((project) => project.id === current) ? current : loaded[0]?.id ?? null);
+    } catch (error) { setLoadError(errorMessage(error)); }
+  }, []);
+
 
   // Completion of a parent is derived from its subtasks, so after any change the
   // service is the only thing that knows the right answer. Always re-read.
@@ -543,6 +552,7 @@ export default function App() {
       {screen === "feed" ? <Feed visible plan={planning.plan} projects={projects ?? []} loading={planning.loading} error={planning.error} onRetry={() => planning.refresh()} onOpenTask={openTaskFromFeed} /> : null}
       <Inbox visible={screen === "inbox"} projects={projects ?? []} selectedProjectId={selectedId} today={planning.plan?.today ?? null}
         tasks={Object.values(tasksByProject).flatMap((project) => project.tasks)} onOpenToday={openTodayFromInbox} onCheckDay={checkDay}
+        onListsChanged={() => { void reloadLists().then(() => { const current = selectedIdRef.current; if (current) void refreshTasks(current); }); void planning.refresh(); }}
         onChanged={() => { if (selectedId) void refreshTasks(selectedId); void refreshAllTasks(selectedId); void planning.refresh(); }} />
       <TrackScreen onPicked={setPickedTask} timer={timer} plan={planning.plan} projects={projects ?? []} requestedTaskId={trackingTaskId} requestToken={trackingRequest} visible={screen === "track"} planError={planning.error} onRefreshTasks={() => void planning.refresh()}
         onTaskChanged={() => { void planning.refresh(); if (selectedId) void refreshTasks(selectedId); void refreshAllTasks(selectedId); }}

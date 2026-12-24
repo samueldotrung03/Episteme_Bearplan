@@ -32,7 +32,7 @@ from pydantic import BaseModel
 
 from backend.domain.calendar import application_today
 from backend.domain.google_calendar import CalendarClient, sync_calendar
-from backend.domain.google_create_intents import PendingCreate, begin, pending_for, publish, require_clear, returned_id, review_key as create_review_key
+from backend.domain.google_create_intents import LocalItemGone, PendingCreate, begin, pending_for, publish, require_clear, returned_id, review_key as create_review_key
 from backend.domain.google_account import account_review_key, check_account
 from backend.domain.google_reading import read_calendars
 from backend.domain.tasks import Task, _list_tasks, _set_completion_tx
@@ -337,7 +337,10 @@ def _sync(db: Database, client: TasksClient, owner: str) -> None:
     for project_id, name in projects.items():
         list_id = lists.get(project_id)
         if list_id is None:
-            intent = begin(db, owner, "task_list", project_id)
+            try:
+                intent = begin(db, owner, "task_list", project_id, must_exist_in="projects")
+            except LocalItemGone:
+                continue
             created_id = returned_id(client.insert_list(name), 200)
             def save_list(conn: sqlite3.Connection) -> None:
                 if not conn.execute("SELECT 1 FROM projects WHERE id = ?", (project_id,)).fetchone():
@@ -352,7 +355,9 @@ def _sync(db: Database, client: TasksClient, owner: str) -> None:
     google_ids: dict[str, str] = {}
     local_ids = {task.id for task in tasks}
     for task in tasks:  # parents come before their subtasks
-        list_id = lists[task.project_id]
+        list_id = lists.get(task.project_id)
+        if list_id is None:
+            continue  # Its project was removed after this sync read the tasks.
         parent_google = google_ids.get(task.parent_id) if task.parent_id else None
         desired = _desired(task, _google_date(task, plans, children.get(task.id, []), today))
         current = mapped.get(task.id)
@@ -362,7 +367,10 @@ def _sync(db: Database, client: TasksClient, owner: str) -> None:
                 client.delete_task(current.list_id, current.google_id)  # moved to another project
             current, item = None, None
         if current is None:
-            intent = begin(db, owner, "task", task.id, list_id)
+            try:
+                intent = begin(db, owner, "task", task.id, list_id, must_exist_in="tasks")
+            except LocalItemGone:  # Removed after this sync read the tasks.
+                continue
             created_id = returned_id(client.insert_task(list_id, {k: v for k, v in desired.items() if v is not None}, parent_google), 200)
             def save_task(conn: sqlite3.Connection) -> None:
                 row = conn.execute("SELECT project_id, parent_id FROM tasks WHERE id = ?", (task.id,)).fetchone()

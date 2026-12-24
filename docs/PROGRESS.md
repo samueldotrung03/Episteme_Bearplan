@@ -4,7 +4,7 @@ Updated December 24, 2026. Read [AGENTS.md](../AGENTS.md) before resuming.
 Finished work and evidence are in [COMPLETED.md](COMPLETED.md); this file is the
 single current handoff.
 
-## December 24 · Assistant memory tests no longer depend on today's date (Claude, committed on `claude/friendly-yalow-7d0656`, not merged)
+## December 24 · Assistant memory tests no longer depend on today's date (Claude, committed on `claude/friendly-yalow-7d0656`)
 
 `tests/test_assistant_memory.py` now sets the clock in every loaded `backend.domain` module (`freeze`). The app was right: it says
 “tomorrow” and “today” for near days. Details: [COMPLETED](COMPLETED.md).
@@ -13,6 +13,25 @@ single current handoff.
 and will fail from October 29, 2027 until December 30, 2027. `test_assistant_edge_cases.py`, `test_assistant_understanding.py` and `nov_11` in
 `test_assistant_actions.py` still use the old partial fixture. They passed on all six dates tried, but a new test there
 that checks “today” or “tomorrow” in an answer would follow the real date; use `freeze` for it.
+
+## December 24 · Add tasks from ChatGPT and Claude (Claude, built and installed)
+
+An AI app on this Mac sends one project with up to 50 tasks. The list waits in the Inbox, and only the user's Add
+saves it. Undo is offered for an hour while nothing was used. [Build record](reviews/2026-12-23-chatgpt-claude-connector.md),
+[design](superpowers/specs/2026-12-23-chatgpt-claude-connector-design.md). Merged into `main` in pull request 7.
+
+Installed the same day at the user's request from `2026-12-24-tree-e939bda-runtime`. The database is now schema 35,
+so no earlier app can open it. Do not run `launch.py` from a checkout without migration 0035 on the real data folder.
+
+G-22 was run in the installed app on December 24 with the user and every step passed. Add and Undo were tried
+only with Claude's list, and one label was wrong ([results](reviews/2026-12-23-chatgpt-claude-connector.md#real-app-test-december-24)).
+The connector is left disconnected. A label fix (lists from Claude's Code tab said "An AI app") is merged
+but not installed.
+
+**Next:** the user decides whether G-22 counts as passed, then on installing the label fix.
+
+**Follow-up:** the throwaway `bearplans-test` connector
+was removed from both apps on December 24; ask the user before deleting `~/Library/Application Support/BearPlans Connector Test`.
 
 ## December 23 · Countdown effects no longer jump on first use (Claude, built and installed)
 

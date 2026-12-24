@@ -487,6 +487,26 @@ def _has_table(conn: sqlite3.Connection, name: str) -> bool:
     ).fetchone() is not None
 
 
+def _task_use(conn: sqlite3.Connection, task_id: str, *, plans: bool = True) -> str | None:
+    """Why this task can no longer be removed, or None. Its active planned dates count unless `plans` is False."""
+    dependents = [
+        ("SELECT 1 FROM tasks WHERE parent_id = ? LIMIT 1", "it now has subtasks"),
+        ("SELECT 1 FROM closed_placements WHERE task_id = ? LIMIT 1", "it appears in a closed week"),
+        ("SELECT 1 FROM timer_sessions WHERE task_id = ? LIMIT 1", "it has countdown history"),
+    ]
+    if plans:
+        dependents.insert(1, ("SELECT 1 FROM planned_items WHERE task_id = ? LIMIT 1", "it has planned dates"))
+    # Databases from before the Inbox do not have these tables.
+    if _has_table(conn, "inbox_items"):
+        dependents.append(("SELECT 1 FROM inbox_items WHERE task_id = ? LIMIT 1", "it is linked to an Inbox item"))
+    if _has_table(conn, "task_resume"):
+        dependents.append((
+            "SELECT 1 FROM task_resume WHERE task_id = ? AND (next_step <> '' OR materials <> '') LIMIT 1",
+            "it has a saved resume note",
+        ))
+    return next((reason for sql, reason in dependents if conn.execute(sql, (task_id,)).fetchone()), None)
+
+
 def _delete_unused_task_tx(conn: sqlite3.Connection, task_id: str) -> None:
     """Remove a task nothing depends on, for Undo of an assistant-created task.
 
@@ -496,23 +516,9 @@ def _delete_unused_task_tx(conn: sqlite3.Connection, task_id: str) -> None:
     completion, matching remove_subtask.
     """
     row = _require_task(conn, task_id)
-    dependents = [
-        ("SELECT 1 FROM tasks WHERE parent_id = ? LIMIT 1", "it now has subtasks"),
-        ("SELECT 1 FROM planned_items WHERE task_id = ? LIMIT 1", "it has planned dates"),
-        ("SELECT 1 FROM closed_placements WHERE task_id = ? LIMIT 1", "it appears in a closed week"),
-        ("SELECT 1 FROM timer_sessions WHERE task_id = ? LIMIT 1", "it has countdown history"),
-    ]
-    # Databases from before the Inbox do not have these tables.
-    if _has_table(conn, "inbox_items"):
-        dependents.append(("SELECT 1 FROM inbox_items WHERE task_id = ? LIMIT 1", "it is linked to an Inbox item"))
-    if _has_table(conn, "task_resume"):
-        dependents.append((
-            "SELECT 1 FROM task_resume WHERE task_id = ? AND (next_step <> '' OR materials <> '') LIMIT 1",
-            "it has a saved resume note",
-        ))
-    for sql, reason in dependents:
-        if conn.execute(sql, (task_id,)).fetchone():
-            raise InvalidInput("task_id", f"This task can no longer be removed because {reason}. Nothing was changed.")
+    reason = _task_use(conn, task_id)
+    if reason is not None:
+        raise InvalidInput("task_id", f"This task can no longer be removed because {reason}. Nothing was changed.")
     conn.execute("DELETE FROM tasks WHERE id = ?", (task_id,))
     if row["parent_id"] is not None:
         conn.execute(

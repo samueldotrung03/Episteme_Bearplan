@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
-  ApiError, getAssistantStatus, getConnections, getGoogle, getGoogleCalendars, getMail,
-  type AssistantStatus, type BCoursesState, type ConnectionsState, type GoogleCalendar, type GoogleState, type MailState,
+  ApiError, getAiConnection, getAssistantStatus, getConnections, getGoogle, getGoogleCalendars, getMail,
+  type AiConnection, type AssistantStatus, type BCoursesState, type ConnectionsState, type GoogleCalendar, type GoogleState, type MailState,
 } from "./api";
+import { AiConnectionPane, aiStatusLine } from "./AiConnection";
 import { BCourses } from "./BCourses";
 import { BCoursesConnection } from "./ConnectionPanels";
 import { ConnectionSetup, type SetupProvider } from "./ConnectionSetup";
@@ -27,13 +28,14 @@ import { SettingsButton } from "./SettingsRows";
    flexible pane. Pane changes replace the history entry, so Back to work
    and the browser Back button still return to the screen Settings was opened from. */
 
-export type SettingsPane = "connections" | "google" | "bcourses" | "mail" | "profile" | "assistant" | "data" | "appearance" | "shortcuts";
+export type SettingsPane = "connections" | "google" | "bcourses" | "mail" | "ai" | "profile" | "assistant" | "data" | "appearance" | "shortcuts";
 
 const PANE_HASH: Record<SettingsPane, string> = {
   connections: "#settings",
   google: "#google",
   bcourses: "#settings/bcourses",
   mail: "#settings/mail",
+  ai: "#settings/ai",
   profile: "#settings/profile",
   assistant: "#settings/assistant",
   data: "#settings/data",
@@ -47,7 +49,7 @@ export function readSettingsPane(hash = window.location.hash): SettingsPane | nu
 }
 
 const PANE_LABEL: Record<SettingsPane, string> = {
-  connections: "Connections", google: "Google Calendar", bcourses: "bCourses", mail: "Morning email", profile: "Profile",
+  connections: "Connections", google: "Google Calendar", bcourses: "bCourses", mail: "Morning email", ai: "ChatGPT and Claude", profile: "Profile",
   assistant: "Assistant", data: "Data", appearance: "Appearance", shortcuts: "Shortcuts",
 };
 
@@ -87,8 +89,8 @@ export function bcoursesStatusLine(credentials: ConnectionsState | null, error: 
 
 const TAB_OPTIONS: { value: SettingsPane; label: string }[] = (["connections", "profile", "assistant", "appearance", "data", "shortcuts"] as const)
   .map((value) => ({ value, label: PANE_LABEL[value] }));
-/** Google Calendar, bCourses and Morning email open from Connections, so that tab stays selected on their panes. */
-const tabOf = (pane: SettingsPane): SettingsPane => pane === "google" || pane === "bcourses" || pane === "mail" ? "connections" : pane;
+/** Google Calendar, bCourses, Morning email and ChatGPT and Claude open from Connections, so that tab stays selected on their panes. */
+const tabOf = (pane: SettingsPane): SettingsPane => pane === "google" || pane === "bcourses" || pane === "mail" || pane === "ai" ? "connections" : pane;
 
 function PaneTitle({ children, headingRef }: { children: React.ReactNode; headingRef: React.Ref<HTMLHeadingElement> }) {
   return <h3 className="settings-pane-title" ref={headingRef} tabIndex={-1}>{children}</h3>;
@@ -262,6 +264,8 @@ export function SettingsScreen({ visible, reviewVisible, headingRef, onBack, onO
   const [bcourses, setBCourses] = useState<BCoursesState | null>(null);
   const [mail, setMail] = useState<MailState | null>(null);
   const [mailError, setMailError] = useState("");
+  const [ai, setAi] = useState<AiConnection | null>(null);
+  const [aiError, setAiError] = useState("");
   const googleRead = useRef<AbortController | null>(null);
 
   useLayoutEffect(() => {
@@ -358,6 +362,8 @@ export function SettingsScreen({ visible, reviewVisible, headingRef, onBack, onO
     const controller = new AbortController();
     void getMail(controller.signal).then((next) => { if (!controller.signal.aborted) { setMail(next); setMailError(""); } },
       (error) => { if (!controller.signal.aborted) setMailError(errorText(error, "Could not read email status.")); });
+    void getAiConnection(controller.signal).then((next) => { if (!controller.signal.aborted) { setAi(next); setAiError(""); } },
+      (error) => { if (!controller.signal.aborted) { setAi(null); setAiError(errorText(error, "Could not read the connection.")); } });
     return () => controller.abort();
   }, [visible, pane]);
 
@@ -404,7 +410,8 @@ export function SettingsScreen({ visible, reviewVisible, headingRef, onBack, onO
             <SettingsGroup footer="BearPlans only talks to the services you connect here. Everything else stays on this laptop.">
               <ul className="settings-rows">
                 {([["google", "calendar", "Google Calendar", googleLine], ["bcourses", "book", "bCourses", bcoursesLine],
-                  ["mail", "mail", "Morning email", mailStatusLine(mail, mailError)]] as const).map(([target, icon, label, line]) =>
+                  ["mail", "mail", "Morning email", mailStatusLine(mail, mailError)],
+                  ["ai", "link", "ChatGPT and Claude", aiStatusLine(ai, aiError)]] as const).map(([target, icon, label, line]) =>
                   <li key={target} className="settings-row-item">
                     <a className="settings-row settings-row-link" href={PANE_HASH[target]} onClick={(event) => selectPane(target, event, true)}>
                       <Tile icon={icon} />
@@ -439,6 +446,7 @@ export function SettingsScreen({ visible, reviewVisible, headingRef, onBack, onO
 
           {pane === "mail" ? <Mail visible={visible} headingRef={paneHeading} refreshKey={credentialVersion}
             onSetup={() => { setSetupNotice(""); setSetup({ provider: "Mail" }); }} /> : null}
+          {pane === "ai" ? <AiConnectionPane visible={visible} headingRef={paneHeading} /> : null}
           {pane === "profile" ? <JobProfile visible={visible} headingRef={paneHeading} /> : null}
           {pane === "assistant" ? <AssistantPane visible={visible} headingRef={paneHeading} /> : null}
           {pane === "data" ? <DataPane credentials={credentials} credentialError={credentialError}

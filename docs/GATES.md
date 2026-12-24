@@ -26,6 +26,7 @@ no new build while more than three user-owned gates block the trial or the alpha
 | ID | What must be checked | Owner | What to do, roughly how long | Blocks | Evidence | Opened |
 | --- | --- | --- | --- | --- | --- | --- |
 | G-21 | Accept morning email and its saved data | User | After the client secret is replaced: connect both mailboxes, label two course emails “BearPlans” and press Check now. Compare each suggestion with its email, open the Gmail link, add one as a task, then disconnect one mailbox. About 15 minutes | Daily use of morning email; it can be left disconnected | [Build record](reviews/2026-12-23-morning-email.md) | Dec 23 |
+| G-22 | Add tasks from ChatGPT and Claude | User | In the installed app (updated Dec 24): Settings › Connections › ChatGPT and Claude, Connect, run each command in Terminal and reopen that app. Ask each app to send a project with three tasks, untick one in the Inbox, Add, then Undo. Disconnect and confirm a new list is refused. About 15 minutes | Daily use of the connector; it can be left disconnected | [Build record](reviews/2026-12-23-chatgpt-claude-connector.md) | Dec 24 |
 
 ### Planned fixes from G-06 testing (Nov 11)
 

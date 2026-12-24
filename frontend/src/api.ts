@@ -1085,3 +1085,47 @@ export async function decideInboxItem(id: string, decision: InboxDecision): Prom
   }
   return result;
 }
+
+/** ChatGPT and Claude on this computer. The connector's token is never part of this. */
+export interface AiConnection { connected: boolean; connected_at: string | null; command: string | null; args: string[] }
+/** Everything in a list came from an AI app: show it as plain text only. */
+export interface AiProposedTask { title: string; notes: string; deadline: string | null; estimate_minutes: number | null; planned_date: string | null }
+export interface AiProposal {
+  id: string; client: string; project_name: string | null; project_matches: Project[]; tasks: AiProposedTask[];
+  status: "waiting" | "added" | "dismissed" | "undone"; created_at: string; decided_at: string | null;
+}
+/** Added in the last hour and not used since, so Undo can still take it back. */
+export interface AiUndoable { id: string; project_name: string; task_count: number }
+export interface AiLists { proposals: AiProposal[]; undoable: AiUndoable[] }
+export interface AiAddResult { proposal: AiProposal; project: Project; tasks: Task[] }
+
+const isAiProposal = (value: unknown): value is AiProposal => {
+  const list = value as Partial<AiProposal> | null;
+  return !!list && typeof list === "object" && typeof list.id === "string" && typeof list.client === "string"
+    && typeof list.status === "string" && Array.isArray(list.tasks) && Array.isArray(list.project_matches);
+};
+async function confirmed(path: string, body: unknown): Promise<AiProposal> {
+  const list = await request<unknown>(path, json("POST", body));
+  if (!isAiProposal(list)) throw new ApiError("Could not confirm the save.");
+  return list;
+}
+const proposalPath = (id: string, action: string) => `/api/ai/proposals/${encodeURIComponent(id)}/${action}`;
+
+export function getAiConnection(signal?: AbortSignal): Promise<AiConnection> {
+  return request<AiConnection>("/api/ai/connection", { signal, cache: "no-store" });
+}
+export function connectAi(): Promise<AiConnection> { return request<AiConnection>("/api/ai/connection", { method: "POST" }); }
+export async function disconnectAi(): Promise<void> { await request<null>("/api/ai/connection", { method: "DELETE" }); }
+export async function getAiProposals(signal?: AbortSignal): Promise<AiLists> {
+  const body = await request<{ proposals?: unknown; undoable?: unknown } | null>("/api/ai/proposals", { signal, cache: "no-store" });
+  if (!Array.isArray(body?.proposals) || !body.proposals.every(isAiProposal) || !Array.isArray(body.undoable)) throw new ApiError("The lists could not be read.");
+  return { proposals: body.proposals, undoable: body.undoable as AiUndoable[] };
+}
+/** Resend the same operation_id after an uncertain answer: the service then returns the first result. */
+export async function addAiProposal(id: string, body: { operation_id: string; selected: number[]; project_id: string | null }): Promise<AiAddResult> {
+  const result = await request<AiAddResult | null>(proposalPath(id, "add"), json("POST", body));
+  if (!isAiProposal(result?.proposal) || typeof result.project?.name !== "string" || !Array.isArray(result.tasks)) throw new ApiError("Could not confirm the save.");
+  return result;
+}
+export const dismissAiProposal = (id: string, operationId: string) => confirmed(proposalPath(id, "dismiss"), { operation_id: operationId });
+export const undoAiProposal = (id: string, operationId: string) => confirmed(proposalPath(id, "undo"), { operation_id: operationId });
