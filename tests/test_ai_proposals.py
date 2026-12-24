@@ -50,6 +50,7 @@ def test_submit_saves_no_project_or_task(db):
 
 @pytest.mark.parametrize("name,label", [
     ("Sophia", "ChatGPT"), ("claude-code", "Claude Code"), ("codex-mcp-client", "Codex"),
+    ("claude-ai", "Claude"), ("local-agent-mode-bearplans", "Claude"), ("local-agent-mode-other", "An AI app"),
     ("Your bank", "An AI app"), ("", "An AI app"), (None, "An AI app"), ("x" * 500, "An AI app"),
 ])
 def test_only_known_apps_are_named(db, name, label):

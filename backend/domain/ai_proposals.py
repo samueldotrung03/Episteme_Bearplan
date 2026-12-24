@@ -36,6 +36,7 @@ UNKNOWN_CLIENT = "An AI app"
 # What each app calls itself. Any other name is not shown, because an app can claim any name.
 CLIENT_LABELS = {
     "claude-ai": "Claude", "claude-code": "Claude Code", "codex-mcp-client": "Codex",
+    "local-agent-mode-bearplans": "Claude",  # The Claude app's Code tab adds the connector's name.
     "sophia": "ChatGPT",  # The user's ChatGPT assistant (user, 2026-12-23).
 }
 _TASK_FIELDS = ("title", "notes", "deadline", "estimate_minutes", "planned_date")

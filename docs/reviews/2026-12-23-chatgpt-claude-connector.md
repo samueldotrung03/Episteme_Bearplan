@@ -2,8 +2,8 @@
 
 December 23, 2026 · Claude · [design](../superpowers/specs/2026-12-23-chatgpt-claude-connector-design.md) · [plan](../plans/2026-12-23-chatgpt-claude-connector.md)
 
-Built and tested on made-up data only. Committed on the branch `chatgpt-claude-connector` and installed on December 24. The finished connector
-has not been used from the real ChatGPT or Claude apps; only a throwaway version was, from ChatGPT.
+Built and tested on made-up data only. Committed on the branch `chatgpt-claude-connector` and installed on December 24, then
+[used from the real ChatGPT and Claude apps](#real-app-test-december-24) the same day.
 The user's check is [G-22](../GATES.md#gates-that-block-the-alpha).
 
 ## What was built
@@ -49,4 +49,24 @@ Each agent rechecked its own fixes and found nothing left open beyond the two lo
 
 ## Not checked
 
-Motion, choosing between two same-named projects by keyboard, real Google, screen readers, the Mac app window, and pasting the shown commands into Terminal.
+Motion, choosing between two same-named projects by keyboard, real Google, screen readers, and a normal Claude chat (only the Code tab was used).
+
+## Real app test, December 24
+
+With the user, in the installed app (release `e939bda`) and its real data.
+
+| Step | Result |
+| --- | --- |
+| Connect; both setup commands | Passed; no other setting in either app changed |
+| A three-task list from Claude's Code tab, and one from ChatGPT | Passed; nothing was saved before Add |
+| The same list sent again | Passed; no duplicate |
+| Untick one, Add, Undo (Claude's list) | Passed; 2 tasks saved, then back to 4 projects and 19 tasks |
+| Dismiss | Passed |
+| Disconnect, then a new list from each app | Passed; both refused |
+| The card names the app | Failed for Claude's Code tab: "An AI app" |
+
+ChatGPT's list said "Codex", the name that app gives itself. BearPlans' Google sync counts never changed; Google itself was not looked at.
+
+**Label fix (committed on the branch, not installed):** the Code tab calls itself `local-agent-mode-` plus the connector's name, read from
+the Claude app's own code. `local-agent-mode-bearplans` now shows as "Claude", with a test that failed first. The label has not been
+seen from the real Claude app yet.

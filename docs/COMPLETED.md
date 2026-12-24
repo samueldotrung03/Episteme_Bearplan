@@ -1,5 +1,9 @@
 # BearPlans — completed work log
 
+## 2026-12-24 — Lists from Claude's Code tab are named “Claude”
+
+Found while testing the connector in the installed app: the Inbox card said “From An AI app”. `ai_proposals.py` now knows the name the Code tab sends, `local-agent-mode-bearplans`; the new case in `tests/test_ai_proposals.py` failed first. Committed on the branch `chatgpt-claude-connector`, not installed. Connector tests: 64 passed. Full check: typecheck, build and frontend tests passed (664 passed, 1 skipped); backend with browser tests 3,792 passed, 1 skipped, 16 failed, all of them the known date failures in `test_assistant_memory.py`. The check stops there, so the extension steps were not run (no extension change). Four check agents found no problem in the fix; one unclear line in PROGRESS.md was corrected. Real-app results: [build record](reviews/2026-12-23-chatgpt-claude-connector.md#real-app-test-december-24).
+
 ## 2026-12-24 — Add tasks from ChatGPT and Claude
 
 A local connector lets either app send a project with 1–50 tasks to the Inbox. Nothing is saved until Add; Undo takes the list back while unused. Settings › Connections connects, shows one Terminal command per app and disconnects. The Assistant says when a list is waiting. New: `backend/connector/`, `ai_connector.py`, `ai_proposals.py`, `routes/ai.py`, migration 0035, `AiConnection.tsx`, `AiProposals.tsx`. Google sync now skips projects and tasks removed by Undo. Committed on the branch `chatgpt-claude-connector`. Installed December 24 from tree `e939bda` after a verified backup and a rehearsal on a copy; record counts were unchanged (19 tasks, 4 projects, 13 sessions, 8 trees).
