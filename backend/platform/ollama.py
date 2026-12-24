@@ -89,7 +89,7 @@ class OllamaProvider:
             raise AssistantError("ollama_response", "Ollama returned an empty answer.")
         return content.strip()
 
-    async def classify(self, model: str, messages: list[dict], schema: dict, *, context: int = 4096,
+    async def classify(self, model: str, messages: list[dict], schema: dict, *, context: int = 8192,
                        max_tokens: int = 512, timeout: float = 60) -> dict:
         """Router call: JSON constrained to schema, no tools, no separated reasoning."""
         payload = {"model": model, "messages": messages, "format": schema, "stream": False, "keep_alive": KEEP_ALIVE,

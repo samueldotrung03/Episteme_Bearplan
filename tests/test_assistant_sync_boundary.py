@@ -71,7 +71,7 @@ def test_chat_answer_aliases_read_saved_records_without_sync(db, boundary, path)
     ({"intent": "assign_task_date", "task": "Review Notes", "date": "2099-11-20"},
      "Plan Review Notes for 2099-11-20", "proposal"),
     ({"intent": "unsupported"}, "Delete all tasks", "unsupported"),
-    ({"intent": "multiple"}, "Complete Review Notes and start a timer", "unsupported"),
+    ({"intent": "multiple"}, "Complete Review Notes and start a timer", "proposal"),
     ({"intent": "other"}, "Hello", "answer"),
 ])
 def test_every_successful_chat_kind_is_local_until_apply(db, boundary, route, prompt, kind):

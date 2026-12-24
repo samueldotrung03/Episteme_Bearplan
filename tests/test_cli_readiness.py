@@ -28,6 +28,7 @@ READ_NAMES = {
     "get_day_plan", "get_week_plan", "search_tasks", "list_tasks", "get_task", "get_time_summary",
 }
 WRITE_NAMES = {
+    "remove_from_day", "set_start_time",
     "create_task", "update_task", "assign_task_date", "complete_task", "start_timer",
     "pause_timer", "resume_timer", "finish_timer", "carry_over_week",
 }

@@ -1,7 +1,7 @@
 """Project controls use disposable data and retain failed input."""
 import pytest
 from tests.conftest import Service, free_port
-from tests.test_e2e_browser import browser, evidence, no_horizontal_overflow, playwright_sync
+from tests.test_e2e_browser import browser, evidence, no_horizontal_overflow, open_screen, playwright_sync
 
 pytestmark = pytest.mark.e2e
 
@@ -21,7 +21,7 @@ def test_project_controls_retry_and_focus(browser, evidence, tmp_path, width, th
     page.route("**/api/projects", handle)
     try:
         page.goto(service.url + "/#plan")
-        page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
+        open_screen(page, "Projects")
         section = page.get_by_role("region", name="Projects")
         add = section.get_by_role("button", name="+ Add project", exact=True)
         expect(section.get_by_label("New project")).to_have_count(0)

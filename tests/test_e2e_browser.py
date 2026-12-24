@@ -61,8 +61,9 @@ def no_horizontal_overflow(page) -> bool:
 
 
 def open_screen(page, name: str) -> None:
-    """Open Stats, Assistant or Settings: in the bar on wide screens, under More on phones."""
+    """Open a section: in the bar when it is shown there, otherwise under More."""
     nav = page.get_by_role("navigation", name="Main navigation")
+    nav.get_by_role("link", name="Feed", exact=True).wait_for()
     link = nav.get_by_role("link", name=name, exact=True)
     if link.count() and link.is_visible():
         link.click()
@@ -112,7 +113,7 @@ def test_project_task_subtask_journey_survives_restart(browser, evidence: Path, 
         page.on("console", lambda msg: console_errors.append(msg.text) if msg.type == "error" else None)
 
         page.goto(service.url + "/#plan")
-        page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
+        open_screen(page, "Projects")
         expect(page).to_have_title("BearPlans")
         # Migration 0002 always leaves a default project, so there is somewhere to start.
         expect(page.get_by_role("heading", name="Inbox", exact=True)).to_be_visible()
@@ -195,7 +196,7 @@ def test_project_task_subtask_journey_survives_restart(browser, evidence: Path, 
         page = browser.new_page(viewport={"width": 1280, "height": 900})
         page.on("console", lambda msg: console_errors.append(msg.text) if msg.type == "error" else None)
         page.goto(service.url + "/#plan")
-        page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
+        open_screen(page, "Projects")
         page.get_by_role("heading", name="Math 55 — Honors", exact=True).click()
 
         expect(page.locator(".row-title", has_text="Write PS7")).to_be_visible()
@@ -215,7 +216,7 @@ def test_project_task_subtask_journey_survives_restart(browser, evidence: Path, 
 
         page.set_viewport_size({"width": 375, "height": 720})
         page.reload()
-        page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
+        open_screen(page, "Projects")
         page.get_by_role("heading", name="Math 55 — Honors", exact=True).click()
         expect(page.get_by_text("2 of 2 subtasks done")).to_be_visible()
         assert no_horizontal_overflow(page)
@@ -224,13 +225,13 @@ def test_project_task_subtask_journey_survives_restart(browser, evidence: Path, 
         page.emulate_media(color_scheme="dark")
         page.set_viewport_size({"width": 1280, "height": 900})
         page.reload()
-        page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
+        open_screen(page, "Projects")
         page.get_by_role("heading", name="Math 55 — Honors", exact=True).click()
         expect(page.get_by_text("2 of 2 subtasks done")).to_be_visible()
         page.screenshot(path=evidence / "05-dark-wide.png", full_page=True)
         page.emulate_media(color_scheme="light")
         page.reload()
-        page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
+        open_screen(page, "Projects")
         page.get_by_role("heading", name="Math 55 — Honors", exact=True).click()
 
         # Reopening and adding work must both make a completed container incomplete.
@@ -265,7 +266,7 @@ def test_project_task_subtask_journey_survives_restart(browser, evidence: Path, 
         assert service.stop() == 0
         service = Service(data_dir, port).start()
         page.reload()
-        page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
+        open_screen(page, "Projects")
         page.get_by_role("heading", name="Math 55 — Honors", exact=True).click()
         expect(page.get_by_label("Write PS7", exact=True)).to_be_checked()
         expect(page.get_by_label("Write PS7", exact=True)).to_be_enabled()
@@ -288,7 +289,7 @@ def test_long_text_layout_and_keyboard_creation(browser, evidence: Path, tmp_pat
     try:
         page = browser.new_page(viewport={"width": 1280, "height": 900})
         page.goto(service.url + "/#plan")
-        page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
+        open_screen(page, "Projects")
         page.get_by_role("button", name="+ Add project", exact=True).click()
         page.get_by_label("New project").fill("P" * 100)
         page.get_by_label("New project").press("Enter")
@@ -303,7 +304,7 @@ def test_long_text_layout_and_keyboard_creation(browser, evidence: Path, tmp_pat
         for width in (1280, 375):
             page.set_viewport_size({"width": width, "height": 900})
             page.reload()
-            page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
+            open_screen(page, "Projects")
             # Every project is its own panel now; no project picker to click.
             expect(page.get_by_role("heading", name="P" * 100)).to_be_visible()
             expect(page.get_by_label("T" * 200, exact=True)).to_be_visible()

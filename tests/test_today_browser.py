@@ -5,7 +5,7 @@ from uuid import uuid4
 
 import pytest
 from tests.conftest import Service, free_port, http_json
-from tests.test_e2e_browser import browser, evidence, no_horizontal_overflow, playwright_sync
+from tests.test_e2e_browser import browser, evidence, no_horizontal_overflow, open_screen, playwright_sync
 
 
 def _brand_logo(url: str, filename: str, marker: str) -> bool:
@@ -38,13 +38,13 @@ def test_today_completion_reopen_and_focus(browser, evidence, tmp_path, width, t
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto(service.url + "/#plan")
         nav = page.get_by_role("navigation", name="Main navigation")
-        # Atelier app bar: Feed first, then Plan, Track, Projects, plus Settings. Wide screens add Stats and
-        # Assistant; phones (640px and below) hold five tabs and reach them under More.
+        # Atelier app bar: Feed first, then Plan, Track, Projects, Assistant, plus Settings. Phones
+        # (640px and below) hold Feed, Plan, Track and Assistant, and reach the rest under More.
         # bCourses and Google live in Settings.
         phone = width <= 640
-        for name in ("Feed", "Plan", "Track", "Projects", "Settings") + (("More",) if phone else ("Stats", "Assistant")):
+        for name in ("Feed", "Plan", "Track", "Assistant", "Settings") + (("More",) if phone else ("Projects", "Stats")):
             expect(nav.get_by_role("link", name=name, exact=True)).to_be_visible()
-        for name in ("Stats", "Assistant") if phone else ("More",):
+        for name in ("Projects", "Inbox", "Study", "Stats") if phone else ("More",):
             expect(nav.get_by_role("link", name=name, exact=True)).to_have_count(0)
         expect(nav.get_by_role("link", name="Plan")).to_have_attribute("aria-current", "page")
         for name in ("bCourses", "Google"):
@@ -134,13 +134,11 @@ def test_plan_views_preserve_draft_and_week(browser, evidence, tmp_path, width, 
         today = nav.get_by_role("radio", name="Today")
         week = nav.get_by_role("radio", name="Week")
         main = page.get_by_role("navigation", name="Main navigation")
-        projects = main.get_by_role("link", name="Projects", exact=True)
         plan = main.get_by_role("link", name="Plan", exact=True)
         expect(today).to_have_attribute("aria-checked", "true")
         expect(page.get_by_role("region", name="Today")).to_be_visible()
         expect(page.locator(".weekly-planner")).to_be_hidden()
-        projects.focus()
-        page.keyboard.press("Enter")
+        open_screen(page, "Projects")
         page.get_by_role("button", name="+ Add task", exact=True).click()
         title = page.get_by_label("Title", exact=True)
         title.fill("Keep this draft")
@@ -157,7 +155,7 @@ def test_plan_views_preserve_draft_and_week(browser, evidence, tmp_path, width, 
         today.click()
         expect(page.get_by_role("region", name="Today")).to_be_visible()
         expect(page.locator(".weekly-planner")).to_be_hidden()
-        projects.click()
+        open_screen(page, "Projects")
         page.get_by_role("button", name="Continue task draft").click()
         expect(title).to_have_value("Keep this draft")
         page.get_by_role("button", name="Keep draft while this page is open").click()

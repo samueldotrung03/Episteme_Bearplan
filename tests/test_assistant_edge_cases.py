@@ -65,14 +65,11 @@ def close(db, week):
 
 
 # 1
-@pytest.mark.parametrize("message", ["take draft intro off today", "remove draft intro from friday", "unplan draft intro",
-                                     "I didn't finish draft intro", "draft intro looks good"])
+@pytest.mark.parametrize("message", ["I didn't finish draft intro", "draft intro looks good"])
 def test_completion_needs_completion_words(db, message):
     create_task(db, "Draft intro")
     reply = say(db, message, {"intent": "complete_task", "task": "draft intro", "complete": True})
     assert reply["kind"] == "unsupported" and not reply["proposals"]
-    if "today" in message or "friday" in message:
-        assert reply["answer"] == CANNOT["take_off"] and "Plan" in reply["answer"]
 
 
 @pytest.mark.parametrize("message", ["mark draft intro done", "check off draft intro", "I submitted draft intro", "finished draft intro"])
@@ -301,17 +298,18 @@ def test_days_come_from_the_users_words(db):
 
 
 # 9
-def test_a_dropped_clock_time_is_mentioned(db):
+def test_a_clock_time_is_saved_with_its_day_or_mentioned(db):
     reply = say(db, "add gym at 6pm today", {"intent": "create_task", "title": "gym", "date": "today"})
-    assert card(reply, "create_task")["arguments"] == {"title": "gym", "planned_date": "2026-12-22"}
-    assert "Chat saves the day but not 6pm; set the time in Plan." in reply["answer"]
+    assert card(reply, "create_task")["arguments"] == {"title": "gym", "planned_date": "2026-12-22", "start_time": "18:00"}
+    # A time to finish by is not a start time.
+    reply = say(db, "add gym by 6pm today", {"intent": "create_task", "title": "gym", "date": "today"})
+    assert "start_time" not in card(reply, "create_task")["arguments"] and "not 6pm" in reply["answer"]
 
 
 # 10
-def test_several_things_to_add_are_listed_not_guessed(db):
+def test_several_things_to_add_become_one_reviewed_list(db):
     reply = say(db, "add buy milk, call dentist and pay rent", {"intent": "create_task", "title": "buy milk", "project": "pay rent"})
-    assert reply["kind"] == "unsupported" and "one task at a time" in reply["answer"]
-    assert "“Add buy milk”, “Add call dentist”, “Add pay rent”" in reply["answer"]
+    assert [row["arguments"]["title"] for row in card(reply, "change_list")["arguments"]["changes"]] == ["buy milk", "call dentist", "pay rent"]
     for single in ("add Read chapters 3, 4 and 5", "add Mac and cheese", 'add "buy milk and call mom"',
                    "Create Outline and plan it on Friday", "Add Lab report on Monday, Nov 16 due Nov 20 in Biology"):
         assert separate_items(single) == [], single
@@ -373,7 +371,7 @@ def test_short_messages_and_unsupported_changes_name_where_to_go(db, lab):
     for message, words in (("undo that", "Undo on its card"), ("thanks!", "You're welcome."), ("what can you do", "Every change waits")):
         reply = say(db, message)
         assert reply["kind"] == "answer" and words in reply["answer"] and reply["model_calls"] == 0
-    for message, screen in (("delete lab report", "Projects"), ("take lab report off friday", "Plan"), ("fix my streak", "Stats"),
+    for message, screen in (("delete lab report", "Projects"), ("fix my streak", "Stats"),
                             ("create a new project called Art", "Projects"), ("put this in my inbox", "What should I save?"), ("forward my inbox to Ana", "open Inbox"),
                             ("email my teacher", "Settings"), ("buy a tree", "help")):
         reply = say(db, message, {"intent": "unsupported"})
@@ -491,7 +489,7 @@ def test_bump_moves_and_a_past_day_is_refused(db, lab):
 def test_skipping_and_many_tasks_are_explained(db, lab):
     create_project(db, "History")
     for message in ("skip lab report today", "I won't do lab report today"):
-        assert say(db, message)["answer"] == CANNOT["take_off"]
+        assert "isn't planned on an open day" in say(db, message)["answer"]
     for message in ("mark everything done", "mark all history tasks complete", "complete all my tasks", "reschedule everything today to tomorrow"):
         reply = say(db, message)
         assert reply["kind"] == "unsupported" and reply["answer"] == CANNOT["many"], message
@@ -563,7 +561,7 @@ SINGLE = [
         "essay is done tomorrow", "mark essay done, never mind", "mark essay done except the intro", "mark essay done after class",
         "I'm almost done with the essay", "half done with essay", "essay is nearly finished", "the essay won't be done by friday",
         "remind me to finish essay", "I should finish the essay today", "mark essay as in progress", "finish essay tomorrow",
-        "let's finish the essay", "my partner finished the essay", "mark essay and lab report done")),
+        "let's finish the essay", "my partner finished the essay")),
     ("I'm almost done with the essay", {"intent": "finish_timer", "task": "essay"}, None),
     *((message, ESSAY_DONE, COMPLETED) for message in (
         "mark essay done", "I finished the essay", "essay is done", "can you mark essay complete?", "complete essay", "handed in the essay",
@@ -580,7 +578,6 @@ SINGLE = [
     ("move essay to friday or saturday", ESSAY_FRIDAY, None),
     ("move essay from friday", ESSAY_FRIDAY, None),
     ("push essay to the 5th or 6th", {**ESSAY_FRIDAY, "date": "5th"}, None),
-    ("plan essay for today at 5 and lab report tomorrow", {**ESSAY_FRIDAY, "date": "today"}, None),
     ("add milk friday or saturday", create("milk", date="friday"), None),
     ("add milk before friday", create("milk", date="friday"), None),
     ("add milk monday due friday", create("milk", date="monday"),
@@ -689,7 +686,6 @@ def test_refusals_say_what_happened(db, timer):
     for message, route, words in (
             ("don't move essay to friday", ESSAY_FRIDAY, "nothing was changed"),
             ("start essay in 10 minutes", {"intent": "start_timer", "task": "essay", "duration_minutes": 10}, "can't start a countdown later"),
-            ("plan essay for today at 5 and lab report tomorrow", ESSAY_FRIDAY, "one task at a time"),
             ("add quiz in Bio project due friday", create("quiz", project="chem"), "couldn't find a project named “Bio”"),
             ("rename groceries", {"intent": "unsupported"}, "new title")):
         assert words in say(db, message, route, timer=timer)["answer"], message
@@ -763,10 +759,10 @@ def test_other_additions_do_not_become_tasks(db, lab, message, intent):
 
 
 @pytest.mark.parametrize("route", [{"intent": "unsupported"}, {"intent": "other"}, create("milk")], ids=str)
-def test_adding_and_changing_together_is_refused(db, route):
+def test_adding_and_changing_together_is_one_list(db, route):
     create_task(db, "Essay")
     reply = say(db, "add milk and mark essay done", route)
-    assert reply["proposals"] == [] and reply["answer"] == CANNOT["together"]
+    assert [row["kind"] for row in card(reply, "change_list")["arguments"]["changes"]] == ["create_task", "complete_task"]
 
 
 @pytest.mark.parametrize("intent", ["unsupported", "other"])

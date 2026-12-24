@@ -39,6 +39,7 @@
 .page-head .main-navigation .settings-entry { justify-self: end; margin-left: 0; }
 .page-head .main-navigation-tab { min-width: 0; padding: 0 14px; color: var(--color-ink-muted); }
 .page-head .main-navigation-tab:hover, .page-head .main-navigation-tab[aria-current="page"] { color: var(--color-ink); }
+.page-head .more-entry { text-decoration: none; }
 /* Desktop tabs are drawn 32 px tall; a transparent strip above and below makes each one a 44 px target. */
 .page-head .main-navigation-tab::after { content: ""; position: absolute; inset-inline: 0; inset-block: min(0px, calc((100% - 44px) / 2)); }
 /* The gear: the prototype's 14px gear, not the sliders. */
@@ -87,7 +88,7 @@
 @media (max-width: 640px) {
   .page { --page-inline: 16px; padding-bottom: calc(112px + env(safe-area-inset-bottom)); }
   :root .page-head { grid-template-columns: 1fr auto; padding: 10px 16px; margin-bottom: 4px; }
-  .page-head .main-navigation { grid-column: 2; grid-template-columns: auto; }
+  .page-head .main-navigation { grid-column: 2; grid-template-columns: auto auto; gap: 8px; }
   .page-head .main-navigation-track {
     position: fixed;
     z-index: 40;
@@ -109,7 +110,7 @@
     pointer-events: none;
     background: linear-gradient(to top, var(--color-canvas) 55%, transparent);
   }
-  /* Five tabs, each at least 44px tall: Stats and Assistant live under More. */
+  /* Four tabs, each at least 44px tall: Feed, Plan, Track and Assistant. The rest are under More, at the top. */
   .page-head .main-navigation-tab { height: 44px; min-height: 44px; padding: 0 12px; font-size: 0.875rem; }
   .page-head .main-navigation-tab.nav-wide-only { display: none; }
 }
@@ -117,12 +118,12 @@
 @media (min-width: 641px) and (max-width: 820px) {
   .page-head .app-brand-mark { display: none; }
 }
-/* Wide screens list every section, so the phone bar's More tab is not shown. */
+/* Wide screens list every section, so the More button is not shown. */
 @media (min-width: 641px) {
-  .page-head .main-navigation-tab.nav-phone-only { display: none; }
+  .page-head .main-navigation .more-entry { display: none; }
 }
 
-/* More: the sections that do not fit the phone bar, as a list of links. */
+/* More: the sections that are not in the phone bar, as a list of links. */
 .more-screen { max-width: 560px; }
 .more-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .more-link {
@@ -144,7 +145,7 @@
 .more-link:hover { border-color: color-mix(in srgb, var(--color-accent-ink) 35%, transparent); }
 .more-link .more-label { flex: 1; }
 .more-link .icon-stats { --icon: url("./assets/atelier/tree.svg"); }
-.more-link .icon-assistant { --icon: url("./assets/atelier/sparkle-assistant.svg"); }
+.more-link .icon-projects { --icon: url("./assets/atelier/folder.svg"); }
 .more-link .icon-gear { --icon: url("./assets/atelier/gear.svg"); }
 .more-link .icon-more-chevron { --icon: url("./assets/atelier/chevron-right.svg"); --icon-size: 8px; width: 12px; height: 12px; color: var(--color-ink-muted); }
 
@@ -191,6 +192,20 @@
 }
 
 .live-bar.is-confirming .live-state { display: block; flex-basis: 100%; }
+
+/* Track's clock turning into the bar when you leave Track (clockFlight.tsx) */
+.clock-flight { position: absolute; inset: 0 auto auto 0; z-index: 1; pointer-events: none; }
+.clock-flight-shape {
+  position: absolute;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--color-accent-ink) 18%, transparent);
+  background: linear-gradient(light-dark(rgb(251 248 241 / .9), rgb(255 255 255 / .07)), light-dark(rgb(251 248 241 / .9), rgb(255 255 255 / .07)));
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  backdrop-filter: blur(14px) saturate(1.2);
+  box-shadow: 0 12px 32px light-dark(color-mix(in srgb, var(--color-accent) 12%, transparent), rgb(0 0 0 / 0.4));
+}
+.clock-flight-shape > .dial { position: absolute; left: 50%; top: 50%; width: min(220px, 70vw); margin: 0; }
+.clock-flight-time { position: absolute; left: 0; top: 0; font-weight: 600; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--color-ink); }
 
 /* The celebration only after confirmed completion */
 .celebrate { position: fixed; z-index: 70; width: 0; height: 0; pointer-events: none; }

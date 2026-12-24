@@ -19,7 +19,7 @@ from backend.platform.paths import FRONTEND_DIST
 from backend.storage.db import open_database
 from tests.conftest import free_port, http_json
 from tests.test_bcourses import FakeClient
-from tests.test_e2e_browser import browser, evidence, frontend_dist, no_horizontal_overflow, playwright_sync
+from tests.test_e2e_browser import browser, evidence, frontend_dist, no_horizontal_overflow, open_screen, playwright_sync
 
 pytestmark = [pytest.mark.e2e, pytest.mark.skipif(not (FRONTEND_DIST / "index.html").is_file(), reason="frontend not built")]
 
@@ -125,7 +125,7 @@ def test_choose_courses_add_assignment_and_review_due_change(browser, evidence, 
         status, replay = http_json("POST", url + "/api/bcourses/assignments/11/add")
         assert status == 200 and replay["task"]["id"] == tasks[0].id
         page.get_by_role("link", name="Plan", exact=True).click()
-        page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
+        open_screen(page, "Projects")
         expect(page.get_by_role("region", name="MATH 54 - Linear Algebra", exact=True)).to_be_visible()
 
         page.evaluate("window.location.hash = '#bcourses'")  # bCourses moved into Settings (Atelier app bar)

@@ -5,7 +5,7 @@ from uuid import uuid4
 import pytest
 
 from tests.conftest import Service, free_port, http_json
-from tests.test_e2e_browser import browser, evidence, no_horizontal_overflow, playwright_sync
+from tests.test_e2e_browser import browser, evidence, no_horizontal_overflow, open_screen, playwright_sync
 
 pytestmark = pytest.mark.e2e
 
@@ -121,7 +121,7 @@ def test_assistant_sources_keyboard_narrow_failure_and_cancel(browser, evidence,
             try: route.abort()
             except playwright_sync.Error: pass
         page.get_by_role("link", name="Plan", exact=True).click()
-        page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
+        open_screen(page, "Projects")
         expect(page.get_by_role("heading", name="Projects", exact=True)).to_be_visible()
         _, plan = http_json("GET", service.url + "/api/planning")
         assert plan["tasks"] == []  # Provider display fixtures did not create tasks.

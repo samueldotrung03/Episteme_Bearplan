@@ -103,17 +103,24 @@ Follow these in every slice so the screens stay consistent:
 
 ## After the UI/UX update: update the installed app (deferred by the user, Dec 21)
 
-**Done, Dec 22:** the app was first updated to `c2e4bb7` without the Mac design, which was still on its own branch. After that branch was merged, it was updated again to `e03d9fe`, then to `c48b629` for the top bar's pill, then to `89d0308` for Track, Inbox and Study in chat, then on Dec 23 to `9f1bc5d` for morning email, `d48ad7d` for a fix to it, `899d3f1` for the bear icon and `22f6952` for the bear in the top bar. Use the same steps for later updates, check every branch for unmerged work first, and ask the user before starting.
+**Done, Dec 22:** the app was first updated to `c2e4bb7` without the Mac design, which was still on its own branch. After that branch was merged, it was updated again to `e03d9fe`, then to `c48b629` for the top bar's pill, then to `89d0308` for Track, Inbox and Study in chat, then on Dec 23 to `9f1bc5d` for morning email, `d48ad7d` for a fix to it, `899d3f1` for the bear icon `22f6952` for the bear in the top bar, and git tree `11b9dd8` (uncommitted at the time) for slower countdown motion and the four-section small-window bar, then git tree `83468b4` (also uncommitted) for the smarter Assistant and `7de4df0` (also uncommitted) for its “I just finished” card, and `6685ebf` (also uncommitted) for slower countdown effects and the clock turning into the top bar, and `3b02e9f` (also uncommitted) for loose names of the task being timed, and `0aaadd9` (also uncommitted) for effects that do not jump on first use. Use the same steps for later updates, check every branch for unmerged work first, and ask the user before starting.
 
 **Where things stand**
 
-- The user's daily app is `/Applications/BearPlans.app`. It runs a fixed release folder, `~/Desktop/Projects/BearPlans-Releases/2026-12-23-22f6952-runtime` (database schema 33), with the Mac design, the Inbox, the last-task memory, Track, Inbox and Study in chat, and morning email. Restarting it does not load newer code.
-- The app before this one (`899d3f1`, schema 33) and a backup are in `~/Library/Application Support/BearPlans Rollback 2026-12-23 22f6952`. It can open the current database.
-- The app before that (`d48ad7d`, schema 33) and a backup are in `~/Library/Application Support/BearPlans Rollback 2026-12-23 899d3f1`. It can open the current database.
-- The one before (`9f1bc5d`, schema 33) and a backup are in `~/Library/Application Support/BearPlans Rollback 2026-12-23 d48ad7d`. It can open the current database.
+- The user's daily app is `/Applications/BearPlans.app`. It runs a fixed release folder, `~/Desktop/Projects/BearPlans-Releases/2026-12-23-tree-0aaadd9-runtime` (database schema 34), with the Mac design, the Inbox, the last-task memory, Track, Inbox and Study in chat, and morning email. Restarting it does not load newer code.
+- The app before this one (tree `3b02e9f`, schema 34) and a backup are in `~/Library/Application Support/BearPlans Rollback 2026-12-23 tree-0aaadd9`. It can open the current database.
+- An earlier one (tree `6685ebf`, schema 34) and a backup are in `~/Library/Application Support/BearPlans Rollback 2026-12-23 tree-3b02e9f`. It can open the current database.
+- The app before that (tree `7de4df0`, schema 34) and a backup are in `~/Library/Application Support/BearPlans Rollback 2026-12-23 tree-6685ebf`. It can open the current database.
+- Tree `7de4df0` was reinstalled once at the user's request on Dec 23. The replaced copy and a backup are in `~/Library/Application Support/BearPlans Rollback 2026-12-23 tree-7de4df0 reinstall`.
+- An earlier one (tree `83468b4`, schema 34) and a backup are in `~/Library/Application Support/BearPlans Rollback 2026-12-23 tree-7de4df0`. It can open the current database.
+- The one before (tree `11b9dd8`, schema 33) and a backup from before the update are in `~/Library/Application Support/BearPlans Rollback 2026-12-23 tree-83468b4`. It **cannot** open the upgraded database; see “Going back”.
+- The one before (`22f6952`, schema 33) and a backup are in `~/Library/Application Support/BearPlans Rollback 2026-12-23 tree-11b9dd8`. It cannot open the current database.
+- The one before (`899d3f1`, schema 33) and a backup are in `~/Library/Application Support/BearPlans Rollback 2026-12-23 22f6952`. It cannot open the current database.
+- The one before (`d48ad7d`, schema 33) and a backup are in `~/Library/Application Support/BearPlans Rollback 2026-12-23 899d3f1`. It cannot open the current database.
+- The one before (`9f1bc5d`, schema 33) and a backup are in `~/Library/Application Support/BearPlans Rollback 2026-12-23 d48ad7d`. It cannot open the current database.
 - The app before morning email (`89d0308`, schema 32) and a backup from before the update are in `~/Library/Application Support/BearPlans Rollback 2026-12-23 9f1bc5d`. It **cannot** open the upgraded database; see “Going back”.
 - The older app (`c18dfb7`, schema 28) and two backups from before the update are in `~/Library/Application Support/BearPlans Rollback 2026-12-22 c2e4bb7`, with a receipt. The previous release folder is kept.
-- No app before `9f1bc5d` can open the upgraded database.
+- No app before tree `83468b4` can open the current database.
 - If main gains a newer migration, do not run `python3 launch.py` from main on the real data folder before the next update: it would upgrade the database and lock out the installed version.
 - While the installed app is open, `launch.py` from another build stops with “a different build is running”. That is the intended protection.
 - For design work, use a throwaway `BEARPLANS_DATA_DIR` and a separate port.

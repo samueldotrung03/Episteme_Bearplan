@@ -1,12 +1,17 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { GlassButton } from "@/components/liquid-glass";
 import { formatRemaining, type Countdown } from "./Countdown";
 import type { AppliedAssistantAction, PendingAssistantAction } from "./assistantActionPresentation";
+import { ClockWatcher, flyClock, type ClockOrigin } from "./clockFlight";
 import { GLASS_ACCENT } from "./glassTheme";
 import { prefersReducedMotion, subscribeSystemMotion } from "./motionPreference";
 import { useRewardsHidden } from "./rewardVisibility";
+import { playSmoothly } from "./smoothStart";
 
 type BarView = { id: string; taskId: string; title: string; project: string; remaining: number; state: "running" | "paused" | "needs_review" };
+// Milliseconds. The user asked twice for these to be slow enough to follow; the second time (Dec 23)
+// the rise, the two sides closing and the celebration each became half a second longer.
+export const LIVE_MOTION = { rise: 950, clock: 950, close: 1160, closeWords: 260, ring: 1200, bit: 1525, bitSpread: 350 };
 type Exit = { view: BarView; completed: boolean };
 
 /** A disappearance alone never means success. Both the exact Apply receipt and the
@@ -30,6 +35,7 @@ export function LiveSlot({ timer, hidden, onOpen, action, pending = [] }: {
   const shown = useRef<BarView | null>(null);
   const consumed = useRef(new Set<string>());
   const slot = useRef<HTMLDivElement>(null);
+  const clockFrom = useRef<ClockOrigin | null>(null);
   const clearExit = useCallback(() => setLeaving(null), []);
   const restoreFocus = useCallback(() => slot.current?.focus({ preventScroll: true }), []);
   useEffect(() => {
@@ -53,6 +59,7 @@ export function LiveSlot({ timer, hidden, onOpen, action, pending = [] }: {
       if (!hidden) setEntry({ id: active.id, action });
     }
     shown.current = view && !hidden ? view : null;
+    clockFrom.current = null; // Only the bar shown by the same change of page may use it.
   });
   const waiting = Boolean(!view && leaving && !leaving.completed && pending.some((item) =>
     item.proposal.expected.session_id === leaving.view.id
@@ -60,15 +67,16 @@ export function LiveSlot({ timer, hidden, onOpen, action, pending = [] }: {
         && item.proposal.arguments.complete === true && item.proposal.arguments.task_id === leaving.view.taskId))));
   const displayed = !hidden && view ? view : !hidden ? leaving?.view : null;
   return <div ref={slot} tabIndex={-1} aria-label="Focus countdown" className={`live-wrap${displayed ? "" : " is-empty"}`}>
-    {displayed ? <LiveBar key={displayed.id} view={displayed} busy={timer.busy}
+    <ClockWatcher hidden={hidden} onLeave={(origin) => { clockFrom.current = origin; }} />
+    {displayed ? <LiveBar key={displayed.id} view={displayed} clockFrom={clockFrom} busy={timer.busy}
       leaving={!view} waiting={waiting} completed={Boolean(!view && leaving?.completed)}
       entry={view && entry?.id === view.id ? entry.action : null} onLeft={clearExit} onRestoreFocus={restoreFocus}
       onPause={() => void timer.control("pause")} onResume={() => void timer.control("resume")} onOpen={onOpen} /> : null}
   </div>;
 }
 
-function LiveBar({ view, busy, leaving, waiting, completed, entry, onLeft, onRestoreFocus, onPause, onResume, onOpen }: {
-  view: BarView; busy: boolean; leaving: boolean; waiting: boolean; completed: boolean; entry: AppliedAssistantAction | null;
+function LiveBar({ view, clockFrom, busy, leaving, waiting, completed, entry, onLeft, onRestoreFocus, onPause, onResume, onOpen }: {
+  view: BarView; /** Set only when this bar appears because Track was left. */ clockFrom: RefObject<ClockOrigin | null>; busy: boolean; leaving: boolean; waiting: boolean; completed: boolean; entry: AppliedAssistantAction | null;
   onLeft: () => void; onRestoreFocus: () => void; onPause: () => void; onResume: () => void; onOpen: () => void;
 }) {
   const bar = useRef<HTMLElement>(null);
@@ -84,12 +92,12 @@ function LiveBar({ view, busy, leaving, waiting, completed, entry, onLeft, onRes
       if (!node.animate || reduced) { onLeft(); return; }
       // Clip the two edges toward their center without scaling readable text.
       const words = [...node.children].map((child) => (child as HTMLElement).animate(
-        [{ opacity: 1 }, { opacity: 0 }], { duration: 100, fill: "forwards" }));
+        [{ opacity: 1 }, { opacity: 0 }], { duration: LIVE_MOTION.closeWords, fill: "forwards" }));
       const close = node.animate([
         { clipPath: "inset(0 0% round 26px)", opacity: 1 },
         { clipPath: "inset(0 49% round 26px)", opacity: 1, offset: 0.85 },
         { clipPath: "inset(0 50% round 26px)", opacity: 0 },
-      ], { duration: 440, easing: "cubic-bezier(0.5, 0, 0.2, 1)", fill: "forwards" });
+      ], { duration: LIVE_MOTION.close, easing: "cubic-bezier(0.5, 0, 0.2, 1)", fill: "forwards" });
       close.onfinish = () => {
         if (completed && !rewardsHidden && !prefersReducedMotion()) {
           const rect = node.getBoundingClientRect();
@@ -97,7 +105,8 @@ function LiveBar({ view, busy, leaving, waiting, completed, entry, onLeft, onRes
         }
         onLeft();
       };
-      return () => { close.onfinish = null; [close, ...words].forEach((animation) => animation.cancel()); };
+      const stopWaiting = playSmoothly([close, ...words]);
+      return () => { stopWaiting(); close.onfinish = null; [close, ...words].forEach((animation) => animation.cancel()); };
     }
     if (!entry || entryPlayed.current === entry.result.operation_id) return;
     entryPlayed.current = entry.result.operation_id;
@@ -109,9 +118,21 @@ function LiveBar({ view, busy, leaving, waiting, completed, entry, onLeft, onRes
     const flight = node.animate([
       { transform: `translateY(${distance}px)`, opacity: 0 },
       { transform: "translateY(0px)", opacity: 1 },
-    ], { duration: 360, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
-    return () => flight.cancel();
+    ], { duration: LIVE_MOTION.rise, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
+    const stopWaiting = playSmoothly([flight]);
+    return () => { stopWaiting(); flight.cancel(); };
   }, [leaving, waiting, completed, entry, reduced, rewardsHidden, onLeft, onRestoreFocus]);
+
+  const clock = useRef<ReturnType<typeof flyClock>>(null);
+  const still = reduced || leaving;
+  useLayoutEffect(() => {
+    const node = bar.current;
+    const from = clockFrom.current;
+    if (!node?.animate || !from || still) return;
+    clock.current = flyClock(node, from, LIVE_MOTION.clock, node.querySelector(".live-time")?.textContent ?? "");
+    return () => { clock.current?.stop(); clock.current = null; };
+  }, [clockFrom, still]);
+  useLayoutEffect(() => { clock.current?.say(formatRemaining(view.remaining)); }, [view.remaining]);
 
   useLayoutEffect(() => () => {
     if (bar.current?.contains(document.activeElement)) onRestoreFocus();
@@ -148,7 +169,7 @@ export function celebrate(x: number, y: number) {
   const ring = document.createElement("span");
   ring.className = "celebrate-ring";
   layer.append(ring);
-  const animations = [ring.animate([{ transform: "translate(-50%, -50%) scale(0.4)", opacity: 0.7 }, { transform: "translate(-50%, -50%) scale(2.6)", opacity: 0 }], { duration: 560, easing: "cubic-bezier(0.2, 0.7, 0.3, 1)", fill: "forwards" })];
+  const animations = [ring.animate([{ transform: "translate(-50%, -50%) scale(0.4)", opacity: 0.7 }, { transform: "translate(-50%, -50%) scale(2.6)", opacity: 0 }], { duration: LIVE_MOTION.ring, easing: "cubic-bezier(0.2, 0.7, 0.3, 1)", fill: "forwards" })];
   const count = 22;
   for (let i = 0; i < count; i += 1) {
     const bit = document.createElement("span");
@@ -165,9 +186,10 @@ export function celebrate(x: number, y: number) {
       { transform: "translate(-50%, -50%) scale(0.6) rotate(0deg)", opacity: 1 },
       { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(1) rotate(${spin * 0.6}deg)`, opacity: 1, offset: 0.45 },
       { transform: `translate(calc(-50% + ${dx * 1.15}px), calc(-50% + ${dy + fall}px)) scale(0.7) rotate(${spin}deg)`, opacity: 0 },
-    ], { duration: 820 + Math.random() * 280, easing: "cubic-bezier(0.15, 0.75, 0.35, 1)", fill: "forwards" }));
+    ], { duration: LIVE_MOTION.bit + Math.random() * LIVE_MOTION.bitSpread, easing: "cubic-bezier(0.15, 0.75, 0.35, 1)", fill: "forwards" }));
   }
-  const remove = () => { unsubscribe(); layer.remove(); };
+  const stopWaiting = playSmoothly(animations);
+  const remove = () => { stopWaiting(); unsubscribe(); layer.remove(); };
   const unsubscribe = subscribeSystemMotion(() => {
     if (prefersReducedMotion()) { animations.forEach((animation) => animation.cancel()); remove(); }
   });

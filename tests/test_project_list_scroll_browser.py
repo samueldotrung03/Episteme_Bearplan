@@ -2,7 +2,7 @@
 import re
 import pytest
 from tests.conftest import Service, free_port, http_json
-from tests.test_e2e_browser import browser, evidence, no_horizontal_overflow, playwright_sync
+from tests.test_e2e_browser import browser, evidence, no_horizontal_overflow, open_screen, playwright_sync
 
 pytestmark = pytest.mark.e2e
 
@@ -15,7 +15,7 @@ def test_crowded_project_scroll_and_edit(browser, evidence, tmp_path, width, the
         for index in range(15):
             http_json("POST", service.url + "/api/tasks", {"title": f"Task {index:02d} with a long descriptive name"})
         page.goto(service.url + "/#plan")
-        page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
+        open_screen(page, "Projects")
         task_list = page.get_by_role("list", name="Tasks in Inbox")
         # Projects is a section of the page: the page scrolls, not an inner box.
         last = task_list.locator(".row-title").filter(has_text="Task 14 with a long descriptive name")
@@ -34,7 +34,7 @@ def test_crowded_project_scroll_and_edit(browser, evidence, tmp_path, width, the
         expect(editor).to_have_count(0)
         page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Plan", exact=True).click()
         page.get_by_role("navigation", name="Plan views").get_by_role("radio", name="Week").click()
-        page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
+        open_screen(page, "Projects")
         row.get_by_role("button", name=re.compile("^Edit ")).click()
         expect(editor.get_by_text("Your unsaved changes are back.")).to_be_visible()
         expect(title).to_have_value("Retained unsaved edit")

@@ -960,12 +960,24 @@ def _week(db: Database, message: str, week: tuple[date, date, str], project: str
     if plan["truncated"]:
         planned += f"\nShowing the first {len(plan['items'])} of {plan['total_placements']} placements."
     sources = _source("get_week_plan", plan_args, plan)
+    asked_due = bool(re.search(r"\b(?:due|deadlines?)\b", said))
     due_args = {"status": "incomplete", "level": "any", "due_from": monday.isoformat(), "due_to": sunday.isoformat(),
                 "order": "deadline", **({"project": project} if project else {})}
     due = read_tool(db, "list_tasks", due_args, now=now)
     today = application_today(now)[0]
     due_text = (f"Due that week, not yet complete ({due['total']}):\n" + "\n".join(_due_line(item, today) for item in due["tasks"])
                 + _more(due) if due["tasks"] else "Due that week, not yet complete: nothing.")
+    if asked_due:
+        # The question is what is due, so that comes first and finished work is only counted.
+        listed = {item["id"] for item in due["tasks"]}
+        ahead = [item for item in items if not item["completed"] and item["task_id"] not in listed]
+        done = sum(bool(item["completed"]) for item in items)
+        nothing = f"Nothing{' left' if today >= monday else ''} due {words}{f' in {project}' if project else ''}."
+        extra = [f"Also planned, not yet complete ({len(ahead)}):{history}", *(_task_line(item) + f" · {_day(item['planned_date'])}" for item in ahead)] if ahead else []
+        if done:
+            extra.append(f"{done} planned {'task is' if done == 1 else 'tasks are'} already complete.")
+        text = "\n".join([f"{head}:\n{due_text}" if due["tasks"] else nothing, *extra])
+        return Direct(text, _source("list_tasks", due_args, due) + (sources if items else []), _ids(ahead, due["tasks"]))
     return Direct(f"{head}:\n{planned}\n{due_text}", sources + _source("list_tasks", due_args, due), _ids(items, due["tasks"]))
 
 

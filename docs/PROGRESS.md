@@ -4,6 +4,58 @@ Updated December 23, 2026. Read [AGENTS.md](../AGENTS.md) before resuming.
 Finished work and evidence are in [COMPLETED.md](COMPLETED.md); this file is the
 single current handoff.
 
+## December 23 · Countdown effects no longer jump on first use (Claude, built and installed)
+
+The lag came from the graphics process preparing pages and effects the first time they are drawn. Effects now wait for
+smooth frames and continue from the same place after a freeze (`smoothStart.ts`); use `playSmoothly` for new
+effects of this kind. Measurements: [COMPLETED](COMPLETED.md).
+
+Installed the same day from `2026-12-23-tree-0aaadd9-runtime`.
+
+**Next:** the user says whether it looks smooth.
+
+## December 23 · A loose name finds the task being timed (Claude, built and installed)
+
+“I'm done with my final exam prep, end it” offers Mark complete or Stop & save for the running countdown. Real messages
+that went wrong are kept in `tests/test_assistant_real_messages.py`; add new ones there. Details: [COMPLETED](COMPLETED.md).
+
+Installed the same day from `2026-12-23-tree-3b02e9f-runtime`.
+
+**Next:** the user tries it on a real countdown. **Open, from the review and older than this change:** when the model
+reads a message as “finish the countdown”, one naming another task (“finished week 4 notes, end it” while Week 3 is timed) gets the timed
+task's card, and “finished exam prep and move essay to friday” does not mention the move.
+
+## December 23 · Slower countdown effects and the clock turning into the top bar (Claude, built and installed)
+
+The rise, the closing sides and the celebration each last 0.5 s longer (`LIVE_MOTION` in `LiveBar.tsx`), and
+leaving Track turns its clock into the top bar (`clockFlight.tsx`). Details: [COMPLETED](COMPLETED.md).
+These changes sit on top of the staged countdown changes in `LiveBar.tsx` and `atelier-frame.css`.
+
+Installed the same day from `2026-12-23-tree-6685ebf-runtime`.
+
+**Next:** the user checks the speeds in the installed app.
+
+## December 23 · Smarter assistant (Claude, built and installed)
+
+User request. The Assistant understands shortened and misspelled task names and follow-ups, offers buttons
+when unsure, takes a task off a day, saves start times, lets “actually Sunday” replace an open card, and
+turns several changes into one reviewed list with one Undo. It still runs only on the local model.
+Database schema 33 to 34. Details, review findings, limits and checks:
+[build record](reviews/2026-12-23-smarter-assistant.md).
+
+Installed the same day at the user's request, before a commit: the release folder
+`2026-12-23-tree-83468b4-runtime` holds `e00d8f1` plus the staged countdown changes and this work. The
+database is now schema 34, so no earlier app can open it. Do not run `launch.py` from a checkout without
+migration 0034 on the real data folder. Going back:
+[installed app](plans/2026-12-11-prototype-becomes-app.md#after-the-uiux-update-update-the-installed-app-deferred-by-the-user-dec-21).
+
+Fix after the install (Dec 23, installed the same day from `2026-12-23-tree-7de4df0-runtime`): “I just finish, end it” offered only to stop the countdown.
+The card now asks “Did you finish …?” with Mark complete and Stop & save. Naming the countdown, or just
+“end it”, still only stops it. No migration or prompt change.
+
+**Next:** the user tries it in the installed app (see [GATES](GATES.md)) and commits: the staged countdown
+changes first, then this work.
+
 ## December 23 · New logo and app icon (Claude, light icon added to the Mac app)
 
 The user asked for a new BearPlans logo and app icon in Figma: Van Gogh, simple line, a
@@ -44,7 +96,36 @@ The lotus files are kept as the backup marks.
 
 Seen in the real Mac window in light: clear of the buttons, about 8 px from the green one.
 
-**Next:** pushing `main` waits for the user.
+Pushed to `main` the same day.
+
+## December 23 · Slower countdown motion and a four-section small-window bar (Claude, built and installed)
+
+User request. The countdown bar that rises after starting a task in chat, and the completion
+celebration, last 1.25 times as long; the bar's two sides closing last 1.5 times as long
+(`LIVE_MOTION` in `LiveBar.tsx`). At 640 px and below the bottom bar is Feed, Plan, Track and
+Assistant. Projects, Inbox, Study and Stats moved under a More button beside the gear, so they stay
+reachable. At 200% text the bar now scrolls to the current section (left open on Dec 22).
+
+Installed the same day at the user's request, before a commit: the release folder
+`2026-12-23-tree-11b9dd8-runtime` holds `e00d8f1` plus these staged changes.
+
+**Next:** the user looks at the speeds and commits.
+The motion was checked by timing tests, not watched in the Mac window.
+
+## December 23 · Google and bCourses connected in the installed app (setup only, no code change)
+
+Google Calendar/Tasks and bCourses are connected in the installed app. Calendar uses a copy of the
+sign-in file added for email, so both share one Google Cloud project: disconnecting Calendar may
+also end email access for that same account. At the user's request Claude turned on the Calendar
+and Tasks APIs there and started fresh with the signed-in account, because the November links had
+no recorded owner. The user signed in to Google and added the bCourses token.
+
+First syncs worked: 4 lists and 17 tasks sent to Google, 5 calendars found with 1 followed, and
+bCourses read 12 courses (5 followed) and 94 assignments. Tasks were identical before and after the
+Google sync. Nothing was checked inside Google itself, and G-09 stays open.
+
+**Next:** the user picks calendars and courses, and removes the old BearPlans lists in Google Tasks
+if they appear twice. Known flaw: in a narrow window the bear touches the green window button.
 
 ## December 23 · Morning email (Claude, built and installed)
 

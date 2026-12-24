@@ -12,6 +12,21 @@ export interface PendingAssistantAction {
   operationId: string;
 }
 
+/** "15:00" as "3:00 PM", the way the server words it. */
+export function clockWords(value: string): string {
+  const [, hours, minutes] = /^(\d\d):(\d\d)$/.exec(value) ?? [];
+  if (!hours) return value;
+  return `${Number(hours) % 12 || 12}:${minutes} ${Number(hours) >= 12 ? "PM" : "AM"}`;
+}
+
+const startTime = (args: Record<string, unknown>) => typeof args.start_time === "string" ? clockWords(args.start_time) : null;
+
+/** The server's summary, naming the start time if it left it out. */
+export function changeTitle({ arguments: args, summary }: Pick<AssistantProposal, "arguments" | "summary">): string {
+  const time = startTime(args);
+  return time && !summary.includes(time) ? `${summary}, starts at ${time}` : summary;
+}
+
 /** Route by validated kind, never model prose, summary, title, or button text. */
 export function actionPresentation(proposal: AssistantProposal) {
   switch (proposal.kind) {
@@ -29,6 +44,9 @@ export function actionPresentation(proposal: AssistantProposal) {
     case "inbox_park": return { confirm: "Park", pending: "Saving…", saved: "Parked.", detail: "Sets this item aside with no day." };
     case "inbox_reopen": return { confirm: "Reopen", pending: "Saving…", saved: "Back in your open Inbox.", detail: "Returns this item to the open Inbox." };
     case "study_create": return { confirm: "Create card", pending: "Saving…", saved: "Card created. It is ready to review.", detail: "Adds this card to Study, ready to review now." };
+    case "remove_from_day": return { confirm: "Remove from day", pending: "Saving…", saved: "Removed from that day. The task itself is still saved.", detail: "Takes the task off this one day. The task and its due date stay." };
+    case "set_start_time": return { confirm: "Set time", pending: "Saving…", saved: `Start time set${startTime(proposal.arguments) ? ` to ${startTime(proposal.arguments)}` : ""}.`, detail: "Changes the start time on this one day." };
+    case "change_list": return { confirm: "Apply", pending: "Applying…", saved: "Saved together.", detail: "Saves the ticked changes together. Undo reverses them together." };
     default: return { confirm: "Apply", pending: "Applying…", saved: "Applied.", detail: "" };
   }
 }

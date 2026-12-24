@@ -86,6 +86,8 @@ export interface AssistantProposal {
     /** Revision of the one Inbox item a card was reviewed against. */
     items?: Record<string, number> };
   preview: Record<string, unknown>;
+  /** The other thing the words could mean. The person picks one, and only that one is sent. */
+  alternative?: AssistantProposal;
 }
 /** The gate's questions when a change request lacks details; pending is returned on the next turn. */
 export interface AssistantClarification {
@@ -102,11 +104,25 @@ export interface AssistantReply {
   focus?: AssistantFocus | null;
   /** The reply starts a quiz of the due Study cards. */
   quiz?: boolean;
+  /** Ordinary messages the user can send with one press. */
+  suggestions?: AssistantSuggestion[];
+  /** The request behind this reply's card, sent back while that card is open so it can be corrected. */
+  draft?: Record<string, unknown> | null;
+  /** This reply takes the place of the earlier card that was still open. */
+  replaces?: boolean;
 }
+export interface AssistantSuggestion { label: string; prompt: string }
+/** One row of a `change_list` proposal (arguments.changes). */
+export interface AssistantListedChange { kind: string; arguments: Record<string, unknown>; expected: AssistantProposal["expected"]; summary: string }
+/** An earlier question and reply of this chat. */
+export interface AssistantExchange { question: string; answer: string }
 export interface AssistantFocus { area: string; ids: string[] }
 export interface AssistantTurn { pending?: Record<string, unknown> | null; choice?: { slot: string; value: string } | null; recent?: string[];
-  focus?: AssistantFocus | null; /** The task picked on Track, which only the page knows. */ tracking?: string | null }
-export interface AssistantActionResult { operation_id: string; kind: string; summary: string; applied_at: string; undoable: boolean; replayed: boolean; task?: { id: string }; focus?: AssistantFocus }
+  focus?: AssistantFocus | null; /** The task picked on Track, which only the page knows. */ tracking?: string | null;
+  history?: AssistantExchange[]; draft?: Record<string, unknown> | null }
+export interface AssistantActionResult { operation_id: string; kind: string; summary: string; applied_at: string; undoable: boolean; replayed: boolean; task?: { id: string; title?: string }; focus?: AssistantFocus;
+  /** What a `change_list` saved, in order. */
+  changes?: { kind: string; summary: string; task?: { id: string; title?: string } }[] }
 export interface AssistantUndoResult { operation_id: string; action_operation_id: string; undone_at: string; summary: string; replayed: boolean }
 export function applyAssistantAction(proposal: AssistantProposal, operationId: string): Promise<AssistantActionResult> {
   return request<AssistantActionResult>("/api/assistant/actions/apply", json("POST", { proposal, operation_id: operationId }));
@@ -119,7 +135,8 @@ export function getAssistantStatus(signal?: AbortSignal): Promise<AssistantStatu
 }
 export function askAssistant(model: string, prompt: string, context: { project_id: string | null; date: string | null }, signal?: AbortSignal, turn: AssistantTurn = {}): Promise<AssistantReply> {
   const body = { model, prompt, context, ...(turn.pending ? { pending: turn.pending } : {}), ...(turn.choice ? { choice: turn.choice } : {}),
-    ...(turn.recent ? { recent: turn.recent } : {}), ...(turn.focus ? { focus: turn.focus } : {}), ...(turn.tracking ? { tracking: turn.tracking } : {}) };
+    ...(turn.recent ? { recent: turn.recent } : {}), ...(turn.focus ? { focus: turn.focus } : {}), ...(turn.tracking ? { tracking: turn.tracking } : {}),
+    ...(turn.history?.length ? { history: turn.history } : {}), ...(turn.draft ? { draft: turn.draft } : {}) };
   return request<AssistantReply>("/api/assistant/chat", { ...json("POST", body), signal });
 }
 

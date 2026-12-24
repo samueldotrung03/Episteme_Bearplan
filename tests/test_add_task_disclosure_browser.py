@@ -1,7 +1,7 @@
 """On-demand task entry and recovery with disposable data."""
 import pytest
 from tests.conftest import Service, free_port
-from tests.test_e2e_browser import browser, evidence, no_horizontal_overflow, playwright_sync
+from tests.test_e2e_browser import browser, evidence, no_horizontal_overflow, open_screen, playwright_sync
 
 pytestmark = pytest.mark.e2e
 
@@ -11,7 +11,7 @@ def test_escape_does_not_hide_in_flight_save(browser, tmp_path):
     page = browser.new_page()
     try:
         page.goto(service.url + "/#plan")
-        page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
+        open_screen(page, "Projects")
         page.get_by_role("button", name="+ Add task", exact=True).click()
         page.get_by_label("Title", exact=True).fill("Save in progress")
         page.evaluate("""() => {
@@ -34,7 +34,7 @@ def test_task_dialog_keeps_draft_and_traps_keyboard(browser, evidence, tmp_path,
     page = browser.new_page(viewport={"width": width, "height": 900}, color_scheme=theme)
     try:
         page.goto(service.url + "/#plan")
-        page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
+        open_screen(page, "Projects")
         add = page.get_by_role("button", name="+ Add task", exact=True)
         add.click()
         dialog = page.get_by_role("dialog", name="New task")
@@ -74,7 +74,7 @@ def test_add_task_retry_cancel_and_focus(browser, evidence, tmp_path, width, the
     page.route("**/api/task-captures", handle)
     try:
         page.goto(service.url + "/#plan")
-        page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Projects", exact=True).click()
+        open_screen(page, "Projects")
         add = page.get_by_role("button", name="+ Add task", exact=True)
         expect(page.get_by_label("Title", exact=True)).to_have_count(0)
         add.focus()

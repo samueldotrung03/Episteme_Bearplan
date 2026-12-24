@@ -21,7 +21,7 @@ export function NavigationTrack({ current, children }: { current: string | null;
     lens.current.style.left = left + "px";
     lens.current.style.width = width + "px";
   }
-  // Tabs hidden by the layout (the phone bar drops Stats and Assistant for More; wide screens drop More).
+  // Tabs hidden by the layout (the phone bar shows only four sections).
   const shown = (tab: HTMLAnchorElement) => getComputedStyle(tab).display !== "none";
   function tabs(root: ParentNode | null) {
     return Array.from(root?.querySelectorAll<HTMLAnchorElement>('a[href]') ?? []).filter(shown);
@@ -36,6 +36,13 @@ export function NavigationTrack({ current, children }: { current: string | null;
     const tab = visible.find(link => link.getAttribute("aria-current") === "page");
     if (lens.current) lens.current.hidden = !tab;
     if (tab) position(tab.offsetLeft, tab.offsetWidth);
+    // Large text can make the row wider than the bar: bring the whole current label into view.
+    if (tab && track.current?.hasAttribute("data-overflowing")) {
+      const edge = 4;
+      const left = tab.offsetLeft - edge;
+      const right = tab.offsetLeft + tab.offsetWidth + edge - track.current.clientWidth;
+      track.current.scrollLeft = Math.min(left, Math.max(right, track.current.scrollLeft));
+    }
   }
   useLayoutEffect(() => {
     align();

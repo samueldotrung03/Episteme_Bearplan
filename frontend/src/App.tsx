@@ -34,12 +34,11 @@ import { Study } from "./Study";
 const NAV_DESTINATIONS = [
   { id: "feed", label: "Feed" }, { id: "inbox", label: "Inbox" }, { id: "plan", label: "Plan" }, { id: "track", label: "Track" },
   { id: "projects", label: "Projects" }, { id: "study", label: "Study" }, { id: "stats", label: "Stats" }, { id: "assistant", label: "Assistant" },
-  { id: "more", label: "More" },
 ] as const;
-// On a phone the bar holds Feed, Plan, Track, Projects and More; wide screens hide More and show the rest.
-const PHONE_ONLY = "more";
-const WIDE_ONLY = ["inbox", "study", "stats", "assistant"];
-const MORE_SCREENS = ["more", "inbox", "study", "stats", "assistant", "settings", "bcourses"];
+// In a small window the bottom bar holds Feed, Plan, Track and Assistant. The rest are under the More
+// button beside the gear, which wide screens hide.
+const WIDE_ONLY = ["inbox", "projects", "study", "stats"];
+const MORE_SCREENS = ["more", ...WIDE_ONLY];
 const PLAN_VIEW_OPTIONS = [{ value: "today", label: "Today" }, { value: "week", label: "Week" }] as const;
 
 const planDateLabel = new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });
@@ -92,7 +91,7 @@ export default function App() {
   const [pickedTask, setPickedTask] = useState<string | null>(null);
   const [pendingActions, setPendingActions] = useState<PendingAssistantAction[]>([]);
   const [screen, setScreen] = useState(readScreen);
-  const navCurrent = NAV_DESTINATIONS.some((item) => item.id === screen) ? screen : MORE_SCREENS.includes(screen) ? "more" : null;
+  const navCurrent = NAV_DESTINATIONS.some((item) => item.id === screen) ? screen : null;
   const [board, setBoard] = useState<"today" | "week">("today");
   const [feedFocus, setFeedFocus] = useState<{ taskId: string; date: string; nonce: number } | null>(null);
   // One header stays mounted for Today and Week. Keep the page from scrolling the
@@ -519,9 +518,9 @@ export default function App() {
         <nav className="main-navigation" aria-label="Main navigation">
           <NavigationTrack current={navCurrent}>
             {NAV_DESTINATIONS.map(({ id, label }) => {
-              const current = navCurrent === id || (screen === id) || (id === PHONE_ONLY && MORE_SCREENS.includes(screen));
+              const current = navCurrent === id;
               return <a key={id} href={`#${id}`} draggable={false} aria-current={current ? "page" : undefined}
-                className={`main-navigation-tab relative${id === PHONE_ONLY ? " nav-phone-only" : ""}${WIDE_ONLY.includes(id) ? " nav-wide-only" : ""}`}
+                className={`main-navigation-tab relative${WIDE_ONLY.includes(id) ? " nav-wide-only" : ""}`}
                 onClick={event => {
                   if (id !== "track") return followNav(event, `#${id}`);
                   if (plainClick(event)) { event.preventDefault(); openTrack(); }
@@ -530,6 +529,9 @@ export default function App() {
               </a>;
             })}
           </NavigationTrack>
+          <GlassButton asChild size="sm" material="tinted" className={`more-entry ${MORE_SCREENS.includes(screen) ? GLASS_ACCENT_PALE : "bg-white/60 dark:bg-white/10 text-[var(--color-ink)]"}`}>
+          <a href="#more" aria-current={MORE_SCREENS.includes(screen) ? "page" : undefined} onClick={event => followNav(event, "#more")}>More</a>
+          </GlassButton>
           <GlassButton asChild size="sm" material="tinted" className={`settings-entry ${screen === "settings" || screen === "bcourses" ? GLASS_ACCENT_PALE : "bg-white/60 dark:bg-white/10 text-[var(--color-ink)]"}`}>
           <a ref={settingsEntry} href="#settings" aria-current={screen === "settings" || screen === "bcourses" ? "page" : undefined} onClick={openSettings} aria-label="Settings" title="Settings"><span className="icon icon-settings" aria-hidden="true" /></a>
           </GlassButton>

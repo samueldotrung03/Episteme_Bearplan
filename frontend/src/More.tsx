@@ -1,12 +1,12 @@
 const MORE_LINKS = [
+  { href: "#projects", label: "Projects", icon: "icon-projects" },
   { href: "#inbox", label: "Inbox", icon: "icon-inbox" },
   { href: "#study", label: "Study", icon: "icon-study" },
   { href: "#stats", label: "Stats", icon: "icon-stats" },
-  { href: "#assistant", label: "Assistant", icon: "icon-assistant" },
   { href: "#settings", label: "Settings", icon: "icon-gear" },
 ] as const;
 
-/** The phone bar's fifth tab: a page that lists the sections that do not fit in the bar. */
+/** Opened by the small window's More button: the sections that are not in the bottom bar. */
 export function More({ visible, onNavigate }: { visible: boolean; onNavigate: (event: React.MouseEvent<HTMLAnchorElement>, hash: string) => void }) {
   return <section hidden={!visible} className="more-screen" aria-labelledby="more-heading">
     <div className="screen-head"><h2 id="more-heading">More</h2></div>
