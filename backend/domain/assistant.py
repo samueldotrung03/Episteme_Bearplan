@@ -32,7 +32,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 from backend.domain.action_library import (
     CANNOT, LIBRARY, MAX_CLARIFICATION_ROUNDS, ROUTER_HIDDEN, Choice, Gate, Pending, Slots, answer_choice, answer_question,
-    apply_choice, asks_a_question, cannot_do, continue_pending, correct_intent, declines, evaluate, existing_work, ground, is_negated,
+    apply_choice, asks_a_question, bare_finish, cannot_do, continue_pending, correct_intent, declines, evaluate, existing_work, ground, is_negated,
     is_offered, is_stalling, memory_note, named_task, next_state, plain_addition, refusal, separate_items, stated_days,
 )
 from backend.domain.assistant_memory import MAX_RECENT, about, acts_on_it, answers_task_question, bounded, refer, remembered, subject
@@ -548,6 +548,13 @@ class AssistantService:
                 questions = ["Nothing was changed.", *(gate.questions or [])]
                 return reply(" ".join(questions), "clarify", ["action_library", "gate"], intent=pending.intent,
                              clarification={"questions": questions, "choices": gate.choices, "pending": pending.model_dump()})
+        if pending is None and self.timer is not None and bare_finish(prompt):
+            timed = (await asyncio.to_thread(self.timer.get)).active_session
+            # "it's done" after another task was mentioned is about that task; "end it" is about the countdown.
+            about_it = recent and re.search(r"\b(?:it|this|that)\b", said) and not re.search(r"\b(?:end|stop|save)\b", said)
+            if timed is not None and not about_it:
+                return await self._gate(Pending(intent="finish_timer", slots=Slots()), reply, ["action_library", "gate"], message=prompt,
+                                        recent=[task.id for task in recent])
         tasks = await asyncio.to_thread(list_tasks, self.db)
         if is_negated(prompt, tasks):
             return reply(CANNOT["negated"], "answer", ["action_library"], intent="other")
@@ -594,6 +601,10 @@ class AssistantService:
         intent = state.intent
         reply = _with_ignored(_with_recent(reply, gate), ignored or [])
         noted = "".join(f" {note}" for note in gate.notes or [])
+        if gate.proposal is not None and "alternative" in gate.proposal:
+            return reply(f"Did you finish “{gate.proposal['alternative']['preview']['task']['title']}”? Choose Mark complete to finish the task, or Stop & save to stop only "
+                         f"its countdown. Nothing has changed yet.{noted}", "proposal", agents, intent=intent, proposals=[gate.proposal],
+                         draft=gate.pending.model_copy(update={"round": 1}).model_dump())
         if gate.proposal is not None:
             return reply(f"Ready to apply: {gate.proposal['summary']}. Review it, then choose Apply. Nothing has changed yet.{noted}",
                          "proposal", agents, intent=intent, proposals=[gate.proposal], draft=gate.pending.model_copy(update={"round": 1}).model_dump())

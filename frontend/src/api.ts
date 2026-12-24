@@ -86,6 +86,8 @@ export interface AssistantProposal {
     /** Revision of the one Inbox item a card was reviewed against. */
     items?: Record<string, number> };
   preview: Record<string, unknown>;
+  /** The other thing the words could mean. The person picks one, and only that one is sent. */
+  alternative?: AssistantProposal;
 }
 /** The gate's questions when a change request lacks details; pending is returned on the next turn. */
 export interface AssistantClarification {

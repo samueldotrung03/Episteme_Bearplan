@@ -123,6 +123,8 @@
 .ask-proposal-title { font-weight: 600; font-size: 1rem; }
 .ask-proposal-meta { margin-top: 2px; font-size: 0.8125rem; color: var(--color-ink-muted); }
 .ask-proposal-actions { margin-left: auto; }
+/* Three buttons leave no room for the words beside them. */
+.ask-proposal-actions.is-choice { flex-basis: 100%; justify-content: flex-end; }
 .ask-proposal-error, .ask-ask-error { font-size: 0.8125rem; color: var(--error); }
 .ask-carry { display: grid; gap: 6px; padding: 0; list-style: none; font-size: 0.8125rem; line-height: 1.5; }
 .ask-carry li { display: flex; flex-wrap: wrap; column-gap: 8px; }

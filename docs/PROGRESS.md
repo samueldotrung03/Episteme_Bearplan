@@ -4,7 +4,7 @@ Updated December 23, 2026. Read [AGENTS.md](../AGENTS.md) before resuming.
 Finished work and evidence are in [COMPLETED.md](COMPLETED.md); this file is the
 single current handoff.
 
-## December 23 · Smarter assistant (Claude, built, not committed or installed)
+## December 23 · Smarter assistant (Claude, built and installed, not committed)
 
 User request. The Assistant understands shortened and misspelled task names and follow-ups, offers buttons
 when unsure, takes a task off a day, saves start times, lets “actually Sunday” replace an open card, and
@@ -12,8 +12,18 @@ turns several changes into one reviewed list with one Undo. It still runs only o
 Database schema 33 to 34. Details, review findings, limits and checks:
 [build record](reviews/2026-12-23-smarter-assistant.md).
 
-**Next:** the user tries it (see [GATES](GATES.md)), then commits and decides whether to install it. The
-app now installed cannot open the database after the upgrade, so back up first.
+Installed the same day at the user's request, before a commit: the release folder
+`2026-12-23-tree-83468b4-runtime` holds `e00d8f1` plus the staged countdown changes and this work. The
+database is now schema 34, so no earlier app can open it. Do not run `launch.py` from a checkout without
+migration 0034 on the real data folder. Going back:
+[installed app](plans/2026-12-11-prototype-becomes-app.md#after-the-uiux-update-update-the-installed-app-deferred-by-the-user-dec-21).
+
+Fix after the install (Dec 23, not installed): “I just finish, end it” offered only to stop the countdown.
+The card now asks “Did you finish …?” with Mark complete and Stop & save. Naming the countdown, or just
+“end it”, still only stops it. No migration or prompt change.
+
+**Next:** the user decides whether to install the fix, tries it (see [GATES](GATES.md)) and commits: the staged countdown
+changes first, then this work.
 
 ## December 23 · New logo and app icon (Claude, light icon added to the Mac app)
 

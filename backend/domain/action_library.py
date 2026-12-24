@@ -60,7 +60,7 @@ LIBRARY: dict[str, ActionSpec] = {
     "start_timer": ActionSpec("start_timer", "Start a countdown on a task", ("task", "duration_minutes")),
     "pause_timer": ActionSpec("pause_timer", "Pause the running countdown", ()),
     "resume_timer": ActionSpec("resume_timer", "Resume the paused countdown", ()),
-    "finish_timer": ActionSpec("finish_timer", "Finish and save the current countdown", ()),
+    "finish_timer": ActionSpec("finish_timer", "Stop and save the current countdown", ()),
     # Week defaults to the current one; "last week" or a stated date picks another.
     "carry_over_week": ActionSpec("carry_over_week", "Carry a closed week's unfinished work to the same weekday next week",
                                   (), ("date",)),
@@ -251,6 +251,10 @@ _TO_PLACE = re.compile(r"\b(?:to|into|under)\s+(?:the\s+|my\s+)?(?:project\s+)?(
 _INSTEAD = re.compile(r"\binstead\b")
 _COUNTDOWN_WORDS = re.compile(r"\b(?:timer|countdown|session|pomodoro|clock)\b")
 _STOP_COUNTDOWN = re.compile(_POLITE + r"(?:finish|stop|end|save|complete|done with)\s+(?:(?:the|my|this|current)\s+)*(?:timer|countdown|session)\b")
+_FINISH_WORD = re.compile(r"\b(?:done|finish(?:ed)?|complete[d]?)\b")
+_DENIED = re.compile(r"\b(?:not|never|(?:did|have|has|is|was)n)\b")
+_BARE_FINISH = re.compile(r"(?:(?:i|we|ve|have|m|am|just|ok|okay|yes|yeah|yep|so|and|now|already|all|it|this|that|s|is|the|my|with|for|today|please|thanks"
+                          r"|task|work|working|end|stop|save|close|done|finish(?:ed)?|complete[d]?)\s*\b)+")
 _FINISHED_TASK = re.compile(
     r"^(?:(?:please|ok|okay|so|and|i|we|ve|have|m|am|just|all|already|now)\s+)*(?:finish(?:ed)?|complete[d]?|done)\s+(?:(?:with|up|off)\s+)?"
     r"(?P<task>.+?)(?:\s+(?:now|already|today|please))?$"
@@ -425,6 +429,17 @@ def asks_a_question(message: str) -> bool:
     if noted and _ADD_NOTE.search(_normal(message[:noted.start("text" if noted["text"] else "said")])):
         return False  # The question mark in "add a note to essay: ask Ana?" belongs to the note.
     return message.rstrip().endswith("?") and not re.match(r"(?:please\s+)?(?:can|could|would|will)\s+(?:you|we)\b", said)
+
+
+def says_finished(message: str) -> bool:
+    """Work is finished, and nothing says whether that means the task or only its countdown."""
+    said = _normal(message)
+    return bool(_FINISH_WORD.search(said)) and not (_COUNTDOWN_WORDS.search(said) or _DENIED.search(said) or asks_a_question(message) or _QUESTION_FORM.match(said))
+
+
+def bare_finish(message: str) -> bool:
+    """Only "I just finished, end it" and the like: no task, day or countdown is named."""
+    return says_finished(message) and bool(_BARE_FINISH.fullmatch(_normal(message)))
 
 
 def _finished_words(message: str) -> str | None:
@@ -1833,6 +1848,12 @@ def evaluate(db: Database, timer: TimerService | None, pending: Pending, today: 
         proposal = propose_action(db, timer, tool, _arguments(tool, values))
     except InvalidInput as exc:
         return Gate(resolved, blocked=exc.message, notes=remembered)
+    timed = timer.get().active_session if tool == "finish_timer" and timer is not None and says_finished(message) else None
+    if timed is not None and timed.task_id in by_id:
+        try:  # "I just finished" may be about the task too, so the card offers both.
+            proposal["alternative"] = propose_action(db, timer, "complete_task", {"task_id": timed.task_id, "complete": True})
+        except InvalidInput:
+            pass  # Already complete, or it can't be completed: only the countdown is left to stop.
     extra = apart(by_id[values["task_id"]]) if values["task_id"] else ""
     if extra:
         notes.append(f"Another task in the same place has this title; this one: {extra}.")

@@ -352,3 +352,59 @@ def test_rows_describe_the_list_as_it_will_be_saved(db, essay):
     create_placement(db, essay.id, FRI)
     rows_shown = card(say(db, "take essay off friday and plan it sunday", ANY_ROUTE))[1]["changes"]
     assert len(rows_shown) == 2 and "stays planned" not in rows_shown[1]["summary"]
+
+
+# "I just finish, end it" on Dec 23 offered only to stop the countdown; it may also mean the task is done.
+@pytest.mark.parametrize("message", ["I just finish, end it", "I'm done", "finished", "ok I finished, stop it", "done for today"])
+def test_saying_i_finished_offers_both_the_task_and_the_countdown(db, timer, message):
+    task = create_task(db, "Exam prep")
+    timer.start(task.id, 30, key())
+    reply = say(db, message, [{"intent": "finish_timer", "task": "it"}], timer=timer)
+    stop = reply["proposals"][0]
+    assert stop["kind"] == "finish_timer" and stop["summary"] == 'Stop and save the countdown for "Exam prep"'
+    done = stop["alternative"]
+    assert done["kind"] == "complete_task" and done["arguments"] == {"task_id": task.id, "complete": True}
+    assert done["expected"]["session_id"] == stop["expected"]["session_id"]
+    assert "Mark complete" in reply["answer"] and "Stop & save" in reply["answer"]
+
+
+@pytest.mark.parametrize("route", ["complete_task", "other", "finish_timer"])
+def test_a_bare_finish_does_not_depend_on_the_model(db, timer, route):
+    timer.start(create_task(db, "Exam prep").id, 30, key())
+    assert say(db, "I just finished", [{"intent": route}], timer=timer)["proposals"][0]["alternative"]["kind"] == "complete_task"
+
+
+def test_each_choice_does_only_what_it_says(db, timer):
+    for title, pick in (("Keep open", False), ("Close", True)):
+        task = create_task(db, title)
+        timer.start(task.id, 30, key())
+        stop = say(db, "I just finish, end it", [{"intent": "finish_timer"}], timer=timer)["proposals"][0]
+        apply_action(db, timer, stop["alternative"] if pick else stop, key())
+        assert timer.get().active_session is None and get_task(db, task.id).completed is pick
+
+
+@pytest.mark.parametrize("message", ["finish the timer", "stop the countdown", "end the session", "end it", "save it"])
+def test_words_about_the_countdown_only_stop_it(db, timer, message):
+    timer.start(create_task(db, "Exam prep").id, 30, key())
+    reply = say(db, message, [{"intent": "finish_timer"}], timer=timer)
+    assert reply["proposals"][0]["kind"] == "finish_timer" and "alternative" not in reply["proposals"][0]
+
+
+@pytest.mark.parametrize("message", ["am I done?", "is it done?", "I'm not done, end it", "I didn't finish"])
+def test_a_question_or_unfinished_work_never_offers_to_complete(db, timer, message):
+    timer.start(create_task(db, "Exam prep").id, 30, key())
+    for intent in ("finish_timer", "other"):
+        reply = say(db, message, [{"intent": intent}], timer=timer)
+        assert not any("alternative" in item or item["kind"] == "complete_task" for item in reply["proposals"])
+
+
+def test_the_remembered_task_still_wins_over_the_running_countdown(db, timer):
+    timer.start(create_task(db, "Exam prep").id, 30, key())
+    essay = create_task(db, "Essay")
+    done = say(db, "it's done", [{"intent": "complete_task", "task": "it", "complete": True}], timer=timer, recent=[essay.id])
+    assert done["proposals"][0]["kind"] == "complete_task" and done["proposals"][0]["arguments"]["task_id"] == essay.id
+
+
+def test_a_bare_finish_without_a_countdown_changes_nothing(db, timer):
+    create_task(db, "Exam prep")
+    assert not say(db, "I just finished", [{"intent": "finish_timer"}], timer=timer)["proposals"]

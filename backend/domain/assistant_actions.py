@@ -123,7 +123,7 @@ ACTION_MODELS: dict[str, tuple[type[Arguments], str]] = {
     "start_timer": (StartTimerArguments, "Propose starting a countdown of 1–180 minutes on one incomplete leaf task by exact ID. Not applied until the user presses Apply."),
     "pause_timer": (Arguments, "Propose pausing the running countdown. Not applied until the user presses Apply."),
     "resume_timer": (Arguments, "Propose resuming the paused countdown. Not applied until the user presses Apply."),
-    "finish_timer": (Arguments, "Propose finishing and saving the current running or paused countdown. Not applied until the user presses Apply."),
+    "finish_timer": (Arguments, "Propose stopping and saving the current running or paused countdown. Not applied until the user presses Apply."),
     "carry_over_week": (CarryOverArguments, "Propose carrying a closed week's unfinished work to the same weekday next week. Not applied until the user presses Apply."),
 }
 
@@ -261,7 +261,7 @@ def _summary(kind: str, args: dict[str, Any], task: dict[str, Any] | None) -> st
         return f"Start a {args['duration_minutes']}-minute countdown for {title}"
     if kind == "resume_timer":
         return f"Resume the paused countdown for {title}"
-    return f"{'Pause' if kind == 'pause_timer' else 'Finish and save'} the current countdown for {title}"
+    return f"{'Pause the current' if kind == 'pause_timer' else 'Stop and save the'} countdown for {title}"
 
 
 def _at(args: dict[str, Any]) -> str:

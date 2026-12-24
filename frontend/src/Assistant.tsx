@@ -142,7 +142,11 @@ function Proposal({ proposal, state, update, onStart, onApplying, onChanged, onP
   const outcome = useRef<HTMLParagraphElement>(null);
   const inFlight = useRef(false);
   const restoreFocus = useRef(false);
-  const presentation = actionPresentation(proposal);
+  const { alternative, ...first } = proposal;
+  // Until one of two choices is pressed the card asks; after that it is about the one that was sent.
+  const asking = Boolean(alternative && !state.sent);
+  const shown = alternative && state.sent ? state.sent : proposal;
+  const presentation = actionPresentation(shown);
   const changes = listedChanges(proposal);
   const ticked = changes?.filter((_, index) => !state.left?.includes(index)) ?? null;
   useEffect(() => {
@@ -151,8 +155,8 @@ function Proposal({ proposal, state, update, onStart, onApplying, onChanged, onP
     if (document.activeElement === document.body || card.current?.contains(document.activeElement)) {
       const receipt = outcome.current;
       (receipt ?? card.current)?.focus({ preventScroll: true });
-      if (receipt && state.phase === "applied" && proposal.kind === "complete_task"
-        && proposal.arguments.complete === true) keepCompletionReceiptVisible(receipt);
+      if (receipt && state.phase === "applied" && shown.kind === "complete_task"
+        && shown.arguments.complete === true) keepCompletionReceiptVisible(receipt);
     }
     restoreFocus.current = false;
   }, [state.phase]);
@@ -162,20 +166,20 @@ function Proposal({ proposal, state, update, onStart, onApplying, onChanged, onP
 
   const uncertainFailure = (caught: unknown) => !(caught instanceof ApiError) || caught.status === undefined || caught.status >= 500 || caught.status === 408;
 
-  async function apply() {
+  async function apply(choice: AssistantProposal = first) {
     if (inFlight.current || state.phase !== "ready" || ticked?.length === 0) return;
     inFlight.current = true;
     restoreFocus.current = true;
     const rect = card.current?.getBoundingClientRect();
     const origin = rect ? { top: rect.top, left: rect.left, width: rect.width, height: rect.height } : undefined;
     const applyKey = state.applyKey ?? crypto.randomUUID();
-    const sent = state.sent ?? (ticked ? { ...proposal, arguments: { ...proposal.arguments, changes: ticked } } : proposal);
+    const sent = state.sent ?? (ticked ? { ...proposal, arguments: { ...proposal.arguments, changes: ticked } } : choice);
     onPendingChanged?.(applyKey, sent);
     const applied = onApplying(sent);
     update((current) => ({ ...current, phase: "applying", applyKey, sent, error: undefined }));
     try {
       const result = await applyAssistantAction(sent, applyKey);
-      if (result.operation_id !== applyKey || result.kind !== proposal.kind) {
+      if (result.operation_id !== applyKey || result.kind !== sent.kind) {
         throw new Error("Unmatched action receipt");
       }
       update((current) => ({ ...current, phase: "applied", result, uncertain: false }));
@@ -185,8 +189,8 @@ function Proposal({ proposal, state, update, onStart, onApplying, onChanged, onP
     } catch (caught) {
       const uncertain = Boolean(state.uncertain || uncertainFailure(caught));
       if (!uncertain) onPendingChanged?.(applyKey, null);
-      // A list that was clearly refused saved nothing, so its rows can be unticked and sent as a new request.
-      update((current) => ({ ...current, phase: "ready", uncertain, error: failure(caught), ...(ticked && !uncertain ? { applyKey: undefined, sent: undefined } : {}) }));
+      // A clear refusal saved nothing, so a list's rows or the other choice can be sent as a new request.
+      update((current) => ({ ...current, phase: "ready", uncertain, error: failure(caught), ...((ticked || alternative) && !uncertain ? { applyKey: undefined, sent: undefined } : {}) }));
     } finally { inFlight.current = false; }
   }
 
@@ -209,7 +213,8 @@ function Proposal({ proposal, state, update, onStart, onApplying, onChanged, onP
   const phase = cardPhase(state);
   const open = phase === "ready" || phase === "applying";
   const applied = phase === "applied" || phase === "undoing";
-  const title = changeTitle(proposal);
+  const finished = (alternative?.preview.task as { title?: string } | undefined)?.title;
+  const title = asking && open && finished ? `Did you finish "${finished}"?` : changeTitle(shown);
   // The rows that were saved, or all of them once the card closed without saving.
   const settled = state.result?.changes?.map((change) => change.summary) ?? (listedChanges(state.sent ?? proposal) ?? []).map(changeTitle);
   const reopened = proposal.kind === "complete_task" && proposal.arguments.complete === false && phase === "applied"
@@ -221,16 +226,18 @@ function Proposal({ proposal, state, update, onStart, onApplying, onChanged, onP
         {changes ? <h3 className="ask-proposal-title">{open ? "Review these changes" : applied ? state.result?.summary ?? title : title}</h3>
           : <p className="ask-proposal-title">{title}</p>}
         {open ? <p className="ask-proposal-meta">{state.uncertain ? "Save result unverified. Retry this same action to check it. Cancel cannot undo a submitted request."
+          : asking ? "Not applied yet. Mark complete finishes the task; Stop & save keeps it open. Both stop the countdown and save your time."
           : phase === "applying" ? `${presentation.pending} Waiting for BearPlans to confirm.`
-          : ["Not applied yet", presentation.detail].filter(Boolean).join(". ")}{proposal.undoable ? "" : `${!state.uncertain && phase === "ready" && !presentation.detail ? "." : ""} ${afterwards(proposal.kind).before}`}</p> : null}
-        {applied ? <p ref={outcome} tabIndex={-1} className="ask-proposal-meta" role="status">{state.undoUncertain ? "Undo result unverified. Retry Undo to check the saved state." : presentation.saved}{state.result?.undoable ? "" : ` ${afterwards(proposal.kind).after}`}</p> : null}
+          : ["Not applied yet", presentation.detail].filter(Boolean).join(". ")}{asking || shown.undoable ? "" : `${!state.uncertain && phase === "ready" && !presentation.detail ? "." : ""} ${afterwards(shown.kind).before}`}</p> : null}
+        {applied ? <p ref={outcome} tabIndex={-1} className="ask-proposal-meta" role="status">{state.undoUncertain ? "Undo result unverified. Retry Undo to check the saved state." : presentation.saved}{state.result?.undoable ? "" : ` ${afterwards(shown.kind).after}`}</p> : null}
         {phase === "undone" ? <p ref={outcome} tabIndex={-1} className="ask-proposal-meta" role="status">Undone. The earlier saved state was restored.</p> : null}
         {phase === "dismissed" ? <p ref={outcome} tabIndex={-1} className="ask-proposal-meta" role="status">Cancelled. Nothing was changed.</p> : null}
         {phase === "replaced" ? <p className="ask-proposal-meta" role="status">Closed by your next message. Nothing was changed.</p> : null}
       </div>
-      {open ? <div className="ask-proposal-actions">
+      {open ? <div className={`ask-proposal-actions${asking ? " is-choice" : ""}`}>
         <TintedButton tone="surface" disabled={phase === "applying" || state.uncertain} onClick={() => { restoreFocus.current = true; update(() => ({ phase: "dismissed" })); }}>Cancel</TintedButton>
-        <GlassButton material="tinted" className={GLASS_ACCENT} disabled={phase === "applying" || ticked?.length === 0} onClick={() => void apply()}>{phase === "applying" ? presentation.pending : presentation.confirm}</GlassButton>
+        {asking ? <TintedButton tone="surface" onClick={() => void apply()}>{presentation.confirm}</TintedButton> : null}
+        <GlassButton material="tinted" className={GLASS_ACCENT} disabled={phase === "applying" || ticked?.length === 0} onClick={() => void apply(asking ? alternative : undefined)}>{phase === "applying" ? presentation.pending : asking && alternative ? actionPresentation(alternative).confirm : presentation.confirm}</GlassButton>
       </div> : null}
       {applied && (state.result?.undoable || (reopened && onStart)) ? <div className="ask-proposal-actions">
         {state.result?.undoable ? <TintedButton tone="surface" disabled={phase === "undoing"} onClick={() => void undo()}>{phase === "undoing" ? "Undoing…" : "Undo"}</TintedButton> : null}

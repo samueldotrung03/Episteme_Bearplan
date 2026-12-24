@@ -370,6 +370,13 @@ test("Escape stops an answer in progress and returns the question to the compose
   expect(screen.queryByRole("button", { name: "Stop answering" })).not.toBeInTheDocument();
 });
 
+async function askFor(user: ReturnType<typeof userEvent.setup>) {
+  await screen.findByRole("option", { name: "qwen3:4b" });
+  await user.type(screen.getByRole("textbox", { name: "Question" }), "I just finish, end it");
+  await user.click(screen.getByRole("button", { name: "Ask" }));
+  await screen.findByRole("article", { name: 'Proposed change: Did you finish "Essay"?' });
+}
+
 async function askedChat(user: ReturnType<typeof userEvent.setup>, question = "Seminar prep") {
   await screen.findByRole("option", { name: "qwen3:4b" });
   await user.type(screen.getByRole("textbox", { name: "Question" }), question);
@@ -484,6 +491,49 @@ test.each([
   const cancel = screen.getByRole("button", { name: "Cancel" }); cancel.focus(); await user.keyboard("{Enter}");
   const notice = screen.getByText("Cancelled. Nothing was changed."); expect(notice).toHaveFocus();
   expect(fetcher).toHaveBeenCalledTimes(2); expect(changed).not.toHaveBeenCalled(); expect(pending).not.toHaveBeenCalled();
+});
+
+const session = { tasks: {}, session_id: "s1", session_revision: 2 };
+const stopping = { kind: "finish_timer", arguments: {}, summary: 'Stop and save the countdown for "Essay"', undoable: false, expected: session, preview: {} };
+const finishing = { ...reply, sources: [], proposals: [{ ...stopping, alternative: { ...proposal, expected: { ...session, tasks: { t1: 3 } }, preview: { task: { title: "Essay" } } } }] };
+
+test.each([
+  ["Mark complete", "complete_task", /^Task completed\./],
+  ["Stop & save", "finish_timer", /^Stopped\. .*the task stays incomplete/],
+])("saying a task is finished offers both; %s saves only that", async (label, kind, saved) => {
+  const fetcher = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(json(status)).mockResolvedValueOnce(json(finishing))
+    .mockImplementationOnce((_url, init) => Promise.resolve(json({ operation_id: JSON.parse(init?.body as string).operation_id, kind, summary: "x", applied_at: "x", undoable: kind === "complete_task", replayed: false })));
+  const pending = vi.fn(); const user = userEvent.setup();
+  render(<Assistant visible projectId={null} onPendingChanged={pending} />); await askFor(user);
+  expect(screen.getByRole("button", { name: "Stop & save" })).toBeEnabled(); expect(screen.getByRole("button", { name: "Mark complete" })).toBeEnabled();
+  await user.click(screen.getByRole("button", { name: label }));
+  expect(await screen.findByText(saved)).toBeVisible();
+  const sent = JSON.parse((fetcher.mock.calls[2][1] as RequestInit).body as string).proposal;
+  expect(sent.kind).toBe(kind); expect(sent).not.toHaveProperty("alternative");
+  expect(pending.mock.calls[0][1].kind).toBe(kind);
+  for (const name of ["Stop & save", "Mark complete", "Cancel"]) expect(screen.queryByRole("button", { name })).toBeNull();
+});
+
+test("an unverified choice can only retry itself, and a refused one can be changed", async () => {
+  const fetcher = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(json(status)).mockResolvedValueOnce(json(finishing))
+    .mockRejectedValueOnce(new TypeError("lost response"))
+    .mockResolvedValueOnce(json({ error: { code: "conflict", message: "The timer changed." } }, 409));
+  const user = userEvent.setup(); render(<Assistant visible projectId={null} />); await askFor(user);
+  await user.click(screen.getByRole("button", { name: "Mark complete" })); await screen.findByRole("alert");
+  expect(screen.queryByRole("button", { name: "Stop & save" })).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Mark complete" })); await screen.findByText(/The timer changed/);
+  const [first, second] = [2, 3].map((index) => JSON.parse((fetcher.mock.calls[index][1] as RequestInit).body as string));
+  expect(second).toEqual(first);
+});
+
+test("a refused choice offers both again with a new request", async () => {
+  const fetcher = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(json(status)).mockResolvedValueOnce(json(finishing))
+    .mockImplementation(() => Promise.resolve(json({ error: { code: "conflict", message: "The timer changed." } }, 409)));
+  const user = userEvent.setup(); render(<Assistant visible projectId={null} />); await askFor(user);
+  await user.click(screen.getByRole("button", { name: "Mark complete" })); await screen.findByRole("alert");
+  await user.click(screen.getByRole("button", { name: "Stop & save" })); await screen.findByRole("alert");
+  const [first, second] = [2, 3].map((index) => JSON.parse((fetcher.mock.calls[index][1] as RequestInit).body as string));
+  expect(second.proposal.kind).toBe("finish_timer"); expect(second.operation_id).not.toBe(first.operation_id);
 });
 
 test.each([0, 500, 408])("unknown save (%s) preserves identity and disables misleading cancellation", async code => {
