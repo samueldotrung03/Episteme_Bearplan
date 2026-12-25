@@ -8,7 +8,7 @@
 // - If BearPlans is already running for the same data folder, the window shows that
 //   instance and quitting leaves it running (it belongs to whoever started it).
 
-const { app, BrowserWindow, dialog, shell } = require("electron");
+const { app, BrowserWindow, dialog, ipcMain, screen, shell } = require("electron");
 const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -17,6 +17,8 @@ const { createInterface } = require("node:readline");
 const STOP_GRACE_MS = 20000;
 const onMac = process.platform === "darwin";
 const OUTPUT_LINES = 40;
+const MIN_SIZE = [640, 560];
+const MINI = { width: 320, height: 150, minimum: [280, 120], margin: 12 };
 
 function readConfig() {
   try {
@@ -39,6 +41,7 @@ const searchPath = [
 ].filter((item, index, all) => item && all.indexOf(item) === index).join(path.delimiter);
 
 let win = null;
+let fullBounds = null;    // the window's full-size bounds while it is the mini timer
 let service = null;       // the launcher we started, while it runs
 let serviceUrl = null;    // where the app is served
 let ownsService = false;  // false when we joined an instance someone else started
@@ -87,17 +90,17 @@ function createWindow() {
   win = new BrowserWindow({
     width: 1280,
     height: 860,
-    minWidth: 640,
-    minHeight: 560,
+    minWidth: MIN_SIZE[0],
+    minHeight: MIN_SIZE[1],
     title: "BearPlans",
     backgroundColor: "#f3efe9",
     show: false,
     // Centre the traffic lights in the page's 52 px bar.
     ...(onMac ? { titleBarStyle: "hiddenInset", trafficLightPosition: { x: 20, y: 19 } } : {}),
-    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, preload: path.join(__dirname, "preload.cjs") },
   });
   win.once("ready-to-show", () => win.show());
-  win.on("closed", () => { win = null; });
+  win.on("closed", () => { win = null; fullBounds = null; });
 
   // Stay on the local app; anything else opens in the default browser.
   const external = (url) => /^https?:\/\//.test(url) && !(serviceUrl && url.startsWith(serviceUrl));
@@ -114,6 +117,42 @@ function createWindow() {
 
   void win.loadURL(serviceUrl ? appAddress() : page("Starting BearPlans…", "Getting your plan ready. The first start may take a minute while it sets up."));
 }
+
+async function enterMini() {
+  if (fullBounds) return;
+  const target = win;
+  if (target.isFullScreen()) {
+    // A full-screen window ignores a new size until it has left full screen.
+    await new Promise((resolve) => { target.once("leave-full-screen", resolve); target.setFullScreen(false); });
+    if (win !== target || fullBounds) return;
+  }
+  fullBounds = target.getBounds();
+  const { x, y, width } = screen.getDisplayMatching(fullBounds).workArea;
+  target.setFullScreenable(false);
+  target.setMinimumSize(...MINI.minimum);
+  target.setBounds({ x: x + width - MINI.width - MINI.margin, y: y + MINI.margin, width: MINI.width, height: MINI.height });
+  target.setAlwaysOnTop(true, "floating");
+  target.setVisibleOnAllWorkspaces(true);
+}
+
+function leaveMini() {
+  if (!win || !fullBounds) return;
+  win.setVisibleOnAllWorkspaces(false);
+  win.setAlwaysOnTop(false);
+  win.setBounds(fullBounds);
+  win.setMinimumSize(...MIN_SIZE);
+  win.setFullScreenable(true);
+  fullBounds = null;
+}
+
+// Only the app's own page in this window may ask, and only with a boolean.
+ipcMain.handle("bearplans:set-mini", async (event, on) => {
+  if (!win || event.sender !== win.webContents || typeof on !== "boolean") return false;
+  if (!serviceUrl || !event.sender.getURL().startsWith(serviceUrl)) return false;
+  if (on) await enterMini();
+  else leaveMini();
+  return on === Boolean(fullBounds);
+});
 
 function showApp(url, started) {
   if (quitting || serviceUrl) return;
@@ -155,6 +194,7 @@ function startService() {
 
 async function failed(reason) {
   if (quitting) return;
+  leaveMini(); // The error page has no Expand button.
   const detail = `${reason}\n\n${output.slice(-12).join("\n")}\n\nFull log: ${logFile()}`;
   if (win) void win.loadURL(page("BearPlans couldn’t start", reason));
   const { response } = await dialog.showMessageBox(win ?? undefined, {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type SetStateAction } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type SetStateAction } from "react";
 import {
   listProjects,
   listTasks,
@@ -24,6 +24,8 @@ import { useResolvedAppearance } from "./appearance";
 import { PRIMARY_BRAND_LOGOS } from "./assets/logos";
 import { AtelierScene } from "./AtelierScene";
 import { LiveSlot } from "./LiveBar";
+import { isMini, subscribeMini } from "./macWindow";
+import { MiniTimer } from "./MiniTimer";
 import { carriesCountdownMotion, type AppliedAssistantAction, type PendingAssistantAction } from "./assistantActionPresentation";
 import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassTabs } from "@/components/liquid-glass";
 import { GLASS_ACCENT_PALE, GLASS_HIGHLIGHT, GLASS_SURFACE } from "./glassTheme";
@@ -93,6 +95,7 @@ function BrandMark() {
 export default function App() {
   const planning = usePlanning();
   const timer = useCountdown();
+  const mini = useSyncExternalStore(subscribeMini, isMini);
   const [assistantAction, setAssistantAction] = useState<AppliedAssistantAction | null>(null);
   const [pickedTask, setPickedTask] = useState<string | null>(null);
   const [pendingActions, setPendingActions] = useState<PendingAssistantAction[]>([]);
@@ -551,6 +554,8 @@ export default function App() {
       </div> : null}
     </section>;
   }
+
+  if (mini) return <MiniTimer timer={timer} />;
 
   return (
     <main className="page">

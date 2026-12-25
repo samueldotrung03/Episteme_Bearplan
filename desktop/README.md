@@ -43,6 +43,9 @@ rebuilds `frontend/dist` itself.
   convention), and clicking the Dock icon opens it again. Cmd+Q stops the service
   gracefully with SIGTERM through `launch.py`. If the service hasn't stopped after
   20 s, it is left running rather than force-killed.
+- **Mini timer:** Mini window on Track shrinks the window to a small countdown that
+  stays on top, on every desktop. Expand restores the previous size. Closing the
+  window, reloading it or a service error also returns it to full size.
 - **Links:** only the local app opens inside the window. Any other link opens in
   your default browser.
 - **Startup errors:** a failed start shows the reason with Try Again and Quit. The
@@ -51,5 +54,5 @@ rebuilds `frontend/dist` itself.
   `BEARPLANS_ROOT` overrides the checkout path. For a test run on throwaway data:
   `open -n --env BEARPLANS_DATA_DIR=/tmp/bp-test out/BearPlans-darwin-arm64/BearPlans.app`.
 - **Security:** the window runs sandboxed with context isolation and no Node in
-  the page.
+  the page. `preload.cjs` gives the page one call, to switch the mini timer on or off.
 - **Signing:** the app is unsigned and is meant for this Mac only.

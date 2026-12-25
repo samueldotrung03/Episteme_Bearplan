@@ -535,3 +535,67 @@
 
 /* Refresh (48px glass) sits on the select trigger's line, not level with its label.
    An older rule in styles.css pins it to the top of the row. */
+
+/* ---- Mini timer: the whole Mac window at 320 x 150 (280 x 120 at least) ----
+   The surface drags the window. The top row clears the traffic lights. Nothing moves here,
+   so Reduce Motion needs no rule; the tokens carry light and dark. */
+
+.mini-timer .icon-pause { --icon: url("./assets/atelier/pause.svg"); }
+
+.mini-timer.mini-timer {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0 var(--space-3) var(--space-2);
+  overflow: auto;
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  text-align: center;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-app-region: drag;
+}
+
+/* Focus lands here when the window shrinks, so the next Tab reaches its buttons. */
+.mini-timer.mini-timer:focus { outline: none; }
+
+.mini-timer .mini-actions {
+  display: flex;
+  flex: none;
+  align-self: flex-end;
+  align-items: center;
+  gap: var(--space-2);
+  height: 50px;
+}
+
+.mini-timer button { -webkit-app-region: no-drag; }
+.mini-timer .mini-actions .icon { width: 16px; height: 16px; }
+
+.mini-timer .mini-time,
+.mini-timer .mini-words,
+.mini-timer .mini-task { flex: none; max-width: 100%; margin: 0; }
+
+.mini-timer .mini-time {
+  font-size: 2.25rem;
+  font-weight: 600;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.mini-timer .mini-words { font-size: 1.125rem; font-weight: 600; line-height: 1.3; }
+
+.mini-timer .mini-task {
+  overflow: hidden;
+  color: var(--color-ink-muted);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mini-timer .mini-task.is-error { color: var(--error); }
