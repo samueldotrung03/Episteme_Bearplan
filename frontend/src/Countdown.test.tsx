@@ -696,12 +696,17 @@ test("the picked task and duration survive the mini window", async () => {
   });
 });
 
-test("a countdown that ends in the mini window still offers Mark task done after Expand", async () => {
-  const { holder } = service(running());
-  window.history.replaceState(null, "", "/#track");
+// Starting from Plan leaves a tracking request behind. If the page were unmounted while mini, Expand
+// would replay that request, which dismisses the finished card.
+test("a countdown started from Plan that ends in the mini window still offers Mark task done after Expand", async () => {
+  const { holder } = service(empty(), { ...plan, tasks: [task], placements: [{ id: "placement", task_id: LEAF, planned_date: plan.today, created_at: NOW, updated_at: NOW, revision: 1 }] });
+  window.history.replaceState(null, "", "/#plan");
   const user = userEvent.setup();
   await inMacWindow(async () => {
     render(<App />);
+    await user.click(await screen.findByRole("button", { name: `Start ${task.title}` }));
+    await user.click(await screen.findByRole("button", { name: "Start focus" }));
+    await screen.findByRole("region", { name: "Current session" });
     const mini = await openMini(user);
     holder.state = { ...empty(), last_session: session({ state: "finished", outcome: "completed", active_seconds: 60, remaining_seconds: 0, finished_at: NOW }) };
     fireEvent(document, new Event("visibilitychange"));

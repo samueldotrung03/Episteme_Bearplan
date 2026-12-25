@@ -21,7 +21,8 @@ async function boot({ pendingDialog = false, platform = "linux" } = {}) {
     bounds = { x: 100, y: 80, width: 1280, height: 860 };
     minimum = [640, 560];
     onTop = [false];
-    everywhere = { value: false };
+    everywhere = [];
+    destroyed = false;
     fullScreen = false;
     fullScreenable = true;
     constructor(settings) {
@@ -36,8 +37,10 @@ async function boot({ pendingDialog = false, platform = "linux" } = {}) {
     // Like macOS: a full-screen window ignores a new size, and the full-screen change finishes later.
     setBounds(bounds) { if (!this.fullScreen) this.bounds = { ...bounds }; }
     setMinimumSize(...size) { this.minimum = size; }
-    setAlwaysOnTop(...args) { this.onTop = args; }
-    setVisibleOnAllWorkspaces(value, options) { this.everywhere = { value, ...options }; }
+    isDestroyed() { return this.destroyed; }
+    alive() { if (this.destroyed) throw new TypeError("Object has been destroyed"); }
+    setAlwaysOnTop(...args) { this.alive(); this.onTop = args; }
+    setVisibleOnAllWorkspaces(value, options) { this.alive(); this.everywhere.push({ value, ...options }); }
     isFullScreen() { return this.fullScreen; }
     setFullScreen(value) {
       if (value && !this.fullScreenable) return;
@@ -254,12 +257,15 @@ test("the window address does not change which links leave the app", async () =>
   assert.equal(opened.at(-1), "https://example.com/new");
 });
 
+// Without skipTransformProcessType, or with visibleOnFullScreen, macOS takes the app out of the Dock.
+const ON_EVERY_DESKTOP = { value: true, skipTransformProcessType: true };
+const ON_ONE_DESKTOP = { value: false, skipTransformProcessType: true };
 const FULL = { x: 100, y: 80, width: 1280, height: 860 };
 function assertFull(window) {
   assert.deepEqual(window.bounds, FULL);
   assert.deepEqual(window.minimum, [640, 560]);
   assert.deepEqual(window.onTop, [false]);
-  assert.deepEqual(window.everywhere, { value: false });
+  assert.notEqual(window.everywhere.at(-1)?.value, true);
   assert.equal(window.fullScreenable, true);
 }
 
@@ -280,10 +286,12 @@ test("mini shrinks the window to the top right and Expand restores it", async ()
   assert.ok(window.bounds.y >= 25 && window.bounds.y < 100);
   assert.deepEqual(window.minimum, [280, 120]);
   assert.deepEqual(window.onTop, [true, "floating"]);
-  assert.deepEqual(window.everywhere, { value: true, visibleOnFullScreen: true });
+  assert.deepEqual(window.everywhere, [ON_EVERY_DESKTOP]);
   assert.equal(await state.setMini(true), true); // A repeat must not remember the mini size.
   assert.equal(await state.setMini(false), true);
   assertFull(window);
+  assert.deepEqual(window.everywhere, [ON_EVERY_DESKTOP, ON_ONE_DESKTOP]);
+  assert.ok(window.everywhere.every((call) => !("visibleOnFullScreen" in call)));
 });
 
 test("turning mini off when it is not on leaves the window alone", async () => {
@@ -319,6 +327,28 @@ test("a window closed while mini reopens at full size", async () => {
   assertFull(state.windows[1]);
   assert.equal(await state.setMini(true), true); // The new window can become mini too.
   assert.equal(state.windows[1].bounds.width, 320);
+});
+
+test("closing the window while mini stops it staying on top and on every desktop", async () => {
+  const state = await boot({ platform: "darwin" });
+  state.launcher.stdout.write(READY);
+  const window = state.windows[0];
+  await state.setMini(true);
+  window.emit("close");
+  assert.deepEqual(window.onTop, [false]);
+  assert.deepEqual(window.everywhere, [ON_EVERY_DESKTOP, ON_ONE_DESKTOP]);
+});
+
+test("closing leaves a full-size window alone and never touches a destroyed one", async () => {
+  const state = await boot({ platform: "darwin" });
+  state.launcher.stdout.write(READY);
+  const window = state.windows[0];
+  window.emit("close");
+  assert.deepEqual(window.everywhere, []);
+  await state.setMini(true);
+  window.destroyed = true;
+  assert.doesNotThrow(() => window.emit("close"));
+  assert.deepEqual(window.everywhere, [ON_EVERY_DESKTOP]);
 });
 
 test("mini leaves full screen first", async () => {
