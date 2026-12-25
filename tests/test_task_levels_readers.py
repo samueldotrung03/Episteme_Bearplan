@@ -11,8 +11,10 @@ from backend.domain.calendar import application_today
 from backend.domain.planning import create_placement
 from backend.domain.projects import create_project
 from backend.domain.tasks import create_task, get_task, move_task, update_task
+from backend.domain.weeks import get_carryover
 from tests import test_google_tasks as google
 from tests.test_assistant_answers import ask as ask_question
+from tests.test_weeks import SOURCE, closed
 
 # --------------------------------------------------------------------------- Google Tasks
 
@@ -147,3 +149,25 @@ def test_planned_days_of_a_task_include_its_whole_subtree(db, tree):
     reply, provider = ask_question(db, {"topic": "plan", "task": "Essay"}, "When is Essay planned?")
     assert provider.messages == []
     assert "is planned for" in reply["answer"] and "Sources" in reply["answer"]
+
+
+# --------------------------------------------------------------------------- week history
+
+
+def test_closed_week_keeps_every_ancestor_of_a_placed_task(db, tree):
+    _, essay, outline, sources = tree
+    create_task(db, "Unplanned sibling", parent_id=outline.id)
+    create_placement(db, sources.id, SOURCE)
+    snapshot = closed(db)
+    assert [(task.title, task.parent_id, task.parent_title) for task in snapshot.tasks] == [
+        ("Essay", None, None), ("Outline", essay.id, "Essay"), ("Sources", outline.id, "Outline")]
+    assert (snapshot.completed, snapshot.total) == (0, 1)
+    assert [candidate.task_id for candidate in get_carryover(db, SOURCE).candidates] == [sources.id]
+
+
+def test_closed_week_keeps_its_ancestors_after_the_task_moves(db, tree):
+    _, essay, _, sources = tree
+    create_placement(db, sources.id, SOURCE)
+    before = closed(db)
+    move_task(db, sources.id, essay.id)
+    assert closed(db) == before
