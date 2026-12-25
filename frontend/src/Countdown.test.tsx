@@ -4,6 +4,7 @@ import { afterEach, beforeEach, vi } from "vitest";
 import { useState } from "react";
 import App from "./App";
 import { formatActive, formatRemaining, TrackScreen, useCountdown } from "./Countdown";
+import { setMini } from "./macWindow";
 
 // Track's page title is the task (or "Focus"); the screen keeps one focus target for it.
 const trackHeading = () => document.getElementById("track-heading") as HTMLElement;
@@ -637,6 +638,101 @@ test("hiding the tab refreshes authoritative state without sending pause or fini
   fireEvent(document, new Event("visibilitychange"));
   await waitFor(() => expect(calls.filter((call) => call.url === "/api/timer")).toHaveLength(2));
   expect(calls.every((call) => call.method === "GET")).toBe(true);
+});
+
+/** Runs a test as the desktop app's Mac window, and always returns to the full-size page. */
+async function inMacWindow(run: (shell: { setMini: ReturnType<typeof vi.fn<(on: boolean) => Promise<boolean>>> }) => Promise<void>) {
+  const shell = { setMini: vi.fn<(on: boolean) => Promise<boolean>>().mockResolvedValue(true) };
+  document.documentElement.dataset.window = "mac";
+  window.bearplansShell = shell;
+  try {
+    await run(shell);
+  } finally {
+    await act(() => setMini(false));
+    delete window.bearplansShell;
+    delete document.documentElement.dataset.window;
+  }
+}
+async function openMini(user: User) {
+  await user.click(await screen.findByRole("button", { name: "Mini window" }));
+  return screen.findByRole("main", { name: "Mini timer" });
+}
+
+test("Mini window is offered only in the Mac window, and switches between the two sizes", async () => {
+  service(running());
+  window.history.replaceState(null, "", "/#track");
+  const user = userEvent.setup();
+  const browser = render(<App />);
+  await screen.findByRole("button", { name: "Pause" });
+  expect(screen.queryByRole("button", { name: "Mini window" })).not.toBeInTheDocument();
+  browser.unmount();
+
+  await inMacWindow(async (shell) => {
+    render(<App />);
+    const mini = await openMini(user);
+    expect(shell.setMini).toHaveBeenLastCalledWith(true);
+    expect(within(mini).getByText(task.title)).toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Main navigation" })).not.toBeInTheDocument();
+    await user.click(within(mini).getByRole("button", { name: "Expand" }));
+    expect(shell.setMini).toHaveBeenLastCalledWith(false);
+    expect(await screen.findByRole("navigation", { name: "Main navigation" })).toBeInTheDocument();
+    await waitFor(() => expect(trackHeading()).toHaveFocus());
+  });
+});
+
+test("the picked task and duration survive the mini window", async () => {
+  service();
+  window.history.replaceState(null, "", "/#track");
+  const user = userEvent.setup();
+  await inMacWindow(async () => {
+    render(<App />);
+    await chooseTask(user, /Unscheduled reading/);
+    fireEvent.change(screen.getByDisplayValue("25"), { target: { value: "50" } });
+    const mini = await openMini(user);
+    expect(screen.queryByDisplayValue("50")).not.toBeInTheDocument();
+    await user.click(within(mini).getByRole("button", { name: "Expand" }));
+    expect(await screen.findByDisplayValue("50")).toBeInTheDocument();
+    expect(taskPicker()).toHaveTextContent(task.title);
+  });
+});
+
+// Starting from Plan leaves a tracking request behind. If the page were unmounted while mini, Expand
+// would replay that request, which dismisses the finished card.
+test("a countdown started from Plan that ends in the mini window still offers Mark task done after Expand", async () => {
+  const { holder } = service(empty(), { ...plan, tasks: [task], placements: [{ id: "placement", task_id: LEAF, planned_date: plan.today, created_at: NOW, updated_at: NOW, revision: 1 }] });
+  window.history.replaceState(null, "", "/#plan");
+  const user = userEvent.setup();
+  await inMacWindow(async () => {
+    render(<App />);
+    await user.click(await screen.findByRole("button", { name: `Start ${task.title}` }));
+    await user.click(await screen.findByRole("button", { name: "Start focus" }));
+    await screen.findByRole("region", { name: "Current session" });
+    const mini = await openMini(user);
+    holder.state = { ...empty(), last_session: session({ state: "finished", outcome: "completed", active_seconds: 60, remaining_seconds: 0, finished_at: NOW }) };
+    fireEvent(document, new Event("visibilitychange"));
+    expect(await within(mini).findByText("Countdown finished")).toBeInTheDocument();
+    await user.click(within(mini).getByRole("button", { name: "Expand" }));
+    const outcome = await screen.findByRole("region", { name: "Saved session outcome" });
+    expect(within(outcome).getByRole("button", { name: /Mark task done/ })).toBeInTheDocument();
+  });
+});
+
+test("the app-wide Ctrl shortcuts do nothing in the mini window", async () => {
+  service(running());
+  window.history.replaceState(null, "", "/#track");
+  const user = userEvent.setup();
+  await inMacWindow(async () => {
+    render(<App />);
+    const mini = await openMini(user);
+    for (const key of ["n", "t", "w", "p"]) {
+      // fireEvent returns false when the app took the key.
+      expect(fireEvent.keyDown(document.body, { key, ctrlKey: true })).toBe(true);
+    }
+    expect(window.location.hash).toBe("#track");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await user.click(within(mini).getByRole("button", { name: "Expand" }));
+    expect(await screen.findByRole("region", { name: "Track" })).toBeInTheDocument();
+  });
 });
 
 test("remaining display handles the three-hour cap and never goes negative", () => {

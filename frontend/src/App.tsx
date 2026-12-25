@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type SetStateAction } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type SetStateAction } from "react";
 import {
   listProjects,
   listTasks,
@@ -24,6 +24,8 @@ import { useResolvedAppearance } from "./appearance";
 import { PRIMARY_BRAND_LOGOS } from "./assets/logos";
 import { AtelierScene } from "./AtelierScene";
 import { LiveSlot } from "./LiveBar";
+import { isMini, subscribeMini } from "./macWindow";
+import { MiniTimer } from "./MiniTimer";
 import { carriesCountdownMotion, type AppliedAssistantAction, type PendingAssistantAction } from "./assistantActionPresentation";
 import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassTabs } from "@/components/liquid-glass";
 import { GLASS_ACCENT_PALE, GLASS_HIGHLIGHT, GLASS_SURFACE } from "./glassTheme";
@@ -93,6 +95,7 @@ function BrandMark() {
 export default function App() {
   const planning = usePlanning();
   const timer = useCountdown();
+  const mini = useSyncExternalStore(subscribeMini, isMini);
   const [assistantAction, setAssistantAction] = useState<AppliedAssistantAction | null>(null);
   const [pickedTask, setPickedTask] = useState<string | null>(null);
   const [pendingActions, setPendingActions] = useState<PendingAssistantAction[]>([]);
@@ -444,6 +447,7 @@ export default function App() {
   screenRef.current = screen;
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (isMini()) return; // The mini window shows none of these screens.
       if (!event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.defaultPrevented) return;
       const key = event.key.toLowerCase();
       if (!["n", "t", "w", "p"].includes(key) || document.querySelector(OPEN_DIALOG)) return;
@@ -552,8 +556,14 @@ export default function App() {
     </section>;
   }
 
+  // The page stays mounted behind the mini timer, so every screen keeps its choices. No screen counts
+  // as visible then, which also turns its keys off.
+  const shows = (id: typeof screen) => !mini && screen === id;
+
   return (
-    <main className="page">
+    <>
+    {mini ? <MiniTimer timer={timer} /> : null}
+    <main className="page" hidden={mini} inert={mini}>
       <AtelierScene />
       <header className="page-head">
         <div className="app-brand"><BrandMark /><h1>BearPlans</h1></div>
@@ -581,31 +591,31 @@ export default function App() {
       </header>
 
       {timer.error ? <p role="alert" className="error timer-error">{timer.error}{" "}<button type="button" className="link" onClick={timer.refresh}>Refresh timer</button></p> : null}
-      <LiveSlot timer={timer} action={assistantAction} pending={pendingActions} hidden={screen === "track"} onOpen={() => openTrack()} />
-      {screen === "feed" ? <Feed visible plan={planning.plan} projects={projects ?? []} loading={planning.loading} error={planning.error} onRetry={() => planning.refresh()} onOpenTask={openTaskFromFeed} /> : null}
-      <Inbox visible={screen === "inbox"} projects={projects ?? []} selectedProjectId={selectedId} today={planning.plan?.today ?? null}
+      <LiveSlot timer={timer} action={assistantAction} pending={pendingActions} hidden={mini || screen === "track"} onOpen={() => openTrack()} />
+      {screen === "feed" ? <Feed visible={!mini} plan={planning.plan} projects={projects ?? []} loading={planning.loading} error={planning.error} onRetry={() => planning.refresh()} onOpenTask={openTaskFromFeed} /> : null}
+      <Inbox visible={shows("inbox")} projects={projects ?? []} selectedProjectId={selectedId} today={planning.plan?.today ?? null}
         tasks={Object.values(tasksByProject).flatMap((project) => project.tasks)} onOpenToday={openTodayFromInbox} onCheckDay={checkDay}
         onListsChanged={refreshLists}
         onChanged={() => { if (selectedId) void refreshTasks(selectedId); void refreshAllTasks(selectedId); void planning.refresh(); }} />
-      <TrackScreen onPicked={setPickedTask} timer={timer} plan={planning.plan} projects={projects ?? []} requestedTaskId={trackingTaskId} requestToken={trackingRequest} visible={screen === "track"} planError={planning.error} onRefreshTasks={() => void planning.refresh()}
+      <TrackScreen onPicked={setPickedTask} timer={timer} plan={planning.plan} projects={projects ?? []} requestedTaskId={trackingTaskId} requestToken={trackingRequest} visible={shows("track")} planError={planning.error} onRefreshTasks={() => void planning.refresh()}
         onTaskChanged={() => { void planning.refresh(); if (selectedId) void refreshTasks(selectedId); void refreshAllTasks(selectedId); }}
         onBackToToday={() => { if (window.location.hash !== "#plan") window.location.hash = "plan"; setScreen("plan"); showBoard("today"); }} />
-      <More visible={screen === "more"} onNavigate={(event, hash) => hash === "#settings" ? openSettings(event) : followNav(event, hash)} />
-      <Statistics visible={screen === "stats"} />
-      <Study visible={screen === "study"} />
-      <Assistant visible={screen === "assistant"} trackingTaskId={pickedTask} projectId={selectedId} projectName={selected?.name ?? null} date={planning.plan?.week_start} onOpenSettings={openSettings}
+      <More visible={shows("more")} onNavigate={(event, hash) => hash === "#settings" ? openSettings(event) : followNav(event, hash)} />
+      <Statistics visible={shows("stats")} />
+      <Study visible={shows("study")} />
+      <Assistant visible={shows("assistant")} trackingTaskId={pickedTask} projectId={selectedId} projectName={selected?.name ?? null} date={planning.plan?.week_start} onOpenSettings={openSettings}
         onPendingChanged={(operationId, proposal) => setPendingActions((current) => [
           ...current.filter((item) => item.operationId !== operationId), ...(proposal ? [{ operationId, proposal }] : []),
         ])}
         onChanged={(action) => { if (action && carriesCountdownMotion(action)) setAssistantAction(action); refreshLists(); void timer.refresh(); }}
         onNewProject={() => { showProjects(); setNewProjectRequest((count) => count + 1); }} />
 
-      <SettingsScreen visible={screen === "settings"} reviewVisible={screen === "bcourses"} headingRef={settingsHeading}
+      <SettingsScreen visible={shows("settings")} reviewVisible={shows("bcourses")} headingRef={settingsHeading}
         onBack={backToWork} onOpenSettings={openSettings} onReviewAssignments={openAssignmentReview}
         onChanged={() => { void retry(); void planning.refresh(); }} />
 
       <ProjectsScreen
-        visible={screen === "projects"}
+        visible={shows("projects")}
         projects={projects}
         selected={selected}
         setProjects={changeProjects}
@@ -649,7 +659,7 @@ export default function App() {
       {screen === "plan" ? loadErrorNotice() : null}
       {screen === "plan" ? pendingSaveNotice() : null}
       <div className="plan-board" hidden={board !== "today"}>
-      <Today onAddTask={() => addTaskFromPlan()} onShowWeek={() => showBoard("week")} onShowProjects={showProjects} visible={screen === "plan" && board === "today"} lastSessionId={timer.state?.last_session?.id ?? null} activeSession={timer.active && timer.active.state !== "needs_review" ? { taskId: timer.active.task_id, remaining: formatRemaining(timer.remaining), paused: timer.active.state === "paused" } : null} plan={planning.plan} projects={projects ?? []} loading={planning.loading} error={planning.error} locked={mutations > 0 || planning.loading || Boolean(loadError) || Boolean(planning.error)} onRun={run} onTrack={openTrack} onRetry={() => void planning.refresh()} />
+      <Today onAddTask={() => addTaskFromPlan()} onShowWeek={() => showBoard("week")} onShowProjects={showProjects} visible={shows("plan") && board === "today"} lastSessionId={timer.state?.last_session?.id ?? null} activeSession={timer.active && timer.active.state !== "needs_review" ? { taskId: timer.active.task_id, remaining: formatRemaining(timer.remaining), paused: timer.active.state === "paused" } : null} plan={planning.plan} projects={projects ?? []} loading={planning.loading} error={planning.error} locked={mutations > 0 || planning.loading || Boolean(loadError) || Boolean(planning.error)} onRun={run} onTrack={openTrack} onRetry={() => void planning.refresh()} />
       </div>
 
       <div className="workspace plan-workspace" hidden={board !== "week"}>
@@ -659,7 +669,7 @@ export default function App() {
       </div>
 
       {taskDraftProjects.map((projectId) => (
-        <TaskCaptureDialog key={projectId} projectId={projectId} open={openTaskDraft === projectId && selected?.id === projectId && (screen === "plan" || screen === "projects")} onKeep={() => {
+        <TaskCaptureDialog key={projectId} projectId={projectId} open={!mini && openTaskDraft === projectId && selected?.id === projectId && (screen === "plan" || screen === "projects")} onKeep={() => {
           setOpenTaskDraft(null);
           queueMicrotask(() => focusTaskDraftOpener(false));
         }}>
@@ -698,5 +708,6 @@ export default function App() {
 
       <p className="status" role="status" aria-live="polite">{status}</p>
     </main>
+    </>
   );
 }

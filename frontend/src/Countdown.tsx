@@ -9,6 +9,7 @@ import { GlassSelect } from "@/components/liquid-glass/glass-select";
 import { OPEN_DIALOG } from "./openDialog";
 import { GlassButton } from "@/components/liquid-glass";
 import { GLASS_ACCENT, GLASS_ACCENT_PALE, GLASS_SURFACE } from "./glassTheme";
+import { canMini, setMini } from "./macWindow";
 
 const message = (error: unknown) => error instanceof ApiError ? error.message : "Something went wrong. Please try again.";
 const PENDING_KEY = "bearplans.timer.pending";
@@ -579,6 +580,7 @@ export function TrackScreen({ timer, plan, projects, requestedTaskId, requestTok
       <div className="track-more" role="group" aria-label="More on Track">
         <GlassButton material="tinted" className={GLASS_SURFACE} aria-expanded={panels.streak} aria-controls="track-panel-streak" onClick={() => toggle("streak")}>{rewardsHidden ? "Focus activity" : "Streak details"}</GlassButton>
         {!rewardsHidden || shop.pending ? <GlassButton material="tinted" className={GLASS_SURFACE} aria-expanded={shopOpen} aria-controls="track-panel-shop" disabled={Boolean(shop.pending)} onClick={() => toggle("shop")}>Tree shop</GlassButton> : null}
+        {canMini() ? <GlassButton material="tinted" className={GLASS_SURFACE} onClick={() => void setMini(true)}>Mini window</GlassButton> : null}
       </div>
     </div>
     <div id="track-panel-streak" className="track-panel" hidden={!panels.streak}>{panels.streak ? <DailyStreak visible={visible} lastSessionId={lastSession?.id ?? null} /> : null}</div>
