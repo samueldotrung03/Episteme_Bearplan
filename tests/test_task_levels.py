@@ -46,6 +46,18 @@ def planned_task(db, title, parent_id=None):
     return result.task
 
 
+def stored_completion(db, task_id):
+    with db.read() as conn:
+        return conn.execute("SELECT completed_at FROM tasks WHERE id = ?", (task_id,)).fetchone()["completed_at"]
+
+
+def bumps(db, before):
+    """How far each task's revision moved since `before`, by title, leaving out unchanged tasks."""
+    earlier = {task.id: task.revision for task in before}
+    return {task.title: task.revision - earlier[task.id] for task in list_tasks(db)
+            if task.id in earlier and task.revision != earlier[task.id]}
+
+
 def assert_move_refused(db, task_id, parent_id, message, field="parent_id"):
     before = all_rows(db)
     with pytest.raises(InvalidInput, match=message) as caught:
@@ -132,6 +144,7 @@ def test_finishing_and_reopening_a_project_with_three_levels(db, timer):
     assert timer.finish_project(project.id, preview.preview_token).completed_tasks == 1
     assert all(task.completed for task in list_tasks(db, project.id))
     assert_finished_project_refuses_move(db, leaf.id, top.id)
+    assert_finished_project_refuses_move(db, leaf.id, None)
 
     timer.reopen_project(project.id)
     assert not any(task.completed for task in list_tasks(db, project.id))
@@ -147,7 +160,7 @@ def assert_finished_project_refuses_move(db, task_id, parent_id):
 # --------------------------------------------------------------------------- moving
 
 
-def test_move_changes_only_the_parent_and_three_revisions(db, tree):
+def test_move_changes_only_the_parent_and_the_revisions_of_both_ancestor_chains(db, tree):
     before = {task.id: task for task in list_tasks(db)}
     result = move_task(db, tree["Body"], tree["Laundry"])
     after = {task.id: task for task in list_tasks(db)}
@@ -157,10 +170,10 @@ def test_move_changes_only_the_parent_and_three_revisions(db, tree):
     assert moved.parent_id == tree["Laundry"] and moved.updated_at > earlier.updated_at
     changed = {"parent_id", "updated_at", "revision"}
     assert moved.model_dump(exclude=changed) == earlier.model_dump(exclude=changed)
-    bumped = {tree[title] for title in ("Body", "Draft", "Laundry")}
+    bumped = {tree[title] for title in ("Body", "Draft", "Essay", "Laundry")}
     assert {task_id for task_id in after if after[task_id].revision == before[task_id].revision + 1} == bumped
     assert {task_id for task_id in after if after[task_id].revision == before[task_id].revision} == set(after) - bumped
-    for title in ("Draft", "Laundry"):
+    for title in ("Draft", "Essay", "Laundry"):
         assert after[tree[title]].updated_at == moved.updated_at
 
 
@@ -259,7 +272,10 @@ def test_a_task_can_move_while_its_own_countdown_runs(db, tree, timer):
 
 def test_a_completed_parent_gives_up_its_own_completion(db, tree):
     set_task_completion(db, tree["Laundry"], True)
+    assert stored_completion(db, tree["Laundry"]) is not None
     move_task(db, tree["Body"], tree["Laundry"])
+    # The column itself: the derived value would hide a stale one.
+    assert stored_completion(db, tree["Laundry"]) is None
     assert not get_task(db, tree["Laundry"]).completed
     move_task(db, tree["Body"], None)
     assert not get_task(db, tree["Laundry"]).completed
@@ -291,6 +307,87 @@ def test_a_subtask_with_subtasks_cannot_be_removed(db, tree):
     remove_subtask(db, tree["Intro"])
     assert remove_subtask(db, tree["Body"]).id == tree["Draft"]
     assert remove_subtask(db, tree["Draft"]).id == tree["Essay"]
+
+
+# --------------------------------------------------------------------------- ancestor revisions
+
+
+def test_completing_and_reopening_a_leaf_bumps_every_ancestor_once(db, tree):
+    for complete in (True, False):
+        before = list_tasks(db)
+        leaf = set_task_completion(db, tree["Intro"], complete)
+        assert bumps(db, before) == {"Intro": 1, "Draft": 1, "Essay": 1}
+        assert {get_task(db, tree[title]).updated_at for title in ("Draft", "Essay")} == {leaf.updated_at}
+
+        unchanged = all_rows(db)
+        set_task_completion(db, tree["Intro"], complete)
+        assert all_rows(db) == unchanged
+
+
+def test_creating_and_removing_a_leaf_bumps_every_ancestor_once(db, tree):
+    before = list_tasks(db)
+    leaf = create_task(db, "Outro", parent_id=tree["Draft"])
+    assert bumps(db, before) == {"Draft": 1, "Essay": 1}
+
+    before = list_tasks(db)
+    remove_subtask(db, leaf.id)
+    assert bumps(db, before) == {"Draft": 1, "Essay": 1}
+
+
+def test_moving_a_leaf_to_the_top_level_bumps_every_former_ancestor(db, tree):
+    before = list_tasks(db)
+    move_task(db, tree["Body"], None)
+    assert bumps(db, before) == {"Body": 1, "Draft": 1, "Essay": 1}
+
+
+def test_a_shared_ancestor_is_bumped_once_by_a_move(db, tree):
+    before = list_tasks(db)
+    move_task(db, tree["Body"], tree["Proofread"])
+    assert bumps(db, before) == {"Body": 1, "Draft": 1, "Proofread": 1, "Essay": 1}
+
+
+# --------------------------------------------------------------------------- damaged levels
+
+
+@pytest.fixture
+def cycle(db):
+    """Two tasks stored as each other's parent, which only a hand edit can do; returns their ids."""
+    first, second = create_task(db, "First").id, create_task(db, "Second").id
+    with db.write() as conn:
+        conn.execute("UPDATE tasks SET parent_id = ? WHERE id = ?", (second, first))
+        conn.execute("UPDATE tasks SET parent_id = ? WHERE id = ?", (first, second))
+    return first, second
+
+
+def assert_damaged(db, action, field):
+    before = all_rows(db)
+    with pytest.raises(InvalidInput, match="levels are damaged") as caught:
+        action()
+    assert caught.value.field == field
+    assert all_rows(db) == before
+
+
+def test_a_parent_cycle_is_reported_when_reading(db, cycle):
+    for task_id in cycle:
+        assert_damaged(db, lambda: get_task(db, task_id), "task_id")
+
+
+def test_a_parent_cycle_is_reported_when_listing(db, cycle):
+    assert_damaged(db, lambda: list_tasks(db), "task_id")
+    project_id = create_project(db, "Healthy").id
+    healthy = create_task(db, "Healthy task", project_id=project_id)
+    assert list_tasks(db, project_id) == [healthy]
+
+
+def test_a_parent_cycle_is_reported_when_creating_a_subtask(db, cycle):
+    assert_damaged(db, lambda: create_task(db, "New", parent_id=cycle[0]), "parent_id")
+
+
+def test_a_parent_cycle_is_reported_when_moving(db, cycle):
+    healthy = create_task(db, "Healthy").id
+    assert_damaged(db, lambda: move_task(db, healthy, cycle[0]), "parent_id")
+    for target in (healthy, None):
+        assert_damaged(db, lambda: move_task(db, cycle[0], target), "task_id")
 
 
 # --------------------------------------------------------------------------- route
