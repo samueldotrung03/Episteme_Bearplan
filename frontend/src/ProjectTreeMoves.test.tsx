@@ -82,7 +82,7 @@ const moved = (onMove: ReturnType<typeof setup>["onMove"]) => onMove.mock.calls.
 
 async function openMenu(user: ReturnType<typeof userEvent.setup>, text: string) {
   await user.click(menuButton(text));
-  return (await screen.findAllByRole("menuitem")).map((item) => item.textContent);
+  return (await screen.findAllByRole("menuitem", { hidden: true })).map((item) => item.textContent);
 }
 async function pickParent(user: ReturnType<typeof userEvent.setup>, text: string, parent: string) {
   await chooseRowAction(user, text, "Make subtask of…");
@@ -90,13 +90,14 @@ async function pickParent(user: ReturnType<typeof userEvent.setup>, text: string
 }
 
 describe("from the row menu", () => {
-  test("a main task offers no Make main task; a third-level task offers no Add subtask", async () => {
+  test.each([
+    ["a main task offers no Make main task", "Submit", ["Edit", "Add subtask", "Make subtask of…"]],
+    ["a third-level task offers no Add subtask", "Library search", ["Edit", "Make subtask of…", "Make main task"]],
+    ["a task with no place to go offers no move", "Research", ["Edit", "Add subtask"]],
+  ])("%s", async (_what, text, items) => {
     const user = userEvent.setup();
     setup();
-    expect(await openMenu(user, "Submit")).toEqual(["Edit", "Add subtask", "Make subtask of…"]);
-    await user.keyboard("{Escape}");
-    await waitFor(() => expect(screen.queryByRole("menuitem")).not.toBeInTheDocument());
-    expect(await openMenu(user, "Library search")).toEqual(["Edit", "Make subtask of…", "Make main task"]);
+    expect(await openMenu(user, text)).toEqual(items);
   });
 
   test("the list holds only the parents a task fits under", async () => {

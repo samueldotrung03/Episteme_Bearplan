@@ -12,7 +12,7 @@ export type ProjectPageView = { id: ProjectView; label: string; render: (props: 
 const VIEWS: readonly ProjectPageView[] = [{ id: "tree", label: "Tree", render: (props) => <ProjectTree {...props} /> }];
 
 /** One project on a page of its own, in the view it is set to open in. */
-export function ProjectPage({ project, entry, loading, locked, today, hasDraft, notices, addTaskRef, headingRef, views = VIEWS, onBack, onAddTask, onToggle, onEditTask, onEditProject }: {
+export function ProjectPage({ project, entry, loading, locked, today, hasDraft, notices, addTaskRef, headingRef, views = VIEWS, onBack, onAddTask, onToggle, onMove, onAddSubtask, onEditTask, onEditProject }: {
   project: Project;
   entry: ProjectTasks | undefined;
   loading: boolean;
@@ -27,6 +27,8 @@ export function ProjectPage({ project, entry, loading, locked, today, hasDraft, 
   onBack: () => void;
   onAddTask: (opener: HTMLElement | null) => void;
   onToggle: (task: Task, complete: boolean) => Promise<void>;
+  onMove: ProjectTreeProps["onMove"];
+  onAddSubtask: (parent: Task) => void;
   onEditTask: (task: Task) => void;
   onEditProject: () => void;
 }) {
@@ -48,7 +50,7 @@ export function ProjectPage({ project, entry, loading, locked, today, hasDraft, 
       </div>
     </div>
     {notices}
-    {entry ? view.render({ project, tasks: entry.tasks, progress: entry.progress, today, locked, onToggle, onEditTask, onEditProject, onAddTask })
+    {entry ? view.render({ project, tasks: entry.tasks, progress: entry.progress, today, locked, onToggle, onMove, onAddSubtask, onEditTask, onEditProject, onAddTask })
       : loading ? <section className="panel"><p className="muted">Loading…</p></section> : null}
   </>;
 }

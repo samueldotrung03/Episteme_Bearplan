@@ -9,6 +9,7 @@ import {
   finishPreview,
   finishProject,
   makeDefaultProject,
+  moveTask,
   removeSubtask,
   reopenProject,
   setTaskCompletion,
@@ -53,7 +54,7 @@ export function formatEstimate(minutes: number): string {
 const plural = (count: number, one: string) => `${count} ${count === 1 ? one : `${one}s`}`;
 
 /** Focus something that appears as a dialog closes or a panel leaves; the closing dialog can hand focus back to the page once more. */
-function settleFocus(find: () => HTMLElement | null) {
+export function settleFocus(find: () => HTMLElement | null) {
   requestAnimationFrame(() => { find()?.focus(); reveal(find()); });
   window.setTimeout(() => {
     const target = find();
@@ -225,6 +226,12 @@ export function ProjectsScreen(props: ProjectsScreenProps) {
 
   const toggleTask = (task: Task, complete: boolean) => onRun(() => setTaskCompletion(task.id, complete), complete ? "Marked complete." : "Reopened.");
 
+  async function moveTo(task: Task, parentId: string | null, done: string) {
+    let previous = task.parent_id;
+    await onRun(async () => { previous = (await moveTask(task.id, parentId)).previous_parent_id; }, done);
+    return previous;
+  }
+
   /** Level 1 is a main task; a level 3 task cannot hold subtasks. */
   function row(task: Task, level: number) {
     const marker = plan?.source_markers?.[task.id] ?? null;
@@ -270,6 +277,8 @@ export function ProjectsScreen(props: ProjectsScreenProps) {
       onBack={closePage}
       onAddTask={props.onAddTask}
       onToggle={toggleTask}
+      onMove={moveTo}
+      onAddSubtask={(parent) => setEditor({ kind: "subtask", parentId: parent.id })}
       onEditTask={(task) => setEditor({ kind: "edit", id: task.id })}
       onEditProject={() => setEditingProject(true)}
     /> : <>
