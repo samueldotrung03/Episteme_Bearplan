@@ -1,0 +1,124 @@
+"""Three task levels in the modules that only read the tree: Google Tasks, answers, week history, the Assistant."""
+from __future__ import annotations
+
+from datetime import timedelta
+
+import pytest
+
+from backend.domain.planning import create_placement
+from backend.domain.projects import create_project
+from backend.domain.tasks import create_task, get_task, move_task, update_task
+from tests import test_google_tasks as google
+
+# --------------------------------------------------------------------------- Google Tasks
+
+
+class StrictTasks(google.FakeTasks):
+    """Refuses any move that would nest Google tasks two deep, even for a moment."""
+
+    def move_task(self, list_id, task_id, parent):
+        if parent:
+            items = self.items[list_id]
+            assert parent != task_id and not items[parent].get("parent"), "the new parent is a subtask itself"
+            assert not any(item.get("parent") == task_id and not item.get("deleted") for item in items.values()), \
+                "the moved task still has subtasks"
+        return super().move_task(list_id, task_id, parent)
+
+
+@pytest.fixture
+def tree(db):
+    """Course: Essay > Outline > Sources, all in one project."""
+    project = create_project(db, "Course")
+    essay = create_task(db, "Essay", project_id=project.id)
+    outline = create_task(db, "Outline", parent_id=essay.id)
+    sources = create_task(db, "Sources", parent_id=outline.id)
+    return project, essay, outline, sources
+
+
+def synced(db, fake):
+    google.run(db, fake)
+    return fake.live(fake.list_named("Course"))
+
+
+def assert_settled(db, fake):
+    fake.calls.clear()
+    google.run(db, fake)
+    assert fake.calls == []
+
+
+def test_google_shows_a_third_level_task_under_its_top_level_task(db, tree):
+    _, _, outline, sources = tree
+    fake = StrictTasks()
+    items = synced(db, fake)
+    assert "parent" not in items["Essay"]
+    assert items["Outline"]["parent"] == items["Sources"]["parent"] == items["Essay"]["id"]
+    assert get_task(db, sources.id).parent_id == outline.id  # BearPlans keeps its own nesting.
+    assert_settled(db, fake)
+
+
+def test_google_date_of_a_container_covers_its_whole_subtree(db, tree):
+    day = google.TODAY + timedelta(days=2)
+    create_placement(db, tree[3].id, day)
+    items = synced(db, StrictTasks())
+    assert all(items[title]["due"].startswith(day.isoformat()) for title in ("Essay", "Outline", "Sources"))
+
+
+def test_google_gets_a_parent_created_after_its_subtask_first(db):
+    project = create_project(db, "Course")
+    older = create_task(db, "Older", project_id=project.id)
+    newer = create_task(db, "Newer", project_id=project.id)
+    move_task(db, older.id, newer.id)
+    fake = StrictTasks()
+    items = synced(db, fake)
+    assert items["Older"]["parent"] == items["Newer"]["id"]
+    assert_settled(db, fake)
+
+
+def test_google_follows_a_task_moved_with_its_subtask_and_back(db):
+    project = create_project(db, "Course")
+    outline = create_task(db, "Outline", project_id=project.id)
+    create_task(db, "Sources", parent_id=outline.id)
+    essay = create_task(db, "Essay", project_id=project.id)
+    fake = StrictTasks()
+    ids = {title: item["id"] for title, item in synced(db, fake).items()}
+
+    move_task(db, outline.id, essay.id)
+    items = synced(db, fake)
+    assert items["Outline"]["parent"] == items["Sources"]["parent"] == ids["Essay"]
+    assert {title: item["id"] for title, item in items.items()} == ids
+    assert_settled(db, fake)
+
+    move_task(db, outline.id, None)
+    items = synced(db, fake)
+    assert "parent" not in items["Outline"] and items["Sources"]["parent"] == ids["Outline"]
+    assert_settled(db, fake)
+
+
+def test_google_swaps_a_task_with_its_own_subtask(db):
+    project = create_project(db, "Course")
+    first = create_task(db, "First", project_id=project.id)
+    second = create_task(db, "Second", parent_id=first.id)
+    fake = StrictTasks()
+    synced(db, fake)
+    move_task(db, second.id, None)
+    move_task(db, first.id, second.id)
+    items = synced(db, fake)
+    assert "parent" not in items["Second"] and items["First"]["parent"] == items["Second"]["id"]
+    assert_settled(db, fake)
+
+
+def test_moving_within_the_same_top_level_task_sends_no_google_move(db, tree):
+    _, essay, _, sources = tree
+    fake = StrictTasks()
+    synced(db, fake)
+    move_task(db, sources.id, essay.id)
+    fake.calls.clear()
+    synced(db, fake)
+    assert "move_task" not in fake.calls
+
+
+def test_editing_a_third_level_task_updates_the_same_google_task(db, tree):
+    fake = StrictTasks()
+    before = synced(db, fake)["Sources"]["id"]
+    update_task(db, tree[3].id, title="Find sources")
+    assert synced(db, fake)["Find sources"]["id"] == before

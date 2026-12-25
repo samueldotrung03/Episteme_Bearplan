@@ -4,7 +4,8 @@ Each sync also updates Google Calendar events (see google_calendar.py).
 
 User decisions (2026-11-02):
 - Every project, task and subtask syncs. Project -> task list named like the project,
-  task -> task, subtask -> subtask (both sides allow one level only).
+  task -> task, subtask -> subtask. Google allows one level of subtasks, so a
+  sub-subtask appears there under its top-level task; BearPlans keeps its own nesting.
 - BearPlans is the source of truth. Titles, notes, dates, nesting and completion are
   sent to Google; an edit made in Google to those is overwritten on the next sync.
   The exception: ticking (or unticking) a task in Google changes its completion in
@@ -161,17 +162,33 @@ def _snapshot(conn: sqlite3.Connection) -> tuple[dict[str, str], list[Task], dic
     return projects, tasks, plans, lists, mapped
 
 
-def _google_date(task: Task, plans: dict[str, list[str]], children: list[Task], today: str) -> str | None:
-    """Deadline, else the next planned day (or latest past one), else none."""
+def _planned_days(task_id: str, plans: dict[str, list[str]], children: dict[str, list[str]]) -> list[str]:
+    """Planned days of a task and everything below it."""
+    days = list(plans.get(task_id, []))
+    for child_id in children.get(task_id, []):
+        days += _planned_days(child_id, plans, children)
+    return days
+
+
+def _google_date(task: Task, plans: dict[str, list[str]], children: dict[str, list[str]], today: str) -> str | None:
+    """Deadline, else the next planned day in its subtree (or latest past one), else none."""
     if task.deadline is not None:
         return task.deadline.isoformat()
-    days = list(plans.get(task.id, []))
-    for child in children:
-        days += plans.get(child.id, [])
+    days = _planned_days(task.id, plans, children)
     if not days:
         return None
     upcoming = sorted(day for day in days if day >= today)
     return upcoming[0] if upcoming else max(days)
+
+
+def _top_ancestor(conn: sqlite3.Connection, task_id: str) -> str | None:
+    """The top-level task above this one; the task itself when it has no parent."""
+    row = conn.execute(
+        "WITH RECURSIVE line(id, parent_id) AS (SELECT id, parent_id FROM tasks WHERE id = ?"
+        " UNION SELECT t.id, t.parent_id FROM tasks t JOIN line ON t.id = line.parent_id)"
+        " SELECT id FROM line WHERE parent_id IS NULL", (task_id,)
+    ).fetchone()
+    return row["id"] if row else None
 
 
 def _desired(task: Task, due: str | None) -> dict[str, Any]:
@@ -332,10 +349,12 @@ def _sync(db: Database, client: TasksClient, owner: str) -> None:
     with db.read() as conn:
         projects, tasks, plans, lists, mapped = _snapshot(conn)
     today = application_today()[0].isoformat()
-    children: dict[str, list[Task]] = {}
-    for task in tasks:
+    children: dict[str, list[str]] = {}
+    top_ids: dict[str, str] = {}  # Each task's top-level task, its parent in Google.
+    for task in tasks:  # _list_tasks puts every parent before its subtree, whatever was created first.
         if task.parent_id:
-            children.setdefault(task.parent_id, []).append(task)
+            children.setdefault(task.parent_id, []).append(task.id)
+        top_ids[task.id] = top_ids[task.parent_id] if task.parent_id else task.id
     titles = {item["id"]: item.get("title") for item in client.lists() if isinstance(item.get("id"), str)}
 
     for project_id, name in projects.items():
@@ -362,13 +381,15 @@ def _sync(db: Database, client: TasksClient, owner: str) -> None:
         list_id = lists.get(task.project_id)
         if list_id is None:
             continue  # Its project was removed after this sync read the tasks.
-        parent_google = google_ids.get(task.parent_id) if task.parent_id else None
-        desired = _desired(task, _google_date(task, plans, children.get(task.id, []), today))
+        top_id = top_ids[task.id]
+        parent_google = google_ids.get(top_id) if task.parent_id else None
+        desired = _desired(task, _google_date(task, plans, children, today))
         current = mapped.get(task.id)
         item = remote.get(current.google_id) if current else None
         if current and (item is None or item.get("deleted") or current.list_id != list_id):
             if item is not None and not item.get("deleted"):
                 client.delete_task(current.list_id, current.google_id)  # moved to another project
+                item["deleted"] = True
             current, item = None, None
         if current is None:
             try:
@@ -382,8 +403,8 @@ def _sync(db: Database, client: TasksClient, owner: str) -> None:
                 if not row or row["project_id"] != task.project_id or row["parent_id"] != task.parent_id or not project_list or project_list["list_id"] != list_id:
                     raise PendingCreate("The task or its project changed while Google was creating it. Review the result.")
                 if task.parent_id:
-                    parent = conn.execute("SELECT google_id FROM google_tasks WHERE task_id = ? AND list_id = ?", (task.parent_id, list_id)).fetchone()
-                    if not parent or parent["google_id"] != parent_google:
+                    parent = conn.execute("SELECT google_id FROM google_tasks WHERE task_id = ? AND list_id = ?", (top_id, list_id)).fetchone()
+                    if _top_ancestor(conn, task.id) != top_id or not parent or parent["google_id"] != parent_google:
                         raise PendingCreate("The parent task changed while Google was creating it. Review the result.")
                 conn.execute("INSERT INTO google_tasks (task_id, list_id, google_id, pushed_status, updated_at) VALUES (?, ?, ?, ?, ?) "
                              "ON CONFLICT(task_id) DO UPDATE SET list_id = excluded.list_id, google_id = excluded.google_id, "
@@ -394,7 +415,16 @@ def _sync(db: Database, client: TasksClient, owner: str) -> None:
             continue
         google_ids[task.id] = current.google_id
         if (item.get("parent") or None) != parent_google:
+            if parent_google:
+                # Google cannot nest a task that has subtasks, so those move first.
+                # One that belongs elsewhere is put there on its own turn.
+                for other in mapped.values():
+                    below = remote.get(other.google_id)
+                    if below and not below.get("deleted") and below.get("parent") == current.google_id:
+                        client.move_task(list_id, other.google_id, parent_google)
+                        below["parent"] = parent_google
             client.move_task(list_id, current.google_id, parent_google)
+            item["parent"] = parent_google
         if _differs(item, desired):
             body = dict(desired)
             if desired["status"] == "needsAction":
