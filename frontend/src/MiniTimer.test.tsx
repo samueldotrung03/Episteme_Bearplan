@@ -83,7 +83,11 @@ test("before the timer loads it does not claim there is no countdown", () => {
   expect(screen.getByText("Loading timer…")).toBeInTheDocument();
 });
 
-test("a failed action is announced", () => {
-  render(<MiniTimer timer={timer({ error: "The service did not answer." })} />);
+test("a failed action is announced as a new line, not a changed task name", () => {
+  const page = render(<MiniTimer timer={timer()} />);
+  const name = screen.getByText("Read chapter four");
+  expect(name).not.toHaveAttribute("title");
+  page.rerender(<MiniTimer timer={timer({ error: "The service did not answer." })} />);
+  expect(screen.getByRole("alert")).not.toBe(name);
   expect(screen.getByRole("alert")).toHaveTextContent("Timer problem. Expand for details");
 });

@@ -640,6 +640,24 @@ test("hiding the tab refreshes authoritative state without sending pause or fini
   expect(calls.every((call) => call.method === "GET")).toBe(true);
 });
 
+/** Runs a test as the desktop app's Mac window, and always returns to the full-size page. */
+async function inMacWindow(run: (shell: { setMini: ReturnType<typeof vi.fn<(on: boolean) => Promise<boolean>>> }) => Promise<void>) {
+  const shell = { setMini: vi.fn<(on: boolean) => Promise<boolean>>().mockResolvedValue(true) };
+  document.documentElement.dataset.window = "mac";
+  window.bearplansShell = shell;
+  try {
+    await run(shell);
+  } finally {
+    await act(() => setMini(false));
+    delete window.bearplansShell;
+    delete document.documentElement.dataset.window;
+  }
+}
+async function openMini(user: User) {
+  await user.click(await screen.findByRole("button", { name: "Mini window" }));
+  return screen.findByRole("main", { name: "Mini timer" });
+}
+
 test("Mini window is offered only in the Mac window, and switches between the two sizes", async () => {
   service(running());
   window.history.replaceState(null, "", "/#track");
@@ -649,25 +667,67 @@ test("Mini window is offered only in the Mac window, and switches between the tw
   expect(screen.queryByRole("button", { name: "Mini window" })).not.toBeInTheDocument();
   browser.unmount();
 
-  const shell = { setMini: vi.fn().mockResolvedValue(true) };
-  document.documentElement.dataset.window = "mac";
-  window.bearplansShell = shell;
-  try {
+  await inMacWindow(async (shell) => {
     render(<App />);
-    await user.click(await screen.findByRole("button", { name: "Mini window" }));
+    const mini = await openMini(user);
     expect(shell.setMini).toHaveBeenLastCalledWith(true);
-    const mini = await screen.findByRole("main", { name: "Mini timer" });
     expect(within(mini).getByText(task.title)).toBeInTheDocument();
     expect(screen.queryByRole("navigation", { name: "Main navigation" })).not.toBeInTheDocument();
     await user.click(within(mini).getByRole("button", { name: "Expand" }));
     expect(shell.setMini).toHaveBeenLastCalledWith(false);
     expect(await screen.findByRole("navigation", { name: "Main navigation" })).toBeInTheDocument();
     await waitFor(() => expect(trackHeading()).toHaveFocus());
-  } finally {
-    await act(() => setMini(false));
-    delete window.bearplansShell;
-    delete document.documentElement.dataset.window;
-  }
+  });
+});
+
+test("the picked task and duration survive the mini window", async () => {
+  service();
+  window.history.replaceState(null, "", "/#track");
+  const user = userEvent.setup();
+  await inMacWindow(async () => {
+    render(<App />);
+    await chooseTask(user, /Unscheduled reading/);
+    fireEvent.change(screen.getByDisplayValue("25"), { target: { value: "50" } });
+    const mini = await openMini(user);
+    expect(screen.queryByDisplayValue("50")).not.toBeInTheDocument();
+    await user.click(within(mini).getByRole("button", { name: "Expand" }));
+    expect(await screen.findByDisplayValue("50")).toBeInTheDocument();
+    expect(taskPicker()).toHaveTextContent(task.title);
+  });
+});
+
+test("a countdown that ends in the mini window still offers Mark task done after Expand", async () => {
+  const { holder } = service(running());
+  window.history.replaceState(null, "", "/#track");
+  const user = userEvent.setup();
+  await inMacWindow(async () => {
+    render(<App />);
+    const mini = await openMini(user);
+    holder.state = { ...empty(), last_session: session({ state: "finished", outcome: "completed", active_seconds: 60, remaining_seconds: 0, finished_at: NOW }) };
+    fireEvent(document, new Event("visibilitychange"));
+    expect(await within(mini).findByText("Countdown finished")).toBeInTheDocument();
+    await user.click(within(mini).getByRole("button", { name: "Expand" }));
+    const outcome = await screen.findByRole("region", { name: "Saved session outcome" });
+    expect(within(outcome).getByRole("button", { name: /Mark task done/ })).toBeInTheDocument();
+  });
+});
+
+test("the app-wide Ctrl shortcuts do nothing in the mini window", async () => {
+  service(running());
+  window.history.replaceState(null, "", "/#track");
+  const user = userEvent.setup();
+  await inMacWindow(async () => {
+    render(<App />);
+    const mini = await openMini(user);
+    for (const key of ["n", "t", "w", "p"]) {
+      // fireEvent returns false when the app took the key.
+      expect(fireEvent.keyDown(document.body, { key, ctrlKey: true })).toBe(true);
+    }
+    expect(window.location.hash).toBe("#track");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await user.click(within(mini).getByRole("button", { name: "Expand" }));
+    expect(await screen.findByRole("region", { name: "Track" })).toBeInTheDocument();
+  });
 });
 
 test("remaining display handles the three-hour cap and never goes negative", () => {

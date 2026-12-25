@@ -17,22 +17,32 @@ async function boot({ pendingDialog = false, platform = "linux" } = {}) {
   let resolveDialog;
   let quitCompleted = 0;
   class Window extends EventEmitter {
-    webContents = Object.assign(new EventEmitter(), { url: "", getURL() { return this.url; }, setWindowOpenHandler(handler) { this.openHandler = handler; } });
+    webContents = Object.assign(new EventEmitter(), { url: "", setWindowOpenHandler(handler) { this.openHandler = handler; } });
     bounds = { x: 100, y: 80, width: 1280, height: 860 };
     minimum = [640, 560];
     onTop = [false];
-    everywhere = false;
+    everywhere = { value: false };
     fullScreen = false;
     fullScreenable = true;
-    constructor(settings) { super(); windows.push(this); options.push(settings); }
+    constructor(settings) {
+      super();
+      const contents = this.webContents;
+      contents.mainFrame = { get url() { return contents.url; } };
+      windows.push(this);
+      options.push(settings);
+    }
     async loadURL(url) { urls.push(url); this.webContents.url = url; }
     getBounds() { return { ...this.bounds }; }
-    setBounds(bounds) { this.bounds = { ...bounds }; }
+    // Like macOS: a full-screen window ignores a new size, and the full-screen change finishes later.
+    setBounds(bounds) { if (!this.fullScreen) this.bounds = { ...bounds }; }
     setMinimumSize(...size) { this.minimum = size; }
     setAlwaysOnTop(...args) { this.onTop = args; }
-    setVisibleOnAllWorkspaces(value) { this.everywhere = value; }
+    setVisibleOnAllWorkspaces(value, options) { this.everywhere = { value, ...options }; }
     isFullScreen() { return this.fullScreen; }
-    setFullScreen(value) { this.fullScreen = value; if (!value) setImmediate(() => this.emit("leave-full-screen")); }
+    setFullScreen(value) {
+      if (value && !this.fullScreenable) return;
+      setImmediate(() => { this.fullScreen = value; this.emit(value ? "enter-full-screen" : "leave-full-screen"); });
+    }
     setFullScreenable(value) { this.fullScreenable = value; }
   }
   app.requestSingleInstanceLock = () => true;
@@ -76,7 +86,7 @@ async function boot({ pendingDialog = false, platform = "linux" } = {}) {
   await tick();
   return {
     launcher: launchers[0], app, urls, dialogs, launchers, windows, signals, timers, options, opened,
-    setMini: (on, sender = windows.at(-1).webContents) => ipc.get("bearplans:set-mini")({ sender }, on),
+    setMini: (on, sender = windows.at(-1).webContents, senderFrame = sender.mainFrame) => ipc.get("bearplans:set-mini")({ sender, senderFrame }, on),
     resolveDialog: (response) => resolveDialog({ response }),
     get quitCompleted() { return quitCompleted; },
   };
@@ -249,7 +259,7 @@ function assertFull(window) {
   assert.deepEqual(window.bounds, FULL);
   assert.deepEqual(window.minimum, [640, 560]);
   assert.deepEqual(window.onTop, [false]);
-  assert.equal(window.everywhere, false);
+  assert.deepEqual(window.everywhere, { value: false });
   assert.equal(window.fullScreenable, true);
 }
 
@@ -270,7 +280,7 @@ test("mini shrinks the window to the top right and Expand restores it", async ()
   assert.ok(window.bounds.y >= 25 && window.bounds.y < 100);
   assert.deepEqual(window.minimum, [280, 120]);
   assert.deepEqual(window.onTop, [true, "floating"]);
-  assert.equal(window.everywhere, true);
+  assert.deepEqual(window.everywhere, { value: true, visibleOnFullScreen: true });
   assert.equal(await state.setMini(true), true); // A repeat must not remember the mini size.
   assert.equal(await state.setMini(false), true);
   assertFull(window);
@@ -288,7 +298,9 @@ test("mini refuses other senders, other pages and values that are not booleans",
   const window = state.windows[0];
   assert.equal(await state.setMini(true), false); // The start page, before the service is ready.
   state.launcher.stdout.write(READY);
-  assert.equal(await state.setMini(true, { getURL: () => "http://127.0.0.1:8765/" }), false);
+  assert.equal(await state.setMini(true, { mainFrame: { url: "http://127.0.0.1:8765/" } }), false);
+  assert.equal(await state.setMini(true, window.webContents, { url: "http://127.0.0.1:8765/" }), false); // A frame inside the page.
+  assert.equal(await state.setMini(true, window.webContents, null), false); // A frame that is already gone.
   for (const value of ["true", 1, undefined, null, {}]) assert.equal(await state.setMini(value), false);
   window.webContents.url = "https://example.com/";
   assert.equal(await state.setMini(true), false);
@@ -317,6 +329,66 @@ test("mini leaves full screen first", async () => {
   assert.equal(await state.setMini(true), true);
   assert.equal(window.fullScreen, false);
   assert.equal(window.bounds.width, 320);
+});
+
+test("Expand returns to full screen when mini started there", async () => {
+  const state = await boot({ platform: "darwin" });
+  state.launcher.stdout.write(READY);
+  const window = state.windows[0];
+  window.fullScreen = true;
+  await state.setMini(true);
+  assert.equal(await state.setMini(false), true);
+  await tick();
+  assert.equal(window.fullScreen, true);
+  assertFull(window);
+  // The next mini starts from an ordinary window, so its Expand stays out of full screen.
+  window.fullScreen = false;
+  await state.setMini(true);
+  await state.setMini(false);
+  await tick();
+  assert.equal(window.fullScreen, false);
+});
+
+test("turning mini off while it leaves full screen cancels it", async () => {
+  const state = await boot({ platform: "darwin" });
+  state.launcher.stdout.write(READY);
+  const window = state.windows[0];
+  window.fullScreen = true;
+  const entering = state.setMini(true);
+  assert.equal(await state.setMini(false), true);
+  assert.equal(await entering, false);
+  await tick();
+  assertFull(window);
+  assert.equal(window.fullScreen, true);
+});
+
+test("a service that stops while mini leaves full screen keeps its error at full size", async () => {
+  const state = await boot({ platform: "darwin", pendingDialog: true });
+  state.launcher.stdout.write(READY);
+  const window = state.windows[0];
+  window.fullScreen = true;
+  const entering = state.setMini(true);
+  state.launcher.emit("close", 1, null);
+  assert.equal(await entering, false);
+  assertFull(window);
+  assert.equal(state.dialogs.length, 1);
+});
+
+test("the preload forwards only booleans", async () => {
+  const sent = [];
+  let shell;
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "preload.cjs"), "utf8"), {
+    Promise,
+    require: () => ({
+      contextBridge: { exposeInMainWorld(name, api) { assert.equal(name, "bearplansShell"); shell = api; } },
+      ipcRenderer: { invoke: async (...args) => { sent.push(args); return true; } },
+    }),
+  });
+  for (const value of ["true", 1, undefined, null, {}]) assert.equal(await shell.setMini(value), false);
+  assert.deepEqual(sent, []);
+  assert.equal(await shell.setMini(true), true);
+  assert.equal(await shell.setMini(false), true);
+  assert.deepEqual(sent, [["bearplans:set-mini", true], ["bearplans:set-mini", false]]);
 });
 
 test("a service that stops while mini shows its error at full size", async () => {
