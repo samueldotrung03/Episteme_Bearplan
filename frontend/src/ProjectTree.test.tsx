@@ -27,7 +27,7 @@ const tasks = [
 function view(over: Partial<Parameters<typeof ProjectTree>[0]> = {}) {
   const props = {
     project, tasks, progress: { completed: 2, total: 4 }, today: "2026-12-25", locked: false,
-    onToggle: vi.fn(async () => {}), onEditTask: vi.fn(), onEditProject: vi.fn(), onAddTask: vi.fn(), ...over,
+    onToggle: vi.fn(async () => {}), onMove: vi.fn(async () => null), onAddSubtask: vi.fn(), onEditTask: vi.fn(), onEditProject: vi.fn(), onAddTask: vi.fn(), ...over,
   };
   render(<ProjectTree {...props} />);
   return props;
@@ -68,7 +68,7 @@ test("rows show their own due date and time; the project shows its last due date
 
 test("a parent closes and opens from the keyboard and stays closed when the tasks change", async () => {
   const user = userEvent.setup();
-  const props = { project, tasks, progress: { completed: 2, total: 4 }, locked: false, onToggle: vi.fn(), onEditTask: vi.fn(), onEditProject: vi.fn(), onAddTask: vi.fn() };
+  const props = { project, tasks, progress: { completed: 2, total: 4 }, locked: false, onToggle: vi.fn(), onMove: vi.fn(), onAddSubtask: vi.fn(), onEditTask: vi.fn(), onEditProject: vi.fn(), onAddTask: vi.fn() };
   const { rerender } = render(<ProjectTree {...props} />);
   const toggle = screen.getByRole("button", { name: "Subtasks of Research" });
   expect(toggle).toHaveAttribute("aria-expanded", "true");
@@ -76,12 +76,13 @@ test("a parent closes and opens from the keyboard and stays closed when the task
   await user.keyboard("{Enter}");
   expect(toggle).toHaveAttribute("aria-expanded", "false");
   expect(toggle).toHaveFocus();
-  expect(screen.queryByText("Take notes")).not.toBeInTheDocument();
+  expect(screen.queryByText("Take notes", { selector: ".tree-title" })).not.toBeInTheDocument();
   rerender(<ProjectTree {...props} tasks={[...tasks, task("print", "Print it")]} />);
-  expect(screen.getByText("Print it")).toBeInTheDocument();
-  expect(screen.queryByText("Take notes")).not.toBeInTheDocument();
+  // The checkbox's own label holds the title too, so look at the row's title.
+  expect(screen.getByText("Print it", { selector: ".tree-title" })).toBeInTheDocument();
+  expect(screen.queryByText("Take notes", { selector: ".tree-title" })).not.toBeInTheDocument();
   await user.keyboard("{Enter}");
-  expect(screen.getByText("Take notes")).toBeInTheDocument();
+  expect(screen.getByText("Take notes", { selector: ".tree-title" })).toBeInTheDocument();
 });
 
 test("main tasks cycle three shapes; subtasks have none", () => {

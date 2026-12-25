@@ -90,6 +90,30 @@ test("ticking a task on the page sends its completion", async () => {
   await waitFor(() => expect(sent).toContainEqual({ url: "/api/tasks/c/completion", method: "PUT", body: { complete: true } }));
 });
 
+test("a move on the page is sent to the server, and Undo sends the previous parent", async () => {
+  const user = userEvent.setup();
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    sent.push({ url: String(input), method: init?.method ?? "GET", body: JSON.parse(String(init?.body)) });
+    return new Response(JSON.stringify({ task: tasks[2], previous_parent_id: "b" }), { status: 200 });
+  });
+  render(<Screen />);
+  await user.click(openButton("Essay"));
+  await chooseRowAction(user, "Library search", "Make main task");
+  await user.click(await screen.findByRole("button", { name: "Undo" }));
+  await waitFor(() => expect(sent).toEqual([
+    { url: "/api/tasks/c/move", method: "POST", body: { parent_id: null } },
+    { url: "/api/tasks/c/move", method: "POST", body: { parent_id: "b" } },
+  ]));
+});
+
+test("a tree row's Add subtask opens the subtask form", async () => {
+  const user = userEvent.setup();
+  render(<Screen />);
+  await user.click(openButton("Essay"));
+  await chooseRowAction(user, "Find sources", "Add subtask");
+  expect(await screen.findByRole("dialog", { name: "New subtask" })).toHaveTextContent("A subtask of Find sources.");
+});
+
 test("the list shows the third level and offers Add subtask down to the second", async () => {
   const user = userEvent.setup();
   render(<Screen />);
@@ -154,7 +178,7 @@ describe("views", () => {
   const tree: ProjectPageView = { id: "tree", label: "Tree", render: () => <p>Tree here</p> };
   const page = (project: Project, views?: readonly ProjectPageView[]) => render(<ProjectPage
     project={project} entry={{ tasks, progress: { completed: 0, total: 1 } }} loading={false} locked={false} hasDraft={false} views={views}
-    onBack={() => {}} onAddTask={() => {}} onToggle={async () => {}} onEditTask={() => {}} onEditProject={() => {}} />);
+    onBack={() => {}} onAddTask={() => {}} onToggle={async () => {}} onMove={async () => null} onAddSubtask={() => {}} onEditTask={() => {}} onEditProject={() => {}} />);
 
   test("with only Tree built there is no switcher, and a Planner project opens in Tree", () => {
     page(lab);
