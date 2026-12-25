@@ -15,7 +15,7 @@ const task = (id: string, title: string, over: Partial<api.Task> = {}): api.Task
   id, title, project_id: "math", parent_id: null, notes: "", deadline: null, estimate_minutes: null, completed: false, completed_at: null,
   subtask_count: 0, completed_subtask_count: 0, created_at: at, updated_at: at, revision: 1, ...over,
 });
-const projects: api.Project[] = [["math", "Math 55"], ["cs", "Computer science"]].map(([id, name]) => ({ id, name, is_default: id === "math", created_at: at, updated_at: at, revision: 1 }));
+const projects: api.Project[] = [["math", "Math 55"], ["cs", "Computer science"]].map(([id, name]) => ({ id, name, is_default: id === "math", completed_at: null, created_at: at, updated_at: at, revision: 1 }));
 const result = (saved: api.InboxItem, over: Partial<api.InboxDecisionResult> = {}): api.InboxDecisionResult => ({ item: saved, parts: [], task: null, placement: null, ...over });
 const lost = () => new api.ApiError("Cannot reach the BearPlans service. Is it still running?");
 const conflict = () => new api.ApiError("This item changed.", "expected_revision", 409, "week_conflict");
@@ -364,4 +364,12 @@ test("an email suggestion shows its source as text and fills the due date", asyn
   expect(screen.getByLabelText("Due date (optional)")).toHaveValue("2026-12-25");
   await userEvent.click(screen.getByRole("button", { name: "Add task" }));
   expect(api.decideInboxItem).toHaveBeenCalledWith("m", expect.objectContaining({ action: "create", title: "Submit the lab report", deadline: "2026-12-25" }));
+});
+
+test("the project picker leaves out a finished project", async () => {
+  show({ projects: [{ ...projects[0], completed_at: at }, projects[1]], selectedProjectId: null });
+  await userEvent.click(await makeTask());
+  const picker = within(screen.getByRole("form", { name: /^Make a task/ })).getByLabelText("Project");
+  expect(within(picker).getAllByRole("option").map((option) => option.textContent)).toEqual(["Computer science"]);
+  expect(picker).toHaveValue("cs");
 });

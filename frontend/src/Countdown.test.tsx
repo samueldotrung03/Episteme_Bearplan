@@ -13,7 +13,7 @@ const NOW = "2026-10-16T16:00:00.000000Z";
 const PROJECT = "00000000-0000-4000-8000-000000000001";
 const LEAF = "00000000-0000-4000-8000-000000000002";
 const PARENT = "00000000-0000-4000-8000-000000000003";
-const project: Project = { id: PROJECT, name: "Seminar", is_default: true, created_at: NOW, updated_at: NOW, revision: 1 };
+const project: Project = { id: PROJECT, name: "Seminar", is_default: true, completed_at: null, created_at: NOW, updated_at: NOW, revision: 1 };
 const task: Task = {
   id: LEAF, title: "Unscheduled reading", project_id: PROJECT, parent_id: null, notes: "Keep these notes", deadline: "2026-11-01", estimate_minutes: null,
   completed: false, completed_at: null, subtask_count: 0, completed_subtask_count: 0, created_at: NOW, updated_at: NOW, revision: 1,

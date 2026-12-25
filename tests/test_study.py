@@ -20,6 +20,7 @@ from backend.domain.tasks import create_task
 from backend.domain.timer import TimerService
 from backend.storage.db import Database, StorageError, open_database
 from backend.storage.migrations import Migration, MigrationError, current_version, load_migrations, migrate
+from tests.conftest import after_schema_36
 from tests.test_forest import all_rows
 from tests.test_timer import FakeClock, observed
 
@@ -276,7 +277,7 @@ def test_upgrade_from_27_is_atomic_and_preserves_planning_and_reward_rows(tmp_pa
     upgraded = open_database(db.path)
     assert current_version(upgraded) == len(load_migrations())
     current = all_rows(upgraded)
-    for name, rows in original.items():
+    for name, rows in after_schema_36(original).items():
         if name not in {"schema_migrations", "migration_fingerprints"}:
             assert current[name] == rows, name
     assert StudyService(upgraded).cards().cards == []

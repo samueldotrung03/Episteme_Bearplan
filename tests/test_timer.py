@@ -18,6 +18,7 @@ from backend.domain.tasks import create_task, get_task, list_tasks, remove_subta
 from backend.domain.timer import ClockSample, TimerConflict, TimerService
 from backend.storage.db import Database, open_database
 from backend.storage.migrations import Migration, MigrationError, current_version, load_migrations, migrate
+from tests.conftest import after_schema_36
 
 
 class FakeClock:
@@ -460,7 +461,7 @@ def test_v5_upgrade_preserves_all_existing_rows_and_failed_upgrade_retries(tmp_p
     with db.read() as conn:
         assert conn.execute("SELECT name FROM sqlite_master WHERE name = 'timer_sessions'").fetchone() is None
     migrate(db)
-    assert current_version(db) == len(load_migrations()) and legacy() == before
+    assert current_version(db) == len(load_migrations()) and legacy() == after_schema_36(before)
     with db.read() as conn:
         assert conn.execute("SELECT COUNT(*) FROM trees").fetchone()[0] == 0
     reopened = open_database(db.path)

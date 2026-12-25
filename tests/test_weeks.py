@@ -27,6 +27,7 @@ from backend.domain.weeks import (
 )
 from backend.storage.db import Database, open_database
 from backend.storage.migrations import Migration, MigrationError, current_version, load_migrations, migrate
+from tests.conftest import after_schema_36
 
 SOURCE = "2026-10-12"
 FOLLOWING = "2026-10-19"
@@ -525,7 +526,7 @@ def test_schema_four_upgrade_preserves_all_task_project_and_placement_fields(tmp
     migrate(db)
     reopened = open_database(db.path)
     assert current_version(reopened) == len(load_migrations())
-    assert {table: rows(reopened, table) for table in before} == before
+    assert {table: rows(reopened, table) for table in before} == after_schema_36(before)
     assert rows(reopened, "closed_weeks") == rows(reopened, "closed_placements") == rows(reopened, "carryover_operations") == []
     with reopened.read() as conn:
         assert conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
@@ -553,7 +554,7 @@ def test_failed_history_migration_preserves_schema_four_records_and_can_retry(tm
         tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
     assert not {"closed_weeks", "closed_placements", "carryover_operations"} & tables
     migrate(db)
-    assert {table: rows(db, table) for table in before} == before
+    assert {table: rows(db, table) for table in before} == after_schema_36(before)
     assert dumped(closed(db))["total"] == 1
 
 

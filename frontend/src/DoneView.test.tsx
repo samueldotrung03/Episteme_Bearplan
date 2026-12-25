@@ -49,9 +49,9 @@ beforeEach(() => reopen.mockReset().mockResolvedValue(undefined));
 
 test("an empty done list explains that nothing is completed yet", () => {
   view({ doneWeeks: [], doneCompleted: 0, doneUnplanned: [] });
-  expect(screen.getByRole("heading", { name: "Done" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "History" })).toBeInTheDocument();
   expect(screen.getByText(NO_DATA_RECORDED)).toBeVisible();
-  expect(screen.getByText("Complete a task to see it here.")).toBeVisible();
+  expect(screen.getByText("Complete a task or finish a project to see it here.")).toBeVisible();
   expect(screen.queryByText(/^\d+ completed$/)).not.toBeInTheDocument();
   expect(screen.queryByText("No planned week")).not.toBeInTheDocument();
 });
@@ -164,4 +164,57 @@ test("reopening removes the leaf after the save is confirmed", async () => {
   render(<Host />);
   await user.click(screen.getByRole("button", { name: "Reopen Read notes, Philosophy" }));
   expect(await screen.findByText(NO_DATA_RECORDED)).toBeVisible();
+});
+
+describe("finished projects", () => {
+  const finished = (id: string, name: string, at: string, completed = 1, hasDraft = false) => ({
+    project: { id, name, is_default: false, completed_at: at, created_at: at, updated_at: at, revision: 2 },
+    progress: { completed, total: completed }, hasDraft,
+  });
+
+  test("come first, newest first, with their tasks closed and no Reopen per task", async () => {
+    const user = userEvent.setup();
+    const shared = task({ id: "shared", title: "Outline", project_id: "essay", project_name: "Essay" });
+    view({
+      doneWeeks: [week({ tasks: [shared, task()] }), week({ week_start: "2026-10-26", week_end: "2026-11-01", tasks: [shared] })],
+      finished: [finished("old", "Old lab", "2025-05-01T19:00:00.000000Z", 0), finished("essay", "Essay", "2026-11-04T19:00:00.000000Z")],
+      onReopenProject: vi.fn(async () => {}),
+    });
+    expect(screen.getAllByRole("region").map((region) => region.getAttribute("aria-label"))).toEqual(["Essay", "Old lab", "Philosophy"]);
+    const essay = within(screen.getByRole("region", { name: "Essay" }));
+    expect(essay.getByText("Finished Nov 4")).toBeVisible();
+    expect(essay.getByText("1 of 1 done")).toBeVisible();
+    expect(essay.getByText("Outline")).not.toBeVisible();
+    await user.click(essay.getByRole("button", { name: /^Completed tasks\s?in Essay$/ }));
+    expect(essay.getAllByText("Outline")).toHaveLength(1);
+    expect(essay.getByText("Outline")).toBeVisible();
+    expect(essay.getAllByRole("button", { name: /Reopen/ })).toHaveLength(1);
+    const old = within(screen.getByRole("region", { name: "Old lab" }));
+    expect(old.getByText("Finished May 1, 2025")).toBeVisible();
+    expect(old.getByText("No tasks")).toBeVisible();
+    expect(old.queryByRole("button", { name: /Completed tasks/ })).not.toBeInTheDocument();
+  });
+
+  test("a task names the month of its latest planned day and of its deadline", async () => {
+    const user = userEvent.setup();
+    const twice = task({ project_id: "essay", project_name: "Essay", planned_dates: ["2026-10-28", "2026-11-03"], deadline: "2027-01-08" });
+    view({
+      doneWeeks: [week({ tasks: [twice] }), week({ week_start: "2026-10-26", week_end: "2026-11-01", tasks: [twice] })],
+      finished: [finished("essay", "Essay", "2026-11-04T19:00:00.000000Z")], onReopenProject: vi.fn(async () => {}),
+    });
+    await user.click(screen.getByRole("button", { name: /^Completed tasks\s?in Essay$/ }));
+    expect(screen.getByText(/Planned Nov 3 · Due .*Jan 8, 2027 · 30 min/)).toBeVisible();
+  });
+
+  test("Reopen sends the project once; a refusal is shown in its panel", async () => {
+    const user = userEvent.setup();
+    const onReopenProject = vi.fn(async () => {}).mockRejectedValueOnce(new Error("The service could not save this change."));
+    const entry = finished("essay", "Essay", "2026-11-04T19:00:00.000000Z", 1, true);
+    view({ doneWeeks: [], doneCompleted: 0, finished: [entry], onReopenProject });
+    expect(screen.queryByText(NO_DATA_RECORDED)).not.toBeInTheDocument();
+    expect(screen.getByText("A task draft is kept here. Reopen the project to continue it.")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: /^Reopen\s?“Essay”$/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The service could not save this change.");
+    expect(onReopenProject).toHaveBeenCalledExactlyOnceWith(entry.project);
+  });
 });

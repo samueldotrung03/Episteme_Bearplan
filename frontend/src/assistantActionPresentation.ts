@@ -1,4 +1,4 @@
-import type { AssistantActionResult, AssistantProposal } from "./api";
+import type { AssistantActionResult, AssistantProposal, StoppedCountdown } from "./api";
 
 /** UI-only receipt. Never authority to perform another action. */
 export interface AppliedAssistantAction {
@@ -27,6 +27,17 @@ export function changeTitle({ arguments: args, summary }: Pick<AssistantProposal
   return time && !summary.includes(time) ? `${summary}, starts at ${time}` : summary;
 }
 
+/** The countdown that finishing this project stops, if there is one. */
+function stoppedCountdown({ kind, preview }: AssistantProposal): StoppedCountdown | null {
+  return kind === "finish_project" ? (preview.countdown as StoppedCountdown | null | undefined) ?? null : null;
+}
+
+/** The line after Undo. A stopped countdown stays stopped. */
+export function undoneText(proposal: AssistantProposal): string {
+  return stoppedCountdown(proposal) ? "Undone. The project and its tasks are open again. The countdown was not restarted."
+    : "Undone. The earlier saved state was restored.";
+}
+
 /** Route by validated kind, never model prose, summary, title, or button text. */
 export function actionPresentation(proposal: AssistantProposal) {
   switch (proposal.kind) {
@@ -46,6 +57,13 @@ export function actionPresentation(proposal: AssistantProposal) {
     case "study_create": return { confirm: "Create card", pending: "Saving…", saved: "Card created. It is ready to review.", detail: "Adds this card to Study, ready to review now." };
     case "remove_from_day": return { confirm: "Remove from day", pending: "Saving…", saved: "Removed from that day. The task itself is still saved.", detail: "Takes the task off this one day. The task and its due date stay." };
     case "set_start_time": return { confirm: "Set time", pending: "Saving…", saved: `Start time set${startTime(proposal.arguments) ? ` to ${startTime(proposal.arguments)}` : ""}.`, detail: "Changes the start time on this one day." };
+    case "create_project": return { confirm: "Create project", pending: "Creating…", saved: "Project created.", detail: "Adds an empty project." };
+    case "finish_project": {
+      const countdown = stoppedCountdown(proposal);
+      return { confirm: "Finish project", pending: "Finishing…", saved: "Project finished. It is now in Projects › History.",
+        detail: `Moves it to History.${countdown ? ` Undo does not restart the countdown on “${countdown.task_title}”.` : ""}` };
+    }
+    case "reopen_project": return { confirm: "Reopen project", pending: "Reopening…", saved: "Project reopened.", detail: "" };
     case "change_list": return { confirm: "Apply", pending: "Applying…", saved: "Saved together.", detail: "Saves the ticked changes together. Undo reverses them together." };
     default: return { confirm: "Apply", pending: "Applying…", saved: "Applied.", detail: "" };
   }
@@ -56,6 +74,7 @@ export function afterwards(kind: string): { before: string; after: string } {
   if (kind === "inbox_task") return { before: "There is no Undo here; edit the task in Plan afterward.", after: "Edit the task in Plan if you need to." };
   if (kind.startsWith("inbox_")) return { before: "There is no Undo here; change it in Inbox afterward.", after: "You can change this in Inbox." };
   if (kind === "study_create") return { before: "There is no Undo here; edit or archive it in Study afterward.", after: "Edit or archive it in Study." };
+  if (kind === "reopen_project") return { before: "There is no Undo here; finish the project again instead.", after: "Finish it again if you need to." };
   return { before: "Timer changes cannot be undone here; use Track afterward.", after: "Use Track to change this countdown." };
 }
 

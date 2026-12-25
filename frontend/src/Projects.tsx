@@ -7,10 +7,15 @@ import {
   TITLE_MAX_LENGTH,
   createProject,
   createTask,
+  finishPreview,
+  finishProject,
+  makeDefaultProject,
   removeSubtask,
   renameProject,
+  reopenProject,
   setTaskCompletion,
   updateTask,
+  type FinishPreview,
   type Planning,
   type Project,
   type Task,
@@ -20,6 +25,7 @@ import { PlanCheckbox } from "./Today";
 import { PlanSummary, shortDate, TaskPlanning } from "./WeeklyPlanner";
 import { RowMenu, useRowMenu } from "./RowMenu";
 import { DoneView } from "./DoneView";
+import { OpenTasks } from "./OpenTasks";
 import { openBCoursesReview, TaskSourceBadges } from "./BCoursesBadges";
 import { GlassButton, GlassTabs } from "@/components/liquid-glass";
 import { GlassDialog, GlassDialogContent, GlassDialogDescription, GlassDialogTitle } from "@/components/liquid-glass/glass-dialog";
@@ -29,7 +35,7 @@ import { GlassTextField } from "./GlassTextField";
 import { DIALOG_CANCEL } from "./TaskCaptureForm";
 import { OPAQUE_GLASS, useReducedTransparency } from "./materialPreference";
 
-const PROJECT_LIST_OPTIONS = [{ value: "active", label: "Active" }, { value: "done", label: "Done" }] as const;
+const PROJECT_LIST_OPTIONS = [{ value: "active", label: "Active" }, { value: "history", label: "History" }] as const;
 type ListMode = (typeof PROJECT_LIST_OPTIONS)[number]["value"];
 
 export function errorMessage(error: unknown): string {
@@ -41,6 +47,23 @@ export function formatEstimate(minutes: number): string {
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
   return rest ? `${hours} h ${rest} min` : `${hours} h`;
+}
+
+const plural = (count: number, one: string) => `${count} ${count === 1 ? one : `${one}s`}`;
+
+/** Focus something that appears as a dialog closes or a panel leaves; the closing dialog can hand focus back to the page once more. */
+function settleFocus(find: () => HTMLElement | null) {
+  requestAnimationFrame(() => { find()?.focus(); reveal(find()); });
+  window.setTimeout(() => {
+    const target = find();
+    if (!document.activeElement || document.activeElement === document.body) target?.focus();
+    if (target && document.activeElement === target) reveal(target);
+  }, 350);
+}
+/** The closing dialog can focus without scrolling, so bring the panel into view, then the focused part if the panel is taller than the window. */
+function reveal(target: HTMLElement | null) {
+  target?.closest(".panel")?.scrollIntoView?.({ block: "nearest", behavior: "instant" });
+  target?.scrollIntoView?.({ block: "nearest", behavior: "instant" });
 }
 
 type Run = (work: () => Promise<unknown>, done: string) => Promise<void>;
@@ -60,6 +83,10 @@ export type ProjectsScreenProps = {
   selected: Project | null;
   setProjects: Dispatch<SetStateAction<Project[] | null>>;
   setSelectedId: (id: string) => void;
+  /** Takes in a project that was just finished or reopened, and keeps the chosen project an unfinished one. */
+  onProjectSaved: (project: Project) => void;
+  /** Goes up each time another screen asks for the Add project form. */
+  newProjectRequest: number;
   tasksByProject: Record<string, ProjectTasks>;
   loadError: string | null;
   plan: Planning | null;
@@ -72,6 +99,8 @@ export type ProjectsScreenProps = {
   onTrack: (taskId: string) => void;
   onStatus: (text: string) => void;
   hasDraft: boolean;
+  /** Projects with a new task still being written. */
+  draftProjects: string[];
   onAddTask: (opener: HTMLElement | null) => void;
   addTaskRef: RefObject<HTMLButtonElement | null>;
   addProjectRef: RefObject<HTMLButtonElement | null>;
@@ -103,6 +132,14 @@ export function ProjectsScreen(props: ProjectsScreenProps) {
   const renameTriggers = useRef(new Map<string, HTMLButtonElement>());
   const focusSavedProject = useRef(false);
   const addProjectTrigger = props.addProjectRef;
+  const newProject = useRef<HTMLElement>(null);
+  const [finishing, setFinishing] = useState<{ project: Project; opening: number } | null>(null);
+  const finishOpener = useRef<HTMLElement | null>(null);
+  const openings = useRef(0);
+  const [changingDefault, setChangingDefault] = useState(false);
+  const changeDefaultButton = useRef<HTMLButtonElement>(null);
+  const [finishedId, setFinishedId] = useState<string | null>(null);
+  const finishedNotice = useRef<HTMLElement>(null);
 
   useLayoutEffect(() => {
     if (focusSavedProject.current && !addingProject && !savingProject) {
@@ -111,12 +148,51 @@ export function ProjectsScreen(props: ProjectsScreenProps) {
     }
   }, [addingProject, savingProject, addProjectTrigger]);
 
+  const openProjects = projects?.filter((project) => !project.completed_at) ?? [];
+  const finished = projects?.filter((project) => project.completed_at) ?? [];
+  const justFinished = finished.find((project) => project.id === finishedId) ?? null;
+  // Reopened from anywhere, chat included: the notice is over and must not return with a later finish.
+  useEffect(() => { if (finishedId && !justFinished) setFinishedId(null); }, [finishedId, justFinished]);
+
+  function openNewProject() {
+    setMode("active");
+    setAddingProject(true);
+    settleFocus(() => newProject.current?.querySelector("input") ?? null);
+  }
+  useEffect(() => { if (props.newProjectRequest) openNewProject(); }, [props.newProjectRequest]);
+
+  async function finish(project: Project, previewToken: string) {
+    await onRun(async () => {
+      const saved = await finishProject(project.id, previewToken);
+      props.onProjectSaved(saved.project);
+      setFinishedId(project.id);
+      setFinishing(null);
+      settleFocus(() => finishedNotice.current);
+    }, "");
+  }
+  async function makeDefault(project: Project) {
+    const former = projects?.find((item) => item.is_default);
+    await onRun(async () => {
+      const saved = await makeDefaultProject(project.id);
+      setProjects(saved);
+      // Add task offered the former default, or a project finished in another window: it now offers the new default.
+      const chosen = saved.find((item) => item.id === selected?.id);
+      if (!chosen || chosen.completed_at || chosen.id === former?.id) setSelectedId(project.id);
+      setChangingDefault(false);
+    }, `“${project.name}” is now the default project.`);
+  }
+  async function reopen(project: Project, focus: () => HTMLElement | null) {
+    await onRun(async () => {
+      props.onProjectSaved((await reopenProject(project.id)).project);
+      settleFocus(focus);
+    }, `Reopened “${project.name}”.`);
+  }
+
   const allTasks = Object.values(tasksByProject).flatMap((entry) => entry.tasks);
   const subtasksOf = (id: string) => allTasks.filter((task) => task.parent_id === id);
   const locked = mutations > 0 || Boolean(loadError) || Boolean(planError);
   const editing = editor?.kind === "edit" ? allTasks.find((task) => task.id === editor.id) ?? null : null;
   const parentOfNew = editor?.kind === "subtask" ? allTasks.find((task) => task.id === editor.parentId) ?? null : null;
-  const count = projects?.length ?? 0;
   const doneTotal = (plan?.done_completed ?? 0) + (plan?.done_unplanned?.length ?? 0);
 
   function row(task: Task, child: boolean) {
@@ -136,12 +212,13 @@ export function ProjectsScreen(props: ProjectsScreenProps) {
   }
 
   const choose = (project: Project) => { if (project.id !== selected?.id) setSelectedId(project.id); };
-  const subtitle = !projects ? null : mode === "done" ? `${doneTotal} completed` : count === 1 ? "1 project" : `${count} projects`;
+  const subtitle = !projects ? null : mode === "active" ? plural(openProjects.length, "project")
+    : finished.length ? `${plural(finished.length, "finished project")} · ${plural(doneTotal, "completed task")}` : `${doneTotal} completed`;
 
   return <section className="projects-screen" aria-labelledby="projects-heading" hidden={!props.visible}>
     <div className="screen-head projects-head">
       <div>
-        <h2 id="projects-heading" className="projects-title">Projects</h2>
+        <h2 id="projects-heading" className="projects-title" tabIndex={-1}>Projects</h2>
         {subtitle ? <p className="sub">{subtitle}</p> : null}
       </div>
       <div className="head-controls">
@@ -163,7 +240,18 @@ export function ProjectsScreen(props: ProjectsScreenProps) {
 
     {props.notices}
 
-    {addingProject ? <section className="panel project-new">
+    {justFinished && mode === "active" ? <FinishedNotice key={justFinished.id} ref={finishedNotice} name={justFinished.name}
+      onNewProject={openNewProject}
+      onHistory={() => {
+        setMode("history");
+        setFinishedId(null);
+        settleFocus(() => document.getElementById(`history-project-${justFinished.id}`));
+      }}
+      onUndo={() => reopen(justFinished, () => document.getElementById(`project-heading-${justFinished.id}`))}
+      onDismiss={() => { setFinishedId(null); addProjectTrigger.current?.focus(); }}
+    /> : null}
+
+    {addingProject ? <section ref={newProject} className="panel project-new">
       <TextForm
         label="New project"
         placeholder="Add a project"
@@ -177,6 +265,7 @@ export function ProjectsScreen(props: ProjectsScreenProps) {
             setProjects((current) => [...(current ?? []), project]);
             setSelectedId(project.id);
             setRenamingId(null);
+            setFinishedId(null);
             focusSavedProject.current = true;
             setAddingProject(false);
             onStatus(`Added project “${project.name}”.`);
@@ -189,14 +278,17 @@ export function ProjectsScreen(props: ProjectsScreenProps) {
 
     {projects === null && !loadError ? <section className="panel"><p className="muted">Loading…</p></section> : null}
     {projects !== null && projects.length === 0 ? <section className="panel"><p className="muted">No projects yet. Add a project to start.</p></section> : null}
+    {mode === "active" && finished.length > 0 && openProjects.length === 0 ? <section className="panel"><p className="muted">Every project is finished. Add a project to start.</p></section> : null}
 
-    {projects !== null && projects.length > 0 && mode === "done" ? <section className="project-done" aria-label="Done tasks">
+    {projects !== null && projects.length > 0 && mode === "history" ? <section className="project-done" aria-label="History">
       <DoneView
         doneWeeks={plan?.done_weeks ?? []}
         doneCompleted={plan?.done_completed ?? 0}
         doneUnplanned={plan?.done_unplanned ?? []}
         today={plan?.today ?? ""}
         projectOrder={projects.map((project) => project.id)}
+        finished={finished.map((project) => ({ project, progress: tasksByProject[project.id]?.progress ?? null, hasDraft: props.draftProjects.includes(project.id) }))}
+        onReopenProject={(project) => reopen(project, () => document.getElementById("projects-heading"))}
         loading={planLoading && !plan}
         error={planError}
         onRetry={planRefresh}
@@ -204,14 +296,17 @@ export function ProjectsScreen(props: ProjectsScreenProps) {
       />
     </section> : null}
 
-    {mode === "active" ? projects?.map((project) => {
+    {mode === "active" ? openProjects.map((project) => {
       const entry = tasksByProject[project.id];
       const parents = entry?.tasks.filter((task) => task.parent_id === null) ?? [];
       const chosen = project.id === selected?.id;
       return <section key={project.id} className={chosen ? "panel project-tasks is-chosen" : "panel project-tasks"} aria-labelledby={`project-heading-${project.id}`}
         onFocusCapture={() => choose(project)} onPointerDownCapture={() => choose(project)}>
         <div className="panel-head">
-          <h2 ref={chosen ? props.tasksHeadingRef : undefined} tabIndex={-1} id={`project-heading-${project.id}`}>{project.name}</h2>
+          <div className="project-name">
+            <h2 ref={chosen ? props.tasksHeadingRef : undefined} tabIndex={-1} id={`project-heading-${project.id}`}>{project.name}</h2>
+            {project.is_default ? <span className="count">Default</span> : null}
+          </div>
           <div className="project-head-tools">
             {entry?.progress.total ? <span className="count">{entry.progress.completed} of {entry.progress.total} done</span> : null}
             {renamingId === project.id ? null : (
@@ -220,11 +315,20 @@ export function ProjectsScreen(props: ProjectsScreenProps) {
                 Rename<span className="visually-hidden"> “{project.name}”</span>
               </GlassButton>
             )}
+            {/* Separate keys: the closing dialog must not hand focus to a button that became Finish project. */}
+            {renamingId === project.id ? null : project.is_default ? (
+              <TintedButton key="default" ref={changeDefaultButton} tone="surface" size="sm" aria-haspopup="dialog" onClick={() => setChangingDefault(true)}>Change default</TintedButton>
+            ) : (
+              <TintedButton key="finish" tone="surface" size="sm" aria-haspopup="dialog" onClick={(event) => {
+                finishOpener.current = event.currentTarget;
+                setFinishing({ project, opening: ++openings.current });
+              }}>Finish project<span className="visually-hidden"> “{project.name}”</span></TintedButton>
+            )}
           </div>
         </div>
         {renamingId === project.id ? (
           <TextForm
-            key={`rename-${project.id}-${project.revision}`}
+            key={`rename-${project.id}-${project.name}`} // Other changes to the project keep what is being typed.
             label={`Rename “${project.name}”`}
             placeholder="New name"
             submitLabel="Save name"
@@ -276,7 +380,187 @@ export function ProjectsScreen(props: ProjectsScreenProps) {
         setEditor(null);
       }}
     />
+    <DefaultProjectDialog open={changingDefault} projects={openProjects} onClose={() => setChangingDefault(false)} onSave={makeDefault}
+      finalFocus={() => changeDefaultButton.current ?? document.getElementById(`project-heading-${openProjects.find((project) => project.is_default)?.id}`)} />
+    <FinishProjectDialog
+      target={finishing}
+      hasDraft={Boolean(finishing && props.draftProjects.includes(finishing.project.id))}
+      onClose={() => setFinishing(null)}
+      onFinish={finish}
+      finalFocus={() => finishedNotice.current ?? finishOpener.current}
+    />
   </section>;
+}
+
+/** What to do next, right after a project is finished. */
+function FinishedNotice({ ref, name, onNewProject, onHistory, onUndo, onDismiss }: {
+  ref: RefObject<HTMLElement | null>; name: string;
+  onNewProject: () => void; onHistory: () => void; onUndo: () => Promise<void>; onDismiss: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const undoButton = useRef<HTMLButtonElement>(null);
+  const id = useId();
+  async function undo() {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try { await onUndo(); }
+    catch (caught) {
+      setError(errorMessage(caught));
+      requestAnimationFrame(() => undoButton.current?.focus());
+    } finally { setBusy(false); }
+  }
+  return <section ref={ref} tabIndex={-1} className="panel project-notice finished-notice" aria-labelledby={id}>
+    <div className="error-line">
+      <p id={id}>“{name}” is finished</p>
+      <div className="notice-actions">
+        <GlassButton size="sm" material="tinted" className={GLASS_ACCENT_PALE} onClick={onNewProject}>Start a new project</GlassButton>
+        <TintedButton size="sm" tone="surface" onClick={onHistory}>View in History</TintedButton>
+        <TintedButton ref={undoButton} size="sm" tone="surface" disabled={busy} onClick={() => void undo()}>{busy ? "Undoing…" : "Undo"}</TintedButton>
+        <TintedButton size="sm" tone="surface" onClick={onDismiss}>Dismiss</TintedButton>
+      </div>
+    </div>
+    {error ? <p className="error" role="alert">{error}</p> : null}
+  </section>;
+}
+
+type FinishTarget = { project: Project; opening: number };
+
+/** Says what finishing a project will do, from a fresh reading of its tasks, and asks once. */
+function FinishProjectDialog({ target, hasDraft, onClose, onFinish, finalFocus }: {
+  target: FinishTarget | null; hasDraft: boolean; onClose: () => void;
+  onFinish: (project: Project, previewToken: string) => Promise<void>; finalFocus: () => HTMLElement | null;
+}) {
+  const reduceTransparency = useReducedTransparency();
+  const busy = useRef(false);
+  // The pane sinks away over a moment; keep what it showed until it has gone.
+  const last = useRef<{ target: FinishTarget; hasDraft: boolean } | null>(null);
+  if (target) last.current = { target, hasDraft };
+  const shown = last.current;
+  return <GlassDialog open={Boolean(target)} onOpenChange={(next) => { if (!next && !busy.current) onClose(); }}>
+    <GlassDialogContent {...(reduceTransparency ? OPAQUE_GLASS : {})} className="project-dialog" finalFocus={finalFocus}>
+      <GlassDialogTitle>Finish “{shown?.target.project.name}”?</GlassDialogTitle>
+      {shown ? <FinishProjectForm key={shown.target.opening} project={shown.target.project} hasDraft={shown.hasDraft}
+        onBusy={(value) => { busy.current = value; }} onCancel={onClose} onFinish={onFinish} /> : null}
+    </GlassDialogContent>
+  </GlassDialog>;
+}
+
+function finishSummary({ open_tasks: { length: open }, countdown, total }: FinishPreview): string {
+  const tasks = open ? `${plural(open, "task")} ${open === 1 ? "is" : "are"} still open. Finishing marks ${open === 1 ? "it" : "them"} done.`
+    : !total ? "This project has no tasks." : total === 1 ? "Its only task is done." : `All ${total} tasks are done.`;
+  return countdown ? `${tasks} The countdown on “${countdown.task_title}” stops and its time is saved. Undo does not restart it.` : tasks;
+}
+
+function FinishProjectForm({ project, hasDraft, onBusy, onCancel, onFinish }: {
+  project: Project; hasDraft: boolean; onBusy: (busy: boolean) => void; onCancel: () => void;
+  onFinish: (project: Project, previewToken: string) => Promise<void>;
+}) {
+  const [preview, setPreview] = useState<FinishPreview | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusyState] = useState(false);
+  const sending = useRef(false);
+  const alert = useRef<HTMLParagraphElement>(null);
+  const cancelButton = useRef<HTMLButtonElement>(null);
+  const setBusy = (value: boolean) => { sending.current = value; setBusyState(value); onBusy(value); };
+
+  /** Reads the project again; returns what went wrong, if anything. */
+  async function load(): Promise<string | null> {
+    setPreview(null);
+    setProblem(null);
+    try { setPreview(await finishPreview(project.id)); return null; }
+    catch (caught) { return errorMessage(caught); }
+  }
+  useEffect(() => { void load().then(setProblem); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // The pressed button was disabled while saving, so the message takes focus. A second Enter cannot confirm a changed list.
+  useEffect(() => { if (problem && !busy) alert.current?.focus(); }, [problem, busy]);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!preview || sending.current) return;
+    setBusy(true);
+    setProblem(null);
+    try { await onFinish(project, preview.preview_token); }
+    catch (caught) {
+      setProblem(caught instanceof ApiError && caught.status === 409 && caught.code === "project_conflict"
+        ? await load() ?? "This project changed, so nothing was saved. Check it, then confirm again."
+        : errorMessage(caught));
+    } finally { setBusy(false); }
+  }
+
+  const open = preview?.open_tasks.length ?? 0;
+  return <form className="project-dialog-body project-form finish-project" onSubmit={submit}>
+    <p role="status">{preview ? finishSummary(preview) : problem ? "" : "Checking its tasks…"}</p>
+    <OpenTasks items={preview?.open_tasks} />
+    {hasDraft ? <p className="muted">Your task draft for this project is kept. Reopen the project to continue it.</p> : null}
+    {problem ? <p ref={alert} tabIndex={-1} className="error" role="alert">{problem}</p> : null}
+    <div className="form-actions">
+      <TintedButton ref={cancelButton} tone="surface" className={DIALOG_CANCEL} type="button" disabled={busy} onClick={onCancel}>Cancel</TintedButton>
+      {!preview && problem && !busy
+        ? <TintedButton key="retry" tone="accent" type="button" onClick={() => {
+          cancelButton.current?.focus(); // This button leaves while the list loads.
+          void load().then(setProblem);
+        }}>Try again</TintedButton>
+        : <TintedButton key="finish" tone="accent" type="submit" disabled={!preview || busy}>{busy ? "Finishing…" : open ? `Mark ${open} done and finish` : "Finish project"}</TintedButton>}
+    </div>
+  </form>;
+}
+
+/** Chooses where tasks without a project are saved. The former default can then be finished. */
+function DefaultProjectDialog({ open, projects, onClose, onSave, finalFocus }: {
+  open: boolean; projects: Project[]; onClose: () => void; onSave: (project: Project) => Promise<void>; finalFocus: () => HTMLElement | null;
+}) {
+  const reduceTransparency = useReducedTransparency();
+  const busy = useRef(false);
+  return <GlassDialog open={open} onOpenChange={(next) => { if (!next && !busy.current) onClose(); }}>
+    <GlassDialogContent {...(reduceTransparency ? OPAQUE_GLASS : {})} className="project-dialog" finalFocus={finalFocus}>
+      <GlassDialogTitle>Change the default project</GlassDialogTitle>
+      <DefaultProjectForm projects={projects} onBusy={(value) => { busy.current = value; }} onCancel={onClose} onSave={onSave} />
+    </GlassDialogContent>
+  </GlassDialog>;
+}
+
+function DefaultProjectForm({ projects, onBusy, onCancel, onSave }: {
+  projects: Project[]; onBusy: (busy: boolean) => void; onCancel: () => void; onSave: (project: Project) => Promise<void>;
+}) {
+  const id = useId();
+  const [chosenId, setChosenId] = useState<string | null>(null);
+  const [busy, setBusyState] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const alert = useRef<HTMLParagraphElement>(null);
+  const setBusy = (value: boolean) => { setBusyState(value); onBusy(value); };
+  useEffect(() => { if (problem && !busy) alert.current?.focus(); }, [problem, busy]);
+  const current = projects.find((project) => project.is_default);
+  // A project finished meanwhile leaves the list, and the choice falls back to the current default.
+  const chosen = projects.find((project) => project.id === chosenId) ?? current;
+  const others = projects.length > 1;
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy || !chosen || chosen.is_default) return;
+    setBusy(true);
+    setProblem(null);
+    try { await onSave(chosen); }
+    catch (caught) { setProblem(errorMessage(caught)); }
+    finally { setBusy(false); }
+  }
+
+  return <form className="project-dialog-body project-form finish-project" onSubmit={submit}>
+    <p>{others ? "New tasks without a project are saved in the default project. Tasks you already have stay where they are."
+      : "Add another project first."}</p>
+    {others ? <div className="field">
+      <label htmlFor={id}>Default project</label>
+      <select id={id} value={chosen?.id} disabled={busy} onChange={(event) => setChosenId(event.currentTarget.value)}>
+        {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
+      </select>
+    </div> : null}
+    {problem ? <p ref={alert} tabIndex={-1} className="error" role="alert">{problem}</p> : null}
+    <div className="form-actions">
+      <TintedButton tone="surface" className={DIALOG_CANCEL} type="button" disabled={busy} onClick={onCancel}>{others ? "Cancel" : "Close"}</TintedButton>
+      {others ? <TintedButton tone="accent" type="submit" disabled={busy || !chosen || chosen.is_default}>{busy ? "Saving…" : "Save"}</TintedButton> : null}
+    </div>
+  </form>;
 }
 
 /** The prototype's task editor: one dialog for editing a task, editing a subtask or adding one. */

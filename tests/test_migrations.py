@@ -7,6 +7,7 @@ import pytest
 from backend.domain.tasks import create_task
 from backend.storage.db import Database, StorageError, open_database
 from backend.storage.migrations import Migration, MigrationError, current_version, load_migrations, migrate
+from tests.conftest import after_schema_36
 
 
 def tables(db: Database) -> set[str]:
@@ -213,7 +214,7 @@ def _stored_content(db: Database) -> tuple[list[tuple], list[tuple]]:
     with db.read() as conn:
         return (
             [tuple(row) for row in conn.execute("SELECT * FROM tasks ORDER BY id")],
-            [tuple(row) for row in conn.execute("SELECT * FROM projects ORDER BY id")],
+            [tuple(row) for row in conn.execute("SELECT id, name, is_default, created_at, updated_at, revision FROM projects ORDER BY id")],
         )
 
 
@@ -449,7 +450,7 @@ def test_v6_multi_day_upgrade_preserves_tasks_history_timer_rows_and_retries_aft
     migrate(db)
     after = rows()
     assert {name: after[name] for name in before if name != "schema_migrations"} == {
-        name: values for name, values in before.items() if name != "schema_migrations"
+        name: values for name, values in after_schema_36(before).items() if name != "schema_migrations"
     }
     assert after["timer_interruptions"] == []
     assert after["schema_migrations"][:6] == before["schema_migrations"]

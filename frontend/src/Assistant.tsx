@@ -3,7 +3,8 @@ import {
   ApiError, applyAssistantAction, askAssistant, getAssistantStatus, undoAssistantAction,
   type AssistantActionResult, type AssistantExchange, type AssistantFocus, type AssistantListedChange, type AssistantProposal, type AssistantReply, type AssistantSource, type AssistantStatus,
 } from "./api";
-import { actionPresentation, afterwards, changeTitle, type AppliedAssistantAction } from "./assistantActionPresentation";
+import { OpenTasks } from "./OpenTasks";
+import { actionPresentation, afterwards, changeTitle, undoneText, type AppliedAssistantAction } from "./assistantActionPresentation";
 import { AssistantQuiz } from "./AssistantQuiz";
 import { savedDuration } from "./savedTime";
 import "./atelier-ask-screen.css";
@@ -15,7 +16,7 @@ import { GlassInput } from "@/components/liquid-glass/glass-input";
 const labels: Record<string, string> = {
   get_day_plan: "Day plan", get_week_plan: "Week plan", search_tasks: "Task search", list_tasks: "Task list",
   get_task: "Task details", get_time_summary: "Saved time and completion",
-  get_study_due_summary: "Study review queue", get_timer: "Track", list_inbox: "Inbox", find_study_cards: "Study cards",
+  get_study_due_summary: "Study review queue", get_timer: "Track", list_inbox: "Inbox", list_projects: "Projects", find_study_cards: "Study cards",
 };
 
 const SUGGESTIONS = [
@@ -135,8 +136,8 @@ type ApplyStarted = (proposal: AssistantProposal) => (result: AssistantActionRes
 
 /** A proposed change shown as the answer's task card. Its state lives in the parent so
  *  switching chats can never reset an applied card back to Apply. */
-function Proposal({ proposal, state, update, onStart, onApplying, onChanged, onPendingChanged }: {
-  proposal: AssistantProposal; state: CardState; update: (next: (current: CardState) => CardState) => void; /** Sends a message; absent while one can't be sent. */ onStart?: (text: string) => void; onApplying: ApplyStarted; onChanged?: (action?: AppliedAssistantAction) => void; onPendingChanged?: (operationId: string, proposal: AssistantProposal | null) => void;
+function Proposal({ proposal, state, update, onStart, onNewProject, onApplying, onChanged, onPendingChanged }: {
+  proposal: AssistantProposal; state: CardState; update: (next: (current: CardState) => CardState) => void; /** Sends a message; absent while one can't be sent. */ onStart?: (text: string) => void; onNewProject?: () => void; onApplying: ApplyStarted; onChanged?: (action?: AppliedAssistantAction) => void; onPendingChanged?: (operationId: string, proposal: AssistantProposal | null) => void;
 }) {
   const card = useRef<HTMLElement>(null);
   const outcome = useRef<HTMLParagraphElement>(null);
@@ -219,6 +220,7 @@ function Proposal({ proposal, state, update, onStart, onApplying, onChanged, onP
   const settled = state.result?.changes?.map((change) => change.summary) ?? (listedChanges(state.sent ?? proposal) ?? []).map(changeTitle);
   const reopened = proposal.kind === "complete_task" && proposal.arguments.complete === false && phase === "applied"
     ? state.result?.task?.title ?? (proposal.preview.task as { title?: string } | undefined)?.title : undefined;
+  const nextProject = shown.kind === "finish_project" && phase === "applied" ? onNewProject : undefined;
   return <article ref={card} tabIndex={-1} className={`ask-proposal is-${phase}`} aria-label={`Proposed change: ${title}`}>
     <div className="ask-proposal-row">
       <span className="ask-proposal-tile" aria-hidden="true"><span className="icon icon-sparkle" /></span>
@@ -230,7 +232,7 @@ function Proposal({ proposal, state, update, onStart, onApplying, onChanged, onP
           : phase === "applying" ? `${presentation.pending} Waiting for BearPlans to confirm.`
           : ["Not applied yet", presentation.detail].filter(Boolean).join(". ")}{asking || shown.undoable ? "" : `${!state.uncertain && phase === "ready" && !presentation.detail ? "." : ""} ${afterwards(shown.kind).before}`}</p> : null}
         {applied ? <p ref={outcome} tabIndex={-1} className="ask-proposal-meta" role="status">{state.undoUncertain ? "Undo result unverified. Retry Undo to check the saved state." : presentation.saved}{state.result?.undoable ? "" : ` ${afterwards(shown.kind).after}`}</p> : null}
-        {phase === "undone" ? <p ref={outcome} tabIndex={-1} className="ask-proposal-meta" role="status">Undone. The earlier saved state was restored.</p> : null}
+        {phase === "undone" ? <p ref={outcome} tabIndex={-1} className="ask-proposal-meta" role="status">{undoneText(shown)}</p> : null}
         {phase === "dismissed" ? <p ref={outcome} tabIndex={-1} className="ask-proposal-meta" role="status">Cancelled. Nothing was changed.</p> : null}
         {phase === "replaced" ? <p className="ask-proposal-meta" role="status">Closed by your next message. Nothing was changed.</p> : null}
       </div>
@@ -239,9 +241,10 @@ function Proposal({ proposal, state, update, onStart, onApplying, onChanged, onP
         {asking ? <TintedButton tone="surface" onClick={() => void apply()}>{presentation.confirm}</TintedButton> : null}
         <GlassButton material="tinted" className={GLASS_ACCENT} disabled={phase === "applying" || ticked?.length === 0} onClick={() => void apply(asking ? alternative : undefined)}>{phase === "applying" ? presentation.pending : asking && alternative ? actionPresentation(alternative).confirm : presentation.confirm}</GlassButton>
       </div> : null}
-      {applied && (state.result?.undoable || (reopened && onStart)) ? <div className="ask-proposal-actions">
+      {applied && (state.result?.undoable || (reopened && onStart) || nextProject) ? <div className="ask-proposal-actions">
         {state.result?.undoable ? <TintedButton tone="surface" disabled={phase === "undoing"} onClick={() => void undo()}>{phase === "undoing" ? "Undoing…" : "Undo"}</TintedButton> : null}
         {reopened && onStart ? <GlassButton material="tinted" className={`${GLASS_ACCENT_PALE} ask-long-button`} onClick={() => onStart(`Start ${reopened}`)}>{`Start ${reopened}`}</GlassButton> : null}
+        {nextProject ? <GlassButton material="tinted" className={GLASS_ACCENT_PALE} onClick={nextProject}>Start a new project</GlassButton> : null}
       </div> : null}
     </div>
     {changes && open ? <div role="group" aria-label="Changes to save" className="ask-changes">
@@ -256,6 +259,7 @@ function Proposal({ proposal, state, update, onStart, onApplying, onChanged, onP
     </div> : null}
     {changes && !open ? <ul className="ask-changes-saved" aria-label={applied ? "Saved changes" : "Changes in this list"}>{settled.map((summary, index) => <li key={index}>{summary}</li>)}</ul> : null}
     {proposal.kind === "carry_over_week" ? <CarryList items={proposal.preview.items} /> : null}
+    {proposal.kind === "finish_project" && open ? <OpenTasks items={proposal.preview.items} /> : null}
     {state.error && phase !== "replaced" ? <p role="alert" className="error-line ask-proposal-error">{state.error}</p> : null}
   </article>;
 }
@@ -387,8 +391,18 @@ function splitAnswer(answer: string): [string | null, string | null] {
   return text.length <= 110 && !text.includes("\n") ? [text, null] : [null, text];
 }
 
-export function Assistant({ visible, projectId, date, trackingTaskId, onChanged, onPendingChanged, onOpenSettings }: {
+const PROJECT_CARDS = ["create_project", "finish_project", "reopen_project"];
+const REVIEW_LINE = "Review it, then choose Apply. Nothing has changed yet.";
+
+/** The answer beside a project card without what the card itself says, so a name already taken or a part left out stays readable. */
+function besideCard(answer: string, proposals: AssistantProposal[]): string {
+  return proposals.reduce((text, { summary }) => text.replace(`Ready to apply: ${summary}.`, () => ""), answer).replace(REVIEW_LINE, () => "").trim();
+}
+
+export function Assistant({ visible, projectId, date, trackingTaskId, onChanged, onPendingChanged, onNewProject, onOpenSettings }: {
   visible: boolean; projectId: string | null; date?: string; trackingTaskId?: string | null; projectName?: string | null; onChanged?: (action?: AppliedAssistantAction) => void; onPendingChanged?: (operationId: string, proposal: AssistantProposal | null) => void;
+  /** Opens the Add project form on Projects. */
+  onNewProject?: () => void;
   onOpenSettings?: (event: MouseEvent<HTMLAnchorElement>) => void;
 }) {
   const [status, setStatus] = useState<AssistantStatus | null>(null);
@@ -697,7 +711,7 @@ export function Assistant({ visible, projectId, date, trackingTaskId, onChanged,
               return <div key={turn.id} className="ask-turn" ref={last ? lastTurn : undefined}>
                 <p className="ask-question">{turn.question}</p>
                 {turn.reply ? <Reply reply={turn.reply} turnId={turn.id} last={last} open={last && Boolean(active.pending)} busy={busy} cards={cards} updateCard={updateCard}
-                  onApplying={rememberApplied(active.id)} onChanged={onChanged} onPendingChanged={onPendingChanged} onChoice={(slot, value, label) => void send("", { choice: { slot, value }, label })} onSend={ready && !busy ? (text) => void send(text) : undefined} />
+                  onApplying={rememberApplied(active.id)} onChanged={onChanged} onPendingChanged={onPendingChanged} onNewProject={onNewProject} onChoice={(slot, value, label) => void send("", { choice: { slot, value }, label })} onSend={ready && !busy ? (text) => void send(text) : undefined} />
                   : <p className="ask-thinking" role="status">Reading saved records… You can still use Plan, Track and Stats.</p>}
               </div>;
             })}
@@ -737,9 +751,10 @@ export function Assistant({ visible, projectId, date, trackingTaskId, onChanged,
   </section>;
 }
 
-function Reply({ reply, turnId, last, open, busy, cards, updateCard, onApplying, onChanged, onPendingChanged, onChoice, onSend }: {
+function Reply({ reply, turnId, last, open, busy, cards, updateCard, onApplying, onChanged, onPendingChanged, onNewProject, onChoice, onSend }: {
   reply: AssistantReply; turnId: string; last: boolean; open: boolean; busy: boolean; cards: Record<string, CardState>;
   updateCard: (key: string) => (next: (current: CardState) => CardState) => void; onApplying: ApplyStarted; onChanged?: (action?: AppliedAssistantAction) => void; onPendingChanged?: (operationId: string, proposal: AssistantProposal | null) => void;
+  onNewProject?: () => void;
   onChoice: (slot: string, value: string, label: string) => void;
   /** Sends an ordinary message; absent while one can't be sent. */
   onSend?: (text: string) => void;
@@ -749,7 +764,9 @@ function Reply({ reply, turnId, last, open, busy, cards, updateCard, onApplying,
   const typedAction = reply.proposals?.some((p) => ["start_timer", "pause_timer", "resume_timer", "finish_timer", "complete_task", "study_create"].includes(p.kind) || p.kind.startsWith("inbox_"));
   // One of several requests: the answer also names the parts that were left out.
   const partial = reply.route?.intent === "multiple";
-  const [lead, body] = reply.kind !== "clarify" && (!typedAction || partial) ? splitAnswer(reply.answer) : [null, null];
+  const projectCard = reply.proposals?.some((p) => PROJECT_CARDS.includes(p.kind));
+  const answer = projectCard ? besideCard(reply.answer, reply.proposals!) : typedAction && !partial ? "" : reply.answer;
+  const [lead, body] = reply.kind !== "clarify" ? splitAnswer(answer) : [null, null];
   const questions = reply.clarification?.questions ?? [];
   const sources = usefulSources(reply.sources);
   const suggestions = last ? reply.suggestions ?? [] : [];
@@ -769,7 +786,7 @@ function Reply({ reply, turnId, last, open, busy, cards, updateCard, onApplying,
     </div> : <div className="ask-answer"><p className="ask-answer-body">{questions.join(" ")}</p></div> : null}
     {reply.proposals?.map((proposal, index) => {
       const key = cardKey(turnId, index);
-      return <Proposal key={key} proposal={proposal} state={cards[key] ?? READY} update={updateCard(key)} onStart={last ? onSend : undefined} onApplying={onApplying} onChanged={onChanged} onPendingChanged={onPendingChanged} />;
+      return <Proposal key={key} proposal={proposal} state={cards[key] ?? READY} update={updateCard(key)} onStart={last ? onSend : undefined} onApplying={onApplying} onChanged={onChanged} onPendingChanged={onPendingChanged} onNewProject={onNewProject} />;
     })}
     {reply.quiz ? last ? <AssistantQuiz /> : <p className="ask-meta">This quiz has ended. Say “quiz me” to start again.</p> : null}
     {isAnswer ? reply.sources.length ? <details className="ask-sources">

@@ -6,6 +6,7 @@ import pytest
 
 from backend.storage.db import Database, open_database
 from backend.storage.migrations import Migration, MigrationError, current_version, load_migrations, migrate
+from tests.conftest import after_schema_36
 
 
 def snapshot(db):
@@ -21,7 +22,7 @@ def test_hash_receipts_start_with_12_without_claiming_old_sql_identity(tmp_path:
     before = snapshot(db)
     migrate(db)
     after = snapshot(db)
-    assert {key: after[key] for key in before if key != "schema_migrations"} == {key: value for key, value in before.items() if key != "schema_migrations"}
+    assert {key: after[key] for key in before if key != "schema_migrations"} == {key: value for key, value in after_schema_36(before).items() if key != "schema_migrations"}
     assert after["schema_migrations"][:11] == before["schema_migrations"]
     assert after["migration_fingerprints"] == [(item.version, hashlib.sha256(item.sql.encode()).hexdigest()) for item in migrations if item.version >= 12]
 

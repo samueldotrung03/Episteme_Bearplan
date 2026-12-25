@@ -10,7 +10,7 @@ export const DIALOG_CANCEL = "bg-[rgb(27_26_23/0.09)] dark:bg-white/10 text-[var
 const message = (error: unknown) => error instanceof Error ? error.message : "Could not save. Try again.";
 const notify = (origin: object) => window.dispatchEvent(new CustomEvent("bearplans-capture-change", { detail: origin }));
 
-export function TaskCaptureForm({ projectId, projects, onCancel, onSaved, onKeepDraft }: { projectId: string; projects?: { id: string; name: string }[]; onCancel: (resolvedElsewhere: boolean) => void; onSaved: () => void; onKeepDraft?: () => void }) {
+export function TaskCaptureForm({ projectId, projects, onCancel, onSaved, onKeepDraft }: { projectId: string; /** Every project; a finished one is offered only as the draft's own, to say why it cannot be used. */ projects?: { id: string; name: string; completed_at?: string | null }[]; onCancel: (resolvedElsewhere: boolean) => void; onSaved: () => void; onKeepDraft?: () => void }) {
   const origin = useRef({});
   const [initial] = useState(() => { try { const pending = readPendingCapture(); return pending?.project_id === projectId ? pending : null; } catch { return null; } });
   const [chosenProjectId, setChosenProjectId] = useState(initial?.project_id ?? projectId);
@@ -58,6 +58,11 @@ export function TaskCaptureForm({ projectId, projects, onCancel, onSaved, onKeep
   const uid = useId();
   const locked = busy || resolvedElsewhere || (!!pending && !rejected);
   const validTitle = !!title.trim() && [...title.trim()].length <= TITLE_MAX_LENGTH;
+  // The chosen project was finished or removed while this draft was open.
+  const openProjects = projects?.filter((project) => !project.completed_at) ?? [];
+  const projectListed = openProjects.some((project) => project.id === chosenProjectId);
+  const projectGone = !pending && openProjects.length > 0 && !projectListed;
+  const goneName = projects?.find((project) => project.id === chosenProjectId)?.name;
   const titleTooLong = !!title.trim() && !validTitle;
 
   function saved() { setPending(null); setRejected(false); notify(origin.current); onSaved(); }
@@ -67,7 +72,7 @@ export function TaskCaptureForm({ projectId, projects, onCancel, onSaved, onKeep
   }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || resolvedElsewhere || !validTitle || (pending && !rejected)) return;
+    if (busy || resolvedElsewhere || !validTitle || projectGone || (pending && !rejected)) return;
     setBusy(true); setError(null);
     let attempted: TaskCapture | null = null;
     try {
@@ -113,7 +118,8 @@ export function TaskCaptureForm({ projectId, projects, onCancel, onSaved, onKeep
   }
   return <form ref={form} className="task-form capture-form project-form" data-busy={busy} onSubmit={submit}>
     {onKeepDraft ? null : <h3>New task</h3>}
-    {projects && projects.length > 0 ? <div className="field"><label htmlFor={`capture-project-${uid}`}>Project</label><select id={`capture-project-${uid}`} value={chosenProjectId} disabled={locked} onChange={e => { if (!locked) setChosenProjectId(e.target.value); }}>{projects.some((project) => project.id === chosenProjectId) ? null : <option value={chosenProjectId}>Project unavailable</option>}{projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}</select></div> : null}
+    {openProjects.length ? <div className="field"><label htmlFor={`capture-project-${uid}`}>Project</label><select id={`capture-project-${uid}`} value={chosenProjectId} disabled={locked} aria-invalid={projectGone || undefined} aria-describedby={projectGone ? `capture-project-error-${uid}` : undefined} onChange={e => { if (!locked) setChosenProjectId(e.target.value); }}>{projectListed ? null : <option value={chosenProjectId}>{goneName ?? "Project unavailable"}</option>}{openProjects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}</select>
+      {projectGone ? <p id={`capture-project-error-${uid}`} className="error">{goneName ? `“${goneName}” is finished.` : "This project is no longer available."} Choose another project.</p> : null}</div> : null}
     <div className="field"><label htmlFor={`capture-title-${uid}`}>Title</label><GlassTextField className="w-full" clearLabel="Clear title" ref={titleInput} autoFocus id={`capture-title-${uid}`} value={title} disabled={locked} onValueChange={setTitle} required aria-invalid={titleTooLong || undefined} aria-describedby={titleTooLong ? `capture-title-error-${uid}` : undefined} /></div>
     <div className="field-row">
       <div className="field"><label htmlFor={`capture-deadline-${uid}`}>Deadline</label><input id={`capture-deadline-${uid}`} type="date" value={deadline} disabled={locked} onChange={e => setDeadline(e.target.value)} /></div>
@@ -126,7 +132,7 @@ export function TaskCaptureForm({ projectId, projects, onCancel, onSaved, onKeep
     {resolvedElsewhere ? <p className="error" role="alert">This pending save was resolved elsewhere. Close this form and check your task list before creating it again.</p> : error ? <p className="error" role="alert">{error}</p> : null}
     <div className="form-actions">
       <TintedButton tone="surface" className={DIALOG_CANCEL} type="button" ref={cancelButton} disabled={busy || (!!pending && !rejected && !resolvedElsewhere)} onClick={() => void cancel()}>Cancel</TintedButton>
-      {resolvedElsewhere ? <span /> : pending && !rejected ? <TintedButton tone="accent" type="button" ref={checkButton} disabled={busy} onClick={() => void check()}>{busy ? "Checking…" : "Check save status"}</TintedButton> : <TintedButton tone="accent" type="submit" disabled={busy || !validTitle}>{busy ? "Saving…" : "Add task"}</TintedButton>}
+      {resolvedElsewhere ? <span /> : pending && !rejected ? <TintedButton tone="accent" type="button" ref={checkButton} disabled={busy} onClick={() => void check()}>{busy ? "Checking…" : "Check save status"}</TintedButton> : <TintedButton tone="accent" type="submit" disabled={busy || !validTitle || projectGone}>{busy ? "Saving…" : "Add task"}</TintedButton>}
       {onKeepDraft ? <TintedButton tone="surface" className="keep-draft" type="button" aria-label="Keep draft while this page is open" disabled={busy} onClick={onKeepDraft}>Keep draft</TintedButton> : null}
     </div>
   </form>;

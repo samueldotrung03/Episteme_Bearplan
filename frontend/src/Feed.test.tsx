@@ -29,7 +29,7 @@ function plan(over: Partial<Planning> = {}): Planning {
   };
 }
 
-const project: Project = { id: PROJECT, name: "Math 55", is_default: true, created_at: at, updated_at: at, revision: 1 };
+const project: Project = { id: PROJECT, name: "Math 55", is_default: true, completed_at: null, created_at: at, updated_at: at, revision: 1 };
 
 function earlierTask(id: string, title: string, lastPlannedDate: string, over: Partial<EarlierUnfinishedTask> = {}): EarlierUnfinishedTask {
   return {

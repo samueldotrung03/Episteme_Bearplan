@@ -19,6 +19,7 @@ from backend.domain.tasks import create_task
 from backend.domain.timer import TimerService
 from backend.storage.db import Database, open_database
 from backend.storage.migrations import Migration, MigrationError, current_version, load_migrations, migrate
+from tests.conftest import after_schema_36
 from tests.test_forest import all_rows
 from tests.test_streaks import HOUR, saved_interval
 from tests.test_timer import FakeClock
@@ -270,7 +271,7 @@ def test_upgrade_from_12_preserves_every_existing_row_and_failure_retries_atomic
     assert current_version(db) == 12 and all_rows(db) == before
     migrate(db)
     after = all_rows(db)
-    for name, rows in before.items():
+    for name, rows in after_schema_36(before).items():
         assert (after[name][:len(rows)] if name in ("schema_migrations", "migration_fingerprints") else after[name]) == rows
     assert current_version(db) == len(load_migrations())
     assert all_rows(open_database(db.path)) == after

@@ -10,6 +10,8 @@ export interface Project {
   id: string;
   name: string;
   is_default: boolean;
+  /** When the whole project was marked finished; null while it is open. */
+  completed_at: string | null;
   created_at: string;
   updated_at: string;
   revision: number;
@@ -84,7 +86,9 @@ export interface AssistantProposal {
     /** Revision of the one planned day a move was reviewed against. */
     placements?: Record<string, number>;
     /** Revision of the one Inbox item a card was reviewed against. */
-    items?: Record<string, number> };
+    items?: Record<string, number>;
+    /** Revision of the one project a card was reviewed against. */
+    projects?: Record<string, number> };
   preview: Record<string, unknown>;
   /** The other thing the words could mean. The person picks one, and only that one is sent. */
   alternative?: AssistantProposal;
@@ -122,8 +126,12 @@ export interface AssistantTurn { pending?: Record<string, unknown> | null; choic
   history?: AssistantExchange[]; draft?: Record<string, unknown> | null }
 export interface AssistantActionResult { operation_id: string; kind: string; summary: string; applied_at: string; undoable: boolean; replayed: boolean; task?: { id: string; title?: string }; focus?: AssistantFocus;
   /** What a `change_list` saved, in order. */
-  changes?: { kind: string; summary: string; task?: { id: string; title?: string } }[] }
-export interface AssistantUndoResult { operation_id: string; action_operation_id: string; undone_at: string; summary: string; replayed: boolean }
+  changes?: { kind: string; summary: string; task?: { id: string; title?: string } }[];
+  /** The project a project card saved, and how many tasks that ticked or unticked. */
+  project?: Project; completed_tasks?: number; reopened_tasks?: number }
+export interface AssistantUndoResult { operation_id: string; action_operation_id: string; undone_at: string; summary: string; replayed: boolean;
+  /** After undoing a project card; null once a created project is removed. */
+  project?: Project | null }
 export function applyAssistantAction(proposal: AssistantProposal, operationId: string): Promise<AssistantActionResult> {
   return request<AssistantActionResult>("/api/assistant/actions/apply", json("POST", { proposal, operation_id: operationId }));
 }
@@ -241,6 +249,31 @@ export function createProject(name: string): Promise<Project> {
 
 export function renameProject(id: string, name: string): Promise<Project> {
   return request<Project>(`/api/projects/${encodeURIComponent(id)}`, json("PATCH", { name }));
+}
+
+/** Saves tasks without a project here from now on; returns every project, since the old default changes too. */
+export async function makeDefaultProject(id: string): Promise<Project[]> {
+  return (await request<{ projects: Project[] }>(`/api/projects/${encodeURIComponent(id)}/make-default`, json("POST", {}))).projects;
+}
+
+/** An open task that finishing its project would mark done. */
+export interface OpenTask { id: string; title: string; parent_title: string | null }
+/** The unfinished countdown that finishing a project stops and saves. */
+export interface StoppedCountdown { task_id: string; task_title: string }
+export interface FinishPreview { project: Project; open_tasks: OpenTask[]; countdown: StoppedCountdown | null; completed: number; total: number; preview_token: string }
+
+export function finishPreview(id: string): Promise<FinishPreview> {
+  return request<FinishPreview>(`/api/projects/${encodeURIComponent(id)}/finish-preview`);
+}
+
+/** Marks the project's open tasks done and finishes it. A 409 `project_conflict` means it changed since the preview. */
+export function finishProject(id: string, previewToken: string): Promise<{ project: Project; completed_tasks: number }> {
+  return request(`/api/projects/${encodeURIComponent(id)}/finish`, json("POST", { preview_token: previewToken }));
+}
+
+/** Reopens the project and exactly the tasks that finishing it marked done. */
+export function reopenProject(id: string): Promise<{ project: Project; reopened_tasks: number }> {
+  return request(`/api/projects/${encodeURIComponent(id)}/reopen`, json("POST", {}));
 }
 
 export interface TaskList {

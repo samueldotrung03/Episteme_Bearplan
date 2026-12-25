@@ -5,7 +5,7 @@
 
 .projects-screen { margin: 0 0 24px; }
 
-/* Head: crumb, the title at 40 px, a count; the Active / Done tabs and Add task on the right */
+/* Head: crumb, the title at 40 px, a count; the Active / History tabs and Add task on the right */
 :root .projects-head .projects-title { margin: 2px 0 0; font-size: 2.5rem; font-weight: 600; line-height: 1.1; letter-spacing: -0.025em; overflow-wrap: anywhere; }
 .head-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 @media (max-width: 640px) {
@@ -28,8 +28,9 @@
 .pending-review .task-form { margin: 8px 0 0; padding: 0; border: 0; background: none; }
 
 /* Every project is a panel: its name, how far along it is and Rename in the head, its tasks below */
-.panel-head .count, .project-head-tools .count { font-size: 0.8125rem; color: var(--color-ink-muted); font-variant-numeric: tabular-nums; }
-.project-head-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px; }
+.panel-head .count, .project-head-tools .count, .project-name .count { font-size: 0.8125rem; color: var(--color-ink-muted); font-variant-numeric: tabular-nums; }
+.project-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-width: 0; }
+.project-head-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
 .project-new .text-form { margin: 0; padding: 0; border: 0; background: none; }
 .project-new .text-form > label { display: block; margin-bottom: 6px; font-size: 0.8125rem; font-weight: 500; }
 .project-tasks > .text-form { margin: 0 0 8px; padding: 0; border: 0; background: none; }
@@ -226,3 +227,22 @@
 :root .project-dialog .project-form .form-actions > button.keep-draft:not(.text-link) { grid-column: 1 / -1; height: 40px; font-size: 0.875rem; }
 :root .project-dialog .project-form .form-actions > .project-remove { grid-column: 1 / -1; margin: 0; text-align: center; }
 :root .project-dialog .project-form .confirm-removal .form-actions { margin-top: 0; }
+
+/* Finishing a project: Rename and Finish project wrap under a long name; the dialog lists what is still open. */
+.project-head-tools .count { margin-right: 4px; }
+.project-tasks .project-name > h2, .done-project-panel h2 { min-width: 0; overflow-wrap: anywhere; }
+.finished-notice { scroll-margin-block-start: 8px; } /* Room for its focus ring. */
+.finished-notice p { min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.finished-notice:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.finished-notice .error { margin: 8px 0 0; font-weight: 400; }
+.notice-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.open-tasks { display: grid; gap: 4px; max-height: 13rem; margin: 0; padding: 0; overflow-y: auto; list-style: none; font-size: 0.875rem; line-height: 1.5; }
+.open-tasks li { display: flex; flex-wrap: wrap; column-gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.open-tasks .muted { color: var(--color-ink-muted); font-size: 0.8125rem; }
+.open-tasks:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; border-radius: 4px; }
+:root .project-dialog .project-form.finish-project { display: grid; gap: 12px; padding: 2px 6px 10px; margin: 0 -6px; }
+.finish-project > p { margin: 0; overflow-wrap: anywhere; font-size: 0.875rem; line-height: 1.5; }
+/* Side by side, or the main action on top when its words need the room. Never narrower than its words:
+   without the min-width the 44 px touch minimum lets a button shrink instead of wrapping the row. */
+:root .project-dialog .project-form.finish-project .form-actions { display: flex; flex-wrap: wrap-reverse; margin-inline: 0; }
+:root .project-dialog .project-form.finish-project .form-actions > button:not(.text-link) { flex: 1 1 calc(50% - 5px); width: auto; min-width: fit-content; }

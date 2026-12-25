@@ -1099,3 +1099,63 @@ describe("follow-ups, suggestions and lists", () => {
     expect(screen.getByText("No matching planned work or tasks.")).toBeVisible();
   });
 });
+
+test("a finish card lists the open tasks and offers a new project only once it is applied", async () => {
+  const finish = { ...proposal, kind: "finish_project", arguments: { project_id: "p1" }, summary: 'Finish "Essay"',
+    preview: { items: [{ id: "t1", title: "Outline", parent_title: "Draft" }], countdown: { task_id: "t1", task_title: "Outline" }, completed: 2, total: 3 } };
+  vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(json(status)).mockResolvedValueOnce(json({ ...proposing, proposals: [finish] }))
+    .mockImplementationOnce((_url, init) => Promise.resolve(json({ operation_id: JSON.parse(init?.body as string).operation_id, kind: "finish_project", summary: "Finished", applied_at: "x", undoable: true, replayed: false, completed_tasks: 1 })))
+    .mockResolvedValueOnce(json({ operation_id: "u", action_operation_id: "op", undone_at: "y", summary: "Undid", replayed: false }));
+  const onNewProject = vi.fn();
+  const user = userEvent.setup();
+  render(<Assistant visible projectId={null} onNewProject={onNewProject} />);
+  await screen.findByRole("option", { name: "qwen3:4b" });
+  await user.type(screen.getByRole("textbox", { name: "Question" }), "finish essay");
+  await user.click(screen.getByRole("button", { name: "Ask" }));
+  const card = within(await screen.findByRole("article", { name: 'Proposed change: Finish "Essay"' }));
+  expect(within(card.getByRole("list", { name: "Tasks to mark done" })).getByRole("listitem")).toHaveTextContent("OutlineSubtask of Draft");
+  expect(card.queryByRole("button", { name: "Start a new project" })).not.toBeInTheDocument();
+  await user.click(card.getByRole("button", { name: "Finish project" }));
+  await user.click(await card.findByRole("button", { name: "Start a new project" }));
+  expect(onNewProject).toHaveBeenCalledTimes(1);
+  await user.click(card.getByRole("button", { name: "Undo" }));
+  expect(await card.findByText(/^Undone\..*The countdown was not restarted\.$/)).toBeVisible();
+  expect(card.queryByRole("button", { name: "Start a new project" })).not.toBeInTheDocument();
+});
+
+test("a reopen card has no Undo and says what to do instead", async () => {
+  const reopen = { ...proposal, kind: "reopen_project", arguments: { project_id: "p1" }, summary: 'Reopen "Essay"', undoable: false };
+  vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(json(status)).mockResolvedValueOnce(json({ ...proposing, proposals: [reopen] }))
+    .mockImplementationOnce((_url, init) => Promise.resolve(json({ operation_id: JSON.parse(init?.body as string).operation_id, kind: "reopen_project", summary: "Reopened", applied_at: "x", undoable: false, replayed: false, reopened_tasks: 1 })));
+  const user = userEvent.setup();
+  render(<Assistant visible projectId={null} />);
+  await screen.findByRole("option", { name: "qwen3:4b" });
+  await user.type(screen.getByRole("textbox", { name: "Question" }), "reopen essay");
+  await user.click(screen.getByRole("button", { name: "Ask" }));
+  const card = within(await screen.findByRole("article", { name: 'Proposed change: Reopen "Essay"' }));
+  expect(card.getByText(/finish the project again instead/)).toBeVisible();
+  await user.click(card.getByRole("button", { name: "Reopen project" }));
+  expect(await card.findByText("Project reopened. Finish it again if you need to.")).toBeVisible();
+  expect(card.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
+});
+
+test("a project card hides the usual reply but keeps anything more it says", async () => {
+  const usual = 'Ready to apply: Create project "Essay 2". Review it, then choose Apply. Nothing has changed yet.';
+  const create = { ...proposal, kind: "create_project", arguments: { name: "Essay 2" }, summary: 'Create project "Essay 2"' };
+  vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(json(status)).mockResolvedValueOnce(json({ ...proposing, answer: usual, proposals: [create] }))
+    .mockResolvedValueOnce(json({ ...proposing, answer: `You already have a project called "Essay".\n${usual}\nNot included: “sing”.`, proposals: [create] }));
+  const user = userEvent.setup();
+  render(<Assistant visible projectId={null} />);
+  await screen.findByRole("option", { name: "qwen3:4b" });
+  const say = async (text: string) => {
+    await user.type(screen.getByRole("textbox", { name: "Question" }), text);
+    await user.click(screen.getByRole("button", { name: "Ask" }));
+  };
+  await say("create a project");
+  expect(await screen.findByRole("article", { name: 'Proposed change: Create project "Essay 2"' })).toBeVisible();
+  expect(screen.queryByText(/Ready to apply/)).not.toBeInTheDocument();
+  await say("create it again and sing");
+  expect(await screen.findByText('You already have a project called "Essay".')).toBeVisible();
+  expect(screen.getByText(/Not included: “sing”/)).toBeVisible();
+  expect(screen.queryByText(/Ready to apply|Review it/)).not.toBeInTheDocument();
+});

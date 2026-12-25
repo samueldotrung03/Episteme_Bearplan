@@ -99,6 +99,7 @@ export function AiProposals({ visible, projects, onChanged }: { visible: boolean
       if (!isDefiniteRejection(error)) { setUncertain(press); focusStatus.current = true; }
       else {
         setUncertain(null);
+        if (error instanceof ApiError && error.field === "project_id") onChanged(); // The projects changed elsewhere: read them again, so the card names the right one.
         const text = message(error);
         // Decided in another window: its card is about to go, so say it above the lists.
         if (press.kind === "undo" || (error instanceof ApiError && (error.status === 404 || error.field === "status"))) setNoticeError(text);
@@ -147,8 +148,10 @@ function ProposalCard({ list, projects, locked, busy, error, onAdd, onDismiss }:
   const { project_matches: matches } = list;
   const selected = list.tasks.map((_, index) => index).filter((index) => !off.has(index));
   const ambiguous = matches.length > 1;
-  const projectId = ambiguous ? matches.find((project) => project.id === chosen)?.id ?? null : matches[0]?.id ?? null;
-  const name = list.project_name === null ? projects.find((project) => project.is_default)?.name ?? "your default project" : matches[0]?.name ?? list.project_name;
+  const unnamed = list.project_name === null ? projects.find((project) => project.is_default) : undefined;
+  // The project shown is sent too, so a default changed in another window cannot redirect the tasks.
+  const projectId = ambiguous ? matches.find((project) => project.id === chosen)?.id ?? null : matches[0]?.id ?? unnamed?.id ?? null;
+  const name = list.project_name === null ? unnamed?.name ?? "your default project" : matches[0]?.name ?? list.project_name;
   const isNew = list.project_name !== null && !matches.length;
   const toggle = (index: number) => setOff((current) => {
     const next = new Set(current);

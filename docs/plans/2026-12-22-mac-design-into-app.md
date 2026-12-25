@@ -145,7 +145,7 @@ CSS: `.row-reveal` holds actions that are transparent until the row (`.has-row-r
 
 **Design:** list `238:825`, `238:1184`; editor `238:1027`, `238:1384`. **Files:** `Projects.tsx`, `atelier-projects.css`. **Browser tests:** `test_project_controls_browser`, `test_compact_project_tasks_browser`, `test_project_list_scroll_browser`, `test_add_task_disclosure_browser`, `test_bcourses_browser`.
 
-- Header: project count, Active | Done, Add project, Add task (accent). Panel head: name, `1 of 4 done`, Rename.
+- Header: project count, Active | History (named Done until December 24), Add project, Add task (accent). Panel head: name, `1 of 4 done`, Rename.
 - `ProjectTaskRow`: title, then `Due Dec 23 · 50 min · Planned today`. On hover or focus: Start, Edit and the menu, which holds Add subtask and the planning actions. Notes stay under the row in at most two lines, with the full text in the editor.
 - A parent's progress bar sits at the right of its row. Subtasks are indented.
 

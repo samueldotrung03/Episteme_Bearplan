@@ -33,6 +33,7 @@ from backend.domain.academic import academic_needs
 from backend.domain.dayplan import DayPlanService
 from backend.domain.intake import busy_windows
 from backend.domain.mail import MAILBOXES, MailService
+from backend.domain.projects import ProjectConflict
 from backend.domain.rewards import RewardConfig, ShopConflict, ShopService
 from backend.domain.streaks import StreakDataError
 from backend.domain.study import StudyConflict, StudyNotFound, StudyService
@@ -289,6 +290,10 @@ def create_app(
     @app.exception_handler(ActionConflict)
     async def action_conflict(_: Request, exc: ActionConflict) -> JSONResponse:
         return JSONResponse({"error": {"code": "assistant_action_conflict", "field": exc.field, "message": exc.message}}, status_code=409)
+
+    @app.exception_handler(ProjectConflict)
+    async def project_conflict(_: Request, exc: ProjectConflict) -> JSONResponse:
+        return JSONResponse({"error": {"code": "project_conflict", "field": exc.field, "message": exc.message}}, status_code=409)
 
     @app.exception_handler(ProposalConflict)
     async def proposal_conflict(_: Request, exc: ProposalConflict) -> JSONResponse:

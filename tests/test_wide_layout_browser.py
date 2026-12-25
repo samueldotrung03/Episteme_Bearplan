@@ -237,8 +237,8 @@ def _screen_done(page, expect, samples, scheme, width) -> None:
     open_screen(page, "Projects")
     expect(page.locator(".projects-screen")).to_be_visible()
     expect(page.get_by_role("region", name="Layout lab", exact=True)).to_be_visible()  # projects are sections now, not buttons to select
-    page.get_by_role("radiogroup", name="Tasks to show").get_by_role("radio", name="Done", exact=True).click()
-    expect(page.get_by_role("heading", name="Done", exact=True)).to_be_visible()
+    page.get_by_role("radiogroup", name="Tasks to show").get_by_role("radio", name="History", exact=True).click()
+    expect(page.get_by_role("heading", name="History", exact=True)).to_be_visible()
     geo = _read(page)
     _shell(page, {"geo": geo})
     assert geo["done"]["width"] > 200, geo

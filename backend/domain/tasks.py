@@ -16,8 +16,11 @@ Marking such a task complete directly is rejected rather than silently ignored.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 import sqlite3
+from collections.abc import Callable
 from datetime import date, datetime
 from typing import Any
 from uuid import uuid4
@@ -25,7 +28,10 @@ from uuid import uuid4
 from pydantic import BaseModel, ConfigDict
 
 from backend.domain.errors import InvalidInput
-from backend.domain.projects import default_project_id, require_project
+from backend.domain.projects import (
+    Project, ProjectConflict, _read_project, _set_finished_tx, default_project_id, is_finished,
+    require_project, require_unfinished,
+)
 from backend.domain.text import clean_text
 from backend.storage.db import Database, utc_now
 
@@ -332,6 +338,7 @@ def _create_task_tx(
         resolved_project = require_project(conn, project_id)
     else:
         resolved_project = default_project_id(conn)
+    require_unfinished(conn, resolved_project)
 
     conn.execute(
         "INSERT INTO tasks (id, project_id, parent_id, title, notes, deadline,"
@@ -444,6 +451,8 @@ def _set_completion_tx(
     # retried request would shift the derived completion time of its parent.
     if (row["completed_at"] is not None) == complete:
         return _read_task(conn, task_id)
+    if not complete:
+        require_unfinished(conn, row["project_id"])
     now = utc_now()
     conn.execute(
         "UPDATE tasks SET completed_at = ?, updated_at = ?, revision = revision + 1 WHERE id = ?",
@@ -455,6 +464,12 @@ def _set_completion_tx(
             (now, row["parent_id"]),
         )
     return _read_task(conn, task_id)
+
+
+def _require_parent_stays_done(conn: sqlite3.Connection, child: sqlite3.Row) -> None:
+    """Removing a last subtask leaves its parent open, which a finished project does not allow."""
+    if len(_children_of(conn, child["parent_id"])) == 1:
+        require_unfinished(conn, child["project_id"])
 
 
 def remove_subtask(db: Database, task_id: str) -> Task:
@@ -472,6 +487,7 @@ def remove_subtask(db: Database, task_id: str) -> Task:
         _reject_tracked_structure_change(conn, task_id, "task_id")
         if conn.execute("SELECT 1 FROM planned_items WHERE task_id = ? LIMIT 1", (task_id,)).fetchone():
             raise InvalidInput("task_id", "Remove this subtask's planned placements before deleting it.")
+        _require_parent_stays_done(conn, child)
         conn.execute("DELETE FROM tasks WHERE id = ?", (task_id,))
         conn.execute(
             "UPDATE tasks SET completed_at = NULL, updated_at = ?, revision = revision + 1 WHERE id = ?",
@@ -519,9 +535,131 @@ def _delete_unused_task_tx(conn: sqlite3.Connection, task_id: str) -> None:
     reason = _task_use(conn, task_id)
     if reason is not None:
         raise InvalidInput("task_id", f"This task can no longer be removed because {reason}. Nothing was changed.")
+    if row["parent_id"] is not None:
+        _require_parent_stays_done(conn, row)
     conn.execute("DELETE FROM tasks WHERE id = ?", (task_id,))
     if row["parent_id"] is not None:
         conn.execute(
             "UPDATE tasks SET completed_at = NULL, updated_at = ?, revision = revision + 1 WHERE id = ?",
             (utc_now(), row["parent_id"]),
         )
+
+
+# --------------------------------------------------------------------------- finishing a project
+
+
+class OpenTask(BaseModel):
+    id: str
+    title: str
+    parent_title: str | None
+
+
+class ProjectCountdown(BaseModel):
+    task_id: str
+    task_title: str
+
+
+class FinishPreview(BaseModel):
+    project: Project
+    open_tasks: list[OpenTask]
+    countdown: ProjectCountdown | None
+    completed: int
+    total: int
+    preview_token: str
+
+
+class FinishResult(BaseModel):
+    project: Project
+    completed_tasks: int
+
+
+class ReopenResult(BaseModel):
+    project: Project
+    reopened_tasks: int
+
+
+def _finishable_project(conn: sqlite3.Connection, project_id: str) -> Project:
+    project = _read_project(conn, project_id)
+    if project.is_default:
+        raise InvalidInput("project_id", f"“{project.name}” cannot be finished while it is the default project, where tasks "
+                                         "without a project are saved. Press Change default in Projects first. Nothing was changed.")
+    return project
+
+
+def finish_preview(db: Database, project_id: str) -> FinishPreview:
+    """What finishing this project would tick, with the token that confirms it."""
+    with db.read() as conn:
+        conn.execute("BEGIN")
+        return _finish_preview_tx(conn, project_id)
+
+
+def _project_countdown(conn: sqlite3.Connection, project_id: str) -> sqlite3.Row | None:
+    """The unfinished countdown on one of this project's tasks, which finishing the project stops and saves."""
+    # Upgrade tests also open genuine schemas from before migration 6.
+    if not _has_table(conn, "timer_sessions"):
+        return None
+    return conn.execute("SELECT s.id, s.state, s.task_id, t.title AS task_title FROM timer_sessions s JOIN tasks t ON t.id = s.task_id"
+                        " WHERE t.project_id = ? AND s.state <> 'finished'", (project_id,)).fetchone()
+
+
+def _finish_preview_tx(conn: sqlite3.Connection, project_id: str) -> FinishPreview:
+    project = _finishable_project(conn, project_id)
+    tasks = _list_tasks(conn, project_id)
+    titles = {task.id: task.title for task in tasks}
+    unfinished = [task for task in tasks if not task.is_parent and not task.completed]
+    progress = completion_progress(tasks)
+    countdown = _project_countdown(conn, project_id)
+    covered = [project.id, project.revision, sorted([task.id, task.revision] for task in unfinished),
+               countdown["id"] if countdown else None]
+    return FinishPreview(
+        project=project,
+        open_tasks=[OpenTask(id=task.id, title=task.title, parent_title=titles.get(task.parent_id))
+                    for task in unfinished],
+        countdown=ProjectCountdown(task_id=countdown["task_id"], task_title=countdown["task_title"]) if countdown else None,
+        completed=progress.completed, total=progress.total,
+        preview_token=hashlib.sha256(json.dumps(covered).encode("utf-8")).hexdigest(),
+    )
+
+
+def _finish_project_tx(
+    conn: sqlite3.Connection, project_id: str, preview_token: str,
+    finish_countdown: Callable[[sqlite3.Connection, str], None],
+) -> FinishResult:
+    """Tick every open leaf and finish the project, inside TimerService.task_completion_write.
+
+    finish_countdown is TimerService.finish_completed_task; it raises when a
+    countdown needs review, which rolls the whole finish back.
+    """
+    project = _finishable_project(conn, project_id)
+    if project.completed_at is not None:
+        return FinishResult(project=project, completed_tasks=0)
+    preview = _finish_preview_tx(conn, project_id)
+    if preview_token != preview.preview_token:
+        raise ProjectConflict("preview_token", "This project, its tasks or its countdown changed after you reviewed it. "
+                                               "Review it again; nothing was changed.")
+    now = utc_now()
+    for task in preview.open_tasks:
+        _set_completion_tx(conn, task.id, True, completed_at=now)
+        conn.execute("INSERT INTO project_finish_tasks (task_id, project_id, completed_at) VALUES (?, ?, ?)",
+                     (task.id, project_id, now))
+    # A task ticked in Google may still have a countdown, so check the done ones too.
+    for task in _list_tasks(conn, project_id):
+        if not task.is_parent:
+            finish_countdown(conn, task.id)
+    return FinishResult(project=_set_finished_tx(conn, project_id, now), completed_tasks=len(preview.open_tasks))
+
+
+def _reopen_project_tx(conn: sqlite3.Connection, project_id: str) -> ReopenResult:
+    """Reopen a project and untick only the tasks its finish ticked, inside a caller's write transaction."""
+    if not is_finished(conn, project_id):
+        return ReopenResult(project=_read_project(conn, project_id), reopened_tasks=0)
+    project = _set_finished_tx(conn, project_id, None)  # First, so its tasks may be unticked.
+    # A task completed again since then has another completion time and stays done.
+    ticked = conn.execute(
+        "SELECT t.id FROM project_finish_tasks f JOIN tasks t ON t.id = f.task_id"
+        " WHERE f.project_id = ? AND t.completed_at = f.completed_at", (project_id,),
+    ).fetchall()
+    for row in ticked:
+        _set_completion_tx(conn, row["id"], False)
+    conn.execute("DELETE FROM project_finish_tasks WHERE project_id = ?", (project_id,))
+    return ReopenResult(project=project, reopened_tasks=len(ticked))

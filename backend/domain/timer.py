@@ -27,7 +27,9 @@ from backend.domain.forest import TreeProgress, enroll_tree, finalize_tree, sess
 from backend.domain.rewards import (
     RewardConfig, award_session, enroll_coins, normalize_species, require_owned_species, session_award,
 )
-from backend.domain.tasks import Task, _require_task, _set_completion_tx
+from backend.domain.tasks import (
+    FinishResult, ReopenResult, Task, _finish_project_tx, _reopen_project_tx, _require_task, _set_completion_tx,
+)
 from backend.storage.db import Database, StorageError
 
 CHECKPOINT_SECONDS = 1.0
@@ -439,6 +441,14 @@ class TimerService:
             if complete:
                 self.finish_completed_task(conn, task_id)
             return task
+
+    def finish_project(self, project_id: str, preview_token: str) -> FinishResult:
+        with self.task_completion_write() as conn:
+            return _finish_project_tx(conn, project_id, preview_token, self.finish_completed_task)
+
+    def reopen_project(self, project_id: str) -> ReopenResult:
+        with self.task_completion_write() as conn:
+            return _reopen_project_tx(conn, project_id)
 
     @staticmethod
     def _open_interval(conn: sqlite3.Connection, session_id: str, at: str) -> None:

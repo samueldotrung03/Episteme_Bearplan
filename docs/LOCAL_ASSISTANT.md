@@ -53,6 +53,15 @@ is not a start time.
 **Correcting a card.** While a card is open, “actually Sunday”, “make it 3pm” or “45 minutes”
 replaces it, and “never mind” closes it.
 
+**Projects.** “Finish the Essay project” prepares one card that marks its open tasks done and moves the
+project to Projects › History; “undo finishing Essay” or “reopen the Essay project” brings it back.
+“Create a project called Thesis” adds an empty one. “Finish Essay and start a project called Thesis”
+prepares the first and offers the second as a button. After a reply about one project, “finish it”,
+“reopen it” and “is it done?” mean that project, and “no, I meant Biology” or “no, call it Art” replaces
+an open card. A project is finished now, never planned for a day. The default project cannot be finished;
+“what is the default project?” says which one it is and points to Change default in Projects, which chat does not press.
+Renaming and deleting stay in Projects. BearPlans code reads these requests, not the model.
+
 **Track.** “What am I tracking?” or “what is on the Track page?” names the
 countdown, its time left, or the task picked for the next one. The answer comes
 from saved records, without the model.

@@ -48,6 +48,11 @@ def client(db: Database) -> TestClient:
     return TestClient(create_app(db), base_url="http://127.0.0.1:8765")
 
 
+def after_schema_36(rows: dict[str, list[tuple]]) -> dict[str, list[tuple]]:
+    """Every row saved before migration 36, as it reads afterwards: projects gain an empty completed_at."""
+    return {**rows, "projects": [(*row, None) for row in rows["projects"]]}
+
+
 def free_port() -> int:
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))

@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from backend.domain.calendar import ApplicationCalendar, application_today
 from backend.domain.errors import InvalidInput
 from backend.domain.planning import _date, get_planning, week_bounds
-from backend.domain.projects import list_projects
+from backend.domain.projects import list_projects, without_finished_namesakes
 from backend.domain.statistics import get_statistics
 from backend.domain.tasks import get_task, list_tasks
 from backend.storage.db import Database
@@ -127,9 +127,11 @@ def read_tool(db: Database, name: str, raw: dict, *, now: datetime | None = None
                 "days": [{**day.model_dump(mode="json"), "active_time": duration(day.active_microseconds)}
                          for day in report.days[:31]],
                 "days_truncated": len(report.days) > 31}
-    projects = {p.id: p.name for p in list_projects(db)}
+    known = list_projects(db)
+    projects = {p.id: p.name for p in known}
     if "project" in args:
-        args["project_id"] = _project_scope(args.pop("project"), args["project_id"], projects)
+        args["project_id"] = _project_scope(args.pop("project"), args["project_id"],
+                                            {p.id: p.name for p in without_finished_namesakes(known)})
     if name == "get_task":
         task = get_task(db, args["task_id"])
         return {"task": _task_data(task, projects)}

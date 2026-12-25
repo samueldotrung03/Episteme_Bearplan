@@ -60,7 +60,8 @@ def _db(request: Request) -> Database:
 
 @router.get("/connector/projects")
 def get_project_names(request: Request) -> ProjectNames:
-    return ProjectNames(today=application_today()[0].isoformat(), projects=[project.name for project in list_projects(_db(request))])
+    names = [project.name for project in list_projects(_db(request)) if project.completed_at is None]
+    return ProjectNames(today=application_today()[0].isoformat(), projects=names)
 
 
 @router.post("/connector/proposals")

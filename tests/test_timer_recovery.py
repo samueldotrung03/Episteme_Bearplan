@@ -24,6 +24,7 @@ from backend.domain.timer import ClockSample, TimerConflict, TimerService
 from backend.domain.weeks import close_week, preview_close
 from backend.storage.db import Database, open_database
 from backend.storage.migrations import Migration, MigrationError, current_version, load_migrations, migrate
+from tests.conftest import after_schema_36
 
 
 class RecoveryClock:
@@ -529,7 +530,7 @@ def test_schema_seven_upgrade_preserves_original_history_and_retries_after_atomi
     migrate(db)
     assert current_version(db) == len(load_migrations())
     after = _all_rows(db)
-    for table, rows in before.items():
+    for table, rows in after_schema_36(before).items():
         if table == "schema_migrations":
             assert after[table][:7] == rows
         else:

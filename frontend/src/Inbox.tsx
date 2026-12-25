@@ -430,7 +430,8 @@ function ItemForm({ item, kind, draft, locked, busy, error, projects, selectedPr
 
   const suggested = suggestTitle(item.text);
   const title = draft.title ?? suggested.title;
-  const project = draft.project ?? selectedProjectId ?? projects[0]?.id ?? "";
+  const openProjects = projects.filter((item) => !item.completed_at);
+  const project = draft.project ?? selectedProjectId ?? openProjects[0]?.id ?? "";
   const day = draft.day ?? today ?? "";
   // The day the email gave. One that has passed cannot be a new task's due date.
   const due = draft.due ?? (item.mail?.due && (!today || item.mail.due >= today) ? item.mail.due : "");
@@ -498,8 +499,8 @@ function ItemForm({ item, kind, draft, locked, busy, error, projects, selectedPr
       <div className="inbox-fields">
         <div className="field"><label htmlFor={`${uid}-project`}>Project</label>
           <select id={`${uid}-project`} value={project} onChange={(event) => set({ project: event.target.value })}>
-            {projects.some(({ id }) => id === project) ? null : <option value={project}>{project ? "Project unavailable" : "Default project"}</option>}
-            {projects.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+            {openProjects.some(({ id }) => id === project) ? null : <option value={project}>{project ? "Project unavailable" : "Default project"}</option>}
+            {openProjects.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
           </select></div>
         <div className="field"><label htmlFor={`${uid}-day`}>Day</label>
           <input id={`${uid}-day`} type="date" max={LAST_DAY} value={day} onChange={(event) => set({ day: event.target.value })} /></div>

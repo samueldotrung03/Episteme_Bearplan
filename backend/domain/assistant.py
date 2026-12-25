@@ -37,10 +37,11 @@ from backend.domain.action_library import (
 )
 from backend.domain.assistant_memory import MAX_RECENT, about, acts_on_it, answers_task_question, bounded, refer, remembered, subject
 from backend.domain.assistant_answers import Direct, answer as direct_answer, correct_topic, study_answer, study_request
-from backend.domain.assistant_actions import MAX_LISTED, TASK_KINDS, propose_action, propose_list
+from backend.domain.assistant_actions import MAX_LISTED, PROJECT_KINDS, TASK_KINDS, propose_action, propose_list
 from backend.domain.assistant_changes import corrected, day_removal, is_requested, split_changes
 from backend.domain.assistant_inbox import inbox_reply
 from backend.domain.assistant_pages import Focus, Found
+from backend.domain.assistant_projects import ProjectDraft, corrected_project, project_reply, project_words
 from backend.domain.assistant_tools import TOOL_MODELS, read_tool, tool_schemas
 from backend.domain.assistant_study import study_reply
 from backend.domain.assistant_track import track_answer
@@ -124,6 +125,7 @@ HELP = """Here is what I can do. Every change waits for you to choose Apply.
 • Tasks: “Add TASK due Friday in PROJECT”, “Rename TASK to NEW TITLE”, “Mark TASK complete”
 • Plan: “Plan TASK on Tuesday at 3pm”, “Move TASK to Friday”, “Take TASK off today”, “Carry over last week's unfinished work”
 • Timer: “Start TASK for 45 minutes”, “Pause”, “Resume”, “Finish the countdown”
+• Projects: “Create a project called NAME”, “Finish the NAME project”, “Which projects have I finished?”
 • Inbox: “What's in my inbox?”, “Save NOTE to my inbox”, “Make 1 a task due Friday”, “Bring 1 back Monday”, “Dismiss 1”
 • Study: “Make a card: QUESTION / ANSWER”, “Find my cards about TOPIC”, “Quiz me”
 • Questions: “What am I tracking?”, “What is planned today?”, “What is due next week?”, “How much time have I saved in total?”
@@ -255,7 +257,9 @@ class AssistantService:
             pending = Pending.model_validate(pending_raw) if pending_raw is not None else None
             choice = Choice.model_validate(choice_raw) if choice_raw is not None else None
             focus = Focus.model_validate(focus_raw) if focus_raw is not None else None
-            draft = Pending.model_validate(draft_raw) if draft_raw is not None and pending is None and choice is None else None
+            open_card = draft_raw if pending is None and choice is None else None
+            project_draft = ProjectDraft.model_validate(open_card) if open_card is not None and "kind" in open_card else None
+            draft = Pending.model_validate(open_card) if open_card is not None and project_draft is None else None
         except ValidationError:
             raise AssistantError("assistant_pending", "That earlier request can no longer be continued. Start over with the full request.", 422) from None
 
@@ -299,15 +303,29 @@ class AssistantService:
             fixed = corrected(draft, prompt, _today())
             if fixed is not None:
                 return {**await self._gate(fixed, reply, ["action_library", "gate"], recent=recent_ids), "replaces": True}
-        early = await self._without_model(prompt, pending, recent, reply)
+        selected = context.get("project_id")
+        about = focus.ids[0] if focus is not None and focus.area == "projects" else None
+        if project_draft is not None:
+            if is_cancel(prompt) or declines(prompt):
+                return reply("OK, cancelled. Nothing was changed.", "answer", ["action_library"], intent=project_draft.kind, replaces=True)
+            fixed_project = await asyncio.to_thread(corrected_project, self.db, self.timer, project_draft, prompt, known, selected)
+            if fixed_project is not None:
+                return {**_paged(fixed_project, reply, ["projects"], {}), "suggestions": fixed_project.suggestions, "replaces": fixed_project.proposal is not None}
+        # An open question reads its answer first: "Finish the Essay project" may be the title it asked for.
+        page = await asyncio.to_thread(project_reply, self.db, self.timer, prompt, known, selected, about) if pending is None else None
+        early = await self._without_model(prompt, pending, recent, reply) if page is None else None
         if early is not None:
             # "Thanks" and "help" do not change what "it" or a number means.
             return early if early["proposals"] or focus is None else {**early, "focus": focus.model_dump()}
         keep = {"clarification": {"questions": [], "choices": None, "pending": pending.model_dump()}} if pending else {}
+        if pending is not None:
+            page = await asyncio.to_thread(project_reply, self.db, self.timer, prompt, known, selected)
+        if page is not None:
+            return {**_paged(page, reply, ["projects"], keep), "suggestions": page.suggestions}
         tracked = await asyncio.to_thread(track_answer, self.db, self.timer, prompt, tracking)
         if tracked is not None:
             return _answered(tracked, reply, ["track"], keep)
-        page = await asyncio.to_thread(inbox_reply, self.db, prompt, focus, known, _today())
+        page = await asyncio.to_thread(inbox_reply, self.db, prompt, focus if about is None else None, known, _today())
         if page is not None:
             return _paged(page, reply, ["inbox"], keep)
         page = await asyncio.to_thread(study_reply, self.db, prompt, known)
@@ -631,8 +649,16 @@ class AssistantService:
                      clarification={"questions": questions, "choices": gate.choices, "pending": gate.pending.model_dump()})
 
     def _instead(self, gate: Gate) -> list[dict]:
-        """What the user can do about a completed task that cannot be started or planned."""
-        task = next((item for item in list_tasks(self.db) if item.id == gate.pending.slots.task_id), None)
+        """What the user can do about a completed task that cannot be started or planned, or a finished project."""
+        slots = gate.pending.slots
+        tasks = {item.id: item for item in list_tasks(self.db)}
+        task = tasks.get(slots.task_id or "")
+        inside = task or tasks.get(slots.parent_id or "")
+        finished = next((project for project in list_projects(self.db) if project.completed_at is not None
+                         and project.id == (inside.project_id if inside else slots.project_id)), None)
+        reopening = gate.pending.intent == "complete_task" and slots.complete is False
+        if finished is not None and (reopening or gate.pending.intent in ("create_task", "start_timer", "assign_task_date")):
+            return [say(f"Reopen {project_words(finished.name)}")]
         return [say(f"Reopen {task.title}")] if task and task.completed and gate.pending.intent in ("start_timer", "assign_task_date") else []
 
     async def _read(self, model: str, prompt: str, context: dict, started: float, topic: str | None = None,
@@ -699,10 +725,12 @@ def _answered(direct: Direct, reply, agents: list[str], keep: dict) -> dict:
 
 
 def _paged(found: Found, reply, agents: list[str], keep: dict) -> dict:
-    """A reply about the Inbox or Study. It names no task, so "it" no longer means the last one."""
+    """A reply about the Inbox, Study or whole projects. It names no task, so "it" no longer means the last one."""
     extra = {**keep, "recent": [], "sources": found.sources, "focus": found.focus.model_dump() if found.focus else None}
     if found.proposal is not None:
         extra |= {"proposals": [found.proposal], "clarification": None}  # One change at a time: the card replaces the open question.
+        if found.proposal["kind"] in PROJECT_KINDS:
+            extra["draft"] = {"kind": found.proposal["kind"], **found.proposal["arguments"]}
     if found.quiz:
         extra["quiz"] = True
     intent = found.proposal["kind"] if found.proposal else "question" if found.kind == "answer" else found.kind

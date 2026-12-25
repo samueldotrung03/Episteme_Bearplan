@@ -67,6 +67,6 @@ With the user, in the installed app (release `e939bda`) and its real data.
 
 ChatGPT's list said "Codex", the name that app gives itself. BearPlans' Google sync counts never changed; Google itself was not looked at.
 
-**Label fix (committed on the branch, not installed):** the Code tab calls itself `local-agent-mode-` plus the connector's name, read from
+**Label fix (merged and installed December 24):** the Code tab calls itself `local-agent-mode-` plus the connector's name, read from
 the Claude app's own code. `local-agent-mode-bearplans` now shows as "Claude", with a test that failed first. The label has not been
 seen from the real Claude app yet.

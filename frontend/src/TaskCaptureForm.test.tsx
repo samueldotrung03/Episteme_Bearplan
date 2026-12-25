@@ -175,3 +175,17 @@ test("the capture form has no project field unless projects are provided", () =>
   render(<TaskCaptureForm projectId={projectId} onCancel={vi.fn()} onSaved={vi.fn()} />);
   expect(screen.queryByRole("combobox", { name: "Project" })).not.toBeInTheDocument();
 });
+
+test("a draft whose project was finished says why it cannot be saved, until another project is chosen", async () => {
+  const user = userEvent.setup();
+  const all = [{ id: projectId, name: "Essay", completed_at: "2026-12-24T17:00:00Z" }, { id: "other", name: "Thesis", completed_at: null }, { id: "old", name: "Old lab", completed_at: "2026-12-01T17:00:00Z" }];
+  render(<TaskCaptureForm projectId={projectId} projects={all} onCancel={vi.fn()} onSaved={vi.fn()} />);
+  await user.type(screen.getByLabelText("Title"), "Read paper");
+  const projectField = screen.getByRole("combobox", { name: "Project" });
+  expect(projectField).toHaveAccessibleDescription("“Essay” is finished. Choose another project.");
+  expect([...projectField.querySelectorAll("option")].map((option) => option.textContent)).toEqual(["Essay", "Thesis"]);
+  expect(screen.getByRole("button", { name: "Add task" })).toBeDisabled();
+  await user.selectOptions(projectField, "other");
+  expect(screen.queryByText(/is finished/)).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Add task" })).toBeEnabled();
+});

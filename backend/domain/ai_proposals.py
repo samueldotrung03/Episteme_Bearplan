@@ -20,7 +20,7 @@ from pydantic import BaseModel
 from backend.domain.errors import InvalidInput
 from backend.domain.planning import _create_placement_tx, _planned_date, _remove_placement_tx, _require_open_week
 from backend.domain.projects import (
-    Project, _clean_name, _create_project_tx, _row_to_project, default_project_id,
+    Project, ProjectConflict, _clean_name, _create_project_tx, _delete_unused_project_tx, _row_to_project, default_project_id,
 )
 from backend.domain.tasks import (
     Task, _clean_deadline, _clean_estimate, _clean_notes, _clean_title, _create_task_tx,
@@ -131,10 +131,12 @@ def _require_current(conn: sqlite3.Connection, task: dict[str, Any], today: date
 
 
 def _matches(conn: sqlite3.Connection, name: str | None) -> list[Project]:
+    """Unfinished projects with this name; a finished one never receives a list."""
     if name is None:
         return []
     rows = conn.execute("SELECT * FROM projects ORDER BY created_at, id").fetchall()
-    return [_row_to_project(row) for row in rows if row["name"].casefold() == name.casefold()]
+    named = [_row_to_project(row) for row in rows if row["name"].casefold() == name.casefold()]
+    return [project for project in named if project.completed_at is None]
 
 
 # --------------------------------------------------------------------------- reading
@@ -310,7 +312,8 @@ def _destination(conn: sqlite3.Connection, name: str | None, project_id: str | N
     if project_id is not None:
         found = [project for project in found if project.id == project_id]
         if not found:
-            raise InvalidInput("project_id", "That project no longer has this name. Refresh the Inbox and choose again.")
+            raise InvalidInput("project_id", "The default project changed. Check where the tasks go, then press Add again." if name is None else
+                               "That project no longer has this name. Refresh the Inbox and choose again.")
     if len(found) > 1:
         raise InvalidInput("project_id", "Two projects have this name. Choose which one to use.")
     return (found[0], False) if found else (_create_project_tx(conn, name), True)
@@ -337,7 +340,10 @@ def undo(db: Database, proposal_id: str, operation_id: str) -> Proposal:
                 _remove_placement_tx(conn, task["placement"]["id"])
             _delete_unused_task_tx(conn, task["id"])
         if before["project"] is not None:
-            _delete_empty_project(conn, before["project"]["id"])
+            try:
+                _delete_unused_project_tx(conn, before["project"]["id"])
+            except ProjectConflict as exc:
+                raise ProposalConflict(exc.field, exc.message) from None
         return _decide(conn, proposal_id, "undone")
 
     return _run(db, proposal_id, operation_id, "undo", {}, Proposal, change)
@@ -373,10 +379,3 @@ def _require_same(conn: sqlite3.Connection, table: str, saved: dict[str, Any]) -
     row = conn.execute(f"SELECT revision FROM {table} WHERE id = ?", (saved["id"],)).fetchone()
     if row is None or row["revision"] != saved["revision"]:
         raise ProposalConflict("undo", _USED)
-
-
-def _delete_empty_project(conn: sqlite3.Connection, project_id: str) -> None:
-    for sql in ("SELECT 1 FROM tasks WHERE project_id = ? LIMIT 1", "SELECT 1 FROM source_courses WHERE project_id = ? LIMIT 1"):
-        if conn.execute(sql, (project_id,)).fetchone():
-            raise ProposalConflict("undo", f"The project now holds other work, so Undo is no longer available. {_NOTHING}")
-    conn.execute("DELETE FROM projects WHERE id = ? AND is_default = 0", (project_id,))

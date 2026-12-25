@@ -19,7 +19,7 @@ from backend.domain.tasks import create_task, get_task, list_tasks, set_task_com
 from backend.domain.timer import TimerService
 from backend.domain.weeks import close_week, preview_close
 from tests.test_assistant import FakeProvider, rows
-from tests.test_assistant_actions import key
+from tests.test_assistant_actions import key, stated
 from tests.test_timer import FakeClock
 
 TODAY = date(2026, 12, 22)  # Tuesday
@@ -90,7 +90,7 @@ def say(db, message, route=None, *, recent=None, pending=None, choice=None, time
 
 def card(reply):
     assert reply["kind"] == "proposal", reply["answer"]
-    return reply["proposals"][0]["kind"], reply["proposals"][0]["arguments"]
+    return reply["proposals"][0]["kind"], stated(reply["proposals"][0])
 
 
 # ------------------------------------------------------------------ wording
@@ -247,7 +247,7 @@ def test_answers_name_today_and_tomorrow_by_the_service_clock(db, monkeypatch, l
 def test_other_words_never_use_the_memory(db, timer, lab, message, route):
     reply = say(db, message, route, recent=[lab.id], timer=timer)
     # "add a task: make it work" is a plain new task; its card must not touch the remembered one.
-    created = [proposal["arguments"] for proposal in reply["proposals"]]
+    created = [stated(proposal) for proposal in reply["proposals"]]
     assert created in ([], [{"title": "make it work"}]) and "last task mentioned" not in reply["answer"], reply["answer"]
     assert "Lab report" not in reply["answer"]
 

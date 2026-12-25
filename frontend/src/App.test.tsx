@@ -19,7 +19,7 @@ const CS = "00000000-0000-4000-8000-00000000bbbb";
 
 function project(id: string, name: string, isDefault = false): Project {
   const at = "2026-10-14T16:00:00.000000Z";
-  return { id, name, is_default: isDefault, created_at: at, updated_at: at, revision: 1 };
+  return { id, name, is_default: isDefault, completed_at: null, created_at: at, updated_at: at, revision: 1 };
 }
 
 function task(id: string, title: string, over: Partial<Task> = {}): Task {
@@ -76,6 +76,8 @@ interface Call {
  */
 function fakeService(projects: Project[], tasks: Task[], fail?: { url: string; status: number; error: unknown }, placements: Placement[] = []) {
   const calls: Call[] = [];
+  /** Tasks that finishing a project marked done. */
+  const ticked = new Set<string>();
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = String(input);
     const method = init?.method ?? "GET";
@@ -115,6 +117,32 @@ function fakeService(projects: Project[], tasks: Task[], fail?: { url: string; s
       const created = project(CS, String(body!.name));
       projects.push(created);
       return json(created, 201);
+    }
+    if (url.startsWith("/api/projects/") && !["PATCH", "DELETE"].includes(method)) {
+      const [, , , id, action] = url.split("/");
+      const index = projects.findIndex((p) => p.id === id);
+      if (action === "make-default") {
+        if (projects[index].completed_at) return json({ error: { code: "invalid_input", field: "project_id", message: `“${projects[index].name}” is finished.` } }, 422);
+        projects.forEach((p, place) => { projects[place] = { ...p, is_default: p.id === id, revision: p.revision + 1 }; });
+        return json({ projects: [...projects].sort((a, b) => Number(b.is_default) - Number(a.is_default)) });
+      }
+      const own = tasks.filter((t) => t.project_id === id && t.subtask_count === 0);
+      const open = own.filter((t) => !t.completed);
+      const token = JSON.stringify([projects[index].revision, ...open.map((t) => [t.id, t.revision])]);
+      if (action === "finish-preview") {
+        return json({ project: projects[index], completed: own.length - open.length, total: own.length, preview_token: token, countdown: null,
+          open_tasks: open.map((t) => ({ id: t.id, title: t.title, parent_title: tasks.find((p) => p.id === t.parent_id)?.title ?? null })) });
+      }
+      if (action === "finish") {
+        if (body!.preview_token !== token) return json({ error: { code: "project_conflict", message: "This project changed." } }, 409);
+        open.forEach((t) => { t.completed = true; ticked.add(t.id); });
+        projects[index] = { ...projects[index], completed_at: "2026-10-15T19:00:00.000000Z", revision: projects[index].revision + 1 };
+        return json({ project: projects[index], completed_tasks: open.length });
+      }
+      const back = own.filter((t) => ticked.delete(t.id));
+      back.forEach((t) => { t.completed = false; });
+      projects[index] = { ...projects[index], completed_at: null, revision: projects[index].revision + 1 };
+      return json({ project: projects[index], reopened_tasks: back.length });
     }
     if (url.startsWith("/api/projects/") && method === "PATCH") {
       projects[0] = { ...projects[0], name: String(body!.name), revision: 2 };
@@ -1175,11 +1203,11 @@ test("Projects is a section of its own, reached from the main navigation and the
 
   const filter = screen.getByRole("radiogroup", { name: "Tasks to show" });
   expect(within(filter).getByRole("radio", { name: "Active" })).toHaveAttribute("aria-checked", "true");
-  expect(within(filter).getByRole("radio", { name: "Done" })).toHaveAttribute("aria-checked", "false");
+  expect(within(filter).getByRole("radio", { name: "History" })).toHaveAttribute("aria-checked", "false");
   expect(screen.getByRole("list", { name: "Tasks in Math 55" })).toBeVisible();
-  await user.click(within(filter).getByRole("radio", { name: "Done" }));
+  await user.click(within(filter).getByRole("radio", { name: "History" }));
   expect(await screen.findByText("No data recorded")).toBeVisible();
-  expect(screen.getByText("Complete a task to see it here.")).toBeVisible();
+  expect(screen.getByText("Complete a task or finish a project to see it here.")).toBeVisible();
   expect(screen.queryByRole("list", { name: "Tasks in Math 55" })).not.toBeInTheDocument();
   await user.click(within(filter).getByRole("radio", { name: "Active" }));
   expect(screen.getByRole("list", { name: "Tasks in Math 55" })).toBeVisible();
@@ -1316,4 +1344,325 @@ test("a project row's planning form takes focus, gives it back on Close, and doe
   await user.click(checkbox);
   await waitFor(() => expect(taskPlanner("Problem set").getByRole("button", { name: "More actions for Problem set" })).toBeInTheDocument());
   expect(form()).toBeNull();
+});
+
+describe("finishing a project", () => {
+  const OPEN = "00000000-0000-4000-8000-000000000001";
+  const essay = () => [
+    task(OPEN, "Write the draft", { project_id: CS }),
+    task("00000000-0000-4000-8000-000000000002", "Pick a topic", { project_id: CS, completed: true }),
+  ];
+  const finishButton = { name: /^Finish project\s?“Essay”$/ };
+  async function openProjects(user: ReturnType<typeof userEvent.setup>) {
+    render(<App />);
+    await user.click(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "Projects" }));
+    await screen.findByLabelText("Write the draft");
+  }
+  async function finishEssay(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getByRole("button", finishButton));
+    await user.click(await screen.findByRole("button", { name: "Mark 1 done and finish" }));
+    return screen.findByRole("region", { name: "“Essay” is finished" });
+  }
+
+  test("another default project can be chosen, and the former one can then be finished", async () => {
+    const calls = fakeService([project(MATH, "Math 55", true), project(CS, "Essay")], essay());
+    const user = userEvent.setup();
+    await openProjects(user);
+    const change = screen.getByRole("button", { name: "Change default" });
+    expect(within(screen.getByRole("region", { name: "Math 55" })).getByText("Default")).toBeVisible();
+    await user.click(change);
+    const dialog = await screen.findByRole("dialog", { name: "Change the default project" });
+    expect(within(dialog).getByLabelText("Default project")).toHaveValue(MATH);
+    expect(within(dialog).getByRole("button", { name: "Save" })).toBeDisabled();
+    await user.selectOptions(within(dialog).getByLabelText("Default project"), "Essay");
+    await user.dblClick(within(dialog).getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByRole("button", { name: /^Finish project\s?“Math 55”$/ })).toBeVisible();
+    expect(screen.queryByRole("button", finishButton)).not.toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Essay" })).getByRole("button", { name: "Change default" })).toBeVisible();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Change default" })).toHaveFocus());
+    expect(JSON.stringify(calls).split("make-default").length - 1).toBe(1);
+  });
+
+  test("a name being typed survives a change of default, and Add task offers the new default", async () => {
+    fakeService([project(MATH, "Math 55", true), project(CS, "Essay")], essay());
+    const user = userEvent.setup();
+    await openProjects(user);
+    await user.click(within(screen.getByRole("region", { name: "Essay" })).getByRole("button", { name: /^Rename/ }));
+    const field = screen.getByLabelText("Rename “Essay”");
+    await user.clear(field);
+    await user.type(field, "Final essay");
+    await user.click(screen.getByRole("button", { name: "Change default" }));
+    const dialog = await screen.findByRole("dialog", { name: "Change the default project" });
+    await user.selectOptions(within(dialog).getByLabelText("Default project"), "Essay");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await screen.findByRole("button", { name: /^Finish project\s?“Math 55”$/ });
+    expect(screen.getByLabelText("Rename “Essay”")).toHaveValue("Final essay");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Essay" })).toHaveFocus()); // Its Change default waits for the rename.
+    await user.click(screen.getByRole("button", { name: "+ Add task" }));
+    expect(await screen.findByLabelText("Project")).toHaveValue(CS);
+  });
+
+  test("a refused default keeps the dialog open with the reason", async () => {
+    const projects = [project(MATH, "Math 55", true), project(CS, "Essay")];
+    fakeService(projects, essay());
+    const user = userEvent.setup();
+    await openProjects(user);
+    projects[1] = { ...projects[1], completed_at: "2026-10-15T19:00:00.000000Z" }; // Finished in another window.
+    await user.click(screen.getByRole("button", { name: "Change default" }));
+    const dialog = await screen.findByRole("dialog", { name: "Change the default project" });
+    await user.selectOptions(within(dialog).getByLabelText("Default project"), "Essay");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    const reason = await within(dialog).findByRole("alert");
+    expect(reason).toHaveTextContent("“Essay” is finished.");
+    await waitFor(() => expect(reason).toHaveFocus());
+  });
+
+  test("a lone project says to add another one before the default can change", async () => {
+    fakeService([project(MATH, "Math 55", true)], essay().map((item) => ({ ...item, project_id: MATH })));
+    const user = userEvent.setup();
+    await openProjects(user);
+    await user.click(screen.getByRole("button", { name: "Change default" }));
+    const alone = await screen.findByRole("dialog", { name: "Change the default project" });
+    expect(within(alone).getByText(/Add another project first/)).toBeVisible();
+    expect(within(alone).queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
+    await user.click(within(alone).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Change default" })).toHaveFocus());
+  });
+
+  test("marks open tasks done, moves the project to History, and Reopen brings back the same open task", async () => {
+    fakeService([project(MATH, "Math 55", true), project(CS, "Essay")], essay());
+    const user = userEvent.setup();
+    await openProjects(user);
+    expect(screen.getByText("2 projects")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /^Finish project\s?“Math 55”$/ })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", finishButton));
+    const dialog = await screen.findByRole("dialog", { name: "Finish “Essay”?" });
+    expect(await within(dialog).findByText("1 task is still open. Finishing marks it done.")).toBeVisible();
+    expect(within(within(dialog).getByRole("list", { name: "Tasks to mark done" })).getByText("Write the draft")).toBeVisible();
+    await user.click(within(dialog).getByRole("button", { name: "Mark 1 done and finish" }));
+
+    const notice = await screen.findByRole("region", { name: "“Essay” is finished" });
+    await waitFor(() => expect(notice).toHaveFocus());
+    expect(screen.queryByRole("heading", { name: "Essay" })).not.toBeInTheDocument();
+    expect(screen.getByText("1 project")).toBeVisible();
+
+    await user.click(within(notice).getByRole("button", { name: "View in History" }));
+    const panel = await screen.findByRole("region", { name: "Essay" });
+    expect(await within(panel).findByText("2 of 2 done")).toBeVisible();
+    expect(screen.queryByRole("region", { name: "“Essay” is finished" })).not.toBeInTheDocument();
+    await user.click(within(panel).getByRole("button", { name: /^Reopen\s?“Essay”$/ }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: /^Reopen\s?“Essay”$/ })).not.toBeInTheDocument());
+    await user.click(screen.getByRole("radio", { name: "Active" }));
+    await waitFor(() => expect(screen.getByLabelText("Write the draft")).not.toBeChecked());
+    expect(screen.getByLabelText("Pick a topic")).toBeChecked();
+  });
+
+  test("the notice opens the Add project form, and Undo reopens the project", async () => {
+    fakeService([project(MATH, "Math 55", true), project(CS, "Essay")], essay());
+    const user = userEvent.setup();
+    await openProjects(user);
+    const notice = await finishEssay(user);
+    await user.click(within(notice).getByRole("button", { name: "Start a new project" }));
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "New project" })).toHaveFocus());
+    await user.click(within(notice).getByRole("button", { name: "Undo" }));
+    expect(await screen.findByRole("heading", { name: "Essay" })).toBeVisible();
+    expect(screen.queryByRole("region", { name: "“Essay” is finished" })).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByLabelText("Write the draft")).not.toBeChecked());
+  });
+
+  test("a project that changed shows its new list and needs another press", async () => {
+    const tasks = essay();
+    const calls = fakeService([project(MATH, "Math 55", true), project(CS, "Essay")], tasks);
+    const user = userEvent.setup();
+    await openProjects(user);
+    await user.click(screen.getByRole("button", finishButton));
+    const confirm = await screen.findByRole("button", { name: "Mark 1 done and finish" });
+    tasks.push(task("00000000-0000-4000-8000-000000000003", "Added elsewhere", { project_id: CS }));
+    await user.click(confirm);
+    const dialog = screen.getByRole("dialog", { name: "Finish “Essay”?" });
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("This project changed, so nothing was saved.");
+    expect(within(dialog).getByText("Added elsewhere")).toBeVisible();
+    const posts = () => calls.filter((call) => call.url.endsWith("/finish")).length;
+    expect(posts()).toBe(1);
+    await user.click(within(dialog).getByRole("button", { name: "Mark 2 done and finish" }));
+    expect(await screen.findByRole("region", { name: "“Essay” is finished" })).toBeVisible();
+    expect(posts()).toBe(2);
+  });
+
+  test("the finished notice, and the project Undo brings back, are scrolled into view", async () => {
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    fakeService([project(MATH, "Math 55", true), project(CS, "Essay")], essay());
+    const user = userEvent.setup();
+    await openProjects(user);
+    const notice = await finishEssay(user);
+    await waitFor(() => expect(scrolled.mock.contexts).toContain(notice));
+    await user.click(within(notice).getByRole("button", { name: "Undo" }));
+    const heading = await screen.findByRole("heading", { name: "Essay" });
+    await waitFor(() => expect(scrolled.mock.contexts).toContain(heading));
+    expect(scrolled.mock.contexts).toContain(heading.closest(".panel"));
+  });
+
+  test("the dialog says that a countdown stops", async () => {
+    fakeService([project(MATH, "Math 55", true), project(CS, "Essay")], essay());
+    vi.spyOn(api, "finishPreview").mockResolvedValue({ project: project(CS, "Essay"), open_tasks: [{ id: OPEN, title: "Draft intro", parent_title: null }],
+      countdown: { task_id: OPEN, task_title: "Draft intro" }, completed: 1, total: 2, preview_token: "t" });
+    const user = userEvent.setup();
+    await openProjects(user);
+    await user.click(screen.getByRole("button", finishButton));
+    expect(await screen.findByText("1 task is still open. Finishing marks it done. The countdown on “Draft intro” stops and its time is saved. Undo does not restart it.")).toBeVisible();
+  });
+
+  test.each([
+    [0, 0, null, "This project has no tasks."],
+    [1, 1, null, "Its only task is done."],
+    [3, 3, null, "All 3 tasks are done."],
+    [3, 3, "Draft intro", "All 3 tasks are done. The countdown on “Draft intro” stops and its time is saved. Undo does not restart it."],
+  ])("with nothing open (%i of %i done, countdown %s) one press finishes", async (completed, total, timed, words) => {
+    fakeService([project(MATH, "Math 55", true), project(CS, "Essay")], essay());
+    vi.spyOn(api, "finishPreview").mockResolvedValue({ project: project(CS, "Essay"), open_tasks: [],
+      countdown: timed ? { task_id: OPEN, task_title: timed } : null, completed, total, preview_token: "t" });
+    const user = userEvent.setup();
+    await openProjects(user);
+    await user.click(screen.getByRole("button", finishButton));
+    const dialog = within(await screen.findByRole("dialog", { name: "Finish “Essay”?" }));
+    expect(await dialog.findByText(words)).toBeVisible();
+    expect(dialog.queryByRole("list")).not.toBeInTheDocument();
+    expect(dialog.getByRole("button", { name: "Finish project" })).toBeEnabled();
+  });
+
+  test("a double press saves once, and Escape does not close the dialog while it saves", async () => {
+    fakeService([project(MATH, "Math 55", true), project(CS, "Essay")], essay());
+    let answer!: (result: Awaited<ReturnType<typeof api.finishProject>>) => void;
+    const finish = vi.spyOn(api, "finishProject").mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+    const user = userEvent.setup();
+    await openProjects(user);
+    await user.click(screen.getByRole("button", finishButton));
+    await user.dblClick(await screen.findByRole("button", { name: "Mark 1 done and finish" }));
+    await user.keyboard("{Escape}");
+    expect(finish).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("dialog", { name: "Finish “Essay”?" })).toBeInTheDocument();
+    await act(async () => { answer({ project: { ...project(CS, "Essay"), completed_at: "2026-10-15T19:00:00.000000Z", revision: 2 }, completed_tasks: 1 }); });
+    expect(await screen.findByRole("region", { name: "“Essay” is finished" })).toBeVisible();
+  });
+
+  test("finishing one of two projects with the same name leaves the other", async () => {
+    fakeService([project(MATH, "Essay"), project(CS, "Essay")], essay());
+    const user = userEvent.setup();
+    await openProjects(user);
+    await user.click(screen.getAllByRole("button", finishButton)[1]);
+    await user.click(await screen.findByRole("button", { name: "Mark 1 done and finish" }));
+    await screen.findByRole("region", { name: "“Essay” is finished" });
+    expect(screen.getAllByRole("heading", { name: "Essay" })).toHaveLength(1);
+    expect(screen.queryByLabelText("Write the draft")).not.toBeInTheDocument();
+  });
+
+  test("Try again after a failed check keeps the keyboard in the dialog, on Cancel", async () => {
+    fakeService([project(MATH, "Math 55", true), project(CS, "Essay")], essay());
+    vi.spyOn(api, "finishPreview").mockRejectedValueOnce(new api.ApiError("The service did not answer."));
+    const user = userEvent.setup();
+    await openProjects(user);
+    await user.click(screen.getByRole("button", finishButton));
+    const dialog = within(await screen.findByRole("dialog", { name: "Finish “Essay”?" }));
+    expect(await dialog.findByRole("alert")).toHaveTextContent("The service did not answer.");
+    dialog.getByRole("button", { name: "Try again" }).focus();
+    await user.keyboard("{Enter}");
+    expect(await dialog.findByRole("button", { name: "Mark 1 done and finish" })).toBeEnabled();
+    expect(dialog.getByRole("button", { name: "Cancel" })).toHaveFocus();
+  });
+
+  test("a project list asked for before the finish and answered after it is ignored", async () => {
+    fakeService([project(MATH, "Math 55", true), project(CS, "Essay")], essay());
+    const changes = vi.spyOn(api, "getGoogleChanges").mockResolvedValue({ version: 1 });
+    const user = userEvent.setup();
+    await openProjects(user);
+    await waitFor(() => expect(changes).toHaveBeenCalled());
+    let answer!: (projects: Project[]) => void;
+    const lists = vi.spyOn(api, "listProjects").mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+    changes.mockResolvedValue({ version: 2 });
+    fireEvent.focus(window);
+    await waitFor(() => expect(lists).toHaveBeenCalledTimes(1));
+    const notice = await finishEssay(user);
+    await act(async () => { answer([project(MATH, "Math 55", true), project(CS, "Essay")]); });
+    await waitFor(() => expect(lists).toHaveBeenCalledTimes(2)); // asked again, since something was saved meanwhile
+    expect(screen.queryByRole("heading", { name: "Essay" })).not.toBeInTheDocument();
+    expect(notice).toBeVisible();
+  });
+
+  test("another refusal keeps the dialog open with the service's message", async () => {
+    fakeService([project(MATH, "Math 55", true), project(CS, "Essay")], essay(),
+      { url: `/api/projects/${CS}/finish`, status: 409, error: { code: "timer_conflict", message: "Review the interrupted countdown first." } });
+    const user = userEvent.setup();
+    await openProjects(user);
+    await user.click(screen.getByRole("button", finishButton));
+    await user.click(await screen.findByRole("button", { name: "Mark 1 done and finish" }));
+    const dialog = screen.getByRole("dialog", { name: "Finish “Essay”?" });
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("Review the interrupted countdown first.");
+    expect(within(dialog).getByRole("button", { name: "Mark 1 done and finish" })).toBeEnabled();
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("heading", { name: "Essay" })).toBeInTheDocument();
+  });
+
+  test("a task draft for the project is kept, said so, and returns with the project; pickers leave the project out", async () => {
+    fakeService([project(MATH, "Math 55", true), project(CS, "Essay")], essay());
+    const user = userEvent.setup();
+    await openProjects(user);
+    await user.click(screen.getByRole("heading", { name: "Essay" }));
+    await user.click(screen.getByRole("button", { name: "+ Add task" }));
+    await user.type(screen.getByRole("textbox", { name: "Title" }), "Half an idea");
+    await user.click(screen.getByRole("button", { name: "Keep draft while this page is open" }));
+    await user.click(screen.getByRole("button", finishButton));
+    expect(await screen.findByText(/Your task draft for this project is kept/)).toBeVisible();
+    await user.click(await screen.findByRole("button", { name: "Mark 1 done and finish" }));
+    const notice = await screen.findByRole("region", { name: "“Essay” is finished" });
+
+    await user.click(await screen.findByRole("button", { name: "+ Add task" }));
+    const picker = within(await screen.findByRole("dialog", { name: "New task" })).getByRole("combobox", { name: "Project" });
+    expect(within(picker).getAllByRole("option").map((option) => option.textContent)).toEqual(["Math 55"]);
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    await user.click(within(notice).getByRole("button", { name: "Undo" }));
+    await user.click(await screen.findByRole("heading", { name: "Essay" }));
+    await user.click(await screen.findByRole("button", { name: "Continue task draft" }));
+    expect(screen.getByRole("textbox", { name: "Title" })).toHaveValue("Half an idea");
+  });
+
+  test("finishing and undoing in chat update the Projects screen, and the card opens the Add project form", async () => {
+    const projects = [project(MATH, "Math 55", true), project(CS, "Essay")];
+    fakeService(projects, essay());
+    vi.spyOn(api, "getAssistantStatus").mockResolvedValue({ available: true, read_only: true, prompt_version: "v", models: [{ name: "qwen3:4b", digest: "d", details: {} }] });
+    const proposal: api.AssistantProposal = { kind: "finish_project", arguments: { project_id: CS }, summary: 'Finish "Essay"', undoable: true,
+      expected: { tasks: {}, session_id: null, session_revision: null, projects: { [CS]: 1 }, preview_token: "t" },
+      preview: { items: [{ id: OPEN, title: "Write the draft", parent_title: null }], completed: 1, total: 2 } };
+    vi.spyOn(api, "askAssistant").mockResolvedValue({ answer: "Card.", sources: [], proposals: [proposal], model: "qwen3:4b", elapsed_seconds: 1, read_only: true, rounds: 0 });
+    vi.spyOn(api, "applyAssistantAction").mockImplementation(async (_proposal, operationId) => {
+      projects[1] = { ...projects[1], completed_at: "2026-10-15T19:00:00.000000Z" };
+      return { operation_id: operationId, kind: "finish_project", summary: "Finished", applied_at: "x", undoable: true, replayed: false, project: projects[1], completed_tasks: 1 };
+    });
+    vi.spyOn(api, "undoAssistantAction").mockImplementation(async (operationId) => {
+      projects[1] = { ...projects[1], completed_at: null };
+      return { operation_id: "u", action_operation_id: operationId, undone_at: "x", summary: "Undone", replayed: false, project: projects[1] };
+    });
+    const user = userEvent.setup();
+    await openProjects(user);
+    const go = (name: string) => user.click(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name }));
+    await go("Assistant");
+    await screen.findByRole("option", { name: "qwen3:4b" });
+    await user.type(screen.getByRole("textbox", { name: "Question" }), "finish essay");
+    await user.click(screen.getByRole("button", { name: "Ask" }));
+    const card = within(await screen.findByRole("article", { name: 'Proposed change: Finish "Essay"' }));
+    await user.click(card.getByRole("button", { name: "Finish project" }));
+    await user.click(await card.findByRole("button", { name: "Start a new project" }));
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "New project" })).toHaveFocus());
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "Essay" })).not.toBeInTheDocument());
+
+    await go("Assistant");
+    await user.click(card.getByRole("button", { name: "Undo" }));
+    await card.findByText(/Undone/);
+    await go("Projects");
+    expect(await screen.findByRole("heading", { name: "Essay" })).toBeVisible();
+  });
 });

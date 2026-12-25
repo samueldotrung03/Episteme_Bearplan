@@ -16,6 +16,7 @@ from backend.domain.tasks import create_task, get_task
 from backend.domain.timer import TimerService
 from backend.domain.weeks import close_week, preview_close
 from backend.storage.db import open_database
+from tests.conftest import after_schema_36
 from tests.test_forest import all_rows
 from tests.test_timer import FakeClock, observed
 
@@ -287,7 +288,7 @@ def test_schema_seven_legacy_history_qualifies_after_upgrade_without_tree_or_coi
     before = all_rows(legacy)
     upgraded = open_database(legacy.path)
     after = all_rows(upgraded)
-    for table, rows in before.items():
+    for table, rows in after_schema_36(before).items():
         assert (after[table][:7] if table == "schema_migrations" else after[table]) == rows
     now = datetime(2026, 10, 18, 21, tzinfo=UTC)
     view = get_streaks(upgraded, now=now)

@@ -128,6 +128,8 @@
 .ask-proposal-error, .ask-ask-error { font-size: 0.8125rem; color: var(--error); }
 .ask-carry { display: grid; gap: 6px; padding: 0; list-style: none; font-size: 0.8125rem; line-height: 1.5; }
 .ask-carry li { display: flex; flex-wrap: wrap; column-gap: 8px; }
+/* Under the title: past the 20 px tile and the row's 12 px gap. */
+.ask-proposal > .open-tasks { margin-left: 32px; }
 .ask-carry .muted { color: var(--color-ink-muted); }
 
 /* Several changes on one card */
@@ -223,6 +225,7 @@
 /* Proposal cancellation dims only the receipt; it never moves or mutates work. */
 .ask-proposal { transition: opacity 120ms ease; }
 .ask-proposal:focus-visible, .ask-proposal-meta:focus-visible, .live-wrap:focus-visible { outline: 2px solid var(--color-accent-ink); outline-offset: 3px; }
+.ask-proposal-meta:focus-visible { outline-offset: 0; } /* Its title is 2px above. */
 @media (prefers-reduced-motion: reduce) { .ask-proposal { transition: none; } }
 
 /* A quiz of due Study cards inside a reply. */

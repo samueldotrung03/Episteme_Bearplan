@@ -107,8 +107,11 @@ Follow these in every slice so the screens stay consistent:
 
 **Where things stand**
 
-- The user's daily app is `/Applications/BearPlans.app`. It runs a fixed release folder, `~/Desktop/Projects/BearPlans-Releases/2026-12-24-tree-e939bda-runtime` (database schema 35), with the Mac design, the Inbox, the last-task memory, Track, Inbox and Study in chat, and morning email, and tasks from ChatGPT and Claude. Restarting it does not load newer code.
-- The app before this one (tree `0aaadd9`, schema 34) and a backup from before the update are in `~/Library/Application Support/BearPlans Rollback 2026-12-24 tree-e939bda`. It **cannot** open the upgraded database; see “Going back”.
+- The user's daily app is `/Applications/BearPlans.app`. It runs a fixed release folder, `~/Desktop/Projects/BearPlans-Releases/2026-12-24-tree-d0d9619-runtime` (database schema 36), with the Mac design, the Inbox, the last-task memory, Track, Inbox and Study in chat, and morning email, and tasks from ChatGPT and Claude. Restarting it does not load newer code.
+- The app before this one (tree `ffa97af`, schema 36) and a backup are in `~/Library/Application Support/BearPlans Rollback 2026-12-24 tree-d0d9619`. It can open the current database.
+- The one before (commit `ffe31da`, schema 35) and a backup from before that update are in `~/Library/Application Support/BearPlans Rollback 2026-12-24 tree-ffa97af`. It **cannot** open the upgraded database; see “Going back”.
+- The one before (tree `e939bda`, schema 35) and a backup are in `~/Library/Application Support/BearPlans Rollback 2026-12-24 ffe31da`. It cannot open the upgraded database either.
+- The one before (tree `0aaadd9`, schema 34) and a backup from before the update are in `~/Library/Application Support/BearPlans Rollback 2026-12-24 tree-e939bda`. It **cannot** open the upgraded database; see “Going back”.
 - An earlier one (tree `3b02e9f`, schema 34) and a backup are in `~/Library/Application Support/BearPlans Rollback 2026-12-23 tree-0aaadd9`. It cannot open the current database.
 - An earlier one (tree `6685ebf`, schema 34) and a backup are in `~/Library/Application Support/BearPlans Rollback 2026-12-23 tree-3b02e9f`. It cannot open the current database.
 - The app before that (tree `7de4df0`, schema 34) and a backup are in `~/Library/Application Support/BearPlans Rollback 2026-12-23 tree-6685ebf`. It cannot open the current database.

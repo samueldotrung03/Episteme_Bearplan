@@ -16,7 +16,7 @@ from backend.domain.tasks import create_task, get_task, set_task_completion, upd
 from backend.domain.timer import TimerService
 from backend.domain.weeks import close_week, preview_close
 from tests.test_assistant import FakeProvider, rows
-from tests.test_assistant_actions import key
+from tests.test_assistant_actions import key, stated
 from tests.test_timer import FakeClock
 
 TODAY = date(2026, 12, 22)  # Tuesday
@@ -82,7 +82,6 @@ def test_completion_words_still_complete(db, message):
 def test_other_intents_need_matching_words(db, timer, lab):
     for message, route in (("delete lab report", {"intent": "update_task", "task": "lab report"}),
                            ("lab report looks long", {"intent": "start_timer", "task": "lab report"}),
-                           ("create a new project called Chemistry", {"intent": "create_task", "title": "Chemistry"}),
                            ("move lab report to biology", {"intent": "assign_task_date", "task": "lab report"})):
         reply = say(db, message, route, timer=timer)
         assert reply["kind"] == "unsupported" and not reply["proposals"], message
@@ -294,13 +293,13 @@ def test_days_come_from_the_users_words(db):
         reply = say(db, f"plan groceries {past}", {**route, "date": past})
         assert reply["kind"] == "clarify" and "already passed" in reply["answer"]
     due = card(say(db, "add essay by friday", {"intent": "create_task", "title": "essay", "date": "friday"}), "create_task")
-    assert due["arguments"] == {"title": "essay", "deadline": FRI}
+    assert stated(due) == {"title": "essay", "deadline": FRI}
 
 
 # 9
 def test_a_clock_time_is_saved_with_its_day_or_mentioned(db):
     reply = say(db, "add gym at 6pm today", {"intent": "create_task", "title": "gym", "date": "today"})
-    assert card(reply, "create_task")["arguments"] == {"title": "gym", "planned_date": "2026-12-22", "start_time": "18:00"}
+    assert stated(card(reply, "create_task")) == {"title": "gym", "planned_date": "2026-12-22", "start_time": "18:00"}
     # A time to finish by is not a start time.
     reply = say(db, "add gym by 6pm today", {"intent": "create_task", "title": "gym", "date": "today"})
     assert "start_time" not in card(reply, "create_task")["arguments"] and "not 6pm" in reply["answer"]
@@ -372,7 +371,7 @@ def test_short_messages_and_unsupported_changes_name_where_to_go(db, lab):
         reply = say(db, message)
         assert reply["kind"] == "answer" and words in reply["answer"] and reply["model_calls"] == 0
     for message, screen in (("delete lab report", "Projects"), ("fix my streak", "Stats"),
-                            ("create a new project called Art", "Projects"), ("put this in my inbox", "What should I save?"), ("forward my inbox to Ana", "open Inbox"),
+                            ("rename the Art project", "Projects"), ("put this in my inbox", "What should I save?"), ("forward my inbox to Ana", "open Inbox"),
                             ("email my teacher", "Settings"), ("buy a tree", "help")):
         reply = say(db, message, {"intent": "unsupported"})
         assert reply["kind"] == "unsupported" and screen in reply["answer"] and len(reply["answer"]) < 160, message
@@ -406,7 +405,7 @@ def test_a_reply_to_the_title_question_is_the_title(db, title_asked):
             ("Read under pressure", {"title": "Read under pressure"}),
             ("Finish lab writeup", {"title": "Finish lab writeup"})):
         reply = say(db, message, pending=title_asked)
-        assert reply["model_calls"] == 0 and card(reply, "create_task")["arguments"] == expected
+        assert reply["model_calls"] == 0 and stated(card(reply, "create_task")) == expected
 
 
 def test_a_question_or_cancel_is_never_the_title(db, title_asked):
@@ -662,7 +661,7 @@ def shown_card(reply, titles):
     if not reply["proposals"]:
         return None
     proposal = reply["proposals"][0]
-    return proposal["kind"], {name: titles.get(value, value) if name == "task_id" else value for name, value in proposal["arguments"].items()}
+    return proposal["kind"], {name: titles.get(value, value) if name == "task_id" else value for name, value in stated(proposal).items()}
 
 
 @pytest.mark.parametrize("message,route,expected", SINGLE)
@@ -749,7 +748,7 @@ def test_a_plain_addition_is_not_refused(db, message, expected):
 
 @pytest.mark.parametrize("message", [
     "add it", "add it to my list", "add that too", "add milk to it", "add milk to lab report", "add 20 minutes to lab report", "add a reminder", "add a note",
-    "add an event to my calendar", "add a project called X", "add friday", "add up my hours", "add me to the list", "add 30 minutes to its estimate",
+    "add an event to my calendar", "add friday", "add up my hours", "add me to the list", "add 30 minutes to its estimate",
     "add essay to friday", "add a week to the deadline", "add everything to friday", "add nothing", "add a subtask to essay: outline",
     "add a note to it: ask Ana?", "add a task to essay", "add milk?", "add milk or not", "add another one", "add essay on friday to history"])
 @pytest.mark.parametrize("intent", ["unsupported", "other"])

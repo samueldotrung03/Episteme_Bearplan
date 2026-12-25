@@ -17,6 +17,7 @@ from backend.domain.tasks import create_task, get_task
 from backend.domain.timer import TimerService, TimerConflict, _fingerprint
 from backend.storage.db import open_database
 from backend.storage.migrations import Migration, MigrationError, current_version, load_migrations, migrate
+from tests.conftest import after_schema_36
 from tests.test_forest import all_rows
 from tests.test_timer import FakeClock, observed
 from tests.test_timer_recovery import _schema_seven_with_history
@@ -358,7 +359,7 @@ def test_schema_nine_upgrade_preserves_all_history_and_tree_fields_without_coin_
         assert [tuple(row) for row in conn.execute("SELECT rowid,* FROM trees ORDER BY rowid")] == rowids
     migrate(db)
     after = all_rows(db)
-    for name, rows in before.items():
+    for name, rows in after_schema_36(before).items():
         assert (after[name][:9] if name == "schema_migrations" else after[name]) == rows
     for name in ("coin_enrollments", "coin_ledger", "owned_species", "shop_operations"):
         assert after[name] == []

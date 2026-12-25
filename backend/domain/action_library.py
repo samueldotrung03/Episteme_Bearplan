@@ -21,7 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 from backend.domain.assistant_actions import open_planned_days, propose_action
 from backend.domain.errors import InvalidInput
 from backend.domain.planning import list_placements
-from backend.domain.projects import list_projects
+from backend.domain.projects import list_projects, without_finished_namesakes
 # Day and name helpers are re-exported: other modules and tests import them from here.
 from backend.domain.request_words import (  # noqa: F401
     STAND_IN, _MONTHS, _WEEKDAY_NAMES, _WEEKDAYS, _day_phrases, _day_words, _normal, _unquoted, day_question, find_day, find_time, has_stand_in, clock_time, clock_words, stated_time,
@@ -275,7 +275,7 @@ CANNOT = {
     "negated": "OK, nothing was changed.",
     "take_off": "I couldn't tell which task to take off a day. Name one, for example “Take TASK off Friday”. Nothing was changed.",
     "delete": "I can't delete anything from chat. Subtasks can be removed in Projects. To take a task off a day, say “Take TASK off Friday”.",
-    "new_project": "I can't create or rename projects from chat. Use Projects.",
+    "new_project": "To create a project, say “Create a project called NAME”. To rename one, use Projects.",
     "move_project": "I can't move a task to another project from chat. You can add it again in the right project.",
 }
 
@@ -1546,7 +1546,10 @@ def evaluate(db: Database, timer: TimerService | None, pending: Pending, today: 
     guessed = False
     tasks = list_tasks(db)
     by_id = {task.id: task for task in tasks}
-    projects = {project.id: project.name for project in list_projects(db)}
+    known = list_projects(db)
+    projects = {project.id: project.name for project in known}
+    finished = {project.id for project in known if project.completed_at is not None}
+    meant = {project.id for project in without_finished_namesakes(known)}
     if today is None:
         from backend.domain.calendar import application_today
         today = application_today()[0]
@@ -1589,13 +1592,17 @@ def evaluate(db: Database, timer: TimerService | None, pending: Pending, today: 
             values["project_id"] = None
         if values["project_id"] is not None or not values["project"]:
             return True
-        found, certain = match_names(list(projects.items()), values["project"], lambda item: item[1])
+        known_names = {key: name for key, name in projects.items() if key in meant}
+        found, certain = match_names(list(known_names.items()), values["project"], lambda item: item[1])
+        # New tasks go to open projects. One certain finished match is kept, so the reply says why it is refused.
+        usable = {key: name for key, name in known_names.items() if pending.intent != "create_task" or key not in finished}
+        found = [item for item in found if item[0] in usable] or (found[:1] if certain else [])
         if len(found) == 1 and certain:
             values["project_id"] = found[0][0]
             return True
-        short = _starts_one(values["project"], list(projects.values())) if not found else None
+        short = _starts_one(values["project"], list(usable.values())) if not found else None
         if short:
-            found, certain = [item for item in projects.items() if item[1] == short], False
+            found, certain = [item for item in usable.items() if item[1] == short], False
         if not found:
             questions.append(f"I couldn't find a project named “{values['project']}”. {missing}")
             values["project"] = None

@@ -18,6 +18,7 @@ from backend.domain.tasks import create_task, get_task, remove_subtask, set_task
 from backend.domain.timer import TimerService
 from backend.storage.db import Database, open_database
 from backend.storage.migrations import Migration, MigrationError, current_version, load_migrations, migrate
+from tests.conftest import after_schema_36
 from tests.test_timer import FakeClock, observed
 from tests.test_timer_recovery import _schema_seven_with_history
 
@@ -265,7 +266,7 @@ def test_schema_eight_upgrade_is_atomic_preserves_all_rows_and_never_backfills(t
     migrate(db)
     assert current_version(db) == len(migrations)
     after = all_rows(db)
-    for name, rows in before.items():
+    for name, rows in after_schema_36(before).items():
         assert (after[name][:8] if name == "schema_migrations" else after[name]) == rows
     assert after["trees"] == []
     assert all_rows(open_database(db.path)) == after

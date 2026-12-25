@@ -35,6 +35,7 @@ from backend.domain.google_calendar import CalendarClient, sync_calendar
 from backend.domain.google_create_intents import LocalItemGone, PendingCreate, begin, pending_for, publish, require_clear, returned_id, review_key as create_review_key
 from backend.domain.google_account import account_review_key, check_account
 from backend.domain.google_reading import read_calendars
+from backend.domain.projects import is_finished
 from backend.domain.tasks import Task, _list_tasks, _set_completion_tx
 from backend.storage.db import Database, utc_now
 
@@ -225,7 +226,8 @@ def _apply_ticks(db: Database, ticks: dict[str, str]) -> int:
     """Bring completion ticked in Google into BearPlans; returns how many tasks changed.
 
     Applied only where BearPlans still has the completion it last sent, so a change
-    made in BearPlans since then wins. Parent status is derived from subtasks.
+    made in BearPlans since then wins. Parent status is derived from subtasks. A
+    finished project keeps its tasks done; the push that follows ticks them again.
     """
     changed = 0
     with db.write() as conn:
@@ -237,6 +239,8 @@ def _apply_ticks(db: Database, ticks: dict[str, str]) -> int:
             if task is None or task.is_parent or pushed is None:
                 continue
             if ("completed" if task.completed else "needsAction") != pushed:
+                continue
+            if status != "completed" and is_finished(conn, task.project_id):
                 continue
             _set_completion_tx(conn, task_id, status == "completed")
             changed += 1

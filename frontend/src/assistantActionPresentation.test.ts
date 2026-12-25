@@ -1,5 +1,5 @@
 import type { AssistantProposal } from "./api";
-import { actionPresentation, carriesCountdownMotion, changeTitle, clockWords } from "./assistantActionPresentation";
+import { actionPresentation, afterwards, carriesCountdownMotion, changeTitle, clockWords, undoneText } from "./assistantActionPresentation";
 const proposal: AssistantProposal = { kind: "complete_task", undoable: true, expected: { tasks: {}, session_id: null, session_revision: null }, preview: {}, summary: "Start now, Stop & save, fake model text", arguments: { complete: true } };
 test.each([
   ["start_timer", "Start now"], ["finish_timer", "Stop & save"], ["pause_timer", "Pause now"],
@@ -32,4 +32,17 @@ test("a title names the start time once", () => {
   expect(changeTitle({ summary: 'Plan "Essay" on Fri 2026-12-25', arguments: { start_time: "15:00" } })).toBe('Plan "Essay" on Fri 2026-12-25, starts at 3:00 PM');
   expect(changeTitle({ summary: 'Plan "Essay" on Fri 2026-12-25 at 3:00 PM', arguments: { start_time: "15:00" } })).toBe('Plan "Essay" on Fri 2026-12-25 at 3:00 PM');
   expect(changeTitle({ summary: 'Create task "Quiz"', arguments: { start_time: null } })).toBe('Create task "Quiz"');
+});
+
+test("project cards add only what the title leaves out; a stopped countdown is not restarted by Undo", () => {
+  const change = (kind: string, preview = {}) => ({ ...proposal, kind, arguments: {}, preview });
+  const card = (kind: string, preview = {}) => actionPresentation(change(kind, preview));
+  const running = { items: [], countdown: { task_id: "t1", task_title: "Draft intro" } };
+  expect(card("create_project")).toMatchObject({ confirm: "Create project", saved: "Project created." });
+  expect(card("finish_project", { items: [], countdown: null })).toMatchObject({ confirm: "Finish project", detail: "Moves it to History." });
+  expect(card("finish_project", running).detail).toBe("Moves it to History. Undo does not restart the countdown on “Draft intro”.");
+  expect(undoneText(change("finish_project", running))).toBe("Undone. The project and its tasks are open again. The countdown was not restarted.");
+  expect(undoneText(change("finish_project", { items: [], countdown: null }))).toBe("Undone. The earlier saved state was restored.");
+  expect(card("reopen_project")).toMatchObject({ confirm: "Reopen project", detail: "" });
+  expect(afterwards("reopen_project").before).toContain("finish the project again");
 });

@@ -6,7 +6,7 @@ import { Today, positionBeside, positionForTarget, todaySummary } from "./Today"
 import type { Placement, Planning, Project, Task } from "./api";
 
 const stamp = "2026-11-11T12:00:00Z";
-const project: Project = { id: "p", name: "Seminar", is_default: false, created_at: stamp, updated_at: stamp, revision: 1 };
+const project: Project = { id: "p", name: "Seminar", is_default: false, completed_at: null, created_at: stamp, updated_at: stamp, revision: 1 };
 const parent: Task = { id: "parent", project_id: "p", parent_id: null, title: "Discussion", notes: "", deadline: null, estimate_minutes: null, completed: false, completed_at: null, subtask_count: 2, completed_subtask_count: 1, created_at: stamp, updated_at: stamp, revision: 1 };
 const child: Task = { ...parent, id: "child", parent_id: "parent", title: "Read source", subtask_count: 0, completed_subtask_count: 0 };
 const done: Task = { ...child, id: "done", title: "Outline", completed: true, completed_at: stamp };

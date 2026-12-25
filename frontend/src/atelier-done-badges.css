@@ -1,10 +1,13 @@
 /* S5 Done drawer and S11/S13 bCourses marks. Tokens come from styles.css. */
 
-/* Done (Atelier prototype): a panel per project with its tasks grouped by week; panels, rows, .count
+/* History (the prototype's Done): finished projects first, then a panel per open project with its tasks grouped by week; panels, rows, .count
    and .week-group come from atelier-today.css and atelier-projects.css. */
 .done-view { display: block; min-width: 0; }
 .done-view .week-group + .week-group { margin-top: 12px; }
 .done-view .week-group h3 { margin: 4px 0 2px; font-size: 0.8125rem; font-weight: 600; color: var(--color-ink-muted); }
+.done-project-name { flex: 1 1 12rem; min-width: 0; }
+.done-project-name .row-meta { margin-bottom: 0; }
+.done-project-panel > .error { margin: 0 0 8px; }
 .done-row .done-row-error { margin: 4px 0 0; }
 .done-load-error p { margin: 0; }
 

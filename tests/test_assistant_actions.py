@@ -19,6 +19,12 @@ from tests.test_assistant import FakeProvider, rows
 from tests.test_timer import FakeClock
 
 
+def stated(proposal):
+    """What the user stated. A new task's card also names the default project, checked in test_default_project.py."""
+    default = proposal["kind"] == "create_task" and proposal["preview"]["task"]["project_name"] == "Inbox"
+    return {name: value for name, value in proposal["arguments"].items() if not (default and name == "project_id")}
+
+
 @pytest.fixture
 def timer(db):
     return TimerService(db, FakeClock())
@@ -381,7 +387,7 @@ def test_invented_estimate_never_reaches_the_card_and_named_project_narrows(db):
     target = create_task(db, "Reading", project_id=history.id)
     route = {"intent": "create_task", "title": "Outline", "estimate_minutes": 60, "date": "Friday"}
     reply = ask(db, FakeProvider(routes=[route]), "Create a task called Outline")
-    assert reply["proposals"][0]["arguments"] == {"title": "Outline"}
+    assert stated(reply["proposals"][0]) == {"title": "Outline"}
     assert set(reply["route"]["ignored_details"]) == {"estimate_minutes", "date"}
     reopen = ask(db, FakeProvider(routes=[{"intent": "complete_task", "task": "Reading", "complete": False}]),
                  "Reopen Reading in History")
@@ -451,7 +457,7 @@ def test_creation_details_are_read_from_the_users_words_when_the_router_omits_th
     sub = ask(db, FakeProvider(routes=[{"intent": "create_task", "task": "Conclusion"}]), "Add a subtask called Conclusion under Essay.")
     assert sub["proposals"][0]["arguments"] == {"title": "Conclusion", "parent_id": essay.id}
     titled = ask(db, FakeProvider(routes=[{"intent": "create_task"}]), "Create a task called Writing practice")
-    assert titled["proposals"][0]["arguments"] == {"title": "Writing practice"}  # project name inside the title is not a scope
+    assert stated(titled["proposals"][0]) == {"title": "Writing practice"}  # project name inside the title is not a scope
 
 
 def test_rename_summary_names_the_old_title(db):

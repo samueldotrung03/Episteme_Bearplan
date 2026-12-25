@@ -16,7 +16,7 @@ from backend.domain.assistant_answers import _quote
 from backend.domain.assistant_pages import DECISIONS, MAX_FOCUS, Focus, Found, decision_summary, proposal, ready, save_summary, task_place
 from backend.domain.errors import InvalidInput
 from backend.domain.inbox import InboxItem, list_items, preview_decision
-from backend.domain.projects import list_projects
+from backend.domain.projects import list_projects, without_finished_namesakes
 from backend.domain.request_words import _normal, find_day, match_names, parse_day
 from backend.domain.tasks import Task
 from backend.storage.db import Database
@@ -249,7 +249,7 @@ def _task_details(db: Database, tail: str, today: date) -> dict[str, Any] | str:
         rest = rest[:planned.start()]
     elif alone:
         details["planned_date"], rest = alone.isoformat(), ""
-    projects = list_projects(db)
+    projects = without_finished_namesakes(list_projects(db))
     for place in re.finditer(r"\s(?:in|under)\s+(?:the\s+)?(?P<name>.+?)(?:\s+project)?$", rest, re.IGNORECASE):
         found, certain = match_names(projects, place["name"], lambda project: project.name)
         if len(found) == 1 and certain:

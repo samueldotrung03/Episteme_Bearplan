@@ -18,6 +18,7 @@ from backend.domain.timer import TimerService
 from backend.domain.weeks import close_week, preview_close
 from backend.storage.db import Database, open_database
 from backend.storage.migrations import Migration, MigrationError, current_version, load_migrations, migrate
+from tests.conftest import after_schema_36
 from tests.test_timer import FakeClock, observed
 
 TODAY = date(2026, 12, 21)
@@ -530,7 +531,7 @@ def test_upgrade_from_28_is_atomic_and_preserves_tasks(tmp_path):
     upgraded = open_database(db.path)
     assert current_version(upgraded) == len(migrations)
     current = rows(upgraded)
-    for name, saved in original.items():
+    for name, saved in after_schema_36(original).items():
         if name not in {"schema_migrations", "migration_fingerprints"}:
             assert current[name] == saved, name
     assert list_items(upgraded, today=TODAY).items == []

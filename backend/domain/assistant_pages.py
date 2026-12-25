@@ -23,9 +23,9 @@ PAGE_KINDS = ("inbox_save", *DECISIONS, "study_create")
 
 
 class Focus(BaseModel):
-    """The Inbox items the last reply showed, in order, so "it" or "the second one" can name one."""
+    """The Inbox items or the project the last reply was about, so "it" or "the second one" can name one."""
     model_config = ConfigDict(extra="forbid", strict=True)
-    area: Literal["inbox"]
+    area: Literal["inbox", "projects"]
     ids: list[str] = Field(min_length=1, max_length=MAX_FOCUS)
 
 

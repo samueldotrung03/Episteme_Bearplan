@@ -9,7 +9,8 @@ exactly as the action left it. Timer actions reuse TimerService replay and have
 no Undo: saved time and rewards follow the timer rules, so Track remains the
 place to change them. Week carryover applies the reviewed End Week carryover
 (same weekday next week, user rule 2026-11-01); its Undo removes the carried
-plans only while every one is untouched.
+plans only while every one is untouched. Project actions create, finish or reopen
+one whole project and always have a card of their own.
 """
 from __future__ import annotations
 
@@ -28,10 +29,11 @@ from backend.domain.planning import (
     PlacementConflict, WeekConflict, _create_placement_tx, _move_placement_tx, _placement_state, _remove_placement_tx, _require_placement,
     _restore_placement_tx, _set_position_tx, _set_placement_time_tx, week_bounds,
 )
+from backend.domain.projects import ProjectConflict, _clean_name, _create_project_tx, _delete_unused_project_tx, _read_project
 from backend.domain.request_words import clock_words
 from backend.domain.tasks import (
-    _clean_deadline, _create_task_tx, _delete_unused_task_tx, _read_task, _require_task, _set_completion_tx, _update_task_tx,
-    require_deadline_not_past,
+    _clean_deadline, _create_task_tx, _delete_unused_task_tx, _finish_project_tx, _project_countdown, _read_task, _reopen_project_tx,
+    _require_task, _set_completion_tx, _update_task_tx, finish_preview, require_deadline_not_past,
 )
 from backend.domain.timer import TimerService
 from backend.storage.db import Database, utc_now
@@ -41,6 +43,7 @@ LIST_KIND = "change_list"
 MAX_LISTED = 5
 TIMER_KINDS = ("start_timer", "pause_timer", "resume_timer", "finish_timer")
 WEEK_KINDS = ("carry_over_week",)
+PROJECT_KINDS = ("create_project", "finish_project", "reopen_project")
 MAX_CARRY = 50
 MAX_NAMED_DAYS = 3
 MAX_PLANNED_DAYS = 400
@@ -113,6 +116,14 @@ class CarryOverArguments(Arguments):
     selections: list[CarrySelection] | None = Field(default=None, min_length=1, max_length=MAX_CARRY)
 
 
+class CreateProjectArguments(Arguments):
+    name: str = Field(min_length=1, max_length=2000)  # _clean_name sets the real limit and explains it.
+
+
+class ProjectArguments(Arguments):
+    project_id: str = Field(min_length=1, max_length=100)
+
+
 ACTION_MODELS: dict[str, tuple[type[Arguments], str]] = {
     "create_task": (CreateTaskArguments, "Propose a new task, or a subtask with parent_id, optionally planned on planned_date (YYYY-MM-DD). Omit project_id for the default project. Not applied until the user presses Apply."),
     "update_task": (UpdateTaskArguments, "Propose editing title, notes, deadline (YYYY-MM-DD) or estimate of one task by exact ID. Include only fields to change; null clears notes/deadline/estimate. Not applied until the user presses Apply."),
@@ -125,6 +136,9 @@ ACTION_MODELS: dict[str, tuple[type[Arguments], str]] = {
     "resume_timer": (Arguments, "Propose resuming the paused countdown. Not applied until the user presses Apply."),
     "finish_timer": (Arguments, "Propose stopping and saving the current running or paused countdown. Not applied until the user presses Apply."),
     "carry_over_week": (CarryOverArguments, "Propose carrying a closed week's unfinished work to the same weekday next week. Not applied until the user presses Apply."),
+    "create_project": (CreateProjectArguments, "Propose a new, empty project. Not applied until the user presses Apply."),
+    "finish_project": (ProjectArguments, "Propose finishing one project by exact ID, which marks its open tasks done. Not applied until the user presses Apply."),
+    "reopen_project": (ProjectArguments, "Propose reopening one finished project by exact ID. Not applied until the user presses Apply."),
 }
 
 
@@ -135,13 +149,15 @@ class Expected(BaseModel):
     session_revision: StrictInt | None = None
     preview_token: str | None = Field(default=None, max_length=64)
     placements: dict[str, StrictInt] = Field(default_factory=dict, max_length=MAX_PLANNED_DAYS)
+    projects: dict[str, StrictInt] = Field(default_factory=dict, max_length=1)
 
 
 class Proposal(BaseModel):
     """What the browser sends back to apply. Summary/preview are display-only and excluded."""
     model_config = ConfigDict(extra="ignore", strict=True)
     kind: Literal["create_task", "update_task", "assign_task_date", "complete_task",
-                  "start_timer", "pause_timer", "resume_timer", "finish_timer", "carry_over_week", "remove_from_day", "set_start_time", "change_list"]
+                  "start_timer", "pause_timer", "resume_timer", "finish_timer", "carry_over_week", "remove_from_day", "set_start_time", "change_list",
+                  "create_project", "finish_project", "reopen_project"]
     arguments: dict[str, Any]
     expected: Expected
 
@@ -180,8 +196,16 @@ def _key(value: object, field: str = "operation_id") -> str:
         raise InvalidInput(field, "Use a new UUID for this request and keep it when retrying.") from None
 
 
+def _reviewed(expected: Expected) -> dict[str, Any]:
+    """The reviewed revisions as fingerprinted. Receipts saved before project actions existed must still replay."""
+    values = expected.model_dump()
+    if not values["projects"]:
+        del values["projects"]
+    return values
+
+
 def _fingerprint(proposal: Proposal, arguments: dict[str, Any]) -> str:
-    expected = proposal.expected.model_dump()
+    expected = _reviewed(proposal.expected)
     if not expected["placements"]:
         del expected["placements"]  # Receipts saved before moves existed must still replay.
     body = {"kind": proposal.kind, "arguments": arguments, "expected": expected}
@@ -465,6 +489,107 @@ def _propose_week(db: Database, kind: str, args: dict[str, Any]) -> dict[str, An
             "summary": _week_summary(args["week_start"], items, skipped), "undoable": True, "preview": {"items": items}}
 
 
+def _finish_summary(name: str, open_tasks: int, counting: bool) -> str:
+    tasks = f" and mark its {f'{open_tasks} open tasks' if open_tasks > 1 else 'open task'} done" if open_tasks else ""
+    timed = "; stop and save its countdown" if counting else ""
+    return f'Finish project "{name}"{tasks}{timed}'
+
+
+def _reopen_summary(name: str, reopened: int) -> str:
+    tasks = f" and the {f'{reopened} tasks' if reopened > 1 else 'task'} that finishing it marked done" if reopened else ""
+    return f'Reopen project "{name}"{tasks}'
+
+
+def _propose_project(db: Database, timer: TimerService | None, kind: str, args: dict[str, Any]) -> dict[str, Any]:
+    def card(arguments: dict[str, Any], summary: str, preview: dict[str, Any], **expected: Any) -> dict[str, Any]:
+        return {"kind": kind, "arguments": arguments, "summary": summary, "undoable": kind != "reopen_project", "preview": preview,
+                "expected": {"tasks": {}, "session_id": None, "session_revision": None, **expected}}
+
+    if kind == "create_project":
+        name = _clean_name(args["name"])
+        return card({"name": name}, f'Create project "{name}"', {})
+    project_id = args["project_id"]
+    if kind == "reopen_project":
+        try:
+            with db.write() as conn:
+                project = _read_project(conn, project_id)
+                raise _DryRun((project, _reopen_project_tx(conn, project_id).reopened_tasks))
+        except _DryRun as dry:
+            project, reopened = dry.value
+        if project.completed_at is None:
+            raise InvalidInput("project_id", f"“{project.name}” is already open. Nothing needs to change.")
+        return card(args, _reopen_summary(project.name, reopened), {}, projects={project_id: project.revision})
+    if timer is None:
+        raise InvalidInput("tool", "Finishing a project is unavailable in this service. Use Projects.")
+    timer.get()  # Notices a countdown that ended or was interrupted since the last look.
+    preview = finish_preview(db, project_id)
+    if preview.project.completed_at is not None:
+        raise InvalidInput("project_id", f"“{preview.project.name}” is already finished. Nothing needs to change.")
+    with db.read() as conn:
+        countdown = _project_countdown(conn, project_id)
+    if countdown is not None and countdown["state"] == "needs_review":
+        raise ActionConflict("session", f"Review the interrupted countdown on one of the tasks in “{preview.project.name}” in Track before finishing the project.")
+    return card(args, _finish_summary(preview.project.name, len(preview.open_tasks), preview.countdown is not None),
+                {"items": [task.model_dump() for task in preview.open_tasks],
+                 "countdown": preview.countdown.model_dump() if preview.countdown else None, "completed": preview.completed, "total": preview.total},
+                projects={project_id: preview.project.revision}, preview_token=preview.preview_token)
+
+
+def _apply_project_kind(conn: sqlite3.Connection, timer: TimerService | None, kind: str, args: dict[str, Any],
+                        expected: Expected) -> tuple[str, dict[str, Any], dict[str, Any] | None]:
+    """The change's summary, result and Undo record, in the caller's transaction."""
+    if kind == "create_project":
+        project = _create_project_tx(conn, args["name"])
+        return f'Create project "{project.name}"', {"project": project.model_dump(mode="json"), **_about_project(project.id)}, {
+            "project_id": project.id, "after_revision": project.revision}
+    project_id = args["project_id"]
+    if set(expected.projects) != {project_id} or (kind == "finish_project" and expected.preview_token is None):
+        raise InvalidInput("expected", "This proposal lacks its reviewed project. Ask again; nothing was changed.")
+    if conn.execute("SELECT 1 FROM projects WHERE id = ?", (project_id,)).fetchone() is None:
+        raise ActionConflict("project_id", "The project in this proposal no longer exists. Ask again; nothing was changed.")
+    before = _read_project(conn, project_id)
+    if before.revision != expected.projects[project_id] or (before.completed_at is None) != (kind == "finish_project"):
+        raise ActionConflict("revision", f"“{before.name}” changed after this proposal was prepared. "
+                                         "Ask again to review its current state; nothing was changed.")
+    if kind == "reopen_project":
+        reopened = _reopen_project_tx(conn, project_id)
+        return _reopen_summary(before.name, reopened.reopened_tasks), {**reopened.model_dump(mode="json"), **_about_project(project_id)}, None
+    if timer is None:
+        raise InvalidInput("kind", "Finishing a project is unavailable in this service. Use Projects.")
+    counting = _project_countdown(conn, project_id) is not None
+    try:
+        finished = _finish_project_tx(conn, project_id, expected.preview_token, timer.finish_completed_task)
+    except ProjectConflict as exc:
+        raise ActionConflict(exc.field, exc.message) from None
+    undo: dict[str, Any] = {"project_id": project_id, "after_revision": finished.project.revision}
+    if counting:
+        undo["undone"] = f"Undid: {_finish_summary(before.name, finished.completed_tasks, False)}. Its countdown stays stopped and saved"
+    return _finish_summary(before.name, finished.completed_tasks, counting), {**finished.model_dump(mode="json"), **_about_project(project_id)}, undo
+
+
+def _about_project(project_id: str) -> dict[str, Any]:
+    """What "it" means after this change is applied."""
+    return {"focus": {"area": "projects", "ids": [project_id]}}
+
+
+def _undo_project(conn: sqlite3.Connection, kind: str, undo: dict[str, Any]) -> dict[str, Any]:
+    """Reopen the finished project, or remove the created one while nothing uses it."""
+    project_id = undo["project_id"]
+    row = conn.execute("SELECT revision FROM projects WHERE id = ?", (project_id,)).fetchone()
+    if row is None:
+        raise ActionConflict("undo", "The project no longer exists, so this change cannot be undone. Nothing was changed.")
+    if row["revision"] != undo["after_revision"]:
+        raise ActionConflict("undo", "The project changed after this action, so it cannot be undone here. Nothing was changed. Use Projects instead.")
+    if kind == "finish_project":
+        said = {"summary": undo["undone"]} if "undone" in undo else {}
+        return {"project": _reopen_project_tx(conn, project_id).project.model_dump(mode="json"), **said}
+    try:
+        _delete_unused_project_tx(conn, project_id)
+    except ProjectConflict as exc:
+        raise ActionConflict(exc.field, exc.message) from None
+    return {"project": None}
+
+
 def propose_action(db: Database, timer: TimerService | None, kind: str, raw: object) -> dict[str, Any]:
     """Validate a model-requested action against current records without saving it."""
     if kind not in ACTION_MODELS:
@@ -472,6 +597,8 @@ def propose_action(db: Database, timer: TimerService | None, kind: str, raw: obj
     args = _arguments(kind, raw)
     if kind in WEEK_KINDS:
         return _propose_week(db, kind, args)
+    if kind in PROJECT_KINDS:
+        return _propose_project(db, timer, kind, args)
     if kind in TASK_KINDS:
         completion_session = None
         if kind == "complete_task" and args["complete"] and timer is not None:
@@ -492,6 +619,8 @@ def propose_action(db: Database, timer: TimerService | None, kind: str, raw: obj
         except _DryRun as dry:
             expected, pinned, result = dry.value
         task = result["task"]
+        if kind == "create_task" and "project_id" not in args and "parent_id" not in args:
+            args = {**args, "project_id": task["project_id"]}  # The card names it, so a later change of default must not move it.
         return {"kind": kind, "arguments": args, "expected": {"tasks": expected,
                 "session_id": completion_session.id if completion_session else None,
                 "session_revision": completion_session.revision if completion_session else None, **pinned},
@@ -567,11 +696,14 @@ def apply_action(db: Database, timer: TimerService | None, proposal: object, ope
         return _replay(prior, fingerprint)
     if parsed.kind in TIMER_KINDS:
         return _apply_timer(db, timer, key, parsed, args, fingerprint)
-    finishing = parsed.kind == "complete_task" and args["complete"] and timer is not None
+    finishing = timer is not None and (parsed.kind == "finish_project" or parsed.kind == "complete_task" and args["complete"])
     with (timer.task_completion_write() if finishing else db.write()) as conn:
         prior = conn.execute("SELECT * FROM assistant_actions WHERE operation_id = ?", (key,)).fetchone()
         if prior is not None:
             return _replay(prior, fingerprint)
+        if parsed.kind in PROJECT_KINDS:
+            summary, result, undo = _apply_project_kind(conn, timer, parsed.kind, args, parsed.expected)
+            return _receipt(conn, key, parsed, args, fingerprint, summary, result, undo)
         _check_expected(conn, parsed.kind, args, parsed.expected)
         if parsed.kind in WEEK_KINDS:
             result, undo = _apply_week_kind(conn, key, args, parsed.expected.preview_token)
@@ -597,7 +729,7 @@ def _listed(changes: object) -> list[tuple[Proposal, dict[str, Any]]]:
         except ValidationError:
             raise InvalidInput("changes", "One of these changes is malformed. Ask the assistant again; nothing was changed.") from None
         if parsed.kind not in TASK_KINDS:
-            raise InvalidInput("changes", "Countdown and week changes go on their own card. Nothing was changed.")
+            raise InvalidInput("changes", "Countdown, week and project changes go on their own card. Nothing was changed.")
         args = _arguments(parsed.kind, parsed.arguments)
         # Each record changes once, so every row can be checked first and undone exactly.
         record = (("task", args["task_id"]) if parsed.kind in ("update_task", "complete_task")
@@ -650,7 +782,7 @@ def _apply_list(db: Database, timer: TimerService | None, key: str, proposal: Pr
     if set(proposal.arguments) != {"changes"}:
         raise InvalidInput("arguments", "This list is malformed. Ask the assistant again; nothing was changed.")
     rows = _listed(proposal.arguments["changes"])
-    args = {"changes": [{"kind": row.kind, "arguments": values, "expected": row.expected.model_dump()} for row, values in rows]}
+    args = {"changes": [{"kind": row.kind, "arguments": values, "expected": _reviewed(row.expected)} for row, values in rows]}
     fingerprint = _fingerprint(proposal, args)
     finishing = timer is not None and any(row.kind == "complete_task" and values["complete"] for row, values in rows)
     with (timer.task_completion_write() if finishing and timer is not None else db.write()) as conn:
@@ -759,15 +891,21 @@ def undo_action(db: Database, operation_id: object, undo_operation_id: object) -
             return {**json.loads(done["result_json"]), "replayed": True}
         if conn.execute("SELECT 1 FROM assistant_action_undos WHERE operation_id = ?", (undo_key,)).fetchone():
             raise ActionConflict("undo_operation_id", "This Undo ID was already used for another action. Nothing was changed.")
+        if receipt["undo_json"] is None and receipt["kind"] == "reopen_project":
+            raise ActionConflict("undo", "Reopening a project has no Undo. Finish the project again instead. Nothing was changed.")
         if receipt["undo_json"] is None:
             raise ActionConflict("undo", "Timer changes cannot be undone here. Use Track to pause, resume or finish the countdown.")
         undo = json.loads(receipt["undo_json"])
         kind = receipt["kind"]
-        for change in reversed(undo["changes"]) if kind == LIST_KIND else [{"kind": kind, "undo": undo}]:
-            _undo_one(conn, change["kind"], change["undo"])
+        restored: dict[str, Any] = {}
+        if kind in PROJECT_KINDS:
+            restored = _undo_project(conn, kind, undo)
+        else:
+            for change in reversed(undo["changes"]) if kind == LIST_KIND else [{"kind": kind, "undo": undo}]:
+                _undo_one(conn, change["kind"], change["undo"])
         summary = json.loads(receipt["result_json"])["summary"]
         now = utc_now()
-        body = {"operation_id": undo_key, "action_operation_id": key, "undone_at": now, "summary": f"Undid: {summary}"}
+        body = {"operation_id": undo_key, "action_operation_id": key, "undone_at": now, "summary": f"Undid: {summary}", **restored}
         conn.execute("INSERT INTO assistant_action_undos (operation_id, action_operation_id, result_json, created_at)"
                      " VALUES (?, ?, ?, ?)", (undo_key, key, json.dumps(body), now))
         return {**body, "replayed": False}

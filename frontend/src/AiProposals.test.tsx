@@ -6,7 +6,7 @@ import { AiProposals } from "./AiProposals";
 
 // All service calls are mocks. This suite is UI evidence, not API or storage evidence.
 const at = "2026-12-23T17:00:00Z";
-const project = (id: string, name: string, is_default = false): api.Project => ({ id, name, is_default, created_at: at, updated_at: at, revision: 1 });
+const project = (id: string, name: string, is_default = false): api.Project => ({ id, name, is_default, completed_at: null, created_at: at, updated_at: at, revision: 1 });
 const task = (title: string, over: Partial<api.AiProposedTask> = {}): api.AiProposedTask => ({ title, notes: "", deadline: null, estimate_minutes: null, planned_date: null, ...over });
 const list = (over: Partial<api.AiProposal> = {}): api.AiProposal => ({
   id: "one", client: "Claude", project_name: "Biology Final", project_matches: [], status: "waiting", created_at: at, decided_at: null,
@@ -209,4 +209,28 @@ test("a list sent while the Inbox is in view appears by itself", async () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
     expect(screen.getByRole("article")).toBeVisible();
   } finally { vi.useRealTimers(); }
+});
+
+test("a list without a project is sent with the default project its card names", async () => {
+  const user = userEvent.setup();
+  server = [list({ project_name: null })];
+  show();
+  await screen.findByRole("article", { name: "Add to: Inbox" });
+  await user.click(screen.getByRole("button", { name: "Add 3 tasks" }));
+  expect(api.addAiProposal).toHaveBeenCalledWith("one", expect.objectContaining({ project_id: "inbox" }));
+});
+
+test("a default changed in another window is read again, so the second Add works", async () => {
+  const user = userEvent.setup();
+  server = [list({ project_name: null })];
+  vi.mocked(api.addAiProposal).mockRejectedValueOnce(new api.ApiError("The default project changed.", "project_id", 422, "invalid_input"));
+  const onChanged = vi.fn();
+  const view = render(<AiProposals visible projects={[project("inbox", "Inbox", true)]} onChanged={onChanged} />);
+  await user.click(await screen.findByRole("button", { name: "Add 3 tasks" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("The default project changed.");
+  expect(onChanged).toHaveBeenCalledTimes(1);
+  view.rerender(<AiProposals visible projects={[project("general", "General", true), project("inbox", "Inbox")]} onChanged={onChanged} />);
+  expect(await screen.findByRole("article", { name: "Add to: General" })).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Add 3 tasks" }));
+  expect(api.addAiProposal).toHaveBeenLastCalledWith("one", expect.objectContaining({ project_id: "general" }));
 });

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type SetStateAction } from "react";
 import {
   listProjects,
   listTasks,
@@ -79,6 +79,12 @@ function readScreen() {
   }
 }
 
+/** The chosen project, or the first unfinished one when it was removed or finished. */
+function openSelection(projects: Project[], current: string | null): string | null {
+  const open = projects.filter((project) => !project.completed_at);
+  return open.some((project) => project.id === current) ? current : open[0]?.id ?? null;
+}
+
 function BrandMark() {
   const theme = useResolvedAppearance();
   return <img className="app-brand-logo app-brand-mark" src={PRIMARY_BRAND_LOGOS[theme]} width={28} height={28} alt="" aria-hidden="true" />;
@@ -157,6 +163,7 @@ export default function App() {
   selectedIdRef.current = selectedId;
 
   const selected = projects?.find((p) => p.id === selectedId) ?? null;
+  const [newProjectRequest, setNewProjectRequest] = useState(0);
 
   useEffect(() => {
     const navigate = () => {
@@ -269,29 +276,55 @@ export default function App() {
     if (window.location.hash !== "#plan") window.location.hash = "plan";
   }
 
+  // Counts project list requests and local changes, so an older answer cannot put back what a newer one or a save replaced.
+  const projectsClock = useRef({ now: 0, shown: 0, changed: 0 });
+  const changeProjects = useCallback((next: SetStateAction<Project[] | null>) => {
+    projectsClock.current.changed = ++projectsClock.current.now;
+    setProjects(next);
+  }, []);
+
+  /** A list from ChatGPT or Claude, a chat card or an Undo can add, finish or remove a project. New projects also reload every task. */
+  const reloadLists = useCallback(async () => {
+    const clock = projectsClock.current;
+    for (;;) {
+      const asked = ++clock.now;
+      try {
+        const loaded = await listProjects();
+        if (asked < clock.shown) return true;
+        if (asked < clock.changed) continue; // A project was saved here meanwhile: ask again.
+        clock.shown = asked;
+        setProjects(loaded);
+        setSelectedId((current) => openSelection(loaded, current));
+        return true;
+      } catch (error) {
+        if (asked < clock.shown) return true;
+        setLoadError(errorMessage(error));
+        return false;
+      }
+    }
+  }, []);
+
   const loadProjects = useCallback(() => {
     setLoadError(null);
-    return listProjects()
-      .then((loaded) => {
-        setProjects(loaded);
-        setSelectedId((current) => current ?? loaded[0]?.id ?? null);
-      })
-      .catch((error: unknown) => setLoadError(errorMessage(error)));
-  }, []);
+    return reloadLists();
+  }, [reloadLists]);
 
   useEffect(() => {
     void loadProjects();
   }, [loadProjects]);
 
-  /** Undoing a list from ChatGPT or Claude can remove the open project. New projects also reload every task. */
-  const reloadLists = useCallback(async () => {
-    try {
-      const loaded = await listProjects();
-      setProjects(loaded);
-      setSelectedId((current) => loaded.some((project) => project.id === current) ? current : loaded[0]?.id ?? null);
-    } catch (error) { setLoadError(errorMessage(error)); }
-  }, []);
+  /** After a change made outside the Projects screen: projects, every task and the plan. */
+  function refreshLists() {
+    // A failed load keeps its message and Try again, which a later task load would clear.
+    void reloadLists().then((loaded) => { const current = selectedIdRef.current; if (loaded && current) void refreshTasks(current); });
+    void planning.refresh();
+  }
 
+  function saveProject(saved: Project) {
+    const next = (projectsRef.current ?? []).map((project) => project.id === saved.id ? saved : project);
+    changeProjects(next);
+    setSelectedId((current) => openSelection(next, current));
+  }
 
   // Completion of a parent is derived from its subtasks, so after any change the
   // service is the only thing that knows the right answer. Always re-read.
@@ -552,7 +585,7 @@ export default function App() {
       {screen === "feed" ? <Feed visible plan={planning.plan} projects={projects ?? []} loading={planning.loading} error={planning.error} onRetry={() => planning.refresh()} onOpenTask={openTaskFromFeed} /> : null}
       <Inbox visible={screen === "inbox"} projects={projects ?? []} selectedProjectId={selectedId} today={planning.plan?.today ?? null}
         tasks={Object.values(tasksByProject).flatMap((project) => project.tasks)} onOpenToday={openTodayFromInbox} onCheckDay={checkDay}
-        onListsChanged={() => { void reloadLists().then(() => { const current = selectedIdRef.current; if (current) void refreshTasks(current); }); void planning.refresh(); }}
+        onListsChanged={refreshLists}
         onChanged={() => { if (selectedId) void refreshTasks(selectedId); void refreshAllTasks(selectedId); void planning.refresh(); }} />
       <TrackScreen onPicked={setPickedTask} timer={timer} plan={planning.plan} projects={projects ?? []} requestedTaskId={trackingTaskId} requestToken={trackingRequest} visible={screen === "track"} planError={planning.error} onRefreshTasks={() => void planning.refresh()}
         onTaskChanged={() => { void planning.refresh(); if (selectedId) void refreshTasks(selectedId); void refreshAllTasks(selectedId); }}
@@ -564,7 +597,8 @@ export default function App() {
         onPendingChanged={(operationId, proposal) => setPendingActions((current) => [
           ...current.filter((item) => item.operationId !== operationId), ...(proposal ? [{ operationId, proposal }] : []),
         ])}
-        onChanged={(action) => { if (action && carriesCountdownMotion(action)) setAssistantAction(action); if (selectedId) void refreshTasks(selectedId); void refreshAllTasks(selectedId); void planning.refresh(); void timer.refresh(); }} />
+        onChanged={(action) => { if (action && carriesCountdownMotion(action)) setAssistantAction(action); refreshLists(); void timer.refresh(); }}
+        onNewProject={() => { showProjects(); setNewProjectRequest((count) => count + 1); }} />
 
       <SettingsScreen visible={screen === "settings"} reviewVisible={screen === "bcourses"} headingRef={settingsHeading}
         onBack={backToWork} onOpenSettings={openSettings} onReviewAssignments={openAssignmentReview}
@@ -574,8 +608,10 @@ export default function App() {
         visible={screen === "projects"}
         projects={projects}
         selected={selected}
-        setProjects={setProjects}
+        setProjects={changeProjects}
         setSelectedId={setSelectedId}
+        onProjectSaved={saveProject}
+        newProjectRequest={newProjectRequest}
         tasksByProject={tasksByProject}
         loadError={loadError}
         plan={planning.plan}
@@ -588,6 +624,7 @@ export default function App() {
         onTrack={openTrack}
         onStatus={setStatus}
         hasDraft={Boolean(selected && taskDraftProjects.includes(selected.id))}
+        draftProjects={taskDraftProjects}
         onAddTask={(opener) => { if (selected) openTaskDraftFor(selected.id, opener); }}
         addTaskRef={addTaskTrigger}
         addProjectRef={addProjectTrigger}

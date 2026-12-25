@@ -4,7 +4,25 @@ Updated December 24, 2026. Read [AGENTS.md](../AGENTS.md) before resuming.
 Finished work and evidence are in [COMPLETED.md](COMPLETED.md); this file is the
 single current handoff.
 
-## December 24 · Assistant memory tests no longer depend on today's date (Claude, committed on `claude/friendly-yalow-7d0656`)
+## December 24 · Finish a project (Claude, built and installed, not committed on main)
+
+A project can be finished as a whole, from Projects or the Assistant, and reopened from Projects › History (the old Done tab).
+[Build record](reviews/2026-12-24-finish-project.md) with the edge cases and known limits; checks in [COMPLETED](COMPLETED.md).
+
+The code is in the main folder, uncommitted. The same work is on the local branch `claude/finish-project-ui`
+(worktrees `finish-project-ui` and `finish-project-chat`, which can go once this is committed).
+
+Installed the same day at the user's request from `2026-12-24-tree-ffa97af-runtime`. The database is now schema 36, so no
+earlier app can open it. The app before it and a backup are in `BearPlans Rollback 2026-12-24 tree-ffa97af`.
+
+**Next:** the user commits, then runs G-23 in the installed app.
+
+**Added later the same day, installed too:** Projects › Change default lets another open project take tasks without a project,
+so the former default (the user's is a real course, renamed from Inbox) can be finished. No new migration.
+The app now runs from `2026-12-24-tree-d0d9619-runtime`; the one before it and a backup are in `BearPlans Rollback 2026-12-24 tree-d0d9619`
+and can open the current database.
+
+## December 24 · Assistant memory tests no longer depend on today's date (Claude, merged)
 
 `tests/test_assistant_memory.py` now sets the clock in every loaded `backend.domain` module (`freeze`). The app was right: it says
 “tomorrow” and “today” for near days. Details: [COMPLETED](COMPLETED.md).
@@ -26,9 +44,10 @@ so no earlier app can open it. Do not run `launch.py` from a checkout without mi
 G-22 was run in the installed app on December 24 with the user and every step passed. Add and Undo were tried
 only with Claude's list, and one label was wrong ([results](reviews/2026-12-23-chatgpt-claude-connector.md#real-app-test-december-24)).
 The connector is left disconnected. A label fix (lists from Claude's Code tab said "An AI app") is merged
-but not installed.
+and was installed the same day from `2026-12-24-ffe31da-runtime`.
 
-**Next:** the user decides whether G-22 counts as passed, then on installing the label fix.
+**Next:** the user connects again, sends one list from Claude's Code tab to see “From Claude”, and decides whether G-22
+counts as passed.
 
 **Follow-up:** the throwaway `bearplans-test` connector
 was removed from both apps on December 24; ask the user before deleting `~/Library/Application Support/BearPlans Connector Test`.
