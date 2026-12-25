@@ -44,8 +44,8 @@ rebuilds `frontend/dist` itself.
   gracefully with SIGTERM through `launch.py`. If the service hasn't stopped after
   20 s, it is left running rather than force-killed.
 - **Mini timer:** Mini window on Track shrinks the window to a small countdown that
-  stays on top, on every desktop. Expand restores the previous size. Closing the
-  window, reloading it or a service error also returns it to full size.
+  stays on top, on every desktop but not over another app's full-screen space.
+  Expand restores the previous size. Closing the window, reloading it or a service error also returns it to full size.
 - **Links:** only the local app opens inside the window. Any other link opens in
   your default browser.
 - **Startup errors:** a failed start shows the reason with Try Again and Quit. The

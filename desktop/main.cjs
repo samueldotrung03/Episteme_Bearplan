@@ -19,6 +19,9 @@ const onMac = process.platform === "darwin";
 const OUTPUT_LINES = 40;
 const MIN_SIZE = [640, 560];
 const MINI = { width: 320, height: 150, minimum: [280, 120], margin: 12 };
+// Showing on every desktop must not turn BearPlans into an app without a Dock icon or menu, or a
+// closed window could not be reopened. So the mini timer stays off other apps' full-screen spaces.
+const KEEP_IN_DOCK = { skipTransformProcessType: true };
 
 function readConfig() {
   try {
@@ -102,6 +105,7 @@ function createWindow() {
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, preload: path.join(__dirname, "preload.cjs") },
   });
   win.once("ready-to-show", () => win.show());
+  win.on("close", () => { if (win && fullBounds && !win.isDestroyed()) unpin(win); });
   win.on("closed", () => { win = null; fullBounds = null; wantMini = false; backToFullScreen = false; });
 
   // Stay on the local app; anything else opens in the default browser.
@@ -118,6 +122,11 @@ function createWindow() {
   });
 
   void win.loadURL(serviceUrl ? appAddress() : page("Starting BearPlans…", "Getting your plan ready. The first start may take a minute while it sets up."));
+}
+
+function unpin(target) {
+  target.setVisibleOnAllWorkspaces(false, KEEP_IN_DOCK);
+  target.setAlwaysOnTop(false);
 }
 
 async function enterMini() {
@@ -138,14 +147,13 @@ async function enterMini() {
   target.setMinimumSize(...MINI.minimum);
   target.setBounds({ x: x + width - MINI.width - MINI.margin, y: y + MINI.margin, width: MINI.width, height: MINI.height });
   target.setAlwaysOnTop(true, "floating");
-  target.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  target.setVisibleOnAllWorkspaces(true, KEEP_IN_DOCK);
 }
 
 function leaveMini() {
   wantMini = false;
   if (!win || !fullBounds) return;
-  win.setVisibleOnAllWorkspaces(false);
-  win.setAlwaysOnTop(false);
+  unpin(win);
   win.setBounds(fullBounds);
   win.setMinimumSize(...MIN_SIZE);
   win.setFullScreenable(true);
