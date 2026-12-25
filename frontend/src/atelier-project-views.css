@@ -52,6 +52,7 @@
 .tree-toast { display: flex; align-items: center; gap: 12px; max-width: 480px; padding: 8px 8px 8px 16px; border: 1px solid light-dark(rgb(27 26 23 / 0.18), rgb(255 255 255 / 0.22)); border-radius: 16px; background: var(--color-surface-raised); box-shadow: 0 12px 32px light-dark(rgb(27 26 23 / 0.2), rgb(0 0 0 / 0.5)); color: var(--color-ink); font-size: 0.875rem; pointer-events: auto; }
 .tree-toast > span { min-width: 0; overflow-wrap: anywhere; }
 .tree-toast > button { flex: none; }
+.tree-toast .icon-undo { --icon: url("./assets/atelier/undo.svg"); }
 
 .tree-parents { display: grid; gap: 16px; min-height: 0; }
 .tree-parents ul { max-height: min(320px, 45vh); margin: 0; padding: 2px; overflow-y: auto; list-style: none; }

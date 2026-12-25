@@ -4,7 +4,7 @@ import { useState } from "react";
 import { vi } from "vitest";
 import { ApiError, type Project, type Task } from "./api";
 import { ProjectTree } from "./ProjectTree";
-import { canMoveTo, subtreeHeight, taskLevel, validParents } from "./projectTreeMoves";
+import { canMoveTo, hasValidParent, indexTasks, validParents } from "./projectTreeMoves";
 import { chooseRowAction } from "./test-rowMenu";
 
 const at = "2026-12-25T12:00:00Z";
@@ -24,40 +24,83 @@ const start = [
 const ids = (tasks: Task[]) => tasks.map((item) => item.id);
 
 describe("where a task can go", () => {
+  const placed = indexTasks(start);
+
   test("levels and heights", () => {
-    expect(["research", "sources", "library"].map((id) => taskLevel(start, id))).toEqual([1, 2, 3]);
-    expect(["research", "sources", "library"].map((id) => subtreeHeight(start, id))).toEqual([3, 2, 1]);
+    expect(["research", "sources", "library"].map((id) => placed.level.get(id))).toEqual([1, 2, 3]);
+    expect(["research", "sources", "library"].map((id) => placed.height.get(id))).toEqual([3, 2, 1]);
   });
 
   test("a task alone fits under every other task on the first two levels", () => {
-    expect(ids(validParents(start, "submit"))).toEqual(["research", "sources", "notes", "draft", "outline"]);
+    expect(ids(validParents(placed, "submit"))).toEqual(["research", "sources", "notes", "draft", "outline"]);
   });
 
   test("a task's own parent, itself and what is under it are left out", () => {
-    expect(ids(validParents(start, "sources"))).toEqual(["draft", "submit"]);
-    expect(canMoveTo(start, "sources", "sources")).toBe(false);
-    expect(canMoveTo(start, "sources", "library")).toBe(false);
-    expect(canMoveTo(start, "sources", "research")).toBe(false);
+    expect(ids(validParents(placed, "sources"))).toEqual(["draft", "submit"]);
+    expect(canMoveTo(placed, "sources", "sources")).toBe(false);
+    expect(canMoveTo(placed, "sources", "library")).toBe(false);
+    expect(canMoveTo(placed, "sources", "research")).toBe(false);
   });
 
   test("subtasks count toward the three levels", () => {
-    expect(ids(validParents(start, "draft"))).toEqual(["research", "submit"]);
-    expect(validParents(start, "research")).toEqual([]);
+    expect(ids(validParents(placed, "draft"))).toEqual(["research", "submit"]);
+    expect(validParents(placed, "research")).toEqual([]);
   });
 
   test("only a subtask can become a main task", () => {
-    expect(canMoveTo(start, "library", null)).toBe(true);
-    expect(canMoveTo(start, "submit", null)).toBe(false);
+    expect(canMoveTo(placed, "library", null)).toBe(true);
+    expect(canMoveTo(placed, "submit", null)).toBe(false);
   });
 
   test("another project's task and an unknown task are not places to go", () => {
-    expect(canMoveTo([...start, { ...task("other", "Other"), project_id: "q" }], "submit", "other")).toBe(false);
-    expect(canMoveTo(start, "submit", "gone")).toBe(false);
+    expect(canMoveTo(indexTasks([...start, { ...task("other", "Other"), project_id: "q" }]), "submit", "other")).toBe(false);
+    expect(canMoveTo(placed, "submit", "gone")).toBe(false);
+  });
+
+  test("a completed task is not a place to go", () => {
+    const done = indexTasks(start.map((item) => (item.id === "draft" ? { ...item, completed: true } : item)));
+    expect(canMoveTo(done, "submit", "draft")).toBe(false);
+    expect(ids(validParents(done, "submit"))).toEqual(["research", "sources", "notes", "outline"]);
+    const allDone = indexTasks(start.map((item) => ({ ...item, completed: item.id !== "submit" })));
+    expect(hasValidParent(allDone, "submit")).toBe(false);
+  });
+
+  /** `mains` main tasks, each with two subtasks, the first of which has one more under it. */
+  const many = (mains: number) => Array.from({ length: mains }, (_, n) => [
+    task(`m${n}`, `Main ${n}`), task(`a${n}`, `First ${n}`, `m${n}`), task(`x${n}`, `Deep ${n}`, `a${n}`), task(`b${n}`, `Second ${n}`, `m${n}`),
+  ]).flat();
+
+  test("the answers match the rules worked out the long way", () => {
+    const tasks = many(6).map((item, n) => (n % 7 === 3 ? { ...item, completed: true } : item));
+    const line = (id: string | null): string[] => {
+      const found = tasks.find((item) => item.id === id);
+      return found ? [found.id, ...line(found.parent_id)] : [];
+    };
+    const index = indexTasks(tasks);
+    for (const moving of tasks) {
+      const height = Math.max(...tasks.map((item) => line(item.id).indexOf(moving.id) + 1));
+      const expected = tasks.filter((parent) => !parent.completed && parent.id !== moving.parent_id
+        && !line(parent.id).includes(moving.id) && line(parent.id).length + height <= 3);
+      expect(ids(validParents(index, moving.id))).toEqual(ids(expected));
+      expect(hasValidParent(index, moving.id)).toBe(expected.length > 0);
+    }
+  });
+
+  test("600 tasks are read a bounded number of times", () => {
+    let reads = 0;
+    const tasks = many(150).map((item) => {
+      const { parent_id: parentId } = item;
+      return Object.defineProperty({ ...item }, "parent_id", { enumerable: true, get: () => { reads += 1; return parentId; } });
+    });
+    const index = indexTasks(tasks);
+    // Every other main task and its two subtasks.
+    expect(validParents(index, "b0")).toHaveLength(150 * 3 - 2);
+    expect(reads).toBeLessThan(600 * 20);
   });
 });
 
 /** Keeps the tasks as the server would, so a move shows where it landed. */
-function setup(save: (id: string, parentId: string | null) => Promise<void> = async () => {}) {
+function setup(save: (id: string, parentId: string | null) => Promise<void> = async () => {}, initial = start) {
   const onMove = vi.fn(async (moved: Task, parentId: string | null, _done: string) => {
     await save(moved.id, parentId);
     setTasks((current) => current.map((item) => (item.id === moved.id ? { ...item, parent_id: parentId } : item)));
@@ -66,7 +109,7 @@ function setup(save: (id: string, parentId: string | null) => Promise<void> = as
   let setTasks!: (change: (current: Task[]) => Task[]) => void;
   const onAddSubtask = vi.fn();
   function Harness() {
-    const [tasks, set] = useState(start);
+    const [tasks, set] = useState(initial);
     setTasks = set;
     return <ProjectTree project={project} tasks={tasks} progress={{ completed: 0, total: 4 }} locked={false}
       onToggle={async () => {}} onMove={onMove} onAddSubtask={onAddSubtask} onEditTask={() => {}} onEditProject={() => {}} onAddTask={() => {}} />;
@@ -106,6 +149,14 @@ describe("from the row menu", () => {
     await chooseRowAction(user, "Draft", "Make subtask of…");
     const list = within(await screen.findByRole("dialog", { name: "Make “Draft” a subtask of" })).getByRole("list");
     expect(within(list).getAllByRole("button").map((item) => item.textContent)).toEqual(["Research", "Submit"]);
+  });
+
+  test("the list leaves out completed tasks", async () => {
+    const user = userEvent.setup();
+    setup(undefined, start.map((item) => (item.id === "submit" ? { ...item, completed: true } : item)));
+    await chooseRowAction(user, "Draft", "Make subtask of…");
+    const list = within(await screen.findByRole("dialog")).getByRole("list");
+    expect(within(list).getAllByRole("button").map((item) => item.textContent)).toEqual(["Research"]);
   });
 
   test("Add subtask asks for the form with this task as the parent", async () => {
@@ -216,6 +267,14 @@ describe("by dragging", () => {
     expect(document.querySelector(".is-drop-target")).toBeNull();
     pointer(title(to), "pointerup", 40, 40);
     expect(card()).toBeNull();
+    expect(onMove).not.toHaveBeenCalled();
+  });
+
+  test("a completed task is not marked, and a drop there does nothing", () => {
+    const { onMove } = setup(undefined, start.map((item) => (item.id === "submit" ? { ...item, completed: true } : item)));
+    dragOver("Outline", title("Submit"));
+    expect(document.querySelector(".is-drop-target")).toBeNull();
+    pointer(title("Submit"), "pointerup", 40, 40);
     expect(onMove).not.toHaveBeenCalled();
   });
 

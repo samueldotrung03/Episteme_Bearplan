@@ -1,10 +1,10 @@
-import { useEffect, useId, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { GlassDialog, GlassDialogContent, GlassDialogTitle } from "@/components/liquid-glass/glass-dialog";
 import type { Project, Task } from "./api";
 import { OPAQUE_GLASS, useReducedTransparency } from "./materialPreference";
 import { errorMessage, formatEstimate, settleFocus } from "./Projects";
-import { canMoveTo, lineage, MAX_TASK_LEVELS, validParents } from "./projectTreeMoves";
+import { canMoveTo, hasValidParent, indexTasks, lineage, MAX_TASK_LEVELS, validParents, type TaskIndex } from "./projectTreeMoves";
 import { RowMenu, useRowMenu } from "./RowMenu";
 import { DIALOG_CANCEL } from "./TaskCaptureForm";
 import { TintedButton } from "./TintedButton";
@@ -47,6 +47,8 @@ export function ProjectTree({ project, tasks, progress, today, locked, onToggle,
     return next;
   });
 
+  const index = useMemo(() => indexTasks(tasks), [tasks]);
+  const { under } = index;
   const treeId = useId();
   const rowId = (id: string) => `${treeId}-${id}`;
   const menuButton = (id: string) => document.getElementById(rowId(id))?.querySelector<HTMLElement>(".tree-more button") ?? null;
@@ -62,7 +64,7 @@ export function ProjectTree({ project, tasks, progress, today, locked, onToggle,
   const uncover = (parentId: string | null) => setClosed((current) => {
     const next = new Set(current);
     next.delete(project.id);
-    if (parentId) for (const task of lineage(tasks, parentId)) next.delete(task.id);
+    if (parentId) for (const task of lineage(index, parentId)) next.delete(task.id);
     return next;
   });
 
@@ -77,7 +79,7 @@ export function ProjectTree({ project, tasks, progress, today, locked, onToggle,
       setLanding({ id: task.id, parentId });
     } catch (caught) {
       setProblem({ id: task.id, message: errorMessage(caught) });
-      uncover(tasks.find((item) => item.id === task.id)?.parent_id ?? null);
+      uncover(index.byId.get(task.id)?.parent_id ?? null);
     } finally { setSaving(false); }
   }
 
@@ -89,9 +91,9 @@ export function ProjectTree({ project, tasks, progress, today, locked, onToggle,
     settleFocus(() => menuButton(id));
   }); // Every render: the row must be there, and landing is cleared once it is.
 
-  const { drag, startDrag, cardRef } = useTreeDrag((id, over) => canMoveTo(tasks, id, over === project.id ? null : over),
+  const { drag, startDrag, cardRef } = useTreeDrag((id, over) => canMoveTo(index, id, over === project.id ? null : over),
     (id, over) => {
-      const task = tasks.find((item) => item.id === id);
+      const task = index.byId.get(id);
       if (task) void move(task, over === project.id ? null : over);
     });
 
@@ -100,27 +102,25 @@ export function ProjectTree({ project, tasks, progress, today, locked, onToggle,
     <TintedButton tone="surface" aria-haspopup="dialog" onClick={(event) => onAddTask(event.currentTarget)}>Add task</TintedButton>
   </section>;
 
-  const under = new Map<string | null, Task[]>();
-  for (const task of tasks) under.set(task.parent_id, [...(under.get(task.parent_id) ?? []), task]);
   /** A task's own estimate, or what the tasks under it add up to. */
   const minutes = (task: Task): number => task.estimate_minutes ?? (under.get(task.id) ?? []).reduce((sum, child) => sum + minutes(child), 0);
   const mainTasks = under.get(null) ?? [];
   const lastDue = tasks.reduce<string | null>((last, task) => task.deadline && (!last || task.deadline > last) ? task.deadline : last, null);
 
-  function item(task: Task, level: number, index: number): ReactNode {
+  function item(task: Task, level: number, place: number): ReactNode {
     const children = under.get(task.id) ?? [];
     const open = !closed.has(task.id);
     // The project is the tree's first level, so a main task is on its second.
     const actions = [
       { label: "Edit", onSelect: () => onEditTask(task) },
       ...(level - 1 < MAX_TASK_LEVELS ? [{ label: "Add subtask", onSelect: () => onAddSubtask(task) }] : []),
-      ...(canMove && validParents(tasks, task.id).length ? [{ label: "Make subtask of…", onSelect: () => setChoosing(task) }] : []),
+      ...(canMove && hasValidParent(index, task.id) ? [{ label: "Make subtask of…", onSelect: () => setChoosing(task) }] : []),
       ...(canMove && task.parent_id ? [{ label: "Make main task", onSelect: () => void move(task, null) }] : []),
     ];
     return <li key={task.id} aria-level={level}>
       <TreeRow
         id={rowId(task.id)} dropId={task.id} title={task.title} level={level} today={today} locked={locked}
-        mark={level === 2 ? markAt(index) : undefined}
+        mark={level === 2 ? markAt(place) : undefined}
         due={task.deadline} estimate={task.estimate_minutes}
         progress={children.length ? { completed: children.filter((child) => child.completed).length, total: children.length } : null}
         completed={task.completed}
@@ -131,12 +131,12 @@ export function ProjectTree({ project, tasks, progress, today, locked, onToggle,
         onPointerDown={canMove ? (event) => startDrag(event, task.id) : undefined}
         actions={actions}
       />
-      {children.length && open ? <ul aria-label={`Subtasks of ${task.title}`}>{children.map((child, place) => item(child, level + 1, place))}</ul> : null}
+      {children.length && open ? <ul aria-label={`Subtasks of ${task.title}`}>{children.map((child, childPlace) => item(child, level + 1, childPlace))}</ul> : null}
     </li>;
   }
 
   const open = !closed.has(project.id);
-  const draggedTask = drag ? tasks.find((task) => task.id === drag.id) : undefined;
+  const draggedTask = drag ? index.byId.get(drag.id) : undefined;
   return <><section className={drag ? "panel project-tree is-dragging" : "panel project-tree"} aria-label={`Tree of ${project.name}`}>
     {/* Each row says these words itself, so a screen reader does not need the headings. */}
     <div className="tree-head" aria-hidden="true"><span>Task</span><span>Progress</span><span>Due</span><span>Time</span></div>
@@ -149,7 +149,7 @@ export function ProjectTree({ project, tasks, progress, today, locked, onToggle,
           dropLabel={drag?.over === project.id ? "Make main task" : null}
           actions={[{ label: "Edit project", onSelect: onEditProject }]}
         />
-        {open ? <ul aria-label={`Tasks in ${project.name}`}>{mainTasks.map((task, index) => item(task, 2, index))}</ul> : null}
+        {open ? <ul aria-label={`Tasks in ${project.name}`}>{mainTasks.map((task, place) => item(task, 2, place))}</ul> : null}
       </li>
     </ul>
   </section>
@@ -158,7 +158,7 @@ export function ProjectTree({ project, tasks, progress, today, locked, onToggle,
       {moved && tasks.some((task) => task.id === moved.task.id) ? <MoveToast key={`${moved.task.id}-${moved.previous}-${moved.task.revision}`} title={moved.task.title}
         onUndo={() => void move(moved.task, moved.previous, true)} onExpire={() => setMoved(null)} /> : null}
     </div>
-    <ParentDialog task={choosing} tasks={tasks} disabled={!canMove} onClose={() => setChoosing(null)} finalFocus={menuButton}
+    <ParentDialog task={choosing} index={index} disabled={!canMove} onClose={() => setChoosing(null)} finalFocus={menuButton}
       onChoose={(task, parent) => { setChoosing(null); void move(task, parent.id); }} />
     {/* In the body, because the frosted panel would otherwise hold a fixed element inside itself. */}
     {draggedTask ? createPortal(<div ref={cardRef} className="tree-drag-card" aria-hidden="true">
@@ -261,21 +261,21 @@ function MoveToast({ title, onUndo, onExpire }: { title: string; onUndo: () => v
 }
 
 /** The tasks a task fits under. Choosing one moves it. */
-function ParentDialog({ task, tasks, disabled, onClose, onChoose, finalFocus }: {
-  task: Task | null; tasks: Task[]; disabled: boolean; onClose: () => void;
+function ParentDialog({ task, index, disabled, onClose, onChoose, finalFocus }: {
+  task: Task | null; index: TaskIndex; disabled: boolean; onClose: () => void;
   onChoose: (task: Task, parent: Task) => void; finalFocus: (id: string) => HTMLElement | null;
 }) {
   const reduceTransparency = useReducedTransparency();
   // The pane sinks away over a moment; keep what it showed until it has gone.
   const last = useRef<{ task: Task; parents: Task[] } | null>(null);
-  if (task) last.current = { task, parents: validParents(tasks, task.id) };
+  if (task) last.current = { task, parents: validParents(index, task.id) };
   const shown = last.current;
   return <GlassDialog open={Boolean(task)} onOpenChange={(next) => { if (!next) onClose(); }}>
     <GlassDialogContent {...(reduceTransparency ? OPAQUE_GLASS : {})} className="project-dialog" finalFocus={() => (shown ? finalFocus(shown.task.id) : null)}>
       <GlassDialogTitle>Make “{shown?.task.title}” a subtask of</GlassDialogTitle>
       {shown ? <div className="project-dialog-body tree-parents">
         <ul aria-label="Tasks">{shown.parents.map((parent) => {
-          const above = tasks.find((item) => item.id === parent.parent_id);
+          const above = parent.parent_id ? index.byId.get(parent.parent_id) : undefined;
           return <li key={parent.id}><button type="button" disabled={disabled} onClick={() => onChoose(shown.task, parent)}>
             <span>{parent.title}</span>{above ? <span className="tree-parent-above"> in {above.title}</span> : null}
           </button></li>;
