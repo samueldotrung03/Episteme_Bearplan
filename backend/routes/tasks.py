@@ -8,8 +8,8 @@ from pydantic import BaseModel, ConfigDict, StrictBool, StrictInt, StrictStr
 from backend.domain.calendar import application_today
 from backend.domain.task_capture import CaptureResult, capture_task
 from backend.domain.tasks import (
-    UNSET, CompletionProgress, Task, completion_progress, create_task, list_tasks,
-    remove_subtask, update_task,
+    UNSET, CompletionProgress, MoveResult, Task, completion_progress, create_task, list_tasks,
+    move_task, remove_subtask, update_task,
 )
 from backend.storage.db import Database
 from backend.storage.migrations import current_version
@@ -52,6 +52,14 @@ class CompletionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     complete: StrictBool
+
+
+class MoveRequest(BaseModel):
+    """parent_id is required: null moves the task to the top level."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    parent_id: StrictStr | None
 
 
 class TaskList(BaseModel):
@@ -110,6 +118,11 @@ def patch_task(task_id: str, body: TaskUpdateRequest, request: Request) -> Task:
 @router.put("/tasks/{task_id}/completion")
 def put_task_completion(task_id: str, body: CompletionRequest, request: Request) -> Task:
     return request.app.state.timer.complete_task(task_id, body.complete)
+
+
+@router.post("/tasks/{task_id}/move")
+def post_task_move(task_id: str, body: MoveRequest, request: Request) -> MoveResult:
+    return move_task(_db(request), task_id, body.parent_id)
 
 
 @router.delete("/tasks/{task_id}")

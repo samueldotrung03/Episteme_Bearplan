@@ -3,14 +3,15 @@
 The interface, and later the assistant and connection adapters, all call these
 functions; none of them write task rows directly.
 
-A subtask is a task with a parent, not a separate record. Nesting is one level
-deep: a subtask may not have subtasks of its own, which also makes a parent cycle
-impossible to construct.
+A subtask is a task with a parent, not a separate record. Tasks nest up to
+MAX_TASK_LEVELS deep: a task, its subtasks and their subtasks. move_task is the only
+way to change a parent, and it rejects cycles.
 
 Completion rule (authoritative M1 product decision):
 a task with no subtasks is complete when it is marked complete. A task that has
 subtasks has no completion of its own -- it is complete exactly when every one of
 its subtasks is, and its completion time is when the last of them was completed.
+The rule applies at every level, so completion always comes from the leaves.
 Marking such a task complete directly is rejected rather than silently ignored.
 """
 
@@ -22,6 +23,7 @@ import re
 import sqlite3
 from collections.abc import Callable
 from datetime import date, datetime
+from itertools import chain
 from typing import Any
 from uuid import uuid4
 
@@ -37,6 +39,7 @@ from backend.storage.db import Database, utc_now
 
 TITLE_MAX_LENGTH = 200
 NOTES_MAX_LENGTH = 2000
+MAX_TASK_LEVELS = 3
 ESTIMATE_MIN_MINUTES = 1
 ESTIMATE_MAX_MINUTES = 10080  # seven days; a planning estimate, not a timer limit
 
@@ -74,6 +77,13 @@ class Task(BaseModel):
     @property
     def is_parent(self) -> bool:
         return self.subtask_count > 0
+
+
+class MoveResult(BaseModel):
+    """A moved task and the parent it had, so a move can be undone by moving back."""
+
+    task: Task
+    previous_parent_id: str | None
 
 
 class TaskNotFound(InvalidInput):
@@ -178,31 +188,47 @@ def _require_task(conn: sqlite3.Connection, task_id: object, field: str = "task_
     return row
 
 
+def _lineage(conn: sqlite3.Connection, row: sqlite3.Row) -> list[str]:
+    """This task's id, then each ancestor's up to the top; its length is the task's level."""
+    ids = [row["id"]]
+    while row["parent_id"] is not None:
+        row = _require_task(conn, row["parent_id"])
+        ids.append(row["id"])
+    return ids
+
+
+def _subtree_levels(conn: sqlite3.Connection, task_id: str) -> int:
+    """How many levels this task and everything under it take up; 1 for a leaf."""
+    return 1 + max((_subtree_levels(conn, child["id"]) for child in _children_of(conn, task_id)), default=0)
+
+
 def _resolve_parent(conn: sqlite3.Connection, parent_id: object, task_id: str | None) -> sqlite3.Row:
-    """Validate a proposed parent. One level of nesting, same project, never itself."""
+    """Validate a proposed parent for a new task (task_id None) or for an existing one and its subtree."""
     parent = _require_task(conn, parent_id, field="parent_id")
-    if task_id is not None and parent["id"] == task_id:
+    if parent["id"] == task_id:
         raise InvalidInput("parent_id", "A task cannot be its own subtask.")
-    if parent["parent_id"] is not None:
-        raise InvalidInput("parent_id", "Subtasks cannot have subtasks of their own.")
+    lineage = _lineage(conn, parent)
+    if task_id in lineage:
+        raise InvalidInput("parent_id", "A task cannot move under one of its own subtasks.")
+    added_levels = 1 if task_id is None else _subtree_levels(conn, task_id)
+    if len(lineage) + added_levels > MAX_TASK_LEVELS:
+        raise InvalidInput("parent_id", "Tasks go three levels deep at most: a task, its subtasks and their subtasks.")
     return parent
 
 
 # --------------------------------------------------------------------------- reading
 
 
-def _hydrate(row: sqlite3.Row, children: list[sqlite3.Row]) -> Task:
-    """Build a Task, deriving completion from subtasks when there are any."""
+def _hydrate(row: sqlite3.Row, children: list[Task]) -> Task:
+    """Build a Task, deriving completion from its hydrated subtasks when there are any."""
+    # Compare parsed instants, not the stored strings. Both '...283Z' (migration
+    # strftime, milliseconds) and '...283000Z' (utc_now, microseconds) are valid
+    # UTC ISO-8601, but '...283Z' sorts AFTER '...283000Z' because 'Z' > '0'.
+    done = [child.completed_at for child in children if child.completed_at is not None]
     if children:
-        done = [c["completed_at"] for c in children if c["completed_at"] is not None]
-        complete = len(done) == len(children)
-        # Compare parsed instants, not the stored strings. Both '...283Z' (migration
-        # strftime, milliseconds) and '...283000Z' (utc_now, microseconds) are valid
-        # UTC ISO-8601, but '...283Z' sorts AFTER '...283000Z' because 'Z' > '0'.
-        completed_at = max(done, key=datetime.fromisoformat) if complete else None
+        completed_at = max(done) if len(done) == len(children) else None
     else:
-        completed_at = row["completed_at"]
-        complete = completed_at is not None
+        completed_at = datetime.fromisoformat(row["completed_at"]) if row["completed_at"] else None
     return Task(
         id=row["id"],
         project_id=row["project_id"],
@@ -211,10 +237,10 @@ def _hydrate(row: sqlite3.Row, children: list[sqlite3.Row]) -> Task:
         notes=row["notes"],
         deadline=date.fromisoformat(row["deadline"]) if row["deadline"] else None,
         estimate_minutes=row["estimate_minutes"],
-        completed=complete,
-        completed_at=datetime.fromisoformat(completed_at) if completed_at else None,
+        completed=completed_at is not None,
+        completed_at=completed_at,
         subtask_count=len(children),
-        completed_subtask_count=sum(1 for c in children if c["completed_at"] is not None),
+        completed_subtask_count=len(done),
         created_at=datetime.fromisoformat(row["created_at"]),
         updated_at=datetime.fromisoformat(row["updated_at"]),
         revision=row["revision"],
@@ -229,7 +255,7 @@ def _children_of(conn: sqlite3.Connection, task_id: str) -> list[sqlite3.Row]:
 
 def _read_task(conn: sqlite3.Connection, task_id: str) -> Task:
     row = _require_task(conn, task_id)
-    return _hydrate(row, _children_of(conn, task_id))
+    return _hydrate(row, [_read_task(conn, child["id"]) for child in _children_of(conn, task_id)])
 
 
 def get_task(db: Database, task_id: str) -> Task:
@@ -238,7 +264,7 @@ def get_task(db: Database, task_id: str) -> Task:
 
 
 def list_tasks(db: Database, project_id: str | None = None) -> list[Task]:
-    """Tasks oldest first, each parent immediately followed by its own subtasks."""
+    """Tasks oldest first, each parent immediately followed by its whole subtree."""
     with db.read() as conn:
         return _list_tasks(conn, project_id)
 
@@ -258,14 +284,11 @@ def _list_tasks(conn: sqlite3.Connection, project_id: str | None = None) -> list
         if row["parent_id"] is not None:
             children.setdefault(row["parent_id"], []).append(row)
 
-    ordered: list[Task] = []
-    for row in rows:
-        if row["parent_id"] is not None:
-            continue
-        own = children.get(row["id"], [])
-        ordered.append(_hydrate(row, own))
-        ordered.extend(_hydrate(child, []) for child in own)
-    return ordered
+    def subtree(row: sqlite3.Row) -> list[Task]:
+        branches = [subtree(child) for child in children.get(row["id"], [])]
+        return [_hydrate(row, [branch[0] for branch in branches]), *chain.from_iterable(branches)]
+
+    return [task for row in rows if row["parent_id"] is None for task in subtree(row)]
 
 
 # --------------------------------------------------------------------------- writing
@@ -279,6 +302,17 @@ def _reject_tracked_structure_change(conn: sqlite3.Connection, task_id: str, fie
         "SELECT 1 FROM timer_sessions WHERE task_id = ? AND state <> 'finished'", (task_id,)
     ).fetchone():
         raise InvalidInput(field, "This task has an unfinished countdown. Finish it in Track before changing its subtasks or removing it.")
+
+
+def _require_accepts_subtasks(conn: sqlite3.Connection, parent_id: str) -> None:
+    """A task that is being tracked or is planned itself cannot become a container."""
+    _reject_tracked_structure_change(conn, parent_id, "parent_id")
+    if conn.execute("SELECT 1 FROM planned_items WHERE task_id = ? LIMIT 1", (parent_id,)).fetchone():
+        raise InvalidInput(
+            "parent_id",
+            "This task has planned dates. Remove its placements before adding subtasks, "
+            "then plan its subtasks instead.",
+        )
 
 
 def create_task(
@@ -324,13 +358,7 @@ def _create_task_tx(
 
     if parent_id is not None:
         parent = _resolve_parent(conn, parent_id, task_id=None)
-        _reject_tracked_structure_change(conn, parent_id, "parent_id")
-        if conn.execute("SELECT 1 FROM planned_items WHERE task_id = ? LIMIT 1", (parent_id,)).fetchone():
-            raise InvalidInput(
-                "parent_id",
-                "This task has planned dates. Remove its placements before adding subtasks, "
-                "then plan its subtasks instead.",
-            )
+        _require_accepts_subtasks(conn, parent_id)
         if project_id is not None and project_id != parent["project_id"]:
             raise InvalidInput("project_id", "A subtask belongs to the same project as its parent.")
         resolved_project = parent["project_id"]
@@ -466,6 +494,43 @@ def _set_completion_tx(
     return _read_task(conn, task_id)
 
 
+def move_task(db: Database, task_id: str, parent_id: str | None) -> MoveResult:
+    """Move a task and its subtree under another task, or to the top level with None."""
+    with db.write() as conn:
+        return _move_task_tx(conn, task_id, parent_id)
+
+
+def _move_task_tx(conn: sqlite3.Connection, task_id: str, parent_id: str | None) -> MoveResult:
+    """move_task inside a caller's write transaction.
+
+    Only the parent changes: the task keeps its id, sessions, placements and own
+    completion. Moving it to the parent it already has changes nothing.
+    """
+    row = _require_task(conn, task_id)
+    previous_parent_id = row["parent_id"]
+    if parent_id == previous_parent_id:
+        return MoveResult(task=_read_task(conn, task_id), previous_parent_id=previous_parent_id)
+    if parent_id is not None:
+        parent = _resolve_parent(conn, parent_id, task_id)
+        if parent["project_id"] != row["project_id"]:
+            raise InvalidInput("parent_id", "A subtask belongs to the same project as its parent.")
+        _require_accepts_subtasks(conn, parent_id)
+    require_unfinished(conn, row["project_id"])
+
+    now = utc_now()
+    conn.execute(
+        "UPDATE tasks SET parent_id = ?, updated_at = ?, revision = revision + 1 WHERE id = ?",
+        (parent_id, now, task_id),
+    )
+    # The new parent's completion is derived from now on. An old parent left without
+    # subtasks becomes an open task, as in remove_subtask.
+    conn.execute(
+        "UPDATE tasks SET completed_at = NULL, updated_at = ?, revision = revision + 1 WHERE id IN (?, ?)",
+        (now, previous_parent_id, parent_id),
+    )
+    return MoveResult(task=_read_task(conn, task_id), previous_parent_id=previous_parent_id)
+
+
 def _require_parent_stays_done(conn: sqlite3.Connection, child: sqlite3.Row) -> None:
     """Removing a last subtask leaves its parent open, which a finished project does not allow."""
     if len(_children_of(conn, child["parent_id"])) == 1:
@@ -473,7 +538,7 @@ def _require_parent_stays_done(conn: sqlite3.Connection, child: sqlite3.Row) -> 
 
 
 def remove_subtask(db: Database, task_id: str) -> Task:
-    """Remove only a subtask and return its parent, in one transaction.
+    """Remove only a subtask without subtasks and return its parent, in one transaction.
 
     Removing the last child leaves an incomplete standalone task. A former
     container never inherits a removed child's completion or restores an old one.
@@ -484,6 +549,8 @@ def remove_subtask(db: Database, task_id: str) -> Task:
         parent_id = child["parent_id"]
         if parent_id is None:
             raise InvalidInput("task_id", "Only subtasks can be removed in this build.")
+        if _children_of(conn, task_id):
+            raise InvalidInput("task_id", "Remove its subtasks first.")
         _reject_tracked_structure_change(conn, task_id, "task_id")
         if conn.execute("SELECT 1 FROM planned_items WHERE task_id = ? LIMIT 1", (task_id,)).fetchone():
             raise InvalidInput("task_id", "Remove this subtask's planned placements before deleting it.")
