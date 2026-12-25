@@ -21,7 +21,7 @@ import hashlib
 import json
 import re
 import sqlite3
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import date, datetime
 from itertools import chain
 from typing import Any
@@ -188,26 +188,53 @@ def _require_task(conn: sqlite3.Connection, task_id: object, field: str = "task_
     return row
 
 
-def _lineage(conn: sqlite3.Connection, row: sqlite3.Row) -> list[str]:
-    """This task's id, then each ancestor's up to the top; its length is the task's level."""
+def _damaged_levels(field: str) -> InvalidInput:
+    return InvalidInput(field, "This task's levels are damaged. Restore a backup to repair them.")
+
+
+def _lineage(conn: sqlite3.Connection, row: sqlite3.Row, field: str = "task_id") -> list[str]:
+    """This task's id, then each ancestor's up to the top; its length is the task's level.
+
+    Raises when the stored parents form a loop. A task has one parent, so a walk down
+    from a task can only loop if this walk up does: check here before walking down.
+    """
     ids = [row["id"]]
     while row["parent_id"] is not None:
+        if row["parent_id"] in ids:
+            raise _damaged_levels(field)
         row = _require_task(conn, row["parent_id"])
         ids.append(row["id"])
     return ids
 
 
+def _touch_ancestors(conn: sqlite3.Connection, parent_ids: Iterable[str | None], now: str) -> None:
+    """Record a change under these parents on each of them and all their ancestors, once each.
+
+    Their completion is derived, so any stored one is stale and is cleared. A parent left
+    without subtasks therefore becomes an open task.
+    """
+    ids = {ancestor for parent_id in parent_ids if parent_id is not None
+           for ancestor in _lineage(conn, _require_task(conn, parent_id))}
+    conn.executemany(
+        "UPDATE tasks SET completed_at = NULL, updated_at = ?, revision = revision + 1 WHERE id = ?",
+        [(now, ancestor) for ancestor in ids],
+    )
+
+
 def _subtree_levels(conn: sqlite3.Connection, task_id: str) -> int:
-    """How many levels this task and everything under it take up; 1 for a leaf."""
+    """How many levels this task and everything under it take up; 1 for a leaf. Check _lineage first."""
     return 1 + max((_subtree_levels(conn, child["id"]) for child in _children_of(conn, task_id)), default=0)
 
 
 def _resolve_parent(conn: sqlite3.Connection, parent_id: object, task_id: str | None) -> sqlite3.Row:
-    """Validate a proposed parent for a new task (task_id None) or for an existing one and its subtree."""
+    """Validate a proposed parent for a new task (task_id None) or for an existing one and its subtree.
+
+    The caller checks an existing task's own _lineage first.
+    """
     parent = _require_task(conn, parent_id, field="parent_id")
     if parent["id"] == task_id:
         raise InvalidInput("parent_id", "A task cannot be its own subtask.")
-    lineage = _lineage(conn, parent)
+    lineage = _lineage(conn, parent, "parent_id")
     if task_id in lineage:
         raise InvalidInput("parent_id", "A task cannot move under one of its own subtasks.")
     added_levels = 1 if task_id is None else _subtree_levels(conn, task_id)
@@ -255,7 +282,12 @@ def _children_of(conn: sqlite3.Connection, task_id: str) -> list[sqlite3.Row]:
 
 def _read_task(conn: sqlite3.Connection, task_id: str) -> Task:
     row = _require_task(conn, task_id)
-    return _hydrate(row, [_read_task(conn, child["id"]) for child in _children_of(conn, task_id)])
+    _lineage(conn, row)
+    return _read_subtree(conn, row)
+
+
+def _read_subtree(conn: sqlite3.Connection, row: sqlite3.Row) -> Task:
+    return _hydrate(row, [_read_subtree(conn, child) for child in _children_of(conn, row["id"])])
 
 
 def get_task(db: Database, task_id: str) -> Task:
@@ -288,7 +320,11 @@ def _list_tasks(conn: sqlite3.Connection, project_id: str | None = None) -> list
         branches = [subtree(child) for child in children.get(row["id"], [])]
         return [_hydrate(row, [branch[0] for branch in branches]), *chain.from_iterable(branches)]
 
-    return [task for row in rows if row["parent_id"] is None for task in subtree(row)]
+    tasks = [task for row in rows if row["parent_id"] is None for task in subtree(row)]
+    # Tasks in a parent loop are under no top-level task; report them instead of leaving them out.
+    if len(tasks) != len(rows):
+        raise _damaged_levels("task_id")
+    return tasks
 
 
 # --------------------------------------------------------------------------- writing
@@ -385,13 +421,7 @@ def _create_task_tx(
         ),
     )
     if parent_id is not None:
-        # The parent's completion is derived from now on, so a stored one would be
-        # stale. Clearing it here keeps the row honest about what it holds.
-        conn.execute(
-            "UPDATE tasks SET completed_at = NULL, updated_at = ?, revision = revision + 1"
-            " WHERE id = ?",
-            (now, parent_id),
-        )
+        _touch_ancestors(conn, [parent_id], now)
     return _read_task(conn, task_id)
 
 
@@ -486,11 +516,7 @@ def _set_completion_tx(
         "UPDATE tasks SET completed_at = ?, updated_at = ?, revision = revision + 1 WHERE id = ?",
         ((completed_at or now) if complete else None, now, task_id),
     )
-    if row["parent_id"] is not None:
-        conn.execute(
-            "UPDATE tasks SET updated_at = ?, revision = revision + 1 WHERE id = ?",
-            (now, row["parent_id"]),
-        )
+    _touch_ancestors(conn, [row["parent_id"]], now)
     return _read_task(conn, task_id)
 
 
@@ -510,6 +536,7 @@ def _move_task_tx(conn: sqlite3.Connection, task_id: str, parent_id: str | None)
     previous_parent_id = row["parent_id"]
     if parent_id == previous_parent_id:
         return MoveResult(task=_read_task(conn, task_id), previous_parent_id=previous_parent_id)
+    _lineage(conn, row)  # Before the move: detaching a task would hide a loop it is in.
     if parent_id is not None:
         parent = _resolve_parent(conn, parent_id, task_id)
         if parent["project_id"] != row["project_id"]:
@@ -522,12 +549,7 @@ def _move_task_tx(conn: sqlite3.Connection, task_id: str, parent_id: str | None)
         "UPDATE tasks SET parent_id = ?, updated_at = ?, revision = revision + 1 WHERE id = ?",
         (parent_id, now, task_id),
     )
-    # The new parent's completion is derived from now on. An old parent left without
-    # subtasks becomes an open task, as in remove_subtask.
-    conn.execute(
-        "UPDATE tasks SET completed_at = NULL, updated_at = ?, revision = revision + 1 WHERE id IN (?, ?)",
-        (now, previous_parent_id, parent_id),
-    )
+    _touch_ancestors(conn, [previous_parent_id, parent_id], now)
     return MoveResult(task=_read_task(conn, task_id), previous_parent_id=previous_parent_id)
 
 
@@ -556,10 +578,7 @@ def remove_subtask(db: Database, task_id: str) -> Task:
             raise InvalidInput("task_id", "Remove this subtask's planned placements before deleting it.")
         _require_parent_stays_done(conn, child)
         conn.execute("DELETE FROM tasks WHERE id = ?", (task_id,))
-        conn.execute(
-            "UPDATE tasks SET completed_at = NULL, updated_at = ?, revision = revision + 1 WHERE id = ?",
-            (utc_now(), parent_id),
-        )
+        _touch_ancestors(conn, [parent_id], utc_now())
         return _read_task(conn, parent_id)
 
 
@@ -605,11 +624,7 @@ def _delete_unused_task_tx(conn: sqlite3.Connection, task_id: str) -> None:
     if row["parent_id"] is not None:
         _require_parent_stays_done(conn, row)
     conn.execute("DELETE FROM tasks WHERE id = ?", (task_id,))
-    if row["parent_id"] is not None:
-        conn.execute(
-            "UPDATE tasks SET completed_at = NULL, updated_at = ?, revision = revision + 1 WHERE id = ?",
-            (utc_now(), row["parent_id"]),
-        )
+    _touch_ancestors(conn, [row["parent_id"]], utc_now())
 
 
 # --------------------------------------------------------------------------- finishing a project
