@@ -2,13 +2,17 @@
 from __future__ import annotations
 
 from datetime import timedelta
+from types import SimpleNamespace
 
 import pytest
 
+from backend.domain import assistant_answers
+from backend.domain.calendar import application_today
 from backend.domain.planning import create_placement
 from backend.domain.projects import create_project
 from backend.domain.tasks import create_task, get_task, move_task, update_task
 from tests import test_google_tasks as google
+from tests.test_assistant_answers import ask as ask_question
 
 # --------------------------------------------------------------------------- Google Tasks
 
@@ -122,3 +126,24 @@ def test_editing_a_third_level_task_updates_the_same_google_task(db, tree):
     before = synced(db, fake)["Sources"]["id"]
     update_task(db, tree[3].id, title="Find sources")
     assert synced(db, fake)["Find sources"]["id"] == before
+
+
+# --------------------------------------------------------------------------- Assistant answers
+
+
+def test_time_on_a_task_includes_its_whole_subtree(db, tree, monkeypatch):
+    _, _, outline, sources = tree
+    minute = 60_000_000
+    saved = [SimpleNamespace(task_id=task.id, title=task.title, active_microseconds=minutes * minute, session_count=1)
+             for task, minutes in ((outline, 5), (sources, 20))]
+    monkeypatch.setattr(assistant_answers, "get_statistics", lambda db, now=None: SimpleNamespace(tasks=saved, days=[]))
+    reply, provider = ask_question(db, {"topic": "time", "task": "Essay"}, "How much time did I spend on Essay?")
+    assert provider.messages == []
+    assert "25 min of saved active time across 2 saved sessions, including its subtasks" in reply["answer"]
+
+
+def test_planned_days_of_a_task_include_its_whole_subtree(db, tree):
+    create_placement(db, tree[3].id, application_today()[0])
+    reply, provider = ask_question(db, {"topic": "plan", "task": "Essay"}, "When is Essay planned?")
+    assert provider.messages == []
+    assert "is planned for" in reply["answer"] and "Sources" in reply["answer"]
