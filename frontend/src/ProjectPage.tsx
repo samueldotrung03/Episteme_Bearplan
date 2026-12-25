@@ -15,6 +15,7 @@ const VIEWS: readonly ProjectPageView[] = [{ id: "tree", label: "Tree", render: 
 export function ProjectPage({ project, entry, loading, locked, today, hasDraft, notices, addTaskRef, headingRef, views = VIEWS, onBack, onAddTask, onToggle, onMove, onAddSubtask, onEditTask, onEditProject }: {
   project: Project;
   entry: ProjectTasks | undefined;
+  /** False once reading the tasks has failed. */
   loading: boolean;
   locked: boolean;
   today?: string;
@@ -50,7 +51,7 @@ export function ProjectPage({ project, entry, loading, locked, today, hasDraft, 
       </div>
     </div>
     {notices}
-    {entry ? view.render({ project, tasks: entry.tasks, progress: entry.progress, today, locked, onToggle, onMove, onAddSubtask, onEditTask, onEditProject, onAddTask })
+    {entry ? view.render({ project, tasks: entry.tasks, progress: entry.progress, today, locked, loadFailed: !loading, onToggle, onMove, onAddSubtask, onEditTask, onEditProject, onAddTask })
       : loading ? <section className="panel"><p className="muted">Loading…</p></section> : null}
   </>;
 }

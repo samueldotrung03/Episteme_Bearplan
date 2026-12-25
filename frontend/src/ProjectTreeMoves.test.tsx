@@ -99,23 +99,31 @@ describe("where a task can go", () => {
   });
 });
 
-/** Keeps the tasks as the server would, so a move shows where it landed. */
-function setup(save: (id: string, parentId: string | null) => Promise<void> = async () => {}, initial = start) {
+/** Keeps the tasks as the server would, so a move shows where it landed. With `show` false, reading them after a move fails. */
+function setup(save: (id: string, parentId: string | null) => Promise<void> = async () => {}, initial = start, show = true) {
   const onMove = vi.fn(async (moved: Task, parentId: string | null, _done: string) => {
     await save(moved.id, parentId);
-    setTasks((current) => current.map((item) => (item.id === moved.id ? { ...item, parent_id: parentId } : item)));
+    const place = () => setTasks((current) => current.map((item) => (item.id === moved.id ? { ...item, parent_id: parentId } : item)));
+    if (show) place();
+    else { setLoadFailed(true); later = place; }
     return moved.parent_id;
   });
+  let later = () => {};
+  let setLoadFailed!: (failed: boolean) => void;
   let setTasks!: (change: (current: Task[]) => Task[]) => void;
   const onAddSubtask = vi.fn();
   function Harness() {
     const [tasks, set] = useState(initial);
+    const [loadFailed, setFailed] = useState(false);
     setTasks = set;
-    return <ProjectTree project={project} tasks={tasks} progress={{ completed: 0, total: 4 }} locked={false}
+    setLoadFailed = setFailed;
+    return <ProjectTree project={project} tasks={tasks} progress={{ completed: 0, total: 4 }} locked={loadFailed} loadFailed={loadFailed}
       onToggle={async () => {}} onMove={onMove} onAddSubtask={onAddSubtask} onEditTask={() => {}} onEditProject={() => {}} onAddTask={() => {}} />;
   }
   render(<Harness />);
-  return { onMove, onAddSubtask };
+  /** The tasks are read again after a failed read. */
+  const retry = () => act(() => { setLoadFailed(false); later(); });
+  return { onMove, onAddSubtask, retry };
 }
 const title = (text: string) => screen.getByText(text, { selector: ".tree-row .tree-title" });
 const row = (text: string) => title(text).closest(".tree-row") as HTMLElement;
@@ -206,6 +214,53 @@ describe("from the row menu", () => {
     await waitFor(() => expect(menuButton("Library search")).toHaveFocus());
   });
 
+  test("Tab goes from the moved row's menu button to Undo and on to the next row", async () => {
+    const user = userEvent.setup();
+    setup();
+    await chooseRowAction(user, "Outline", "Make main task");
+    await screen.findByRole("button", { name: "Undo" });
+    await waitFor(() => expect(menuButton("Outline")).toHaveFocus());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 400)));
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Undo" })).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(menuButton("Outline")).toHaveFocus();
+    await user.tab();
+    await user.tab();
+    expect(within(row("Submit")).getByRole("checkbox")).toHaveFocus();
+  });
+
+  test("Undo says why it waits while another move is saving", async () => {
+    const user = userEvent.setup();
+    let finish = () => {};
+    let saves = 0;
+    const { onMove } = setup(() => (saves++ === 0 ? Promise.resolve() : new Promise((resolve) => { finish = resolve; })));
+    await chooseRowAction(user, "Library search", "Make main task");
+    const undo = await screen.findByRole("button", { name: "Undo" });
+    await waitFor(() => expect(undo).not.toHaveAttribute("aria-disabled"));
+    await chooseRowAction(user, "Outline", "Make main task");
+    await waitFor(() => expect(undo).toHaveAttribute("aria-disabled", "true"));
+    expect(undo).toHaveAccessibleDescription("Undo works again once the tasks are saved and up to date.");
+    await user.click(undo);
+    expect(onMove).toHaveBeenCalledTimes(2);
+    await act(async () => finish());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Undo" })).not.toHaveAttribute("aria-disabled"));
+  });
+
+  test("when reading the tasks fails after a move, focus does not jump once they are read again", async () => {
+    const user = userEvent.setup();
+    const { retry } = setup(undefined, start, false);
+    await chooseRowAction(user, "Library search", "Make main task");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Undo" })).toHaveAttribute("aria-disabled", "true"));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 400)));
+    const elsewhere = screen.getByRole("button", { name: "Subtasks of Draft" });
+    act(() => elsewhere.focus());
+    retry();
+    expect(parentList("Library search")).toBe("Tasks in History essay");
+    await act(() => new Promise((resolve) => setTimeout(resolve, 400)));
+    expect(elsewhere).toHaveFocus();
+  });
+
   test("the Undo message leaves after a while, but waits while it is focused", async () => {
     const user = userEvent.setup();
     setup();
@@ -265,8 +320,12 @@ describe("by dragging", () => {
     const { onMove } = setup();
     dragOver(from, title(to));
     expect(document.querySelector(".is-drop-target")).toBeNull();
+    // Its own row is where it started, so that one says nothing.
+    if (from === to) expect(screen.queryByText("Can’t move here")).not.toBeInTheDocument();
+    else expect(within(row(to)).getByText("Can’t move here")).toBeInTheDocument();
     pointer(title(to), "pointerup", 40, 40);
     expect(card()).toBeNull();
+    expect(screen.queryByText("Can’t move here")).not.toBeInTheDocument();
     expect(onMove).not.toHaveBeenCalled();
   });
 

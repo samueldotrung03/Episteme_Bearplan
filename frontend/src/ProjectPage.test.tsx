@@ -139,6 +139,29 @@ test("Rename saves the name and Opens in together, in one request", async () => 
   expect(sent).toEqual([{ url: "/api/projects/p2", method: "PATCH", body: { name: "Lab 2", starting_view: "mindmap" } }]);
 });
 
+test("only what changed is sent, and saving without a change just closes", async () => {
+  const user = userEvent.setup();
+  render(<Screen />);
+  await user.click(renameButton("Lab"));
+  await user.click(screen.getByRole("button", { name: "Save name" }));
+  await waitFor(() => expect(screen.queryByLabelText("Rename “Lab”")).not.toBeInTheDocument());
+  expect(sent).toEqual([]);
+
+  await user.click(renameButton("Lab"));
+  await user.type(screen.getByLabelText("Rename “Lab”"), " 2");
+  await user.click(screen.getByRole("button", { name: "Save name" }));
+  expect(await screen.findByRole("heading", { name: "Lab 2" })).toBeInTheDocument();
+  expect(sent).toEqual([{ url: "/api/projects/p2", method: "PATCH", body: { name: "Lab 2" } }]);
+
+  sent.length = 0;
+  await user.click(openButton("Essay"));
+  await chooseRowAction(user, "Essay", "Edit project");
+  const dialog = await screen.findByRole("dialog", { name: "Edit project" });
+  await user.click(within(dialog).getByRole("radio", { name: "Mindmap" }));
+  await user.click(within(dialog).getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(sent).toEqual([{ url: "/api/projects/p1", method: "PATCH", body: { starting_view: "mindmap" } }]));
+});
+
 test("a rename being typed survives a visit to another project", async () => {
   const user = userEvent.setup();
   render(<Screen />);

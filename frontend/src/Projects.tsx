@@ -176,8 +176,11 @@ export function ProjectsScreen(props: ProjectsScreenProps) {
     setOpenId(null);
     settleFocus(() => (id ? openTriggers.current.get(id) : null) ?? document.getElementById("projects-heading"));
   }
-  async function saveProjectEdit(project: Project, name: string, view: ProjectView) {
-    const updated = await editProject(project.id, { name, starting_view: view });
+  /** Sends only what was changed in the form, so an edit made elsewhere meanwhile stays. */
+  async function saveProjectEdit(project: Project, { name, view }: ProjectDraft, began: ProjectDraft) {
+    const newView = view === began.view ? {} : { starting_view: view };
+    if (name === began.name && !newView.starting_view) return;
+    const updated = await editProject(project.id, name === began.name ? { starting_view: view } : { name, ...newView });
     setProjects((current) => (current ?? []).map((item) => (item.id === updated.id ? updated : item)));
     onStatus(updated.name === project.name ? "Changes saved." : `Renamed to “${updated.name}”.`);
   }
@@ -325,7 +328,7 @@ export function ProjectsScreen(props: ProjectsScreenProps) {
         draft={projectDrafts.current.get("new")}
         onDraft={(draft) => projectDrafts.current.set("new", draft)}
         onCancel={() => { projectDrafts.current.delete("new"); setAddingProject(false); addProjectTrigger.current?.focus(); }}
-        onSubmit={async (name, view) => {
+        onSubmit={async ({ name, view }) => {
           setSavingProject(true);
           try {
             const project = await createProjectWithView(name, view);
@@ -408,8 +411,8 @@ export function ProjectsScreen(props: ProjectsScreenProps) {
             draft={projectDrafts.current.get(project.id)}
             onDraft={(draft) => projectDrafts.current.set(project.id, draft)}
             onCancel={() => { setRenamingId(null); requestAnimationFrame(() => renameTriggers.current.get(project.id)?.focus()); }}
-            onSubmit={async (name, view) => {
-              await saveProjectEdit(project, name, view);
+            onSubmit={async (next, began) => {
+              await saveProjectEdit(project, next, began);
               setRenamingId(null);
               requestAnimationFrame(() => renameTriggers.current.get(project.id)?.focus());
             }}
@@ -425,7 +428,7 @@ export function ProjectsScreen(props: ProjectsScreenProps) {
     </>}
 
     <EditProjectDialog project={editingProject ? openProject : null} onClose={() => setEditingProject(false)}
-      onSave={async (project, name, view) => { await saveProjectEdit(project, name, view); setEditingProject(false); }} />
+      onSave={async (project, next, began) => { await saveProjectEdit(project, next, began); setEditingProject(false); }} />
     <TaskEditorDialog
       target={editor}
       drafts={drafts}
@@ -955,10 +958,12 @@ function ProjectForm({ label, placeholder, submitLabel, initial, draft, inDialog
   inDialog?: boolean;
   onDraft?: (draft: ProjectDraft) => void;
   onBusy?: (busy: boolean) => void;
-  onSubmit: (name: string, view: ProjectView) => Promise<void>;
+  /** `began` is what the form was opened to edit. */
+  onSubmit: (next: ProjectDraft, began: ProjectDraft) => Promise<void>;
   onCancel: () => void;
 }) {
-  const start = draft ?? initial ?? { name: "", view: "tree" };
+  const [began] = useState<ProjectDraft>(initial ?? { name: "", view: "tree" });
+  const start = draft ?? began;
   const [name, setName] = useState(start.name);
   const [view, setView] = useState<ProjectView>(start.view);
   const [busy, setBusyState] = useState(false);
@@ -973,7 +978,7 @@ function ProjectForm({ label, placeholder, submitLabel, initial, draft, inDialog
     if (!trimmed || tooLong || busy) return;
     setBusy(true);
     setError(null);
-    try { await onSubmit(trimmed, view); }
+    try { await onSubmit({ name: trimmed, view }, began); }
     catch (caught) { setError(errorMessage(caught)); }
     finally { setBusy(false); }
   }
@@ -1007,7 +1012,7 @@ function ProjectForm({ label, placeholder, submitLabel, initial, draft, inDialog
 }
 
 /** Edits a project from its own page. */
-function EditProjectDialog({ project, onClose, onSave }: { project: Project | null; onClose: () => void; onSave: (project: Project, name: string, view: ProjectView) => Promise<void> }) {
+function EditProjectDialog({ project, onClose, onSave }: { project: Project | null; onClose: () => void; onSave: (project: Project, next: ProjectDraft, began: ProjectDraft) => Promise<void> }) {
   const reduceTransparency = useReducedTransparency();
   const busy = useRef(false);
   // The pane sinks away over a moment; keep what it showed until it has gone.
@@ -1019,7 +1024,7 @@ function EditProjectDialog({ project, onClose, onSave }: { project: Project | nu
       <GlassDialogTitle>Edit project</GlassDialogTitle>
       <div className="project-dialog-body">
         {shown ? <ProjectForm key={shown.id} inDialog label="Project name" submitLabel="Save" initial={{ name: shown.name, view: shown.starting_view ?? "tree" }}
-          onBusy={(value) => { busy.current = value; }} onCancel={onClose} onSubmit={(name, view) => onSave(shown, name, view)} /> : null}
+          onBusy={(value) => { busy.current = value; }} onCancel={onClose} onSubmit={(next, began) => onSave(shown, next, began)} /> : null}
       </div>
     </GlassDialogContent>
   </GlassDialog>;

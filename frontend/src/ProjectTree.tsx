@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from "react";
 import { createPortal } from "react-dom";
 import { GlassDialog, GlassDialogContent, GlassDialogTitle } from "@/components/liquid-glass/glass-dialog";
 import type { Project, Task } from "./api";
@@ -18,6 +18,7 @@ type Mark = (typeof MARKS)[number];
 /** A press that moves less than this many pixels is a click. */
 const DRAG_THRESHOLD = 6;
 const UNDO_MS = 10_000;
+const UNDO_WAITS = "Undo works again once the tasks are saved and up to date.";
 /** Pressing these uses them and never starts a drag. */
 const ROW_CONTROLS = "button, a, input, label, .tree-check, .tree-more";
 
@@ -29,6 +30,8 @@ export type ProjectTreeProps = {
   today?: string;
   /** Another change is being saved, or the tasks could not be read. */
   locked: boolean;
+  /** The tasks could not be read again, so a saved move may not show. */
+  loadFailed?: boolean;
   onToggle: (task: Task, complete: boolean) => Promise<void>;
   /** Saves a new parent, or none for a main task, and announces `done`. Resolves to the parent the task had. */
   onMove: (task: Task, parentId: string | null, done: string) => Promise<string | null>;
@@ -39,7 +42,7 @@ export type ProjectTreeProps = {
 };
 
 /** A project as nested lists: main tasks, their subtasks, and the subtasks under those. */
-export function ProjectTree({ project, tasks, progress, today, locked, onToggle, onMove, onAddSubtask, onEditTask, onEditProject, onAddTask }: ProjectTreeProps) {
+export function ProjectTree({ project, tasks, progress, today, locked, loadFailed = false, onToggle, onMove, onAddSubtask, onEditTask, onEditProject, onAddTask }: ProjectTreeProps) {
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
   const flip = (id: string) => setClosed((current) => {
     const next = new Set(current);
@@ -85,11 +88,35 @@ export function ProjectTree({ project, tasks, progress, today, locked, onToggle,
 
   const landed = landing !== null && tasks.some((task) => task.id === landing.id && task.parent_id === landing.parentId);
   useEffect(() => {
-    if (!landing || !landed) return;
+    if (!landing || !(landed || loadFailed)) return;
     const { id } = landing;
     setLanding(null);
-    settleFocus(() => menuButton(id));
+    // After a failed read the row may show only much later, when focus should stay where it is.
+    if (landed) settleFocus(() => menuButton(id));
   }); // Every render: the row must be there, and landing is cleared once it is.
+
+  // The Undo message comes after the whole tree on the page, so Tab goes to it from the moved row's menu button,
+  // and from there on to what follows that button. Entered any other way, Undo keeps the page's own order.
+  const treeRef = useRef<HTMLElement | null>(null);
+  const undoRef = useRef<HTMLButtonElement | null>(null);
+  const undoAfter = useRef<HTMLElement | null>(null);
+  function tabToUndo(event: ReactKeyboardEvent) {
+    if (event.key !== "Tab" || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey || !moved || !undoRef.current) return;
+    const button = menuButton(moved.task.id);
+    if (!button || event.target !== button) return;
+    event.preventDefault();
+    undoRef.current.focus();
+    undoAfter.current = button;
+  }
+  function tabFromUndo(event: ReactKeyboardEvent) {
+    const button = undoAfter.current;
+    if (event.key !== "Tab" || event.altKey || event.ctrlKey || event.metaKey || !button?.isConnected) return;
+    const stops = [...treeRef.current?.querySelectorAll<HTMLElement>("button:not(:disabled), a[href], input:not(:disabled), [tabindex]") ?? []].filter((stop) => stop.tabIndex >= 0);
+    const next = event.shiftKey ? button : stops[stops.indexOf(button) + 1];
+    if (!next) return; // The moved row is the last: go on to what follows the message.
+    event.preventDefault();
+    next.focus();
+  }
 
   const { drag, startDrag, cardRef } = useTreeDrag((id, over) => canMoveTo(index, id, over === project.id ? null : over),
     (id, over) => {
@@ -102,8 +129,14 @@ export function ProjectTree({ project, tasks, progress, today, locked, onToggle,
     <TintedButton tone="surface" aria-haspopup="dialog" onClick={(event) => onAddTask(event.currentTarget)}>Add task</TintedButton>
   </section>;
 
-  /** A task's own estimate, or what the tasks under it add up to. */
-  const minutes = (task: Task): number => task.estimate_minutes ?? (under.get(task.id) ?? []).reduce((sum, child) => sum + minutes(child), 0);
+  /** What the lowest-level tasks add up to, or null when none of them has an estimate. */
+  const lowestMinutes = (task: Task): number | null => {
+    const children = under.get(task.id);
+    if (!children) return task.estimate_minutes;
+    return children.map(lowestMinutes).reduce((sum, value) => (value === null ? sum : (sum ?? 0) + value), null);
+  };
+  /** The time a row shows. A parent's own estimate counts only while nothing under it has one. */
+  const minutes = (task: Task): number | null => lowestMinutes(task) ?? task.estimate_minutes;
   const mainTasks = under.get(null) ?? [];
   const lastDue = tasks.reduce<string | null>((last, task) => task.deadline && (!last || task.deadline > last) ? task.deadline : last, null);
 
@@ -121,13 +154,13 @@ export function ProjectTree({ project, tasks, progress, today, locked, onToggle,
       <TreeRow
         id={rowId(task.id)} dropId={task.id} title={task.title} level={level} today={today} locked={locked}
         mark={level === 2 ? markAt(place) : undefined}
-        due={task.deadline} estimate={task.estimate_minutes}
+        due={task.deadline} estimate={minutes(task)}
         progress={children.length ? { completed: children.filter((child) => child.completed).length, total: children.length } : null}
         completed={task.completed}
         disclosure={children.length ? { open, label: `Subtasks of ${task.title}`, onFlip: () => flip(task.id) } : null}
         onToggle={(complete) => { setProblem(null); return onToggle(task, complete); }}
         problem={problem?.id === task.id ? problem.message : null}
-        dragged={drag?.id === task.id} dropLabel={drag?.over === task.id ? `Make subtask of ${task.title}` : null}
+        dragged={drag?.id === task.id} dropLabel={drag?.over === task.id ? `Make subtask of ${task.title}` : null} refused={drag?.refused === task.id}
         onPointerDown={canMove ? (event) => startDrag(event, task.id) : undefined}
         actions={actions}
       />
@@ -137,16 +170,18 @@ export function ProjectTree({ project, tasks, progress, today, locked, onToggle,
 
   const open = !closed.has(project.id);
   const draggedTask = drag ? index.byId.get(drag.id) : undefined;
-  return <><section className={drag ? "panel project-tree is-dragging" : "panel project-tree"} aria-label={`Tree of ${project.name}`}>
+  const toast = moved && index.byId.has(moved.task.id) ? moved : null;
+  const className = ["panel project-tree", drag && "is-dragging", toast && "has-toast"].filter(Boolean).join(" ");
+  return <><section ref={treeRef} className={className} aria-label={`Tree of ${project.name}`} onKeyDown={tabToUndo}>
     {/* Each row says these words itself, so a screen reader does not need the headings. */}
     <div className="tree-head" aria-hidden="true"><span>Task</span><span>Progress</span><span>Due</span><span>Time</span></div>
     <ul aria-label={project.name}>
       <li aria-level={1}>
         <TreeRow
           id={rowId(project.id)} dropId={project.id} title={project.name} level={1} today={today} locked={locked} due={lastDue} dueLabel="Last due date"
-          estimate={mainTasks.reduce((sum, task) => sum + minutes(task), 0)} progress={progress} completed={false}
+          estimate={mainTasks.reduce((sum, task) => sum + (minutes(task) ?? 0), 0)} progress={progress} completed={false}
           disclosure={{ open, label: `Tasks in ${project.name}`, onFlip: () => flip(project.id) }}
-          dropLabel={drag?.over === project.id ? "Make main task" : null}
+          dropLabel={drag?.over === project.id ? "Make main task" : null} refused={drag?.refused === project.id}
           actions={[{ label: "Edit project", onSelect: onEditProject }]}
         />
         {open ? <ul aria-label={`Tasks in ${project.name}`}>{mainTasks.map((task, place) => item(task, 2, place))}</ul> : null}
@@ -155,8 +190,8 @@ export function ProjectTree({ project, tasks, progress, today, locked, onToggle,
   </section>
     {/* Always here, so a screen reader hears the message arrive. */}
     <div className="tree-toast-region" role="status">
-      {moved && tasks.some((task) => task.id === moved.task.id) ? <MoveToast key={`${moved.task.id}-${moved.previous}-${moved.task.revision}`} title={moved.task.title}
-        onUndo={() => void move(moved.task, moved.previous, true)} onExpire={() => setMoved(null)} /> : null}
+      {toast ? <MoveToast key={`${toast.task.id}-${toast.previous}-${toast.task.revision}`} title={toast.task.title} disabled={!canMove} undoRef={undoRef}
+        onUndo={() => void move(toast.task, toast.previous, true)} onExpire={() => setMoved(null)} onKeyDown={tabFromUndo} onLeave={() => { undoAfter.current = null; }} /> : null}
     </div>
     <ParentDialog task={choosing} index={index} disabled={!canMove} onClose={() => setChoosing(null)} finalFocus={menuButton}
       onChoose={(task, parent) => { setChoosing(null); void move(task, parent.id); }} />
@@ -172,11 +207,11 @@ export function ProjectTree({ project, tasks, progress, today, locked, onToggle,
 const markAt = (index: number): Mark => MARKS[index % MARKS.length];
 
 /**
- * Drags a row with the pointer. `over` is the row under it, when a drop there is allowed. The rows' ids are in
- * data-drop-id. The menu offers the same moves, so the keyboard needs none of this.
+ * Drags a row with the pointer. `over` is the row under it when a drop there is allowed, `refused` when it is not.
+ * The rows' ids are in data-drop-id. The menu offers the same moves, so the keyboard needs none of this.
  */
 function useTreeDrag(allowed: (id: string, over: string) => boolean, onDrop: (id: string, over: string) => void) {
-  const [drag, setDrag] = useState<{ id: string; over: string | null } | null>(null);
+  const [drag, setDrag] = useState<{ id: string; over: string | null; refused: string | null } | null>(null);
   const card = useRef<HTMLDivElement | null>(null);
   const point = useRef({ x: 0, y: 0 });
   const stop = useRef<(() => void) | null>(null);
@@ -197,21 +232,22 @@ function useTreeDrag(allowed: (id: string, over: string) => boolean, onDrop: (id
     const from = { x: event.clientX, y: event.clientY };
     let dragging = false;
 
-    const rowUnder = ({ target }: Event): string | null => {
+    const rowUnder = ({ target }: Event): { over: string | null; refused: string | null } => {
       const row = target instanceof Element && tree?.contains(target) ? target.closest<HTMLElement>("[data-drop-id]") : null;
-      const over = row?.dataset.dropId;
-      return over && latest.current.allowed(id, over) ? over : null;
+      const under = row?.dataset.dropId ?? null;
+      if (under && latest.current.allowed(id, under)) return { over: under, refused: null };
+      return { over: null, refused: under === id ? null : under }; // Its own row is where it started.
     };
     const onMove = (moved: PointerEvent) => {
       point.current = { x: moved.clientX, y: moved.clientY };
       if (!dragging && Math.hypot(moved.clientX - from.x, moved.clientY - from.y) < DRAG_THRESHOLD) return;
       dragging = true;
       place();
-      const over = rowUnder(moved);
-      setDrag((current) => (current?.id === id && current.over === over ? current : { id, over }));
+      const { over, refused } = rowUnder(moved);
+      setDrag((current) => (current?.id === id && current.over === over && current.refused === refused ? current : { id, over, refused }));
     };
     const onUp = (released: PointerEvent) => {
-      const over = dragging ? rowUnder(released) : null;
+      const over = dragging ? rowUnder(released).over : null;
       end();
       if (over) latest.current.onDrop(id, over);
     };
@@ -242,7 +278,11 @@ function useTreeDrag(allowed: (id: string, over: string) => boolean, onDrop: (id
 }
 
 /** Says what moved and offers to put it back. It waits while it is hovered or focused. */
-function MoveToast({ title, onUndo, onExpire }: { title: string; onUndo: () => void; onExpire: () => void }) {
+function MoveToast({ title, disabled, undoRef, onUndo, onExpire, onKeyDown, onLeave }: {
+  title: string; disabled: boolean; undoRef: Ref<HTMLButtonElement>; onUndo: () => void; onExpire: () => void;
+  onKeyDown: (event: ReactKeyboardEvent) => void; onLeave: () => void;
+}) {
+  const reasonId = useId();
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const held = hovered || focused;
@@ -253,10 +293,13 @@ function MoveToast({ title, onUndo, onExpire }: { title: string; onUndo: () => v
     const timeout = window.setTimeout(() => expire.current(), UNDO_MS);
     return () => window.clearTimeout(timeout);
   }, [held]);
-  return <div className="tree-toast" onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+  return <div className="tree-toast" onFocus={() => setFocused(true)} onBlur={() => { setFocused(false); onLeave(); }}
     onPointerEnter={() => setHovered(true)} onPointerLeave={() => setHovered(false)}>
     <span>Moved {title}.</span>
-    <button type="button" className="button-tertiary" onClick={onUndo}><span className="icon icon-undo" aria-hidden="true" />Undo</button>
+    {/* Not `disabled`, which would drop the focus it has. */}
+    <button ref={undoRef} type="button" className="button-tertiary" aria-disabled={disabled || undefined} aria-describedby={disabled ? reasonId : undefined}
+      title={disabled ? UNDO_WAITS : undefined} onKeyDown={onKeyDown} onClick={() => { if (!disabled) onUndo(); }}><span className="icon icon-undo" aria-hidden="true" />Undo</button>
+    {disabled ? <span id={reasonId} hidden>{UNDO_WAITS}</span> : null}
   </div>;
 }
 
@@ -286,7 +329,7 @@ function ParentDialog({ task, index, disabled, onClose, onChoose, finalFocus }: 
   </GlassDialog>;
 }
 
-function TreeRow({ id, dropId, title, level, mark, today, locked, due, dueLabel = "Due", estimate, progress, completed, disclosure, onToggle, problem = null, dragged = false, dropLabel, onPointerDown, actions }: {
+function TreeRow({ id, dropId, title, level, mark, today, locked, due, dueLabel = "Due", estimate, progress, completed, disclosure, onToggle, problem = null, dragged = false, dropLabel, refused, onPointerDown, actions }: {
   id: string;
   /** What a drop on this row names: a task, or the project. */
   dropId: string;
@@ -302,6 +345,8 @@ function TreeRow({ id, dropId, title, level, mark, today, locked, due, dueLabel 
   dragged?: boolean;
   /** What letting go here does, while a task that can go here is over the row. */
   dropLabel: string | null;
+  /** A task that cannot go here is over the row. */
+  refused: boolean;
   onPointerDown?: (event: ReactPointerEvent<HTMLElement>) => void;
   actions: { label: string; onSelect: () => void }[];
 }) {
@@ -321,7 +366,7 @@ function TreeRow({ id, dropId, title, level, mark, today, locked, due, dueLabel 
   }
 
   const done = completed && !progress;
-  const className = ["tree-row", done && "is-done", onPointerDown && "is-draggable", dragged && "is-dragged", dropLabel && "is-drop-target"].filter(Boolean).join(" ");
+  const className = ["tree-row", onPointerDown && "is-draggable", dragged && "is-dragged", dropLabel && "is-drop-target", refused && "is-refused"].filter(Boolean).join(" ");
   return <div id={id} data-drop-id={dropId} className={className} data-level={level} style={{ "--tree-depth": level - 1 } as CSSProperties}
     onContextMenu={menu.onContextMenu} onPointerDown={onPointerDown}>
     <div className="tree-name">
@@ -329,8 +374,10 @@ function TreeRow({ id, dropId, title, level, mark, today, locked, due, dueLabel 
         <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" /></svg>
       </button> : <span className="tree-check"><PlanCheckbox label={title} checked={completed} disabled={locked && !busy} describedBy={error ? errorId : undefined} onChange={toggle} /></span>}
       {mark ? <span className="tree-mark" data-mark={mark} aria-hidden="true" /> : null}
-      <span className="tree-title">{title}</span>
+      {/* The checkbox is already named by the title, so a screen reader would hear it twice. */}
+      <span className="tree-title" aria-hidden={disclosure ? undefined : true}>{title}</span>
       {dropLabel ? <span className="tree-drop-label" aria-hidden="true">{dropLabel}</span> : null}
+      {refused ? <span className="tree-drop-label is-refusal" aria-hidden="true">Can’t move here</span> : null}
     </div>
     <div className="tree-progress">
       {progress ? <>

@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { vi } from "vitest";
 import { ApiError, type Project, type Task } from "./api";
@@ -59,11 +59,34 @@ test("parents count their own subtasks, the project counts its work, and finishe
   expect(within(row("Take notes")).queryByText("Done")).not.toBeInTheDocument();
 });
 
-test("rows show their own due date and time; the project shows its last due date and total", () => {
+test("rows show their own due date and the time under them; the project shows its last due date and total", () => {
   view();
-  expect(row("Research")).toHaveTextContent(/Dec 30.*6 h/);
+  expect(row("Research")).toHaveTextContent(/Dec 30.*1 h 30 min/);
   expect(row("Take notes")).toHaveTextContent(/Dec 29.*1 h 30 min/);
-  expect(row("History essay")).toHaveTextContent(/Dec 30.*6 h/);
+  expect(row("History essay")).toHaveTextContent(/Dec 30.*1 h 30 min/);
+});
+
+const time = (title: string) => row(title).querySelector(".tree-time")?.textContent;
+
+test("moving an estimated task under another keeps the project's total", () => {
+  const flat = [task("draft", "Draft", null, { estimate_minutes: 360 }), task("outline", "Outline", "draft", { estimate_minutes: 360 }), task("submit", "Submit", null, { estimate_minutes: 360 })];
+  view({ tasks: flat });
+  expect(["History essay", "Draft", "Submit"].map(time)).toEqual(["Time 12 h", "Time 6 h", "Time 6 h"]);
+  cleanup();
+  view({ tasks: flat.map((item) => (item.id === "submit" ? { ...item, parent_id: "draft" } : item)) });
+  expect(["History essay", "Draft", "Submit"].map(time)).toEqual(["Time 12 h", "Time 12 h", "Time 6 h"]);
+});
+
+test("a parent shows its own estimate while nothing on the lowest level has one", () => {
+  view({ tasks: [task("draft", "Draft", null, { estimate_minutes: 120 }), task("part", "Part", "draft", { estimate_minutes: 60 }), task("step", "Step", "part")] });
+  expect(["History essay", "Draft", "Part", "Step"].map(time)).toEqual(["Time 2 h", "Time 2 h", "Time 1 h", ""]);
+});
+
+test("a lowest-level task's title is read once, as its checkbox's name", () => {
+  view();
+  expect(screen.getByText("Take notes", { selector: ".tree-title" })).toHaveAttribute("aria-hidden", "true");
+  expect(screen.getByRole("checkbox", { name: "Take notes" })).toBeInTheDocument();
+  expect(screen.getByText("Research", { selector: ".tree-title" })).not.toHaveAttribute("aria-hidden");
 });
 
 test("a parent closes and opens from the keyboard and stays closed when the tasks change", async () => {
