@@ -13,12 +13,27 @@ async function boot({ pendingDialog = false, platform = "linux" } = {}) {
   const source = fs.readFileSync(path.join(__dirname, "main.cjs"), "utf8");
   const app = new EventEmitter();
   const urls = [], dialogs = [], launchers = [], windows = [], signals = [], timers = [], options = [], opened = [];
+  const ipc = new Map();
   let resolveDialog;
   let quitCompleted = 0;
   class Window extends EventEmitter {
-    webContents = Object.assign(new EventEmitter(), { setWindowOpenHandler(handler) { this.openHandler = handler; } });
+    webContents = Object.assign(new EventEmitter(), { url: "", getURL() { return this.url; }, setWindowOpenHandler(handler) { this.openHandler = handler; } });
+    bounds = { x: 100, y: 80, width: 1280, height: 860 };
+    minimum = [640, 560];
+    onTop = [false];
+    everywhere = false;
+    fullScreen = false;
+    fullScreenable = true;
     constructor(settings) { super(); windows.push(this); options.push(settings); }
-    async loadURL(url) { urls.push(url); }
+    async loadURL(url) { urls.push(url); this.webContents.url = url; }
+    getBounds() { return { ...this.bounds }; }
+    setBounds(bounds) { this.bounds = { ...bounds }; }
+    setMinimumSize(...size) { this.minimum = size; }
+    setAlwaysOnTop(...args) { this.onTop = args; }
+    setVisibleOnAllWorkspaces(value) { this.everywhere = value; }
+    isFullScreen() { return this.fullScreen; }
+    setFullScreen(value) { this.fullScreen = value; if (!value) setImmediate(() => this.emit("leave-full-screen")); }
+    setFullScreenable(value) { this.fullScreenable = value; }
   }
   app.requestSingleInstanceLock = () => true;
   app.setName = () => {};
@@ -43,7 +58,10 @@ async function boot({ pendingDialog = false, platform = "linux" } = {}) {
     __dirname, URL, process: { env: process.env, platform },
     setTimeout(callback, delay) { timers.push({ callback, delay }); return { unref() {} }; },
     require: (name) => ({
-      electron: { app, BrowserWindow: Window, shell: { openExternal: async (url) => { opened.push(url); } }, dialog: {
+      electron: { app, BrowserWindow: Window,
+        ipcMain: { handle(channel, handler) { ipc.set(channel, handler); } },
+        screen: { getDisplayMatching: () => ({ workArea: { x: 0, y: 25, width: 1440, height: 875 } }) },
+        shell: { openExternal: async (url) => { opened.push(url); } }, dialog: {
         showMessageBox(_, options) {
           dialogs.push(options);
           return pendingDialog
@@ -58,6 +76,7 @@ async function boot({ pendingDialog = false, platform = "linux" } = {}) {
   await tick();
   return {
     launcher: launchers[0], app, urls, dialogs, launchers, windows, signals, timers, options, opened,
+    setMini: (on, sender = windows.at(-1).webContents) => ipc.get("bearplans:set-mini")({ sender }, on),
     resolveDialog: (response) => resolveDialog({ response }),
     get quitCompleted() { return quitCompleted; },
   };
@@ -223,6 +242,89 @@ test("the window address does not change which links leave the app", async () =>
   assert.deepEqual(opened, ["https://example.com/", "http://127.0.0.1:9999/?window=mac"]);
   assert.equal(windows[0].webContents.openHandler({ url: "https://example.com/new" }).action, "deny");
   assert.equal(opened.at(-1), "https://example.com/new");
+});
+
+const FULL = { x: 100, y: 80, width: 1280, height: 860 };
+function assertFull(window) {
+  assert.deepEqual(window.bounds, FULL);
+  assert.deepEqual(window.minimum, [640, 560]);
+  assert.deepEqual(window.onTop, [false]);
+  assert.equal(window.everywhere, false);
+  assert.equal(window.fullScreenable, true);
+}
+
+test("the window loads the preload and stays sandboxed", async () => {
+  const { options } = await boot({ platform: "darwin" });
+  const { preload, sandbox, contextIsolation, nodeIntegration } = options[0].webPreferences;
+  assert.equal(preload, path.join(__dirname, "preload.cjs"));
+  assert.deepEqual([sandbox, contextIsolation, nodeIntegration], [true, true, false]);
+});
+
+test("mini shrinks the window to the top right and Expand restores it", async () => {
+  const state = await boot({ platform: "darwin" });
+  state.launcher.stdout.write(READY);
+  const window = state.windows[0];
+  assert.equal(await state.setMini(true), true);
+  assert.deepEqual([window.bounds.width, window.bounds.height], [320, 150]);
+  assert.ok(window.bounds.x > 720 && window.bounds.x + 320 <= 1440);
+  assert.ok(window.bounds.y >= 25 && window.bounds.y < 100);
+  assert.deepEqual(window.minimum, [280, 120]);
+  assert.deepEqual(window.onTop, [true, "floating"]);
+  assert.equal(window.everywhere, true);
+  assert.equal(await state.setMini(true), true); // A repeat must not remember the mini size.
+  assert.equal(await state.setMini(false), true);
+  assertFull(window);
+});
+
+test("turning mini off when it is not on leaves the window alone", async () => {
+  const state = await boot({ platform: "darwin" });
+  state.launcher.stdout.write(READY);
+  assert.equal(await state.setMini(false), true);
+  assertFull(state.windows[0]);
+});
+
+test("mini refuses other senders, other pages and values that are not booleans", async () => {
+  const state = await boot({ platform: "darwin" });
+  const window = state.windows[0];
+  assert.equal(await state.setMini(true), false); // The start page, before the service is ready.
+  state.launcher.stdout.write(READY);
+  assert.equal(await state.setMini(true, { getURL: () => "http://127.0.0.1:8765/" }), false);
+  for (const value of ["true", 1, undefined, null, {}]) assert.equal(await state.setMini(value), false);
+  window.webContents.url = "https://example.com/";
+  assert.equal(await state.setMini(true), false);
+  assertFull(window);
+});
+
+test("a window closed while mini reopens at full size", async () => {
+  const state = await boot({ platform: "darwin" });
+  state.launcher.stdout.write(READY);
+  await state.setMini(true);
+  state.windows[0].emit("closed");
+  state.app.emit("activate");
+  assert.equal(state.windows.length, 2);
+  assert.equal(state.options[1].width, 1280);
+  assert.equal(await state.setMini(false), true);
+  assertFull(state.windows[1]);
+  assert.equal(await state.setMini(true), true); // The new window can become mini too.
+  assert.equal(state.windows[1].bounds.width, 320);
+});
+
+test("mini leaves full screen first", async () => {
+  const state = await boot({ platform: "darwin" });
+  state.launcher.stdout.write(READY);
+  const window = state.windows[0];
+  window.fullScreen = true;
+  assert.equal(await state.setMini(true), true);
+  assert.equal(window.fullScreen, false);
+  assert.equal(window.bounds.width, 320);
+});
+
+test("a service that stops while mini shows its error at full size", async () => {
+  const state = await boot({ platform: "darwin", pendingDialog: true });
+  state.launcher.stdout.write(READY);
+  await state.setMini(true);
+  await close(state.launcher, 1);
+  assertFull(state.windows[0]);
 });
 
 test("a page of the app opened in the browser is not told it is in the Mac window", async () => {

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, vi } from "vitest";
 import { useState } from "react";
 import App from "./App";
 import { formatActive, formatRemaining, TrackScreen, useCountdown } from "./Countdown";
+import { setMini } from "./macWindow";
 
 // Track's page title is the task (or "Focus"); the screen keeps one focus target for it.
 const trackHeading = () => document.getElementById("track-heading") as HTMLElement;
@@ -637,6 +638,36 @@ test("hiding the tab refreshes authoritative state without sending pause or fini
   fireEvent(document, new Event("visibilitychange"));
   await waitFor(() => expect(calls.filter((call) => call.url === "/api/timer")).toHaveLength(2));
   expect(calls.every((call) => call.method === "GET")).toBe(true);
+});
+
+test("Mini window is offered only in the Mac window, and switches between the two sizes", async () => {
+  service(running());
+  window.history.replaceState(null, "", "/#track");
+  const user = userEvent.setup();
+  const browser = render(<App />);
+  await screen.findByRole("button", { name: "Pause" });
+  expect(screen.queryByRole("button", { name: "Mini window" })).not.toBeInTheDocument();
+  browser.unmount();
+
+  const shell = { setMini: vi.fn().mockResolvedValue(true) };
+  document.documentElement.dataset.window = "mac";
+  window.bearplansShell = shell;
+  try {
+    render(<App />);
+    await user.click(await screen.findByRole("button", { name: "Mini window" }));
+    expect(shell.setMini).toHaveBeenLastCalledWith(true);
+    const mini = await screen.findByRole("main", { name: "Mini timer" });
+    expect(within(mini).getByText(task.title)).toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Main navigation" })).not.toBeInTheDocument();
+    await user.click(within(mini).getByRole("button", { name: "Expand" }));
+    expect(shell.setMini).toHaveBeenLastCalledWith(false);
+    expect(await screen.findByRole("navigation", { name: "Main navigation" })).toBeInTheDocument();
+    await waitFor(() => expect(trackHeading()).toHaveFocus());
+  } finally {
+    await act(() => setMini(false));
+    delete window.bearplansShell;
+    delete document.documentElement.dataset.window;
+  }
 });
 
 test("remaining display handles the three-hour cap and never goes negative", () => {
