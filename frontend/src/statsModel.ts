@@ -145,18 +145,19 @@ export function chartScale(values: number[]): { top: number; step: number } {
 
 /**
  * Planned leaves in the open week: a placed leaf counts itself, a placed
- * container counts its current children. Each leaf counts once.
+ * container counts the lowest-level tasks under it. Each leaf counts once.
  */
 export function plannedThisWeek(plan: Planning): { planned: number; done: number } {
   const byId = new Map(plan.tasks.map((task) => [task.id, task]));
   const leaves = new Set<string>();
+  const addLeaves = (id: string) => {
+    const children = plan.tasks.filter((child) => child.parent_id === id);
+    if (children.length) children.forEach((child) => addLeaves(child.id));
+    else leaves.add(id);
+  };
   for (const placement of plan.placements) {
     if (placement.planned_date < plan.week_start || placement.planned_date > plan.week_end) continue;
-    const task = byId.get(placement.task_id);
-    if (!task) continue;
-    const children = plan.tasks.filter((child) => child.parent_id === task.id);
-    if (children.length) children.forEach((child) => leaves.add(child.id));
-    else leaves.add(task.id);
+    if (byId.has(placement.task_id)) addLeaves(placement.task_id);
   }
   let done = 0;
   for (const id of leaves) if (byId.get(id)?.completed) done += 1;

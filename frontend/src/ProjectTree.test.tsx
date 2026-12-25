@@ -45,7 +45,7 @@ test("shows the project and three levels of tasks, each at its level", () => {
 
 test("only lowest-level tasks have a checkbox", () => {
   view();
-  expect(screen.getAllByRole("checkbox").map((box) => box.getAttribute("aria-label") ?? "")).toHaveLength(4);
+  expect(screen.getAllByRole("checkbox")).toHaveLength(4);
   for (const title of ["Library search", "Ask the TA", "Take notes", "Submit"]) expect(screen.getByRole("checkbox", { name: title })).toBeInTheDocument();
   expect(screen.queryByRole("checkbox", { name: "Research" })).not.toBeInTheDocument();
 });

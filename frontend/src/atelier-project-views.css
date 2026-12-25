@@ -1,0 +1,66 @@
+/* A project's own page and its views (Tree now; Planner and Mindmap later).
+   atelier-projects.css imports this file, so it loads with the other Atelier sheets. */
+
+.project-back { display: inline-flex; align-items: center; min-height: 28px; margin: 0; padding: 0; border: 0; background: none; color: var(--color-ink-muted); font: inherit; font-size: 0.8125rem; cursor: pointer; }
+.project-back:hover { color: var(--color-ink); text-decoration: underline; text-underline-offset: 3px; }
+.project-back:focus-visible { outline: 2px solid var(--focus-ring, var(--focus)); outline-offset: 2px; border-radius: 4px; }
+.project-page-head > :first-child { min-width: 0; }
+.project-page-head .projects-title:focus { outline: none; }
+
+/* Tree: a row per task, with progress, due date and time in columns at its end */
+.panel.project-tree { --tree-line: light-dark(var(--color-line), rgb(255 255 255 / 0.12)); container-type: inline-size; padding: 4px 12px 10px; }
+.project-tree ul { margin: 0; padding: 0; list-style: none; }
+.tree-head, .tree-row { display: grid; grid-template-columns: minmax(0, 1fr) 180px 84px 92px 40px; align-items: center; column-gap: 8px; padding: 0 8px; }
+.tree-head { min-height: 36px; color: var(--color-ink-muted); font-size: 0.8125rem; }
+.tree-row { min-height: 50px; border-top: 1px solid var(--tree-line); color: var(--color-ink); font-size: 0.875rem; font-variant-numeric: tabular-nums; }
+.tree-name { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 6px 0 6px calc(var(--tree-depth) * 30px); }
+.tree-title { min-width: 0; overflow-wrap: anywhere; font-size: 1rem; line-height: 1.5rem; }
+.tree-row:is([data-level="1"], [data-level="2"]) .tree-title { font-weight: 600; }
+.tree-toggle, .tree-check { display: grid; flex: none; place-items: center; width: 28px; height: 28px; }
+.tree-toggle { margin: 0; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--color-ink-muted); cursor: pointer; }
+.tree-toggle:hover { background: light-dark(rgb(27 26 23 / 0.06), rgb(255 255 255 / 0.09)); color: var(--color-ink); }
+.tree-toggle:focus-visible { outline: 2px solid var(--focus-ring, var(--focus)); outline-offset: 0; }
+.tree-toggle svg { transition: transform 160ms ease-out; }
+.tree-toggle[aria-expanded="false"] svg { transform: rotate(-90deg); }
+:root .tree-check .plan-check { margin: 0; }
+.tree-mark { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--color-accent-ink); }
+.tree-mark[data-mark="square"] { border-radius: 2px; background: var(--color-sepia); }
+.tree-mark[data-mark="diamond"] { border-radius: 1px; background: light-dark(#a85d73, #e7a8ba); transform: rotate(45deg) scale(0.9); }
+.tree-progress { display: flex; align-items: center; gap: 10px; font-size: 0.8125rem; white-space: nowrap; }
+.tree-bar { flex: none; width: 100px; height: 5px; overflow: hidden; border-radius: 999px; background: light-dark(rgb(27 26 23 / 0.18), rgb(255 255 255 / 0.22)); }
+.tree-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--color-accent-ink); transition: width 300ms ease-out; }
+.tree-done { color: var(--color-ink-muted); }
+.tree-more { justify-self: end; }
+.tree-error { grid-column: 1 / -1; margin: 0 0 8px; padding-left: calc(var(--tree-depth) * 30px + 38px); }
+.panel.project-tree.tree-empty { display: grid; justify-items: center; gap: 12px; padding: 40px 16px; text-align: center; }
+.tree-empty > p { margin: 0; color: var(--color-ink-muted); }
+
+/* Narrow: progress, date and time go on a second line, so the title keeps its width */
+@container (max-width: 640px) {
+  .tree-head { display: none; }
+  .tree-row { display: flex; flex-wrap: wrap; gap: 0 12px; padding-inline: 0; }
+  .tree-name { order: 1; flex: 1 1 calc(100% - 52px); padding-left: calc(var(--tree-depth) * 16px); }
+  .tree-more { order: 2; }
+  .tree-progress, .tree-due, .tree-time { order: 3; padding-bottom: 8px; font-size: 0.8125rem; }
+  .tree-progress { margin-left: calc(var(--tree-depth) * 16px + 38px); }
+  .tree-progress:empty { margin-right: -12px; }
+  .tree-due:empty, .tree-time:empty { display: none; }
+  .tree-error { order: 4; flex: 1 0 100%; }
+}
+
+/* "Opens in", in the project forms */
+.opens-in { display: grid; gap: 6px; justify-items: start; }
+.opens-in > span { font-size: 0.8125rem; font-weight: 500; }
+.project-form-foot { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px; margin-top: 12px; }
+.project-form-foot > .project-form-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.project-dialog .opens-in { margin-bottom: 20px; justify-items: stretch; }
+.project-dialog .opens-in > span { font-size: 0.875rem; }
+.project-dialog .opens-in [role="radio"] { flex: 1 1 0; }
+.project-dialog .opens-in [role="radiogroup"] { display: flex; }
+
+@media (prefers-reduced-motion: reduce) {
+  .tree-toggle svg, .tree-bar > span { transition: none; }
+}
+
+/* Why a subtask with its own subtasks has no Remove */
+.project-dialog .form-actions > .project-remove-note { grid-column: 1 / -1; margin: 0; color: var(--color-ink-muted); font-size: 0.8125rem; text-align: center; }
