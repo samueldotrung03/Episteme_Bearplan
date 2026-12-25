@@ -542,6 +542,9 @@
 
 .mini-timer .icon-pause { --icon: url("./assets/atelier/pause.svg"); }
 
+/* The page stays mounted behind the mini timer, so its choices survive. */
+.page[hidden] { display: none; }
+
 .mini-timer.mini-timer {
   position: fixed;
   inset: 0;
@@ -596,6 +599,11 @@
   line-height: 1.4;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* At the smallest height the bar, time and task fit without a scrollbar. */
+@media (max-height: 139px) {
+  .mini-timer.mini-timer { gap: 0; padding-bottom: var(--space-1); }
 }
 
 .mini-timer .mini-task.is-error { color: var(--error); }

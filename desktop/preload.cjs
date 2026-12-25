@@ -3,5 +3,5 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("bearplansShell", {
-  setMini: (on) => ipcRenderer.invoke("bearplans:set-mini", on),
+  setMini: (on) => (typeof on === "boolean" ? ipcRenderer.invoke("bearplans:set-mini", on) : Promise.resolve(false)),
 });

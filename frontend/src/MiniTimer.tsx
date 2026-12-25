@@ -8,7 +8,7 @@ const OUTCOME = { completed: "Countdown finished", finished_early: "Finished ear
 
 async function expand() {
   await setMini(false);
-  // The page is drawn again at full size. Put the keyboard back on Track.
+  // The page is shown again at full size. Put the keyboard back on Track.
   requestAnimationFrame(() => document.getElementById("track-heading")?.focus({ preventScroll: true }));
 }
 
@@ -40,7 +40,7 @@ export function MiniTimer({ timer }: { timer: Countdown }) {
     </div>
     {counting ? <p className="mini-time">{formatRemaining(remaining)}</p> : null}
     <p role="status" className={counting ? "visually-hidden" : "mini-words"}>{words}</p>
-    {timer.error ? <p role="alert" className="mini-task is-error">Timer problem. Expand for details</p>
-      : title ? <p className="mini-task" title={title}>{title}</p> : null}
+    {timer.error ? <p key="error" role="alert" className="mini-task is-error">Timer problem. Expand for details</p>
+      : title ? <p key="task" className="mini-task">{title}</p> : null}
   </main>;
 }

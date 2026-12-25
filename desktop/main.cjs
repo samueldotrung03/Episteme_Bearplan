@@ -42,6 +42,8 @@ const searchPath = [
 
 let win = null;
 let fullBounds = null;    // the window's full-size bounds while it is the mini timer
+let wantMini = false;     // the last size asked for; it can change while the window leaves full screen
+let backToFullScreen = false; // the mini timer started from full screen
 let service = null;       // the launcher we started, while it runs
 let serviceUrl = null;    // where the app is served
 let ownsService = false;  // false when we joined an instance someone else started
@@ -100,7 +102,7 @@ function createWindow() {
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, preload: path.join(__dirname, "preload.cjs") },
   });
   win.once("ready-to-show", () => win.show());
-  win.on("closed", () => { win = null; fullBounds = null; });
+  win.on("closed", () => { win = null; fullBounds = null; wantMini = false; backToFullScreen = false; });
 
   // Stay on the local app; anything else opens in the default browser.
   const external = (url) => /^https?:\/\//.test(url) && !(serviceUrl && url.startsWith(serviceUrl));
@@ -119,23 +121,28 @@ function createWindow() {
 }
 
 async function enterMini() {
+  wantMini = true;
   if (fullBounds) return;
   const target = win;
-  if (target.isFullScreen()) {
+  const fromFullScreen = target.isFullScreen();
+  if (fromFullScreen) {
     // A full-screen window ignores a new size until it has left full screen.
     await new Promise((resolve) => { target.once("leave-full-screen", resolve); target.setFullScreen(false); });
     if (win !== target || fullBounds) return;
+    if (!wantMini) { target.setFullScreen(true); return; } // Cancelled meanwhile, by a reload or an error page.
   }
+  backToFullScreen = fromFullScreen;
   fullBounds = target.getBounds();
   const { x, y, width } = screen.getDisplayMatching(fullBounds).workArea;
   target.setFullScreenable(false);
   target.setMinimumSize(...MINI.minimum);
   target.setBounds({ x: x + width - MINI.width - MINI.margin, y: y + MINI.margin, width: MINI.width, height: MINI.height });
   target.setAlwaysOnTop(true, "floating");
-  target.setVisibleOnAllWorkspaces(true);
+  target.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
 }
 
 function leaveMini() {
+  wantMini = false;
   if (!win || !fullBounds) return;
   win.setVisibleOnAllWorkspaces(false);
   win.setAlwaysOnTop(false);
@@ -143,12 +150,16 @@ function leaveMini() {
   win.setMinimumSize(...MIN_SIZE);
   win.setFullScreenable(true);
   fullBounds = null;
+  if (backToFullScreen) win.setFullScreen(true);
+  backToFullScreen = false;
 }
 
-// Only the app's own page in this window may ask, and only with a boolean.
+// Only the app's own page in this window, not a frame inside it, may ask, and only with a boolean.
 ipcMain.handle("bearplans:set-mini", async (event, on) => {
   if (!win || event.sender !== win.webContents || typeof on !== "boolean") return false;
-  if (!serviceUrl || !event.sender.getURL().startsWith(serviceUrl)) return false;
+  const frame = event.senderFrame; // null once the frame is gone
+  if (!frame || frame !== event.sender.mainFrame) return false;
+  if (!serviceUrl || !frame.url.startsWith(serviceUrl)) return false;
   if (on) await enterMini();
   else leaveMini();
   return on === Boolean(fullBounds);
