@@ -6,12 +6,17 @@ export const NAME_MAX_LENGTH = 100;
 export const ESTIMATE_MIN_MINUTES = 1;
 export const ESTIMATE_MAX_MINUTES = 10080;
 
+/** The view a project's page opens in. */
+export type ProjectView = "tree" | "planner" | "mindmap";
+
 export interface Project {
   id: string;
   name: string;
   is_default: boolean;
   /** When the whole project was marked finished; null while it is open. */
   completed_at: string | null;
+  /** The service always sends it; treat a missing value as "tree". */
+  starting_view?: ProjectView;
   created_at: string;
   updated_at: string;
   revision: number;

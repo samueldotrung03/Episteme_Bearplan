@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import sqlite3
 from datetime import datetime
+from typing import Literal, get_args
 from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict
@@ -17,6 +18,7 @@ from backend.domain.text import clean_text
 from backend.storage.db import Database, utc_now
 
 NAME_MAX_LENGTH = 100
+StartingView = Literal["tree", "planner", "mindmap"]
 
 
 class Project(BaseModel):
@@ -30,6 +32,8 @@ class Project(BaseModel):
     revision: int
     # Results saved before projects could be finished have no such field.
     completed_at: datetime | None = None
+    # Which view the project's page opens in; a project with no saved choice opens in Tree.
+    starting_view: StartingView = "tree"
 
 
 class ProjectNotFound(InvalidInput):
@@ -60,6 +64,12 @@ def _clean_name(name: object) -> str:
     )
 
 
+def _clean_view(view: object) -> str:
+    if not isinstance(view, str) or view not in get_args(StartingView):
+        raise InvalidInput("starting_view", "Choose Tree, Planner or Mindmap as the view this project opens in.")
+    return view
+
+
 def _completed_at(row: sqlite3.Row) -> str | None:
     # Upgrade tests also read genuine schemas from before migration 36.
     return row["completed_at"] if "completed_at" in row.keys() else None
@@ -67,6 +77,7 @@ def _completed_at(row: sqlite3.Row) -> str | None:
 
 def _row_to_project(row: sqlite3.Row) -> Project:
     completed_at = _completed_at(row)
+    view = row["starting_view"] if "starting_view" in row.keys() else None
     return Project(
         id=row["id"],
         name=row["name"],
@@ -75,6 +86,7 @@ def _row_to_project(row: sqlite3.Row) -> Project:
         updated_at=datetime.fromisoformat(row["updated_at"]),
         revision=row["revision"],
         completed_at=datetime.fromisoformat(completed_at) if completed_at else None,
+        starting_view=view or "tree",
     )
 
 
@@ -94,9 +106,25 @@ def require_project(conn: sqlite3.Connection, project_id: str) -> str:
     return project_id
 
 
+def _select_projects(conn: sqlite3.Connection) -> str:
+    """The start of a query for whole projects (as p), each with its starting view."""
+    # Upgrade tests also read genuine schemas from before migration 37.
+    if not conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'project_views'").fetchone():
+        return "SELECT p.* FROM projects p"
+    return "SELECT p.*, v.starting_view FROM projects p LEFT JOIN project_views v ON v.project_id = p.id"
+
+
 def _read_project(conn: sqlite3.Connection, project_id: str) -> Project:
     require_project(conn, project_id)
-    return _row_to_project(conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone())
+    return _row_to_project(conn.execute(f"{_select_projects(conn)} WHERE p.id = ?", (project_id,)).fetchone())
+
+
+def _save_view_tx(conn: sqlite3.Connection, project_id: str, view: str, now: str) -> None:
+    conn.execute(
+        "INSERT INTO project_views (project_id, starting_view, updated_at) VALUES (?, ?, ?)"
+        " ON CONFLICT (project_id) DO UPDATE SET starting_view = excluded.starting_view, updated_at = excluded.updated_at",
+        (project_id, view, now),
+    )
 
 
 def is_finished(conn: sqlite3.Connection, project_id: str) -> bool:
@@ -118,15 +146,16 @@ def _set_finished_tx(conn: sqlite3.Connection, project_id: str, completed_at: st
     return _read_project(conn, project_id)
 
 
-def create_project(db: Database, name: str) -> Project:
+def create_project(db: Database, name: str, starting_view: str | None = None) -> Project:
     """Validate and save a new project; returns the stored record."""
     with db.write() as conn:
-        return _create_project_tx(conn, name)
+        return _create_project_tx(conn, name, starting_view)
 
 
-def _create_project_tx(conn: sqlite3.Connection, name: str) -> Project:
+def _create_project_tx(conn: sqlite3.Connection, name: str, starting_view: str | None = None) -> Project:
     """create_project inside a caller's write transaction (shared with the bCourses source)."""
     cleaned = _clean_name(name)
+    view = None if starting_view is None else _clean_view(starting_view)
     project_id = str(uuid4())
     now = utc_now()
     conn.execute(
@@ -134,8 +163,9 @@ def _create_project_tx(conn: sqlite3.Connection, name: str) -> Project:
         " VALUES (?, ?, 0, ?, ?, 1)",
         (project_id, cleaned, now, now),
     )
-    row = conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone()
-    return _row_to_project(row)
+    if view is not None:
+        _save_view_tx(conn, project_id, view, now)
+    return _read_project(conn, project_id)
 
 
 def _delete_unused_project_tx(conn: sqlite3.Connection, project_id: str) -> None:
@@ -156,15 +186,32 @@ def _delete_unused_project_tx(conn: sqlite3.Connection, project_id: str) -> None
 
 def rename_project(db: Database, project_id: str, name: str) -> Project:
     """Change a project's name. Task membership is untouched."""
-    cleaned = _clean_name(name)
+    return edit_project(db, project_id, name=name)
+
+
+def set_starting_view(db: Database, project_id: str, starting_view: str) -> Project:
+    """Choose the view the project's page opens in. Like a rename, this also works on a finished project."""
+    return edit_project(db, project_id, starting_view=starting_view)
+
+
+def edit_project(db: Database, project_id: str, **changes: object) -> Project:
+    """Change the name, the starting_view or both, as one revision. What is left out stays as it is."""
+    if not changes:
+        raise InvalidInput("name", "Give a new name or starting view. Nothing was changed.")
+    if unknown := changes.keys() - {"name", "starting_view"}:
+        raise TypeError(f"edit_project cannot change {', '.join(sorted(unknown))}")
+    name = _clean_name(changes["name"]) if "name" in changes else None
+    view = _clean_view(changes["starting_view"]) if "starting_view" in changes else None
     with db.write() as conn:
         require_project(conn, project_id)
+        now = utc_now()
         conn.execute(
-            "UPDATE projects SET name = ?, updated_at = ?, revision = revision + 1 WHERE id = ?",
-            (cleaned, utc_now(), project_id),
+            "UPDATE projects SET name = COALESCE(?, name), updated_at = ?, revision = revision + 1 WHERE id = ?",
+            (name, now, project_id),
         )
-        row = conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone()
-    return _row_to_project(row)
+        if view is not None:
+            _save_view_tx(conn, project_id, view, now)
+        return _read_project(conn, project_id)
 
 
 def set_default_project(db: Database, project_id: str) -> list[Project]:
@@ -185,7 +232,7 @@ def set_default_project(db: Database, project_id: str) -> list[Project]:
 def list_projects(db: Database) -> list[Project]:
     """All projects, the default one first, then oldest first."""
     with db.read() as conn:
-        rows = conn.execute("SELECT * FROM projects ORDER BY is_default DESC, created_at, rowid").fetchall()
+        rows = conn.execute(f"{_select_projects(conn)} ORDER BY p.is_default DESC, p.created_at, p.rowid").fetchall()
     return [_row_to_project(row) for row in rows]
 
 

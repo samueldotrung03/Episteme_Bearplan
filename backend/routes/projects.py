@@ -3,17 +3,27 @@ from __future__ import annotations
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict
 
-from backend.domain.projects import Project, create_project, list_projects, rename_project, set_default_project
+from backend.domain.projects import Project, create_project, edit_project, list_projects, set_default_project
 from backend.domain.tasks import FinishPreview, FinishResult, ReopenResult, finish_preview
 from backend.storage.db import Database
 
 router = APIRouter(prefix="/api")
 
 
-class ProjectNameRequest(BaseModel):
+class ProjectCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: str
+    starting_view: str | None = None
+
+
+class ProjectEditRequest(BaseModel):
+    """Omit a field to leave it alone. Null is refused: neither field can be cleared."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = ""
+    starting_view: str = ""
 
 
 class FinishRequest(BaseModel):
@@ -40,13 +50,13 @@ def get_projects(request: Request) -> ProjectList:
 
 
 @router.post("/projects", status_code=201)
-def post_project(body: ProjectNameRequest, request: Request) -> Project:
-    return create_project(_db(request), body.name)
+def post_project(body: ProjectCreateRequest, request: Request) -> Project:
+    return create_project(_db(request), body.name, body.starting_view)
 
 
 @router.patch("/projects/{project_id}")
-def patch_project(project_id: str, body: ProjectNameRequest, request: Request) -> Project:
-    return rename_project(_db(request), project_id, body.name)
+def patch_project(project_id: str, body: ProjectEditRequest, request: Request) -> Project:
+    return edit_project(_db(request), project_id, **body.model_dump(exclude_unset=True))
 
 
 @router.post("/projects/{project_id}/make-default")
