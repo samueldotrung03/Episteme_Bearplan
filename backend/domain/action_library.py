@@ -14,7 +14,6 @@ from dataclasses import dataclass, replace
 from datetime import date, timedelta
 import re
 from typing import Any, Literal
-from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
@@ -885,13 +884,13 @@ def told_apart(task: Task, tasks: Sequence[Task], planned: dict[str, list[date]]
     same = [item for item in tasks if key(item) == key(task)]
     if len(same) < 2:
         return ""
-    from backend.domain.calendar import application_today
-    zone = ZoneInfo(application_today()[1])
+    from backend.domain.calendar import ApplicationCalendar
+    calendar = ApplicationCalendar.from_environment()
     details: list[Any] = [lambda item: f"due {_shown(item.deadline)}" if item.deadline else "no deadline"]
     if planned is not None:
         details.append(lambda item: "planned " + ", ".join(map(_shown, planned[item.id])) if planned.get(item.id) else "not planned")
-    details += [lambda item: f"created {_shown(item.created_at.astimezone(zone).date())}",
-                lambda item: f"created {item.created_at.astimezone(zone):%Y-%m-%d %H:%M:%S}"]
+    details += [lambda item: f"created {_shown(calendar.localize(item.created_at).date())}",
+                lambda item: f"created {calendar.localize(item.created_at):%Y-%m-%d %H:%M:%S}"]
     for detail in details:
         if len({detail(item) for item in same}) == len(same):
             return detail(task)
@@ -918,6 +917,7 @@ class Gate:
 
 _CALLED = re.compile(r"\b(?:called|named|titled)\s+[\"“']?(.+?)[\"”']?(?=\s+(?:under|in|into|due|for|with|to|and)\b|[.?!,;]|$)", re.IGNORECASE)
 _UNDER = re.compile(r"\bunder\s+(?:the\s+)?(?:task\s+)?[\"“']?(.+?)[\"”']?(?=\s+(?:in|due|for|with|as)\b|[.?!,;]|$)", re.IGNORECASE)
+_UNDER_TASK = re.compile(r"\bunder\s+(?:the\s+|my\s+)?(?:sub-?)*task\s+", re.IGNORECASE)
 _AS_TITLE = re.compile(r"\bas\s+[\"“](.+?)[\"”]")
 # Day words after "due"/"deadline" and after "on"/"for"; used only when they parse as a day.
 _STOP = r"(?=\s+(?:and|in|under|due|for|with|to|as)\b|[.?!;]|$)"
@@ -1714,6 +1714,39 @@ def evaluate(db: Database, timer: TimerService | None, pending: Pending, today: 
             if len(found) > MAX_CHOICES:
                 questions.append(f"Showing {MAX_CHOICES} of {len(found)} matches; give a more exact title if yours is missing.")
 
+    def ask_subtask_or_project() -> bool:
+        """"under Reading" when only a subtask and an open project have that name. True means it was asked."""
+        text = _normal(values["parent"] or "")
+        if not text or values["parent_id"] or _UNDER_TASK.search(message):
+            return False
+        named = [task for task in _possible_parents(tasks) if _normal(task.title) == text]
+        shared = [key for key, name in projects.items() if key in meant and key not in finished and _normal(name) == text]
+        if len(named) != 1 or named[0].parent_id is None or not shared:
+            return False  # A top-level task keeps winning over a project.
+        if values["project_id"] in shared:
+            values["parent"] = None  # The project was chosen.
+            return False
+        if values["project_id"] or _normal(values["project"] or text) != text:
+            return False  # Another project was named, so this one is not meant.
+        values["project"] = None  # Otherwise choosing the subtask would still name the project.
+        questions.append(f"“{named[0].title}” is both a subtask and a project. Which one should the new task go in?")
+        choices["parent_id"] = [option(named[0])]
+        choices["project_id"] = [{"value": key, "label": f"{projects[key]} — project"} for key in shared[:MAX_CHOICES]]
+        return True
+
+    def resolve_parent() -> None:
+        prompt = "Which existing task or subtask should it go under?"
+        possible = _possible_parents(tasks)
+        text = values["parent"]
+        if text and not values["parent_id"] and not _certain(text, possible):
+            usable = {task.id for task in possible}
+            deepest, certain = match_names([task for task in tasks if task.id not in usable], text, lambda task: task.title)
+            if deepest and certain:
+                questions.append(f"“{deepest[0].title}” is already at the deepest level, so nothing can go under it. {prompt}")
+                values["parent"] = None
+                return
+        resolve_task("parent_id", "parent", possible, prompt)
+
     if "task" in spec.required:
         named_project = values["project"]
         if resolve_project("Which project is the task in?"):
@@ -1724,9 +1757,8 @@ def evaluate(db: Database, timer: TimerService | None, pending: Pending, today: 
             if "task_id" in choices:
                 values["project"] = named_project  # Kept so a later answer is checked against the same choices.
     if pending.intent == "create_task":
-        if values["parent"] or values["parent_id"]:
-            resolve_task("parent_id", "parent", _possible_parents(tasks),
-                         "Which existing task or subtask should it go under?")
+        if not ask_subtask_or_project() and (values["parent"] or values["parent_id"]):
+            resolve_parent()
         resolve_project("Which project, or leave it in the default project?")
         if not values["title"]:
             questions.append(QUESTIONS["title"])

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 from types import SimpleNamespace
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -200,7 +201,49 @@ def test_assistant_reads_a_subtask_parent_from_the_users_words(db, tree):
 def test_assistant_does_not_offer_a_third_level_task_as_a_parent(db, tree):
     reply = add_under(db, "Sources")
     assert reply["kind"] == "clarify" and reply["proposals"] == []
-    assert "Which existing task or subtask should it go under?" in " ".join(reply["clarification"]["questions"])
+    assert reply["clarification"]["questions"] == [
+        "“Sources” is already at the deepest level, so nothing can go under it. Which existing task or subtask should it go under?"]
+
+
+@pytest.fixture
+def reading(db):
+    """A subtask called Reading in History."""
+    history = create_project(db, "History")
+    essay = create_task(db, "Essay", project_id=history.id)
+    return create_task(db, "Reading", parent_id=essay.id)
+
+
+@pytest.mark.parametrize("details", [{}, {"parent": "Reading"}, {"project": "Reading"}])
+@pytest.mark.parametrize("slot", ["parent_id", "project_id"])
+def test_a_name_shared_by_a_subtask_and_a_project_is_asked_about(db, reading, details, slot):
+    project = create_project(db, "Reading")
+    route = {"intent": "create_task", "title": "Find books", **details}
+    reply = ask_action(db, FakeProvider(routes=[route]), 'Add a task called "Find books" under Reading')
+    assert reply["kind"] == "clarify" and reply["proposals"] == [], reply["answer"]
+    clarification = reply["clarification"]
+    assert clarification["questions"] == ["“Reading” is both a subtask and a project. Which one should the new task go in?"]
+    assert clarification["choices"] == {
+        "parent_id": [{"value": reading.id, "label": "Reading — History / Essay (incomplete)"}],
+        "project_id": [{"value": project.id, "label": "Reading — project"}]}
+    value = clarification["choices"][slot][0]["value"]
+    chosen = ask_action(db, FakeProvider(), "", pending=clarification["pending"], choice={"slot": slot, "value": value})
+    assert chosen["kind"] == "proposal", chosen["answer"]
+    arguments = chosen["proposals"][0]["arguments"]
+    assert {name: arguments.get(name) for name in ("parent_id", "project_id")} == {"parent_id": None, "project_id": None, slot: value}
+
+
+def test_a_subtask_title_no_project_shares_is_the_parent(db, reading):
+    reply = add_under(db, "Reading")
+    assert reply["kind"] == "proposal", reply["answer"]
+    assert reply["proposals"][0]["arguments"] == {"title": "Find books", "parent_id": reading.id}
+
+
+def test_under_task_says_the_subtask_is_meant_and_not_the_project(db, reading):
+    create_project(db, "Reading")
+    route = {"intent": "create_task", "title": "Find books", "parent": "Reading"}
+    reply = ask_action(db, FakeProvider(routes=[route]), 'Add "Find books" under the task Reading')
+    assert reply["kind"] == "proposal", reply["answer"]
+    assert reply["proposals"][0]["arguments"]["parent_id"] == reading.id
 
 
 def test_choices_show_the_full_path_of_same_named_tasks(db):
@@ -215,7 +258,12 @@ def test_choices_show_the_full_path_of_same_named_tasks(db):
     assert labels == {"Sources — Course / Essay › Outline (incomplete)", "Sources — Course / Report › Outline (incomplete)"}
 
 
-def test_tasks_with_the_same_path_of_titles_are_told_apart(db):
+@pytest.mark.parametrize("timezone", [None, "America/Los_Angeles"])
+def test_tasks_with_the_same_path_of_titles_are_told_apart(db, monkeypatch, timezone):
+    if timezone is None:
+        monkeypatch.delenv("BEARPLANS_TIMEZONE", raising=False)
+    else:
+        monkeypatch.setenv("BEARPLANS_TIMEZONE", timezone)
     project = create_project(db, "Course")
     twins = []
     for _ in range(2):
@@ -224,3 +272,6 @@ def test_tasks_with_the_same_path_of_titles_are_told_apart(db):
         twins.append(create_task(db, "Sources", parent_id=outline.id))
     details = [told_apart(task, list_tasks(db)) for task in twins]
     assert all(details) and details[0] != details[1]
+    for task, detail in zip(twins, details, strict=True):
+        created = task.created_at.astimezone(ZoneInfo(timezone) if timezone else None)
+        assert f"created {created:%Y-%m-%d %H:%M:%S}" in detail
