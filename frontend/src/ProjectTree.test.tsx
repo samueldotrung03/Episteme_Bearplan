@@ -84,7 +84,8 @@ test("a parent shows its own estimate while nothing on the lowest level has one"
 
 test("a lowest-level task's title is read once, as its checkbox's name", () => {
   view();
-  expect(screen.getByText("Take notes", { selector: ".tree-title" })).toHaveAttribute("aria-hidden", "true");
+  // One element holds the text, and it is hidden from screen readers.
+  expect(within(row("Take notes")).getByText("Take notes")).toHaveAttribute("aria-hidden", "true");
   expect(screen.getByRole("checkbox", { name: "Take notes" })).toBeInTheDocument();
   expect(screen.getByText("Research", { selector: ".tree-title" })).not.toHaveAttribute("aria-hidden");
 });
@@ -101,7 +102,6 @@ test("a parent closes and opens from the keyboard and stays closed when the task
   expect(toggle).toHaveFocus();
   expect(screen.queryByText("Take notes", { selector: ".tree-title" })).not.toBeInTheDocument();
   rerender(<ProjectTree {...props} tasks={[...tasks, task("print", "Print it")]} />);
-  // The checkbox's own label holds the title too, so look at the row's title.
   expect(screen.getByText("Print it", { selector: ".tree-title" })).toBeInTheDocument();
   expect(screen.queryByText("Take notes", { selector: ".tree-title" })).not.toBeInTheDocument();
   await user.keyboard("{Enter}");
@@ -123,6 +123,8 @@ test("ticking a task asks for its completion, and a refusal is shown on its row"
   expect(onToggle).toHaveBeenCalledWith(tasks[4], true);
   expect(await screen.findByRole("alert")).toHaveTextContent("Could not save.");
   expect(row("Take notes")).toContainElement(screen.getByRole("alert"));
+  // The box is rebuilt after a refusal, and keeps its name.
+  await waitFor(() => expect(screen.getByRole("checkbox", { name: "Take notes" })).not.toBeChecked());
   onToggle.mockResolvedValue(undefined);
   await user.click(screen.getByRole("checkbox", { name: "Library search" }));
   await waitFor(() => expect(onToggle).toHaveBeenLastCalledWith(tasks[2], false));
@@ -149,4 +151,50 @@ test("an empty project offers Add task", async () => {
   expect(screen.queryByRole("list")).not.toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Add task" }));
   expect(onAddTask).toHaveBeenCalledWith(expect.any(HTMLElement));
+});
+
+describe("after a move", () => {
+  const draft = task("draft", "Draft");
+  const outline = task("outline", "Outline", "draft");
+  const intro = task("intro", "Introduction", "draft", { completed: true });
+  const actions = () => ({ onToggle: vi.fn(async () => {}), onMove: vi.fn(async () => "draft"), onAddSubtask: vi.fn(), onEditTask: vi.fn(), onEditProject: vi.fn(), onAddTask: vi.fn() });
+
+  /** Makes Outline a main task, and shows the tasks as they are then. */
+  async function moveOut(before: Task[], after: Task[]) {
+    const user = userEvent.setup();
+    const props = { project, progress: { completed: 0, total: 1 }, locked: false, ...actions() };
+    const { rerender } = render(<ProjectTree {...props} tasks={before} />);
+    await chooseRowAction(user, "Outline", "Make main task");
+    await screen.findByRole("button", { name: "Undo" });
+    rerender(<ProjectTree {...props} tasks={after} />);
+    return { user, onMove: props.onMove };
+  }
+
+  test("Undo does not put a task back under one that is now done", async () => {
+    const { user, onMove } = await moveOut([draft, outline], [{ ...draft, completed: true }, { ...outline, parent_id: null }]);
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    expect(screen.getByRole("status")).toHaveTextContent("Can’t undo: Draft is now done.");
+    expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
+    expect(onMove).toHaveBeenCalledTimes(1);
+    expect(level("Outline")).toBe("2");
+    await waitFor(() => expect(screen.getByRole("button", { name: "More actions for Outline" })).toHaveFocus());
+  });
+
+  test("Undo still goes back under a parent whose other subtasks are all done", async () => {
+    const { user, onMove } = await moveOut([draft, outline, intro], [{ ...draft, completed: true }, intro, { ...outline, parent_id: null }]);
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(onMove).toHaveBeenLastCalledWith(expect.objectContaining({ id: "outline" }), "draft", "Moved Outline back."));
+  });
+
+  test("the message scrolls the last row clear when it would cover it", async () => {
+    const scrollBy = vi.spyOn(window, "scrollBy").mockImplementation(() => {});
+    const rects = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      const [top, bottom] = this.matches(".tree-toast") ? [700, 744] : this.matches(".tree-row") ? [680, 730] : [0, 0];
+      return { x: 0, y: top, left: 0, right: 0, width: 0, height: bottom - top, top, bottom, toJSON: () => ({}) };
+    });
+    try {
+      await moveOut([draft, outline], [draft, { ...outline, parent_id: null }]);
+      expect(scrollBy).toHaveBeenCalledWith({ top: 42 });
+    } finally { rects.mockRestore(); scrollBy.mockRestore(); }
+  });
 });

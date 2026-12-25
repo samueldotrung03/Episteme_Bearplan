@@ -172,6 +172,18 @@ test("a rename being typed survives a visit to another project", async () => {
   expect(screen.getByLabelText("Rename “Lab”")).toHaveValue("Lab report");
 });
 
+test("a kept rename does not undo a rename made elsewhere", async () => {
+  const user = userEvent.setup();
+  const { rerender } = render(<Screen projects={[essay, lab]} />);
+  await user.click(renameButton("Lab"));
+  await user.click(screen.getByRole("radio", { name: "Mindmap" }));
+  rerender(<Screen projects={[essay, { ...lab, name: "Physics lab" }]} />);
+  expect(screen.getByLabelText("Rename “Physics lab”")).toBeInTheDocument();
+  expect(screen.getByRole("radio", { name: "Mindmap" })).toBeChecked();
+  await user.click(screen.getByRole("button", { name: "Save name" }));
+  await waitFor(() => expect(sent).toEqual([{ url: "/api/projects/p2", method: "PATCH", body: { starting_view: "mindmap" } }]));
+});
+
 test("the page edits the project's name and Opens in in one dialog and one request", async () => {
   const user = userEvent.setup();
   render(<Screen />);

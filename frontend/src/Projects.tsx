@@ -133,7 +133,7 @@ export function ProjectsScreen(props: ProjectsScreenProps) {
   const [savingProject, setSavingProject] = useState(false);
   const renameTriggers = useRef(new Map<string, HTMLButtonElement>());
   /** Project forms still being typed, by project id or "new": the list leaves the screen while a project's page shows. */
-  const projectDrafts = useRef(new Map<string, ProjectDraft>());
+  const projectDrafts = useRef(new Map<string, KeptProjectDraft>());
   /** The project shown on its own page, in place of the list. */
   const [openId, setOpenId] = useState<string | null>(null);
   const openTriggers = useRef(new Map<string, HTMLButtonElement>());
@@ -946,6 +946,8 @@ function TaskForm({
 const PROJECT_VIEW_OPTIONS = [{ value: "tree", label: "Tree" }, { value: "planner", label: "Planner" }, { value: "mindmap", label: "Mindmap" }] as const satisfies readonly { value: ProjectView; label: string }[];
 
 type ProjectDraft = { name: string; view: ProjectView };
+/** Typing kept while its form is off the screen, with the values it started from. */
+type KeptProjectDraft = ProjectDraft & { began: ProjectDraft };
 
 /** A project's name and the view it opens in, for creating and editing projects. */
 function ProjectForm({ label, placeholder, submitLabel, initial, draft, inDialog = false, onDraft, onBusy, onSubmit, onCancel }: {
@@ -954,15 +956,15 @@ function ProjectForm({ label, placeholder, submitLabel, initial, draft, inDialog
   submitLabel: string;
   initial?: ProjectDraft;
   /** Typing kept from before the form left the screen. */
-  draft?: ProjectDraft;
+  draft?: KeptProjectDraft;
   inDialog?: boolean;
-  onDraft?: (draft: ProjectDraft) => void;
+  onDraft?: (draft: KeptProjectDraft) => void;
   onBusy?: (busy: boolean) => void;
-  /** `began` is what the form was opened to edit. */
+  /** `began` is what the typing started from, which the project may have moved on from since. */
   onSubmit: (next: ProjectDraft, began: ProjectDraft) => Promise<void>;
   onCancel: () => void;
 }) {
-  const [began] = useState<ProjectDraft>(initial ?? { name: "", view: "tree" });
+  const [began] = useState<ProjectDraft>(draft?.began ?? initial ?? { name: "", view: "tree" });
   const start = draft ?? began;
   const [name, setName] = useState(start.name);
   const [view, setView] = useState<ProjectView>(start.view);
@@ -984,11 +986,11 @@ function ProjectForm({ label, placeholder, submitLabel, initial, draft, inDialog
   }
 
   const field = <GlassTextField className={inDialog ? "w-full" : "text-form-glass"} clearLabel="Clear project name" autoFocus id={id} value={name} placeholder={placeholder}
-    maxLength={NAME_MAX_LENGTH * 2} onValueChange={(next) => { setName(next); onDraft?.({ name: next, view }); }} />;
+    maxLength={NAME_MAX_LENGTH * 2} onValueChange={(next) => { setName(next); onDraft?.({ name: next, view, began }); }} />;
   const opensIn = <div className="opens-in">
     <span aria-hidden="true">Opens in</span>
     <GlassTabs aria-label="Opens in" highlightClassName={GLASS_HIGHLIGHT} value={view} options={PROJECT_VIEW_OPTIONS}
-      onValueChange={(next) => { if (!busy) { setView(next); onDraft?.({ name, view: next }); } }} />
+      onValueChange={(next) => { if (!busy) { setView(next); onDraft?.({ name, view: next, began }); } }} />
   </div>;
   const save = <TintedButton tone="accent" type="submit" disabled={!trimmed || tooLong || busy}>{submitLabel}</TintedButton>;
   const cancel = <TintedButton tone="surface" className={inDialog ? DIALOG_CANCEL : undefined} type="button" disabled={busy} onClick={onCancel}>Cancel</TintedButton>;

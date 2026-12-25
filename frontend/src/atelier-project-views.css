@@ -59,6 +59,7 @@
 .project-tree.has-toast .tree-row, .project-tree.has-toast .tree-row button { scroll-margin-bottom: 104px; }
 .tree-toast-region { position: fixed; z-index: 40; right: 16px; bottom: 24px; left: 16px; display: flex; justify-content: center; pointer-events: none; }
 .tree-toast { display: flex; align-items: center; gap: 12px; max-width: 480px; padding: 8px 8px 8px 16px; border: 1px solid light-dark(rgb(27 26 23 / 0.18), rgb(255 255 255 / 0.22)); border-radius: 16px; background: var(--color-surface-raised); box-shadow: 0 12px 32px light-dark(rgb(27 26 23 / 0.2), rgb(0 0 0 / 0.5)); color: var(--color-ink); font-size: 0.875rem; pointer-events: auto; }
+.tree-toast.is-message { padding: var(--space-3) var(--space-4); }
 .tree-toast > span { min-width: 0; overflow-wrap: anywhere; }
 .tree-toast > button { flex: none; }
 .tree-toast > button[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; }
@@ -68,8 +69,9 @@
 /* A box of whole 44px rows. The shade at its lower or upper edge shows while there is more that way. */
 .tree-parents ul { --shade: light-dark(rgb(27 26 23 / 0.16), rgb(0 0 0 / 0.6)); max-height: 308px; max-height: min(308px, round(down, 45vh, 44px)); margin: 0; padding: 0; overflow-y: auto; border: 1px solid var(--color-line-strong); border-radius: 12px; background: linear-gradient(var(--color-surface-raised) 40%, transparent) top / 100% 32px no-repeat local, linear-gradient(transparent, var(--color-surface-raised) 60%) bottom / 100% 32px no-repeat local, linear-gradient(var(--shade), transparent) top / 100% 12px no-repeat scroll, linear-gradient(transparent, var(--shade)) bottom / 100% 12px no-repeat scroll, var(--color-surface-raised); list-style: none; scroll-snap-type: y proximity; }
 .tree-parents li { scroll-snap-align: start; }
-.tree-parents li > button { display: block; box-sizing: border-box; width: 100%; height: auto; min-height: 44px; margin: 0; padding: 10px 12px; border: 0; border-radius: 10px; background: none; box-shadow: none; color: var(--color-ink); font: inherit; font-size: 0.9375rem; line-height: 1.5; text-align: left; white-space: normal; overflow-wrap: anywhere; cursor: pointer; }
-.tree-parents li > button:hover { background: light-dark(rgb(27 26 23 / 0.06), rgb(255 255 255 / 0.09)); }
+/* :root, because glass.css takes the padding off plain buttons inside the kit's glass. */
+:root .tree-parents li > button { display: block; box-sizing: border-box; width: 100%; height: auto; min-height: 44px; margin: 0; padding: 10px var(--space-4); border: 0; border-radius: 10px; background: none; box-shadow: none; color: var(--color-ink); font: inherit; font-size: 0.9375rem; line-height: 1.5; text-align: left; white-space: normal; overflow-wrap: anywhere; cursor: pointer; }
+:root .tree-parents li > button:hover { background: light-dark(rgb(27 26 23 / 0.06), rgb(255 255 255 / 0.09)); }
 .tree-parents li > button:focus-visible { outline: 2px solid var(--focus-ring, var(--focus)); outline-offset: -2px; }
 .tree-parent-above { color: var(--color-ink-muted); font-size: 0.8125rem; }
 
@@ -101,6 +103,11 @@
 @media (prefers-reduced-motion: reduce) {
   .tree-toggle svg, .tree-bar > span { transition: none; }
   .tree-drag-card { rotate: none; }
+}
+
+/* Phones: above the sections bar and the fade behind it (82px, in atelier-frame.css) */
+@media (max-width: 640px) {
+  .tree-toast-region { bottom: calc(82px + env(safe-area-inset-bottom)); }
 }
 
 /* Why a subtask with its own subtasks has no Remove */

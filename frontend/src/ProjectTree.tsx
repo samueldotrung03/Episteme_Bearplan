@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from "react";
 import { createPortal } from "react-dom";
 import { GlassDialog, GlassDialogContent, GlassDialogTitle } from "@/components/liquid-glass/glass-dialog";
 import type { Project, Task } from "./api";
@@ -18,6 +18,8 @@ type Mark = (typeof MARKS)[number];
 /** A press that moves less than this many pixels is a click. */
 const DRAG_THRESHOLD = 6;
 const UNDO_MS = 10_000;
+/** Between the last row and the message under it. */
+const TOAST_GAP = 12;
 const UNDO_WAITS = "Undo works again once the tasks are saved and up to date.";
 /** Pressing these uses them and never starts a drag. */
 const ROW_CONTROLS = "button, a, input, label, .tree-check, .tree-more";
@@ -59,6 +61,8 @@ export function ProjectTree({ project, tasks, progress, today, locked, loadFaile
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<{ id: string; message: string } | null>(null);
   const [moved, setMoved] = useState<{ task: Task; previous: string | null } | null>(null);
+  /** The task an Undo could not go back under, because it was ticked off since. */
+  const [undoBlocked, setUndoBlocked] = useState<string | null>(null);
   /** A saved move whose task takes focus once the tasks show it in its new place. */
   const [landing, setLanding] = useState<{ id: string; parentId: string | null } | null>(null);
   const canMove = !locked && !saving;
@@ -75,6 +79,7 @@ export function ProjectTree({ project, tasks, progress, today, locked, loadFaile
     if (!canMove) return;
     setSaving(true);
     setProblem(null);
+    setUndoBlocked(null);
     try {
       const previous = await onMove(task, parentId, undoing ? `Moved ${task.title} back.` : "");
       setMoved(undoing ? null : { task, previous });
@@ -84,6 +89,19 @@ export function ProjectTree({ project, tasks, progress, today, locked, loadFaile
       setProblem({ id: task.id, message: errorMessage(caught) });
       uncover(index.byId.get(task.id)?.parent_id ?? null);
     } finally { setSaving(false); }
+  }
+
+  function undo({ task, previous }: { task: Task; previous: string | null }) {
+    const parent = previous ? index.byId.get(previous) : undefined;
+    // Ticked off by hand once nothing was under it: a subtask would take that tick away.
+    // A parent that still has subtasks has no tick of its own to lose.
+    if (parent?.completed && !under.has(parent.id)) {
+      setMoved(null);
+      setUndoBlocked(parent.title);
+      settleFocus(() => menuButton(task.id)); // The Undo button that had focus is gone.
+      return;
+    }
+    void move(task, previous, true);
   }
 
   const landed = landing !== null && tasks.some((task) => task.id === landing.id && task.parent_id === landing.parentId);
@@ -117,6 +135,18 @@ export function ProjectTree({ project, tasks, progress, today, locked, loadFaile
     event.preventDefault();
     next.focus();
   }
+
+  const toast = moved && index.byId.has(moved.task.id) ? moved : null;
+  const toastKey = toast ? `${toast.task.id}-${toast.previous}-${toast.task.revision}` : undoBlocked;
+  const toastRegion = useRef<HTMLDivElement | null>(null);
+  // The message must not lie over the last row: when that row is in view, scroll it clear, into the room .has-toast makes.
+  useLayoutEffect(() => {
+    const message = toastKey === null ? null : toastRegion.current?.firstElementChild;
+    const last = [...treeRef.current?.querySelectorAll(".tree-row") ?? []].at(-1)?.getBoundingClientRect();
+    if (!message || !last || last.top >= window.innerHeight) return;
+    const covered = last.bottom - message.getBoundingClientRect().top;
+    if (covered > 0) window.scrollBy({ top: covered + TOAST_GAP });
+  }, [toastKey, landing]); // And again once the moved row is in its new place.
 
   const { drag, startDrag, cardRef } = useTreeDrag((id, over) => canMoveTo(index, id, over === project.id ? null : over),
     (id, over) => {
@@ -170,8 +200,7 @@ export function ProjectTree({ project, tasks, progress, today, locked, loadFaile
 
   const open = !closed.has(project.id);
   const draggedTask = drag ? index.byId.get(drag.id) : undefined;
-  const toast = moved && index.byId.has(moved.task.id) ? moved : null;
-  const className = ["panel project-tree", drag && "is-dragging", toast && "has-toast"].filter(Boolean).join(" ");
+  const className = ["panel project-tree", drag && "is-dragging", toastKey !== null && "has-toast"].filter(Boolean).join(" ");
   return <><section ref={treeRef} className={className} aria-label={`Tree of ${project.name}`} onKeyDown={tabToUndo}>
     {/* Each row says these words itself, so a screen reader does not need the headings. */}
     <div className="tree-head" aria-hidden="true"><span>Task</span><span>Progress</span><span>Due</span><span>Time</span></div>
@@ -189,9 +218,10 @@ export function ProjectTree({ project, tasks, progress, today, locked, loadFaile
     </ul>
   </section>
     {/* Always here, so a screen reader hears the message arrive. */}
-    <div className="tree-toast-region" role="status">
-      {toast ? <MoveToast key={`${toast.task.id}-${toast.previous}-${toast.task.revision}`} title={toast.task.title} disabled={!canMove} undoRef={undoRef}
-        onUndo={() => void move(toast.task, toast.previous, true)} onExpire={() => setMoved(null)} onKeyDown={tabFromUndo} onLeave={() => { undoAfter.current = null; }} /> : null}
+    <div ref={toastRegion} className="tree-toast-region" role="status">
+      {toast ? <MoveToast key={toastKey} title={toast.task.title} disabled={!canMove} undoRef={undoRef}
+        onUndo={() => undo(toast)} onExpire={() => setMoved(null)} onKeyDown={tabFromUndo} onLeave={() => { undoAfter.current = null; }} />
+        : undoBlocked !== null ? <UndoBlockedToast title={undoBlocked} onExpire={() => setUndoBlocked(null)} /> : null}
     </div>
     <ParentDialog task={choosing} index={index} disabled={!canMove} onClose={() => setChoosing(null)} finalFocus={menuButton}
       onChoose={(task, parent) => { setChoosing(null); void move(task, parent.id); }} />
@@ -277,6 +307,25 @@ function useTreeDrag(allowed: (id: string, over: string) => boolean, onDrop: (id
   return { drag, startDrag, cardRef };
 }
 
+/** Calls `onExpire` after a while, but not while `held`. */
+function useExpiry(held: boolean, onExpire: () => void) {
+  const expire = useRef(onExpire);
+  useEffect(() => { expire.current = onExpire; });
+  useEffect(() => {
+    if (held) return;
+    const timeout = window.setTimeout(() => expire.current(), UNDO_MS);
+    return () => window.clearTimeout(timeout);
+  }, [held]);
+}
+
+function UndoBlockedToast({ title, onExpire }: { title: string; onExpire: () => void }) {
+  const [hovered, setHovered] = useState(false);
+  useExpiry(hovered, onExpire);
+  return <div className="tree-toast is-message" onPointerEnter={() => setHovered(true)} onPointerLeave={() => setHovered(false)}>
+    <span>Can’t undo: {title} is now done.</span>
+  </div>;
+}
+
 /** Says what moved and offers to put it back. It waits while it is hovered or focused. */
 function MoveToast({ title, disabled, undoRef, onUndo, onExpire, onKeyDown, onLeave }: {
   title: string; disabled: boolean; undoRef: Ref<HTMLButtonElement>; onUndo: () => void; onExpire: () => void;
@@ -285,14 +334,7 @@ function MoveToast({ title, disabled, undoRef, onUndo, onExpire, onKeyDown, onLe
   const reasonId = useId();
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
-  const held = hovered || focused;
-  const expire = useRef(onExpire);
-  useEffect(() => { expire.current = onExpire; });
-  useEffect(() => {
-    if (held) return;
-    const timeout = window.setTimeout(() => expire.current(), UNDO_MS);
-    return () => window.clearTimeout(timeout);
-  }, [held]);
+  useExpiry(hovered || focused, onExpire);
   return <div className="tree-toast" onFocus={() => setFocused(true)} onBlur={() => { setFocused(false); onLeave(); }}
     onPointerEnter={() => setHovered(true)} onPointerLeave={() => setHovered(false)}>
     <span>Moved {title}.</span>
@@ -365,6 +407,10 @@ function TreeRow({ id, dropId, title, level, mark, today, locked, due, dueLabel 
     finally { setBusy(false); }
   }
 
+  // Named here rather than by the kit's label, whose hidden text a screen reader would read after the checkbox.
+  // PlanCheckbox calls this on every render, so a box it rebuilds after a failed save is named too.
+  const nameBox = (node: HTMLSpanElement | null) => node?.querySelector("[role=checkbox]")?.setAttribute("aria-label", title);
+
   const done = completed && !progress;
   const className = ["tree-row", onPointerDown && "is-draggable", dragged && "is-dragged", dropLabel && "is-drop-target", refused && "is-refused"].filter(Boolean).join(" ");
   return <div id={id} data-drop-id={dropId} className={className} data-level={level} style={{ "--tree-depth": level - 1 } as CSSProperties}
@@ -372,7 +418,7 @@ function TreeRow({ id, dropId, title, level, mark, today, locked, due, dueLabel 
     <div className="tree-name">
       {disclosure ? <button type="button" className="tree-toggle" aria-expanded={disclosure.open} aria-label={disclosure.label} onClick={disclosure.onFlip}>
         <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" /></svg>
-      </button> : <span className="tree-check"><PlanCheckbox label={title} checked={completed} disabled={locked && !busy} describedBy={error ? errorId : undefined} onChange={toggle} /></span>}
+      </button> : <span className="tree-check"><PlanCheckbox label="" boxRef={nameBox} checked={completed} disabled={locked && !busy} describedBy={error ? errorId : undefined} onChange={toggle} /></span>}
       {mark ? <span className="tree-mark" data-mark={mark} aria-hidden="true" /> : null}
       {/* The checkbox is already named by the title, so a screen reader would hear it twice. */}
       <span className="tree-title" aria-hidden={disclosure ? undefined : true}>{title}</span>
