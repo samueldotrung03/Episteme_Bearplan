@@ -1,5 +1,5 @@
 import { vi } from "vitest";
-import { deleteAnswer, getConnections, getExtensionPairing, getProfile, getStreaks, listAnswers, orderPlacement, pairExtension, saveProfile, startTimer, syncGoogleTasks, unpairExtension, type ConnectionsState } from "./api";
+import { deleteAnswer, getConnections, getExtensionPairing, getProfile, getStreaks, listAnswers, moveTask, orderPlacement, pairExtension, saveProfile, startTimer, syncGoogleTasks, unpairExtension, type ConnectionsState } from "./api";
 import { emptyProfile, profileSaveBody } from "./profileForm";
 
 const operationId = "00000000-0000-4000-8000-000000000001";
@@ -28,6 +28,16 @@ test.each(["birch", "oak", "cherry"] as const)("new countdowns explicitly send t
   const fetcher = vi.spyOn(globalThis, "fetch").mockResolvedValue(json(state));
   await startTimer(operationId, taskId, 25, species);
   expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body))).toEqual({ operation_id: operationId, task_id: taskId, duration_minutes: 25, species });
+});
+
+test.each([operationId, null])("moving a task always sends its new parent (%s)", async (parentId) => {
+  const result = { task: { id: taskId, parent_id: parentId }, previous_parent_id: null };
+  const fetcher = vi.spyOn(globalThis, "fetch").mockResolvedValue(json(result));
+  await expect(moveTask(taskId, parentId)).resolves.toEqual(result);
+  const [path, init] = fetcher.mock.calls[0];
+  expect(path).toBe(`/api/tasks/${taskId}/move`);
+  expect(init?.method).toBe("POST");
+  expect(JSON.parse(String(init?.body))).toEqual({ parent_id: parentId });
 });
 
 test("daily streak reads preserve service dates and use an abortable same-origin request", async () => {

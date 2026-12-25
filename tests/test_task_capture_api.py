@@ -84,9 +84,16 @@ def test_unscheduled_and_subtask_capture_preserve_existing_rules(client, db):
     assert result.json()["task"]["parent_id"] == parent["id"]
     assert len(list_tasks(db)) == 2 and list_placements(db) == []
     child = result.json()["task"]
-    rejected = client.post("/api/task-captures", json={"operation_id": str(uuid4()), "title": "Too deep", "parent_id": child["id"], "planned_date": "2026-11-11"})
+    deepest = client.post("/api/task-captures", json={"operation_id": str(uuid4()), "title": "Grandchild", "parent_id": child["id"]})
+    assert deepest.status_code == 201
+    assert deepest.json()["placement"] is None
+    grandchild = deepest.json()["task"]
+    assert grandchild["parent_id"] == child["id"]
+    before = list_tasks(db)
+    assert len(before) == 3 and list_placements(db) == []
+    rejected = client.post("/api/task-captures", json={"operation_id": str(uuid4()), "title": "Too deep", "parent_id": grandchild["id"], "planned_date": "2026-11-11"})
     assert rejected.status_code == 422
-    assert len(list_tasks(db)) == 2 and list_placements(db) == []
+    assert list_tasks(db) == before and list_placements(db) == []
 
 
 def test_replay_after_closure_returns_original_receipt(client, db):

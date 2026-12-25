@@ -101,7 +101,12 @@ def _snapshot(conn: sqlite3.Connection, week: str | date) -> ClosedWeek:
     by_id = {task.id: task for task in tasks}
     project_names = dict(conn.execute("SELECT id, name FROM projects"))
     placed_ids = {p.task_id for p in placements}
-    displayed_ids = placed_ids | {by_id[task_id].parent_id for task_id in placed_ids}
+    displayed_ids: set[str] = set()  # Placed tasks and every ancestor, so history keeps the full path.
+    for task_id in placed_ids:
+        ancestor: str | None = task_id
+        while ancestor is not None:
+            displayed_ids.add(ancestor)
+            ancestor = by_id[ancestor].parent_id
     displayed = [HistoricalTask(
         **task.model_dump(), project_name=project_names[task.project_id],
         parent_title=by_id[task.parent_id].title if task.parent_id else None,

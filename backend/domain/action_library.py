@@ -14,7 +14,6 @@ from dataclasses import dataclass, replace
 from datetime import date, timedelta
 import re
 from typing import Any, Literal
-from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
@@ -28,7 +27,7 @@ from backend.domain.request_words import (  # noqa: F401
     is_pronoun, is_singular_reference, loose_matches, match_names, ordinal_choice, parse_day, parse_minutes, parse_shift, parse_week, resolve_day_reply, weekday_conflict,
     _COUNTS,
 )
-from backend.domain.tasks import NOTES_MAX_LENGTH, Task, list_tasks
+from backend.domain.tasks import MAX_TASK_LEVELS, NOTES_MAX_LENGTH, Task, list_tasks
 from backend.domain.timer import TimerService
 from backend.storage.db import Database
 
@@ -851,27 +850,47 @@ def _stated_outside_due(words: str, said: str) -> bool:
     return False
 
 
-def _label(task: Task, tasks: dict[str, Task], projects: dict[str, str]) -> str:
+def _ancestors(task: Task, tasks: dict[str, Task]) -> list[Task]:
+    """The tasks above this one, top-level first."""
+    above: list[Task] = []
     parent = tasks.get(task.parent_id or "")
-    where = projects.get(task.project_id, "") + (f" / {parent.title}" if parent else "")
+    while parent is not None:
+        above.insert(0, parent)
+        parent = tasks.get(parent.parent_id or "")
+    return above
+
+
+def _possible_parents(tasks: Sequence[Task]) -> list[Task]:
+    """Tasks that may take a subtask: every level but the deepest."""
+    by_id = {task.id: task for task in tasks}
+    return [task for task in tasks if len(_ancestors(task, by_id)) + 1 < MAX_TASK_LEVELS]
+
+
+def _label(task: Task, tasks: dict[str, Task], projects: dict[str, str]) -> str:
+    path = " › ".join(parent.title for parent in _ancestors(task, tasks))
+    where = projects.get(task.project_id, "") + (f" / {path}" if path else "")
     state = "complete" if task.completed else "incomplete"
     return f"{task.title} — {where} ({state})" if where else f"{task.title} ({state})"
 
 
 def told_apart(task: Task, tasks: Sequence[Task], planned: dict[str, list[date]] | None = None) -> str:
     """What separates a task from others with its title, place and state; empty when nothing else looks the same."""
+    by_id = {item.id: item for item in tasks}
+
     def key(item: Task) -> tuple:
-        return _normal(item.title), item.project_id, item.parent_id, item.completed
+        # Titles, not ids: two parents with the same path of titles look the same.
+        path = tuple(_normal(parent.title) for parent in _ancestors(item, by_id))
+        return _normal(item.title), item.project_id, path, item.completed
     same = [item for item in tasks if key(item) == key(task)]
     if len(same) < 2:
         return ""
-    from backend.domain.calendar import application_today
-    zone = ZoneInfo(application_today()[1])
+    from backend.domain.calendar import ApplicationCalendar
+    calendar = ApplicationCalendar.from_environment()
     details: list[Any] = [lambda item: f"due {_shown(item.deadline)}" if item.deadline else "no deadline"]
     if planned is not None:
         details.append(lambda item: "planned " + ", ".join(map(_shown, planned[item.id])) if planned.get(item.id) else "not planned")
-    details += [lambda item: f"created {_shown(item.created_at.astimezone(zone).date())}",
-                lambda item: f"created {item.created_at.astimezone(zone):%Y-%m-%d %H:%M:%S}"]
+    details += [lambda item: f"created {_shown(calendar.localize(item.created_at).date())}",
+                lambda item: f"created {calendar.localize(item.created_at):%Y-%m-%d %H:%M:%S}"]
     for detail in details:
         if len({detail(item) for item in same}) == len(same):
             return detail(task)
@@ -898,6 +917,7 @@ class Gate:
 
 _CALLED = re.compile(r"\b(?:called|named|titled)\s+[\"“']?(.+?)[\"”']?(?=\s+(?:under|in|into|due|for|with|to|and)\b|[.?!,;]|$)", re.IGNORECASE)
 _UNDER = re.compile(r"\bunder\s+(?:the\s+)?(?:task\s+)?[\"“']?(.+?)[\"”']?(?=\s+(?:in|due|for|with|as)\b|[.?!,;]|$)", re.IGNORECASE)
+_UNDER_TASK = re.compile(r"\bunder\s+(?:the\s+|my\s+)?(?:sub-?)*task\s+", re.IGNORECASE)
 _AS_TITLE = re.compile(r"\bas\s+[\"“](.+?)[\"”]")
 # Day words after "due"/"deadline" and after "on"/"for"; used only when they parse as a day.
 _STOP = r"(?=\s+(?:and|in|under|due|for|with|to|as)\b|[.?!;]|$)"
@@ -910,7 +930,7 @@ def _stated_day(text: str, today: date) -> bool:
     return parse_day(text, today) is not None or weekday_conflict(text, today) is not None
 
 
-def _fill_creation(values: dict[str, Any], message: str, project_names: list[str], top_titles: set[str],
+def _fill_creation(values: dict[str, Any], message: str, project_names: list[str], parent_titles: set[str],
                    today: date) -> None:
     """Fill creation details the router omitted, only from the user's exact words.
 
@@ -956,8 +976,8 @@ def _fill_creation(values: dict[str, Any], message: str, project_names: list[str
             project = re.fullmatch(r"(?:(?:this|the)\s+)?project\s+[\"“']?(.+?)[\"”']?", destination, re.IGNORECASE)
             project = project or re.fullmatch(r"(?:(?:this|the)\s+)?(.+?)\s+project", destination, re.IGNORECASE)
             named = project.group(1).strip(' \"“”\'') if project else destination
-            # "under testing" names the Testing project unless a top-level task has that exact title.
-            is_project = bool(project) or (destination.casefold() not in top_titles and (
+            # "under testing" names the Testing project unless a task that can take subtasks has that exact title.
+            is_project = bool(project) or (destination.casefold() not in parent_titles and (
                 any(destination.casefold() == name.casefold() for name in project_names)
                 or (values["project"] and _normal(destination) == _normal(values["project"]))))
             if is_project and not explicit_task:
@@ -1307,7 +1327,7 @@ def _reply_title(text: str, tasks: list[Task], project_names: list[str], today: 
         due = pattern.search(title)
         if due and due.start() and _stated_day(due["when"], today):
             title = title[:due.start()] + " " + title[due.end():]
-    parents = [task.title for task in tasks if task.parent_id is None]
+    parents = [task.title for task in _possible_parents(tasks)]
     places = [rf"(?:in|under)\s+(?:the\s+|my\s+)?{re.escape(name)}(?:\s+project)?" for name in project_names]
     places += [rf"under\s+(?:the\s+|my\s+)?{re.escape(name)}" for name in parents]
     for _ in range(2):  # A day and a place, in either order.
@@ -1575,7 +1595,7 @@ def evaluate(db: Database, timer: TimerService | None, pending: Pending, today: 
     referred = next(iter(re.findall(rf"\b{STAND_IN}\b", message)), None)
     if pending.intent == "create_task" and message:
         _fill_creation(values, message, list(projects.values()),
-                       {task.title.casefold() for task in tasks if task.parent_id is None}, today)
+                       {task.title.casefold() for task in _possible_parents(tasks)}, today)
         several = _unplaced_days(values, message, today)
     elif message and pending.intent != "remove_from_day":  # day_removal already read the whole message.
         said_task = values["task"]
@@ -1694,6 +1714,39 @@ def evaluate(db: Database, timer: TimerService | None, pending: Pending, today: 
             if len(found) > MAX_CHOICES:
                 questions.append(f"Showing {MAX_CHOICES} of {len(found)} matches; give a more exact title if yours is missing.")
 
+    def ask_subtask_or_project() -> bool:
+        """"under Reading" when only a subtask and an open project have that name. True means it was asked."""
+        text = _normal(values["parent"] or "")
+        if not text or values["parent_id"] or _UNDER_TASK.search(message):
+            return False
+        named = [task for task in _possible_parents(tasks) if _normal(task.title) == text]
+        shared = [key for key, name in projects.items() if key in meant and key not in finished and _normal(name) == text]
+        if len(named) != 1 or named[0].parent_id is None or not shared:
+            return False  # A top-level task keeps winning over a project.
+        if values["project_id"] in shared:
+            values["parent"] = None  # The project was chosen.
+            return False
+        if values["project_id"] or _normal(values["project"] or text) != text:
+            return False  # Another project was named, so this one is not meant.
+        values["project"] = None  # Otherwise choosing the subtask would still name the project.
+        questions.append(f"“{named[0].title}” is both a subtask and a project. Which one should the new task go in?")
+        choices["parent_id"] = [option(named[0])]
+        choices["project_id"] = [{"value": key, "label": f"{projects[key]} — project"} for key in shared[:MAX_CHOICES]]
+        return True
+
+    def resolve_parent() -> None:
+        prompt = "Which existing task or subtask should it go under?"
+        possible = _possible_parents(tasks)
+        text = values["parent"]
+        if text and not values["parent_id"] and not _certain(text, possible):
+            usable = {task.id for task in possible}
+            deepest, certain = match_names([task for task in tasks if task.id not in usable], text, lambda task: task.title)
+            if deepest and certain:
+                questions.append(f"“{deepest[0].title}” is already at the deepest level, so nothing can go under it. {prompt}")
+                values["parent"] = None
+                return
+        resolve_task("parent_id", "parent", possible, prompt)
+
     if "task" in spec.required:
         named_project = values["project"]
         if resolve_project("Which project is the task in?"):
@@ -1704,9 +1757,8 @@ def evaluate(db: Database, timer: TimerService | None, pending: Pending, today: 
             if "task_id" in choices:
                 values["project"] = named_project  # Kept so a later answer is checked against the same choices.
     if pending.intent == "create_task":
-        if values["parent"] or values["parent_id"]:
-            resolve_task("parent_id", "parent", [task for task in tasks if task.parent_id is None],
-                         "Which existing top-level task should it go under?")
+        if not ask_subtask_or_project() and (values["parent"] or values["parent_id"]):
+            resolve_parent()
         resolve_project("Which project, or leave it in the default project?")
         if not values["title"]:
             questions.append(QUESTIONS["title"])

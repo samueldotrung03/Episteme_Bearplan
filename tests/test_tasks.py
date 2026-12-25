@@ -115,15 +115,15 @@ def test_subtask_takes_its_parents_project(db: Database) -> None:
     assert child.project_id == project.id
 
 
-def test_subtasks_cannot_nest_further(db: Database) -> None:
+def test_subtasks_nest_no_deeper_than_three_levels(db: Database) -> None:
     parent = create_task(db, "Write PS7")
-    child = create_task(db, "read ch.4", parent_id=parent.id)
+    middle = create_task(db, "read ch.4", parent_id=parent.id)
+    child = create_task(db, "section 4.1", parent_id=middle.id)
 
     with pytest.raises(InvalidInput) as excinfo:
         create_task(db, "too deep", parent_id=child.id)
     assert excinfo.value.field == "parent_id"
-    # One level of nesting is what makes a parent cycle impossible to build.
-    assert len(list_tasks(db)) == 2
+    assert len(list_tasks(db)) == 3
 
 
 def test_subtask_cannot_name_a_different_project(db: Database) -> None:

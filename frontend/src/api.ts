@@ -202,7 +202,7 @@ export function applyCorrection(pending: PendingCorrection): Promise<CorrectionR
   }));
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
     response = await fetch(path, {
@@ -309,6 +309,11 @@ export function updateTask(id: string, edit: TaskEdit): Promise<Task> {
 
 export function setTaskCompletion(id: string, complete: boolean): Promise<Task> {
   return request<Task>(`/api/tasks/${encodeURIComponent(id)}/completion`, json("PUT", { complete }));
+}
+
+/** Moves a task and its subtasks under another task, or to the top level with null. Undo by moving back to `previous_parent_id`. */
+export function moveTask(id: string, parentId: string | null): Promise<{ task: Task; previous_parent_id: string | null }> {
+  return request(`/api/tasks/${encodeURIComponent(id)}/move`, json("POST", { parent_id: parentId }));
 }
 
 export function removeSubtask(id: string): Promise<Task> {
