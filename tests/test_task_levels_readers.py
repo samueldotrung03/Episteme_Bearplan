@@ -7,12 +7,15 @@ from types import SimpleNamespace
 import pytest
 
 from backend.domain import assistant_answers
+from backend.domain.action_library import told_apart
 from backend.domain.calendar import application_today
 from backend.domain.planning import create_placement
 from backend.domain.projects import create_project
-from backend.domain.tasks import create_task, get_task, move_task, update_task
+from backend.domain.tasks import create_task, get_task, list_tasks, move_task, update_task
 from backend.domain.weeks import get_carryover
 from tests import test_google_tasks as google
+from tests.test_assistant import FakeProvider
+from tests.test_assistant_actions import ask as ask_action
 from tests.test_assistant_answers import ask as ask_question
 from tests.test_weeks import SOURCE, closed
 
@@ -171,3 +174,53 @@ def test_closed_week_keeps_its_ancestors_after_the_task_moves(db, tree):
     before = closed(db)
     move_task(db, sources.id, essay.id)
     assert closed(db) == before
+
+
+# --------------------------------------------------------------------------- Assistant actions
+
+
+def add_under(db, parent, title="Find books"):
+    route = {"intent": "create_task", "title": title, "parent": parent}
+    return ask_action(db, FakeProvider(routes=[route]), f'Add a subtask called "{title}" under {parent}')
+
+
+def test_assistant_adds_a_subtask_under_a_subtask(db, tree):
+    reply = add_under(db, "Outline")
+    assert reply["kind"] == "proposal", reply["answer"]
+    assert reply["proposals"][0]["arguments"] == {"title": "Find books", "parent_id": tree[2].id}
+
+
+def test_assistant_reads_a_subtask_parent_from_the_users_words(db, tree):
+    route = {"intent": "create_task", "title": "Find books"}
+    reply = ask_action(db, FakeProvider(routes=[route]), 'Add a subtask called "Find books" under Outline')
+    assert reply["kind"] == "proposal", reply["answer"]
+    assert reply["proposals"][0]["arguments"]["parent_id"] == tree[2].id
+
+
+def test_assistant_does_not_offer_a_third_level_task_as_a_parent(db, tree):
+    reply = add_under(db, "Sources")
+    assert reply["kind"] == "clarify" and reply["proposals"] == []
+    assert "Which existing task or subtask should it go under?" in " ".join(reply["clarification"]["questions"])
+
+
+def test_choices_show_the_full_path_of_same_named_tasks(db):
+    project = create_project(db, "Course")
+    for top in ("Essay", "Report"):
+        parent = create_task(db, top, project_id=project.id)
+        outline = create_task(db, "Outline", parent_id=parent.id)
+        create_task(db, "Sources", parent_id=outline.id)
+    reply = ask_action(db, FakeProvider(routes=[{"intent": "complete_task", "task": "Sources"}]), "Complete Sources")
+    assert reply["kind"] == "clarify"
+    labels = {choice["label"] for choice in reply["clarification"]["choices"]["task_id"]}
+    assert labels == {"Sources — Course / Essay › Outline (incomplete)", "Sources — Course / Report › Outline (incomplete)"}
+
+
+def test_tasks_with_the_same_path_of_titles_are_told_apart(db):
+    project = create_project(db, "Course")
+    twins = []
+    for _ in range(2):
+        parent = create_task(db, "Essay", project_id=project.id)
+        outline = create_task(db, "Outline", parent_id=parent.id)
+        twins.append(create_task(db, "Sources", parent_id=outline.id))
+    details = [told_apart(task, list_tasks(db)) for task in twins]
+    assert all(details) and details[0] != details[1]
