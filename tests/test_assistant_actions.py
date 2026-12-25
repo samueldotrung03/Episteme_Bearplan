@@ -487,7 +487,7 @@ def test_create_under_unknown_project_asks_for_project_not_parent(db):
     route = {"intent": "create_task", "title": "Review Notes"}
     reply = ask(db, FakeProvider(routes=[route]), 'Create "Review Notes" under this Unknown project')
     questions = " ".join(reply["clarification"]["questions"])
-    assert "project" in questions and "top-level task" not in questions
+    assert "project" in questions and "should it go under" not in questions
 
 
 def test_create_under_task_with_project_in_title_keeps_parent(db):

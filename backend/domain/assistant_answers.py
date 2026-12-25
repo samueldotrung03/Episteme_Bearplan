@@ -667,6 +667,15 @@ def _week_time(db: Database, message: str, week: tuple[date, date, str], project
     return Direct(text, _source("get_time_summary", {}, read_tool(db, "get_time_summary", {}, now=now)))
 
 
+def _subtree_ids(task_id: str, tasks: list[Task]) -> set[str]:
+    """The task and everything below it; list_tasks puts each parent before its subtree."""
+    ids = {task_id}
+    for item in tasks:
+        if item.parent_id in ids:
+            ids.add(item.id)
+    return ids
+
+
 def _task_time(db: Database, words: str, project: str | None, dated: bool, now: datetime) -> Direct:
     current = list_tasks(db)
     rows = get_statistics(db, now=now).tasks
@@ -682,7 +691,7 @@ def _task_time(db: Database, words: str, project: str | None, dated: bool, now: 
     lines, records = [], []
     titles = {item.id: item.title for item in current}
     for task_id, title, parent_id in found[:8]:
-        family = {task_id, *(item.id for item in current if item.parent_id == task_id)}
+        family = _subtree_ids(task_id, current)
         own = [row for row in rows if row.task_id in family]
         total = sum(row.active_microseconds for row in own)
         sessions = sum(row.session_count for row in own)
@@ -1126,7 +1135,8 @@ def _planned(db: Database, message: str, project: str | None, week: tuple[date, 
     lines, sources = [], []
     for item in found[:8]:
         record = read_tool(db, "get_task", {"task_id": item.id}, now=now)
-        family = [item, *(child for child in tasks if child.parent_id == item.id)]
+        ids = _subtree_ids(item.id, tasks)
+        family = [member for member in tasks if member.id in ids]
         planned = [(day, member) for member in family for day in sorted(days.get(member.id, ()))]
         planned.sort(key=lambda pair: pair[0])
         where = record["task"]["project_name"]
