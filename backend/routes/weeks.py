@@ -1,11 +1,13 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Request
+from typing import Annotated
+
+from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel, ConfigDict, StrictStr
 
 from backend.domain.weeks import (
-    CarryoverOptions, CarryoverPreview, CarryoverResult, ClosePreview, apply_carryover,
-    close_week, get_carryover, preview_carryover, preview_close,
+    CarryoverOptions, CarryoverPreview, CarryoverResult, ClosedPlacements, ClosePreview, apply_carryover,
+    close_week, get_carryover, list_closed_placements, preview_carryover, preview_close,
 )
 from backend.domain.planning import ClosedWeek
 
@@ -31,6 +33,12 @@ class CarryoverPreviewRequest(BaseModel):
 class CarryoverRequest(CarryoverPreviewRequest):
     preview_token: StrictStr
     operation_id: StrictStr
+
+
+@router.get("/closed/placements")
+def closed_placements(first: Annotated[str, Query(alias="from")], last: Annotated[str, Query(alias="to")],
+                      request: Request) -> ClosedPlacements:
+    return list_closed_placements(request.app.state.db, first, last)
 
 
 @router.get("/{week}/close-preview")

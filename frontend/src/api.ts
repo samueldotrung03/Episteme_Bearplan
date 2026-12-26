@@ -274,14 +274,6 @@ export async function listProjects(signal?: AbortSignal): Promise<Project[]> {
   return (await request<{ projects: Project[] }>("/api/projects", { signal })).projects;
 }
 
-export function createProject(name: string): Promise<Project> {
-  return request<Project>("/api/projects", json("POST", { name }));
-}
-
-export function renameProject(id: string, name: string): Promise<Project> {
-  return request<Project>(`/api/projects/${encodeURIComponent(id)}`, json("PATCH", { name }));
-}
-
 /** Saves tasks without a project here from now on; returns every project, since the old default changes too. */
 export async function makeDefaultProject(id: string): Promise<Project[]> {
   return (await request<{ projects: Project[] }>(`/api/projects/${encodeURIComponent(id)}/make-default`, json("POST", {}))).projects;
@@ -345,6 +337,15 @@ export function setTaskCompletion(id: string, complete: boolean): Promise<Task> 
 /** Moves a task and its subtasks under another task, or to the top level with null. Undo by moving back to `previous_parent_id`. */
 export function moveTask(id: string, parentId: string | null): Promise<{ task: Task; previous_parent_id: string | null }> {
   return request(`/api/tasks/${encodeURIComponent(id)}/move`, json("POST", { parent_id: parentId }));
+}
+
+/** What removing a task would change elsewhere. `idea_titles` holds at most three. */
+export interface RemovalInfo {
+  ideas_under: number;
+  idea_titles: string[];
+}
+export function getRemovalInfo(id: string, signal?: AbortSignal): Promise<RemovalInfo> {
+  return request<RemovalInfo>(`/api/tasks/${encodeURIComponent(id)}/removal`, { signal });
 }
 
 export function removeSubtask(id: string): Promise<Task> {

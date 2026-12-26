@@ -8,6 +8,7 @@ import {
   createTask,
   finishPreview,
   finishProject,
+  getRemovalInfo,
   makeDefaultProject,
   moveTask,
   removeSubtask,
@@ -18,10 +19,12 @@ import {
   type Planning,
   type Project,
   type ProjectView,
+  type RemovalInfo,
   type Task,
   type TaskEdit,
 } from "./api";
 import { createProjectWithView, editProject } from "./projectViewsApi";
+import { useClosedWeeks } from "./closedWeeksApi";
 import { finishIdea, useProjectIdeas } from "./ideasApi";
 import { ProjectPage } from "./ProjectPage";
 import { PlanCheckbox } from "./Today";
@@ -141,6 +144,7 @@ export function ProjectsScreen(props: ProjectsScreenProps) {
   const [ideasFirst, setIdeasFirst] = useState(false);
   const openTriggers = useRef(new Map<string, HTMLButtonElement>());
   const ideas = useProjectIdeas(openId);
+  const closedWeeks = useClosedWeeks(plan?.closed_weeks?.length);
   const [editingProject, setEditingProject] = useState(false);
   const focusSavedProject = useRef(false);
   const addProjectTrigger = props.addProjectRef;
@@ -287,6 +291,7 @@ export function ProjectsScreen(props: ProjectsScreenProps) {
       locked={locked}
       today={plan?.today}
       placements={plan?.placements}
+      closedWeeks={closedWeeks}
       projects={openProjects}
       tasksByProject={tasksByProject}
       hasDraft={props.draftProjects.includes(openProject.id)}
@@ -464,7 +469,10 @@ export function ProjectsScreen(props: ProjectsScreenProps) {
         setEditor((current) => current?.kind === "subtask" && current.parentId === parent.id ? null : current);
       }}
       onRemove={async (task) => {
-        await onRun(() => removeSubtask(task.id), "Subtask removed.");
+        await onRun(async () => {
+          await removeSubtask(task.id);
+          ideas.retry(); // Ideas set to go under it have lost their level.
+        }, "Subtask removed.");
         setEditor(null);
       }}
     />
@@ -809,6 +817,12 @@ function ProjectTaskRow({
   );
 }
 
+function ideasUnderNote({ ideas_under: count, idea_titles: [first] }: RemovalInfo): string {
+  return count === 1
+    ? `1 idea in the Mindmap is set to go under this subtask (“${first}”). It will need a new level.`
+    : `${count} ideas in the Mindmap are set to go under this subtask. They will need a new level.`;
+}
+
 /** Edit a task, or add a subtask. Submits only the fields the form actually carries. */
 function TaskForm({
   task,
@@ -852,6 +866,24 @@ function TaskForm({
   const setBusy = (value: boolean) => { setBusyState(value); onBusy?.(value); };
   const [error, setError] = useState<string | null>(null);
   const [confirmRemoval, setConfirmRemoval] = useState(false);
+  const [removal, setRemoval] = useState<RemovalInfo | null>(null);
+  const taskId = task?.id;
+  // Only adds a warning: removal does not wait for it, and a failed read shows nothing extra.
+  useEffect(() => {
+    if (!confirmRemoval || !taskId) return;
+    const controller = new AbortController();
+    getRemovalInfo(taskId, controller.signal).then(
+      (info) => { if (!controller.signal.aborted) setRemoval(info); },
+      () => {},
+    );
+    return () => { controller.abort(); setRemoval(null); };
+  }, [confirmRemoval, taskId]);
+  const ideasWarning = removal && removal.ideas_under > 0 ? ideasUnderNote(removal) : null;
+  const removalActions = useRef<HTMLDivElement>(null);
+  // In a small window the confirmation, and then its warning, can push its buttons below the dialog's fold.
+  useEffect(() => {
+    if (confirmRemoval) removalActions.current?.scrollIntoView?.({ block: "nearest", behavior: "instant" });
+  }, [confirmRemoval, ideasWarning]);
   // Several of these forms can be open at once, so ids must be unique per instance.
   const uid = useId();
 
@@ -956,7 +988,8 @@ function TaskForm({
       {confirmRemoval && onRemove && !hasSubtasks ? (
         <div className="confirm-removal">
           <p>Remove this subtask permanently? Removing the last subtask leaves its parent incomplete.</p>
-          <div className="form-actions">
+          <div aria-live="polite">{ideasWarning ? <p>{ideasWarning}</p> : null}</div>
+          <div ref={removalActions} className="form-actions">
             <TintedButton tone="surface" type="button" disabled={busy} onClick={() => setConfirmRemoval(false)}>Keep subtask</TintedButton>
             <GlassButton material="tinted" type="button" className={GLASS_ACCENT_PALE} disabled={busy} onClick={async () => {
               setBusy(true);

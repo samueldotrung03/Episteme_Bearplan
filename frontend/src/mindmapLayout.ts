@@ -42,8 +42,8 @@ const NODE_PAD_Y = 22;
 /** A main task's mark and the space after it. */
 const MARK = 18;
 const MAX_LINES = 3;
-/** Wider than most letters of the two text sizes, so that text is given room rather than cut. */
-const TITLE_CHAR = 8.2;
+/** A little wider than the letters of a semibold title, so that text is given room rather than cut and no word is broken. */
+const [NARROW, LETTER, CAPITAL, WIDE] = [6.2, 9.7, 12, 16];
 const DETAIL_CHAR = 7.4;
 /** A third-level node hangs under its parent, this far in. */
 const INDENT = 36;
@@ -52,22 +52,31 @@ const IDEA_GAP = 40;
 const IDEAS_ABOVE = 64;
 const IDEAS_MIN_WIDTH = 760;
 
-const textWidth = (text: string, perChar: number): number => {
+const isFullWidth = (char: string) => char.codePointAt(0)! >= 0x2e80;
+function titleChar(char: string): number {
+  if (isFullWidth(char) || /[mwMW@%]/.test(char)) return WIDE;
+  if (/[\sfijlrtI.,:;'’!|()[\]]/.test(char)) return NARROW;
+  return /[\p{Lu}\u0250-\uffff]/u.test(char) ? CAPITAL : LETTER;
+}
+const widthOf = (text: string, charWidth: (char: string) => number): number => {
   let width = 0;
-  for (const char of text) width += char.codePointAt(0)! >= 0x2e80 ? perChar * 2 : perChar;
+  for (const char of text) width += charWidth(char);
   return width;
 };
+const titleWidth = (title: string) => widthOf(title, titleChar);
+const detailWidth = (detail: string) => widthOf(detail, (char) => (isFullWidth(char) ? DETAIL_CHAR * 2 : DETAIL_CHAR));
 /** How many lines a title takes. Words do not fill a line to its end, so a title of several lines gets some to spare. */
 const linesIn = (title: string, room: number): number => {
-  const needed = textWidth(title, TITLE_CHAR) / room;
+  const needed = titleWidth(title) / room;
   return needed <= 1 ? 1 : Math.min(MAX_LINES, Math.max(2, Math.ceil(needed * 1.15)));
 };
 
 function sizeOf(item: MapItem, level: number): Pick<Box, "width" | "height" | "lines"> {
   const [narrowest, widest] = WIDTHS[Math.min(level, 3)];
   const around = NODE_PAD_X + (level === 1 ? MARK : 0);
-  const wanted = Math.max(textWidth(item.title, TITLE_CHAR) + around, textWidth(item.detail, DETAIL_CHAR) + NODE_PAD_X + MARK);
-  const width = Math.round(Math.min(widest, Math.max(narrowest, wanted)));
+  const wanted = Math.max(titleWidth(item.title) + around, detailWidth(item.detail) + NODE_PAD_X + MARK);
+  // Up, because a part of a pixel too little would break the last word.
+  const width = Math.ceil(Math.min(widest, Math.max(narrowest, wanted)));
   const lines = linesIn(item.title, width - around);
   return { width, lines, height: NODE_PAD_Y + TEXT_LINE * (lines + (item.detail ? 1 : 0)) };
 }

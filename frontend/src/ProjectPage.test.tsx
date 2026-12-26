@@ -101,6 +101,99 @@ test("a tree row's Edit opens the task editor, which will not remove a subtask t
   expect(within(editor).getByText("To remove this subtask, first remove the subtasks under it.")).toBeInTheDocument();
 });
 
+describe("removing a subtask that ideas are set to go under", () => {
+  /** Answers the removal reading with `answer`; everything else as usual. Returns how often the ideas were read. */
+  function serveRemoval(answer: () => Response | Promise<Response>, onDelete = () => {}) {
+    const reads = { ideas: 0 };
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      if (isIdeasRead(input, init)) { reads.ideas += 1; return ideasAnswer(); }
+      if (String(input) === "/api/tasks/c/removal") return answer();
+      sent.push({ url: String(input), method: init?.method ?? "GET", body: undefined });
+      if (init?.method === "DELETE") onDelete();
+      return new Response(JSON.stringify(tasks[1]), { status: 200 });
+    });
+    return reads;
+  }
+  const info = (ideas_under: number, idea_titles: string[]) => () => new Response(JSON.stringify({ ideas_under, idea_titles }), { status: 200 });
+  async function askRemoval(user: UserEvent) {
+    render(<Screen />);
+    await openPage(user, "Essay");
+    await chooseRowAction(user, "Library search", "Edit");
+    const editor = within(await screen.findByRole("dialog", { name: "Edit subtask" }));
+    await user.click(editor.getByRole("button", { name: "Remove subtask" }));
+    return editor;
+  }
+  const removed = { url: "/api/tasks/c", method: "DELETE", body: undefined };
+
+  test.each([
+    { count: 1, titles: ["Compare two archives"], words: "1 idea in the Mindmap is set to go under this subtask (“Compare two archives”). It will need a new level." },
+    { count: 4, titles: ["One", "Two", "Three"], words: "4 ideas in the Mindmap are set to go under this subtask. They will need a new level." },
+  ])("the confirmation warns about $count, and removal stays allowed", async ({ count, titles, words }) => {
+    const user = userEvent.setup();
+    serveRemoval(info(count, titles));
+    const editor = await askRemoval(user);
+    expect(await editor.findByText(words)).toBeInTheDocument();
+    expect(sent).toEqual([]);
+    await user.click(editor.getByRole("button", { name: "Confirm removal" }));
+    await waitFor(() => expect(sent).toEqual([removed]));
+  });
+
+  test.each([
+    { name: "no ideas", answer: info(0, []) },
+    { name: "a failed reading", answer: () => new Response(JSON.stringify({ error: { message: "Not now." } }), { status: 500 }) },
+    { name: "a reading that has not come back", answer: () => new Promise<Response>(() => {}) },
+  ])("with $name the confirmation says nothing extra and still removes", async ({ answer }) => {
+    const user = userEvent.setup();
+    const asked = vi.fn(answer);
+    serveRemoval(asked);
+    const editor = await askRemoval(user);
+    await waitFor(() => expect(asked).toHaveBeenCalled());
+    await act(() => new Promise<void>((resolve) => { setTimeout(resolve, 0); }));
+    expect(editor.queryByText(/in the Mindmap/)).not.toBeInTheDocument();
+    expect(editor.queryByRole("alert")).not.toBeInTheDocument();
+    await user.click(editor.getByRole("button", { name: "Confirm removal" }));
+    await waitFor(() => expect(sent).toEqual([removed]));
+  });
+
+  test("the confirmation's buttons are brought into view when it opens, and again when its warning arrives", async () => {
+    const into = vi.fn<(this: Element, options?: ScrollIntoViewOptions | boolean) => void>();
+    const before = Object.getOwnPropertyDescriptor(Element.prototype, "scrollIntoView");
+    Object.defineProperty(Element.prototype, "scrollIntoView", { configurable: true, writable: true, value: into });
+    try {
+      let reply!: (response: Response) => void;
+      serveRemoval(() => new Promise((resolve) => { reply = resolve; }));
+      const editor = await askRemoval(userEvent.setup());
+      const actions = editor.getByRole("button", { name: "Confirm removal" }).closest(".form-actions");
+      const calls = () => into.mock.calls.filter((_, index) => into.mock.contexts[index] === actions);
+      expect(calls()).toEqual([[{ block: "nearest", behavior: "instant" }]]);
+      await waitFor(() => expect(reply).toBeDefined());
+      await act(async () => { reply(info(1, ["Compare two archives"])()); });
+      expect(await editor.findByText(/^1 idea in the Mindmap/)).toBeInTheDocument();
+      expect(calls()).toHaveLength(2);
+    } finally {
+      if (before) Object.defineProperty(Element.prototype, "scrollIntoView", before);
+      else Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+    }
+  });
+
+  test("from the Mindmap it is the same confirmation, and the ideas are read again after it", async () => {
+    const user = userEvent.setup();
+    const under: Idea = { ...idea, top_level: false, parent_id: "c", estimate_minutes: 60, missing: [] };
+    served = [under];
+    const reads = serveRemoval(info(1, [under.title]), () => { served = [{ ...under, parent_id: null, missing: ["level"] }]; });
+    const editor = await askRemoval(user);
+    expect(await editor.findByText(/^1 idea in the Mindmap/)).toBeInTheDocument();
+    expect(reads.ideas).toBe(1);
+    await user.click(editor.getByRole("button", { name: "Confirm removal" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(reads.ideas).toBe(2));
+    await act(() => new Promise<void>((resolve) => { setTimeout(resolve, 0); }));
+    await user.click(screen.getByRole("button", { name: "Finish these first" }));
+    const panel = within(await screen.findByRole("complementary", { name: "Finish these first" }));
+    expect(await panel.findByText("Needs a level")).toBeInTheDocument();
+  });
+});
+
 test("ticking a task on the page sends its completion", async () => {
   const user = userEvent.setup();
   render(<Screen />);
@@ -310,6 +403,31 @@ describe("views", () => {
     await user.click(within(screen.getByRole("radiogroup", { name: "View" })).getByRole("radio", { name: "Planner" }));
     await user.click(screen.getByRole("button", { name: /^Library search Planned/ }));
     expect(within(await screen.findByRole("dialog", { name: "Edit subtask" })).getByLabelText("Title")).toHaveValue("Library search");
+  });
+
+  test("Closed weeks stays on through another view, another project and the list, and starts off", async () => {
+    vi.mocked(fetch).mockImplementation(async (input, init) => isIdeasRead(input, init) ? ideasAnswer()
+      : new Response(JSON.stringify({ placements: [{ task_id: "n", date: "2026-12-16", title: "Old report", project_id: "p2", project_name: "Lab", done: false }] }), { status: 200 }));
+    const user = userEvent.setup();
+    const plan: Planning = { today: "2026-12-25", timezone: "UTC", week_start: "2026-12-21", week_end: "2026-12-27", tasks: [], placements: [] };
+    render(<Screen plan={plan} />);
+    // jsdom has no pointer capture, which the switch itself needs, so the tests press its label.
+    const closedSwitch = () => screen.getByRole("switch", { name: "Closed weeks" });
+    const view = (name: string) => within(screen.getByRole("radiogroup", { name: "View" })).getByRole("radio", { name });
+    await openPage(user, "Essay");
+    await user.click(view("Planner"));
+    expect(closedSwitch()).not.toBeChecked();
+    await user.click(screen.getByText("Closed weeks"));
+    await user.click(view("Tree"));
+    await user.click(view("Planner"));
+    expect(closedSwitch()).toBeChecked();
+    expect(screen.queryByText(/^Old report/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Projects$/ }));
+    await openPage(user, "Lab");
+    expect(closedSwitch()).toBeChecked();
+    expect(await screen.findByText("Old report, planned Wednesday, December 16, closed week")).toBeInTheDocument();
+    // The month was read once, for every project.
+    expect(vi.mocked(fetch).mock.calls.filter(([input]) => String(input).includes("/closed/placements"))).toHaveLength(1);
   });
 });
 

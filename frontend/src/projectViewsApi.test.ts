@@ -1,6 +1,6 @@
 import { vi } from "vitest";
 import type { ProjectView } from "./api";
-import { createProjectWithView, editProject, setStartingView } from "./projectViewsApi";
+import { createProjectWithView, editProject } from "./projectViewsApi";
 
 const project = {
   id: "00000000-0000-4000-8000-000000000001", name: "Math 55", is_default: false, completed_at: null,
@@ -8,16 +8,6 @@ const project = {
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 const views: ProjectView[] = ["tree", "planner", "mindmap"];
-
-test.each(views)("setting the starting view sends only the view (%s)", async (view) => {
-  const saved = { ...project, starting_view: view };
-  const fetcher = vi.spyOn(globalThis, "fetch").mockResolvedValue(json(saved));
-  await expect(setStartingView("a/b", view)).resolves.toEqual(saved);
-  const [path, init] = fetcher.mock.calls[0];
-  expect(path).toBe("/api/projects/a%2Fb");
-  expect(init?.method).toBe("PATCH");
-  expect(JSON.parse(String(init?.body))).toEqual({ starting_view: view });
-});
 
 test.each(views)("creating a project sends its name and view (%s)", async (view) => {
   const saved = { ...project, starting_view: view };
@@ -31,7 +21,7 @@ test.each(views)("creating a project sends its name and view (%s)", async (view)
 
 test("a refused view keeps the service's message and field", async () => {
   vi.spyOn(globalThis, "fetch").mockResolvedValue(json({ error: { message: "Choose Tree, Planner or Mindmap.", field: "starting_view" } }, 422));
-  await expect(setStartingView(project.id, "tree")).rejects.toMatchObject({
+  await expect(editProject(project.id, { starting_view: "tree" })).rejects.toMatchObject({
     status: 422, message: "Choose Tree, Planner or Mindmap.", field: "starting_view",
   });
 });

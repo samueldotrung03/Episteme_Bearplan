@@ -9,6 +9,7 @@ import { BCoursesConnection } from "./ConnectionPanels";
 import { ConnectionSetup, type SetupProvider } from "./ConnectionSetup";
 import { Google } from "./Google";
 import { Mail, mailStatusLine } from "./Mail";
+import { accentToken } from "./accentToken";
 import { applyAppearance, readAppearance, resolvedAppearance, type Appearance } from "./appearance";
 import { GlassTabs } from "@/components/liquid-glass";
 import { GlassSelect } from "@/components/liquid-glass/glass-select";
@@ -99,11 +100,6 @@ const tabOf = (pane: SettingsPane): SettingsPane => pane === "google" || pane ==
 
 function PaneTitle({ children, headingRef }: { children: React.ReactNode; headingRef: React.Ref<HTMLHeadingElement> }) {
   return <h3 className="settings-pane-title" ref={headingRef} tabIndex={-1}>{children}</h3>;
-}
-
-/** The kit draws the switch track in WebGL, which cannot read a CSS variable: hand it the token's current value. */
-function accentToken() {
-  return getComputedStyle(document.documentElement).getPropertyValue("--color-accent").trim() || "#1f4fb8";
 }
 
 const APPEARANCE_CHOICES: { value: Appearance; label: string }[] = [

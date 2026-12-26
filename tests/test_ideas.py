@@ -440,10 +440,35 @@ def test_undoing_a_new_task_is_refused_while_an_idea_is_to_go_under_it(client: T
 def test_removing_a_subtask_on_purpose_clears_the_place_of_an_idea(client: TestClient, db: Database, project: Project, idea: dict) -> None:
     parent = create_task(db, "Essay", project_id=project.id)
     child = create_task(db, "Draft", project_id=project.id, parent_id=parent.id)
-    patch(client, idea, parent_id=child.id)
-    remove_subtask(db, child.id)
-    [kept] = ideas(client, project)
-    assert kept["parent_id"] is None and "level" in kept["missing"]
+    elsewhere = create_idea(db, project.id, "Elsewhere")
+    chosen = patch(client, idea, parent_id=child.id, deadline=DUE, estimate_minutes=45)
+    response = client.delete(f"/api/tasks/{child.id}")
+    assert response.status_code == 200 and response.json()["id"] == parent.id
+    kept, untouched = ideas(client, project)
+    assert kept["updated_at"] > chosen["updated_at"]
+    assert kept == {**chosen, "parent_id": None, "missing": ["level"], "updated_at": kept["updated_at"]}
+    assert untouched == elsewhere.model_dump(mode="json")
+
+
+def test_the_removal_confirmation_can_name_the_ideas_under_a_subtask(client: TestClient, db: Database, project: Project) -> None:
+    parent = create_task(db, "Essay", project_id=project.id)
+    child = create_task(db, "Draft", project_id=project.id, parent_id=parent.id)
+    url = f"/api/tasks/{child.id}/removal"
+    assert client.get(url).json() == {"ideas_under": 0, "idea_titles": []}
+    for title in ("First", "Second", "Third", "Fourth"):
+        update_idea(db, create_idea(db, project.id, title).id, {"parent_id": child.id})
+    update_idea(db, create_idea(db, project.id, "Under the parent").id, {"parent_id": parent.id})
+    before = ideas(client, project)
+    response = client.get(url)
+    assert response.status_code == 200
+    assert response.json() == {"ideas_under": 4, "idea_titles": ["First", "Second", "Third"]}
+    # Asking changes nothing.
+    assert ideas(client, project) == before and get_task(db, child.id) == child
+
+
+def test_the_removal_of_an_unknown_task_is_not_found(client: TestClient) -> None:
+    # An unknown task is refused the same way by the read as by the removal itself.
+    assert client.get(f"/api/tasks/{MISSING_ID}/removal").status_code == client.delete(f"/api/tasks/{MISSING_ID}").status_code == 422
 
 
 def test_deleting_a_project_removes_its_ideas(db: Database, project: Project) -> None:
