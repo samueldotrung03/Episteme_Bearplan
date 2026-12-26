@@ -78,16 +78,15 @@
 /* Narrow: progress, date and time go on a second line, so the title keeps its width */
 @container (max-width: 640px) {
   .tree-head { display: none; }
-  .tree-row { display: flex; flex-wrap: wrap; gap: 0 12px; padding-inline: 0; }
-  .tree-name { order: 1; flex: 1 1 calc(100% - 52px); padding-left: calc(var(--tree-depth) * 16px); }
+  /* The row is indented as far as its title, so that whatever wraps starts there; the name takes its toggle back out of the indent. */
+  .tree-row { --tree-inset: calc(var(--tree-depth) * 16px + 38px); display: flex; flex-wrap: wrap; gap: 0 12px; padding-inline: var(--tree-inset) 0; }
+  /* A main task's title also has its mark before it. */
+  .tree-row[data-level="2"] { --tree-inset: calc(var(--tree-depth) * 16px + 58px); }
+  .tree-name { order: 1; flex: 1 1 calc(100% - 52px + var(--tree-inset)); box-sizing: border-box; margin-left: calc(-1 * var(--tree-inset)); padding-left: calc(var(--tree-depth) * 16px); }
   .tree-more { order: 2; }
   .tree-progress, .tree-due, .tree-time { order: 3; padding-bottom: 8px; font-size: 0.8125rem; }
-  .tree-progress { margin-left: calc(var(--tree-depth) * 16px + 38px); }
-  /* A main task's title also has its mark before it. */
-  .tree-row[data-level="2"] .tree-progress { margin-left: calc(var(--tree-depth) * 16px + 58px); }
-  .tree-progress:empty { margin-right: -12px; }
-  .tree-due:empty, .tree-time:empty { display: none; }
-  .tree-error { order: 4; flex: 1 0 100%; }
+  .tree-progress:empty, .tree-due:empty, .tree-time:empty { display: none; }
+  .tree-error { order: 4; flex: 1 0 100%; padding-left: 0; }
 }
 
 /* Planner: a month as a grid of days, or a year as twelve small months */
@@ -205,10 +204,14 @@
   .planner-days { flex: 1 0 auto; align-content: stretch; }
 }
 
-/* Six weeks: one-line titles, and "+N more" beside the date, so that every row stays low */
+/* Columns of days: a due or planned chip gives its padding to the name, which has two lines */
+@container (min-width: 721px) {
+  :root .planner-day .planner-chip:is([data-kind="due"], [data-kind="planned"]) { gap: 5px; padding-inline: 5px 3px; }
+}
+
+/* Six weeks: "+N more" beside the date, so that every row stays low */
 @container (min-width: 860px) {
   .planner-days[data-weeks="6"] > .planner-day { position: relative; }
-  .planner-days[data-weeks="6"] .planner-chip-title { -webkit-line-clamp: 1; word-break: break-all; }
   .planner-days[data-weeks="6"] li:has(> .planner-more) { position: absolute; top: 2px; right: var(--space-1); }
   .planner-days[data-weeks="6"] .planner-more { width: auto; padding-inline: 6px; }
 }

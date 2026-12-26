@@ -99,6 +99,27 @@ test("long titles get up to three lines, and the node grows with them", () => {
   expect(nodes.get("b")!.height).toBe(nodes.get("a")!.height + 40);
 });
 
+/** What is beside a main task's name: padding, border, and its mark with the space after it. */
+const BESIDE_MAIN = 50;
+// "Experiments" is about 92 px wide in the box's semibold 15 px text, and "Commitments" about 105.
+test.each([["Experiments", 94], ["Commitments", 107]])("a main task's box is wide enough for the one word %s", (title, needed) => {
+  const items = [item("before", null, "Literature review"), item("word", null, title), item("under", "word", `${title}: summarise`), item("low", "under", title)];
+  const layout = layoutMindmap({ title: "Essay", items, ideas });
+  const box = layout.nodes.get("word")!;
+  expect(box.width - BESIDE_MAIN).toBeGreaterThanOrEqual(needed);
+  expect(box.lines).toBe(1);
+  expect(overlapping(boxes(layout))).toEqual([]);
+  // Its line ends on the box's near side.
+  expect(box.side).toBe("left");
+  expect(layout.lines.find((line) => line.id === "word")!.path).toMatch(new RegExp(` ${box.x + box.width},[\\d.]+$`));
+});
+
+test("a word longer than the widest box does not widen it, and a name that just fits takes one line", () => {
+  const { nodes } = layoutMindmap({ title: "Essay", items: [item("long", null, "x".repeat(60)), item("review", null, "Literature review")], ideas: [] });
+  expect(nodes.get("long")!.width).toBe(200);
+  expect(nodes.get("review")!.lines).toBe(1);
+});
+
 test.each([
   ["a small map stays at its own size", { width: 400, height: 300 }, 1],
   ["a map that just fits stays at its own size", { width: 1000, height: 600 }, 1],

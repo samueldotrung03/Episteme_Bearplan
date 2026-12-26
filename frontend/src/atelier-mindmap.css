@@ -16,9 +16,11 @@
   .project-page-head:has(.view-switcher) { flex-wrap: wrap; }
   .project-page-head:has(.view-switcher) > .head-controls { width: 100%; justify-content: flex-end; }
 }
-/* A phone has no room for all three in a row: the switcher takes the first one. */
-@media (max-width: 540px) {
+.head-add-idea { display: contents; }
+/* A narrow window: the switcher and Add task share a row in every view, and Add idea has the next one to itself. */
+@media (max-width: 640px) {
   .project-page-head > .head-controls > .view-switcher.view-switcher { order: -1; margin-right: auto; margin-left: 0; }
+  .head-controls > .head-add-idea { display: flex; flex: 0 0 100%; order: 1; justify-content: flex-end; }
 }
 
 :is(.project-mindmap, .ideas-notice) { --mm-rim: light-dark(rgb(27 26 23 / 0.18), rgb(255 255 255 / 0.22)); }

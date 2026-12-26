@@ -99,7 +99,8 @@ test("a finished task's due date and planned day still say which they are, in si
 
 test("in All projects a chip's name ends with its project, with no space before the comma", () => {
   render(<Planner allProjects placements={[placement("x", "b", "2027-01-12")]} />);
-  expect(chipIn("Tuesday, January 12", /^Take notes Planned · 2 h, Essay$/)).toBeInTheDocument();
+  const chip = chipIn("Tuesday, January 12", /^Take notes Planned · 2 h, Essay$/);
+  expect(chip).toHaveAttribute("title", "Take notes, in Research");
 });
 
 test("a chip opens its task", async () => {
@@ -139,9 +140,12 @@ test("today says when it has nothing, and no other day does", () => {
   expect(screen.getAllByText("Nothing today")).toHaveLength(1);
 });
 
-test("a title that may be cut is whole in its tooltip, on the chip and in the legend", () => {
-  render(<Planner />);
-  expect(within(chipIn("Friday, January 15", /^Research/)).getByTitle("Research")).toBeInTheDocument();
+test("a title that may be cut is whole in its tooltip, on the chip and in the legend, and a subtask's says what it is under", () => {
+  const long = task("e", "Read the three key papers on retrieval practice", { parent_id: "b", deadline: "2027-01-19" });
+  render(<Planner tasks={[...tasks, long]} />);
+  expect(chipIn("Friday, January 15", /^Research/)).toHaveAttribute("title", "Research");
+  expect(chipIn("Thursday, January 14", /^Take notes/)).toHaveAttribute("title", "Take notes, in Research");
+  expect(chipIn("Tuesday, January 19", /^Read the three key papers on retrieval practice Due$/)).toHaveAttribute("title", "Read the three key papers on retrieval practice, in Research › Take notes");
   expect(within(screen.getByRole("list", { name: "Main tasks" })).getByTitle("Research")).toBeInTheDocument();
 });
 

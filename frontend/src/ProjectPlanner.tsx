@@ -36,6 +36,22 @@ export type PlannerShown = { span: Span; month: string | null };
 export const PLANNER_START: PlannerShown = { span: "month", month: null };
 /** Opens a task from the element that should have the focus again afterwards. */
 type EditFrom = (task: Task, opener: HTMLElement | null) => void;
+/** A task's title, and for a subtask what it is under. */
+type FullName = (task: Task) => string;
+
+function fullNames(tasks: readonly Task[]): FullName {
+  const byId = new Map(tasks.map((task) => [task.id, task]));
+  return (task) => {
+    const above: string[] = [];
+    for (let id = task.parent_id; id;) {
+      const parent = byId.get(id);
+      if (!parent) break;
+      above.unshift(parent.title);
+      id = parent.parent_id;
+    }
+    return above.length ? `${task.title}, in ${above.join(" › ")}` : task.title;
+  };
+}
 
 const SPANS = [{ value: "month", label: "Month" }, { value: "year", label: "Year" }] as const;
 const NO_PLACEMENTS: Placement[] = [];
@@ -71,6 +87,7 @@ export function ProjectPlanner({ project, tasks, today, placements = NO_PLACEMEN
   const everyProject = allProjects && projects && tasksByProject ? { projects, tasksByProject } : null;
   const chips = useMemo(() => allProjects && projects && tasksByProject
     ? allProjectChips(projects, tasksByProject, placements) : projectChips(tasks, placements), [allProjects, projects, tasksByProject, tasks, placements]);
+  const fullName = useMemo(() => fullNames(allProjects && tasksByProject ? Object.values(tasksByProject).flatMap((entry) => entry.tasks) : tasks), [allProjects, tasksByProject, tasks]);
 
   if (!today) return <section className="panel"><p className="muted">The calendar shows here once your plan is read.</p></section>;
 
@@ -99,7 +116,7 @@ export function ProjectPlanner({ project, tasks, today, placements = NO_PLACEMEN
       </div>
     </div>
     {nothing && !monthly ? <p className="planner-empty">{nothing}</p> : null}
-    {monthly ? <MonthView days={days} month={month} title={title} nothing={nothing} today={today} chips={chips} named={Boolean(everyProject)} onEdit={editFrom} />
+    {monthly ? <MonthView days={days} month={month} title={title} nothing={nothing} today={today} chips={chips} named={Boolean(everyProject)} fullName={fullName} onEdit={editFrom} />
       : <YearView year={year} today={today} chips={chips} onOpen={(next) => { openedMonth.current = true; onShown({ span: "month", month: next }); }} />}
     {groups.length ? <div className="planner-legend">
       <ul role="list" aria-label={everyProject ? "Projects" : "Main tasks"}>{groups.map((group) => <li key={group.id}><MarkShape mark={group.mark} /><span className="planner-legend-name" title={group.name}>{group.name}</span></li>)}</ul>
@@ -182,8 +199,8 @@ function ScopeMenu({ name, all, onChange }: { name: string; all: boolean; onChan
 }
 
 /** Seven columns of days; in a narrow space, a list of today and the month's days that have something. */
-function MonthView({ days, month, title, nothing, today, chips, named, onEdit }: {
-  days: string[]; month: string; title: string; nothing: string | null; today: string; chips: ChipsByDay; named: boolean; onEdit: EditFrom;
+function MonthView({ days, month, title, nothing, today, chips, named, fullName, onEdit }: {
+  days: string[]; month: string; title: string; nothing: string | null; today: string; chips: ChipsByDay; named: boolean; fullName: FullName; onEdit: EditFrom;
 }) {
   const [openDay, setOpenDay] = useState<string | null>(null);
   const opener = useRef<HTMLButtonElement | null>(null);
@@ -203,20 +220,20 @@ function MonthView({ days, month, title, nothing, today, chips, named, onEdit }:
           <span className="visually-hidden">{spokenDay(day)}{isToday ? ", today" : ""}</span>
         </p>
         {items.length ? <ul>
-          {shown.map((chip) => <li key={chip.id}><Chip chip={chip} named={named} onChoose={(button) => onEdit(chip.task, button)} /></li>)}
+          {shown.map((chip) => <li key={chip.id}><Chip chip={chip} named={named} fullName={fullName} onChoose={(button) => onEdit(chip.task, button)} /></li>)}
           {more ? <li><button type="button" className="planner-more" aria-haspopup="dialog" onClick={(event) => { opener.current = event.currentTarget; setOpenDay(day); }}>
             +{more} more{" "}<span className="visually-hidden">on {spokenDay(day)}</span></button></li> : null}
         </ul> : isToday ? <p className="planner-nothing">Nothing today</p> : null}
       </li>;
     })}</ol>
   </section>
-    <DayDialog day={openDay} chips={chips} named={named} opener={opener} onClose={() => setOpenDay(null)} onEdit={onEdit} />
+    <DayDialog day={openDay} chips={chips} named={named} fullName={fullName} opener={opener} onClose={() => setOpenDay(null)} onEdit={onEdit} />
   </>;
 }
 
 /** Everything on one day. Choosing a task closes this and opens the task. */
-function DayDialog({ day, chips, named, opener, onClose, onEdit }: {
-  day: string | null; chips: ChipsByDay; named: boolean; opener: RefObject<HTMLButtonElement | null>; onClose: () => void; onEdit: EditFrom;
+function DayDialog({ day, chips, named, fullName, opener, onClose, onEdit }: {
+  day: string | null; chips: ChipsByDay; named: boolean; fullName: FullName; opener: RefObject<HTMLButtonElement | null>; onClose: () => void; onEdit: EditFrom;
 }) {
   const reduceTransparency = useReducedTransparency();
   // The pane sinks away over a moment; keep the day it showed until it has gone.
@@ -237,22 +254,22 @@ function DayDialog({ day, chips, named, opener, onClose, onEdit }: {
     <GlassDialogContent {...(reduceTransparency ? OPAQUE_GLASS : {})} className="project-dialog" finalFocus={chosen ? "none" : () => opener.current}>
       <GlassDialogTitle>{shown ? wholeDay(shown) : ""}</GlassDialogTitle>
       {shown ? <div className="project-dialog-body planner-day-list">
-        <ul aria-label="Tasks">{(chips.get(shown) ?? []).map((chip) => <li key={chip.id}><Chip chip={chip} named={named} onChoose={() => { onClose(); setChosen(chip.task); }} /></li>)}</ul>
+        <ul aria-label="Tasks">{(chips.get(shown) ?? []).map((chip) => <li key={chip.id}><Chip chip={chip} named={named} fullName={fullName} onChoose={() => { onClose(); setChosen(chip.task); }} /></li>)}</ul>
         <TintedButton tone="surface" className={DIALOG_CANCEL} type="button" onClick={onClose}>Close</TintedButton>
       </div> : null}
     </GlassDialogContent>
   </GlassDialog>;
 }
 
-function Chip({ chip: { kind, task, group, minutes }, named, onChoose }: { chip: PlannerChip; named: boolean; onChoose: (button: HTMLButtonElement) => void }) {
+function Chip({ chip: { kind, task, group, minutes }, named, fullName, onChoose }: { chip: PlannerChip; named: boolean; fullName: FullName; onChoose: (button: HTMLButtonElement) => void }) {
   const what = kind === "planned" ? "Planned" : "Due";
   const done = task.completed;
   const detail = kind === "parent" ? `Due · ${task.completed_subtask_count} of ${task.subtask_count} done`
     : done ? `${what}, Done` : minutes ? `${what} · ${formatEstimate(minutes)}` : what;
-  return <button type="button" className="planner-chip" data-kind={kind} data-mark={group.mark} data-done={done || undefined} aria-haspopup="dialog" onClick={(event) => onChoose(event.currentTarget)}>
+  return <button type="button" className="planner-chip" title={fullName(task)} data-kind={kind} data-mark={group.mark} data-done={done || undefined} aria-haspopup="dialog" onClick={(event) => onChoose(event.currentTarget)}>
     <span className="planner-chip-marks"><MarkShape mark={group.mark} />{kind === "parent" ? <Flag /> : null}</span>
     <span className="planner-chip-text">
-      <span className="planner-chip-title" title={task.title}>{task.title}</span>{" "}
+      <span className="planner-chip-title">{task.title}</span>{" "}
       <span className="planner-chip-detail">{done ? <Check /> : null}
         {/* One run of text for a screen reader: a hidden ", project" of its own would be read with a space before the comma. */}
         {named ? <><span aria-hidden="true">{detail}</span><span className="visually-hidden">{detail}, {group.name}</span></> : detail}</span>

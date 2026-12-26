@@ -248,14 +248,6 @@ export async function listProjects(signal?: AbortSignal): Promise<Project[]> {
   return (await request<{ projects: Project[] }>("/api/projects", { signal })).projects;
 }
 
-export function createProject(name: string): Promise<Project> {
-  return request<Project>("/api/projects", json("POST", { name }));
-}
-
-export function renameProject(id: string, name: string): Promise<Project> {
-  return request<Project>(`/api/projects/${encodeURIComponent(id)}`, json("PATCH", { name }));
-}
-
 /** Saves tasks without a project here from now on; returns every project, since the old default changes too. */
 export async function makeDefaultProject(id: string): Promise<Project[]> {
   return (await request<{ projects: Project[] }>(`/api/projects/${encodeURIComponent(id)}/make-default`, json("POST", {}))).projects;

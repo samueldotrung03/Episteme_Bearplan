@@ -135,10 +135,10 @@ export function ProjectPage({ project, entry, loading, locked, today, hasDraft, 
       </div>
       <div className="head-controls">
         {/* First, so that the switcher and Add task stay where they are when it comes and goes. */}
-        {view.id === "mindmap" ? <TintedButton ref={addIdeaRef} tone="ink" disabled={!entry || !ideas || ideas.loading || Boolean(ideas.error)} onClick={() => {
+        {view.id === "mindmap" ? <div className="head-add-idea"><TintedButton ref={addIdeaRef} tone="ink" disabled={!entry || !ideas || ideas.loading || Boolean(ideas.error)} onClick={() => {
           panelDue.current = false; // A first idea of their own should not open the panel.
           setRequests((current) => ({ ...current, add: current.add + 1 }));
-        }}>Add idea</TintedButton> : null}
+        }}>Add idea</TintedButton></div> : null}
         {views.length > 1 && !allProjects ? <div ref={switcher} className="view-switcher" onKeyDownCapture={(event) => { byArrow.current = event.key.startsWith("Arrow"); }} onKeyUpCapture={() => { byArrow.current = false; }} onPointerDownCapture={() => { byArrow.current = false; }}>
           <GlassTabs aria-label="View" highlightClassName={GLASS_HIGHLIGHT} value={view.id} onValueChange={choose}
             options={views.map(({ id, label }) => ({ value: id, label, icon: waiting && id !== "mindmap" ? <LockIcon /> : undefined }))} />
