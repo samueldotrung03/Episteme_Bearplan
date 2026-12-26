@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { canMini, canOpenAtLogin, getOpenAtLogin, installMacWindow, isMini, setMini, setOpenAtLogin, subscribeMini } from "./macWindow";
+import { canMini, canNotify, canOpenAtLogin, getOpenAtLogin, installMacWindow, isMini, setMini, setOpenAtLogin, subscribeMini, testNotification } from "./macWindow";
 
 afterEach(async () => {
   await setMini(false);
@@ -92,6 +92,24 @@ test("a shell that fails leaves open at login as it was and says so", async () =
   };
   expect(await getOpenAtLogin()).toEqual({ supported: false, on: false, reason: expect.stringMatching(/couldn’t read/) });
   expect(await setOpenAtLogin(false)).toEqual({ ok: false, on: true, reason: expect.stringMatching(/couldn’t change/) });
+});
+
+test("a test notification needs a shell that offers it", async () => {
+  expect(canNotify()).toBe(false);
+  window.bearplansShell = { setMini: vi.fn().mockResolvedValue(true) }; // An app packaged earlier.
+  expect(canNotify()).toBe(false);
+  expect(await testNotification()).toEqual({ ok: false, reason: expect.stringMatching(/couldn’t send/) });
+});
+
+test("a test notification passes on the shell's answer, and says so when the shell fails", async () => {
+  const shell = { setMini: vi.fn().mockResolvedValue(true), testNotification: vi.fn().mockResolvedValue({ ok: true }) };
+  window.bearplansShell = shell;
+  expect(canNotify()).toBe(true);
+  expect(await testNotification()).toEqual({ ok: true });
+  shell.testNotification.mockResolvedValue({ ok: false, reason: "Refused" });
+  expect(await testNotification()).toEqual({ ok: false, reason: "Refused" });
+  shell.testNotification.mockRejectedValue(new Error("gone"));
+  expect(await testNotification()).toEqual({ ok: false, reason: expect.stringMatching(/couldn’t send/) });
 });
 
 test("a load returns the window to full size", () => {
