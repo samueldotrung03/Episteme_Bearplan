@@ -63,7 +63,7 @@ const [built] = await packager({
   icon,
   overwrite: true,
   prune: true,
-  ignore: [/^\/out($|\/)/, /^\/package\.mjs$/, /^\/README\.md$/, /^\/icon\.icns$/, /^\/icon($|\/)/],
+  ignore: [/^\/out($|\/)/, /^\/package\.mjs$/, /^\/README\.md$/, /\.test\.cjs$/, /^\/icon\.icns$/, /^\/icon($|\/)/],
 });
 console.log(`Built ${path.join(built, "BearPlans.app")}`);
 console.log("Drag it to Applications or the Dock. It runs this checkout:", root);

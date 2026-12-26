@@ -5,16 +5,18 @@ const path = require("node:path");
 const { PassThrough } = require("node:stream");
 const test = require("node:test");
 const vm = require("node:vm");
+const notify = require("./notify.cjs");
 
 const tick = () => new Promise(setImmediate);
 const READY = "  open:   http://127.0.0.1:8765/  (Ctrl+C to stop)\n";
 
 // `login` stands in for the system's login item: `accepts` false is macOS refusing without an error.
-async function boot({ pendingDialog = false, platform = "linux", packaged = false, login = {} } = {}) {
+// `due` is what the service hands out. `deliver` is always replaced, so no test shows a real notification.
+async function boot({ pendingDialog = false, platform = "linux", packaged = false, login = {}, due = [], delivers = true } = {}) {
   const source = fs.readFileSync(path.join(__dirname, "main.cjs"), "utf8");
   const app = new EventEmitter();
   const urls = [], dialogs = [], launchers = [], windows = [], signals = [], timers = [], options = [], opened = [];
-  const ipc = new Map();
+  const ipc = new Map(), powerMonitor = new EventEmitter(), collected = [], delivered = [];
   let resolveDialog;
   let quitCompleted = 0;
   class Window extends EventEmitter {
@@ -79,9 +81,11 @@ async function boot({ pendingDialog = false, platform = "linux", packaged = fals
   };
   vm.runInNewContext(source, {
     __dirname, URL, process: { env: process.env, platform },
-    setTimeout(callback, delay) { timers.push({ callback, delay }); return { unref() {} }; },
+    setTimeout(callback, delay) { const timer = { callback, delay, unref() {} }; timers.push(timer); return timer; },
+    clearTimeout(timer) { timer.cleared = true; },
+    fetch: async (url, init) => { collected.push({ url, init }); return { ok: true, status: 200, json: async () => ({ notifications: due }) }; },
     require: (name) => ({
-      electron: { app, BrowserWindow: Window,
+      electron: { app, BrowserWindow: Window, powerMonitor,
         ipcMain: { handle(channel, handler) { ipc.set(channel, handler); } },
         screen: { getDisplayMatching: () => ({ workArea: { x: 0, y: 25, width: 1440, height: 875 } }) },
         shell: { openExternal: async (url) => { opened.push(url); } }, dialog: {
@@ -94,11 +98,12 @@ async function boot({ pendingDialog = false, platform = "linux", packaged = fals
       } },
       "node:fs": { readFileSync() { throw new Error("no config"); }, appendFile() {}, mkdirSync() {}, appendFileSync() {} },
       "node:child_process": { spawn },
+      "./notify.cjs": { ...notify, deliver: async (note) => { delivered.push({ ...note }); return delivers; } },
     })[name] || require(name),
   });
   await tick();
   return {
-    launcher: launchers[0], app, urls, dialogs, launchers, windows, signals, timers, options, opened,
+    launcher: launchers[0], app, urls, dialogs, launchers, windows, signals, timers, options, opened, powerMonitor, collected, delivered,
     setMini: (on, sender = windows.at(-1).webContents, senderFrame = sender.mainFrame) => ipc.get("bearplans:set-mini")({ sender, senderFrame }, on),
     loginItem,
     // The spread gives the answer this realm's prototype, which deepEqual compares.
@@ -438,6 +443,9 @@ test("the preload forwards only booleans", async () => {
   await shell.setOpenAtLogin(true);
   await shell.getOpenAtLogin("ignored");
   assert.deepEqual(sent, [["bearplans:set-open-at-login", true], ["bearplans:get-open-at-login"]]);
+  sent.length = 0;
+  await shell.testNotification("ignored");
+  assert.deepEqual(sent, [["bearplans:test-notification"]]);
 });
 
 const GET_LOGIN = "bearplans:get-open-at-login";
@@ -593,4 +601,94 @@ test("a page of the app opened in the browser is not told it is in the Mac windo
   assert.equal(open("http://127.0.0.1:8765/?window=mac#feed"), "http://127.0.0.1:8765/#feed");
   assert.equal(open("http://127.0.0.1:8765/?day=2026-12-22&window=mac#plan"), "http://127.0.0.1:8765/?day=2026-12-22#plan");
   assert.equal(open("https://example.com/?window=mac"), "https://example.com/?window=mac"); // Another site's own address.
+});
+
+const TEST_NOTIFICATION = "bearplans:test-notification";
+const POWER_EVENTS = ["resume", "unlock-screen", "user-did-become-active"];
+const listening = (state) => POWER_EVENTS.map((name) => state.powerMonitor.listenerCount(name));
+
+test("a start at login collects and shows what is due without a window", async () => {
+  const note = { id: "1", kind: "due", title: "Due today", body: "Problem set", task_ids: [], open: "today" };
+  const state = await boot({ ...INSTALLED, login: { openAtLogin: true, wasOpenedAtLogin: true }, due: [note] });
+  assert.equal(state.collected.length, 0); // Not before the service is ready.
+  state.launcher.stdout.write(READY);
+  await tick();
+  assert.equal(state.windows.length, 0);
+  assert.equal(state.collected.length, 1);
+  assert.equal(state.collected[0].url, "http://127.0.0.1:8765/api/notifications/collect");
+  assert.equal(state.collected[0].init.headers.Origin, "http://127.0.0.1:8765");
+  assert.deepEqual(state.delivered, [note]);
+  assert.deepEqual(listening(state), [1, 1, 1]);
+  assert.equal(state.timers.length, 1);
+});
+
+test("reminders also run on a service someone else started", async () => {
+  const state = await boot({ platform: "darwin" });
+  state.launcher.stdout.write("BearPlans is already running for /tmp/example at http://127.0.0.1:8765/ with this build.\n");
+  await tick();
+  assert.equal(state.collected.length, 1);
+});
+
+test("other systems never collect, since they could not show what they were handed", async () => {
+  const state = await boot();
+  state.launcher.stdout.write(READY);
+  await tick();
+  assert.equal(state.collected.length, 0);
+  assert.deepEqual(listening(state), [0, 0, 0]);
+  assert.equal(state.timers.length, 0);
+});
+
+test("quitting stops the reminders", async () => {
+  const state = await boot({ platform: "darwin" });
+  state.launcher.stdout.write(READY);
+  await tick();
+  state.app.quit();
+  assert.deepEqual(listening(state), [0, 0, 0]);
+  assert.equal(state.timers[0].cleared, true);
+});
+
+test("a service that fails stops the reminders, and Try Again starts them once", async () => {
+  const state = await boot({ platform: "darwin", pendingDialog: true });
+  state.launcher.stdout.write(READY);
+  await close(state.launcher, 1);
+  assert.deepEqual(listening(state), [0, 0, 0]);
+  assert.equal(state.timers[0].cleared, true);
+  state.resolveDialog(0);
+  await tick();
+  state.launchers[1].stdout.write(READY);
+  await tick();
+  assert.deepEqual(listening(state), [1, 1, 1]);
+  assert.equal(state.collected.length, 2);
+  assert.equal(state.timers.filter((timer) => !timer.cleared).length, 1);
+});
+
+test("the test notification shows the fixed sample, whatever the page sends", async () => {
+  const state = await boot({ platform: "darwin" });
+  state.launcher.stdout.write(READY);
+  assert.deepEqual(await state.ask(TEST_NOTIFICATION, { title: "Other", body: "Other" }), { ok: true });
+  assert.deepEqual(state.delivered, [{ title: "BearPlans", body: "This is how a reminder will look." }]);
+});
+
+test("the test notification refuses other senders and other pages", async () => {
+  const state = await boot({ platform: "darwin" });
+  const contents = state.windows[0].webContents;
+  assert.equal((await state.ask(TEST_NOTIFICATION)).ok, false); // The start page, before the service is ready.
+  state.launcher.stdout.write(READY);
+  const address = { url: "http://127.0.0.1:8765/" };
+  for (const [sender, frame] of [[{ mainFrame: address }, undefined], [contents, address], [contents, null]]) {
+    assert.equal((await state.ask(TEST_NOTIFICATION, undefined, sender, frame)).ok, false);
+  }
+  contents.url = "https://example.com/";
+  assert.equal((await state.ask(TEST_NOTIFICATION)).ok, false);
+  assert.deepEqual(state.delivered, []);
+});
+
+test("the test notification says why nothing was shown", async () => {
+  const refused = await boot({ platform: "darwin", delivers: false });
+  refused.launcher.stdout.write(READY);
+  assert.deepEqual(await refused.ask(TEST_NOTIFICATION), { ok: false, reason: "macOS didn’t accept the notification." });
+  const elsewhere = await boot();
+  elsewhere.launcher.stdout.write(READY);
+  assert.deepEqual(await elsewhere.ask(TEST_NOTIFICATION), { ok: false, reason: "Notifications work only on a Mac." });
+  assert.deepEqual(elsewhere.delivered, []);
 });

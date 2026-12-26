@@ -8,11 +8,12 @@
 // - If BearPlans is already running for the same data folder, the window shows that
 //   instance and quitting leaves it running (it belongs to whoever started it).
 
-const { app, BrowserWindow, dialog, ipcMain, screen, shell } = require("electron");
+const { app, BrowserWindow, dialog, ipcMain, powerMonitor, screen, shell } = require("electron");
 const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 const { createInterface } = require("node:readline");
+const notify = require("./notify.cjs");
 
 const STOP_GRACE_MS = 20000;
 const onMac = process.platform === "darwin";
@@ -52,6 +53,7 @@ let serviceUrl = null;    // where the app is served
 let ownsService = false;  // false when we joined an instance someone else started
 let quitting = false;
 let quietStart = false;   // started by login: no window until someone asks for one
+let reminders = null;     // asks the service for due notifications, while it runs
 let failure = null;       // why the service is not running, until the person tries again
 const output = [];
 
@@ -212,10 +214,39 @@ ipcMain.handle("bearplans:set-open-at-login", (event, on) => {
   return now.on === on ? { ok: true, on } : { ok: false, on: now.on, reason: now.reason ?? NOT_ACCEPTED };
 });
 
+const log = (line) => fs.appendFile(logFile(), `${line}\n`, () => undefined);
+const deliver = (note) => notify.deliver(note, undefined, { log });
+
+// Needs no window, so it also works after a start at login. Not on other systems: the service hands
+// each notification out once, and they could not show it.
+function startReminders() {
+  if (!onMac) return;
+  const url = serviceUrl;
+  reminders = notify.scheduler({
+    collect: () => notify.collectAndShow({ serviceUrl: url, fetch, deliver, log }),
+    powerMonitor, now: () => new Date(), setTimeout, clearTimeout,
+  });
+  reminders.start();
+}
+
+function stopReminders() {
+  reminders?.stop();
+  reminders = null;
+}
+
+const SAMPLE = { title: "BearPlans", body: "This is how a reminder will look." };
+
+ipcMain.handle("bearplans:test-notification", async (event) => {
+  if (!fromApp(event)) return { ok: false, reason: "This page can’t send a notification." };
+  if (!onMac) return { ok: false, reason: "Notifications work only on a Mac." };
+  return await deliver(SAMPLE) ? { ok: true } : { ok: false, reason: "macOS didn’t accept the notification." };
+});
+
 function showApp(url, started) {
   if (quitting || serviceUrl) return;
   serviceUrl = url;
   ownsService = started;
+  startReminders();
   if (win) void win.loadURL(appAddress());
   else if (!quietStart) createWindow();
 }
@@ -253,6 +284,7 @@ function startService() {
 async function failed(reason) {
   if (quitting) return;
   failure = reason;
+  stopReminders();
   leaveMini(); // The error page has no Expand button.
   const detail = `${reason}\n\n${output.slice(-12).join("\n")}\n\nFull log: ${logFile()}`;
   if (win) void win.loadURL(failedPage());
@@ -304,6 +336,7 @@ if (!app.requestSingleInstanceLock()) {
   // passes it on, and the service finishes its write and releases the data folder.
   app.on("before-quit", (event) => {
     quitting = true;
+    stopReminders();
     if (!service || !ownsService && serviceUrl) return;
     event.preventDefault();
     if (service.exitCode === null && !service.killed) service.kill("SIGTERM");
