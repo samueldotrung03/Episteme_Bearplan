@@ -1,8 +1,115 @@
 # BearPlans — current progress
 
-Updated December 24, 2026. Read [AGENTS.md](../AGENTS.md) before resuming.
+Updated December 25, 2026. Read [AGENTS.md](../AGENTS.md) before resuming.
 Finished work and evidence are in [COMPLETED.md](COMPLETED.md); this file is the
 single current handoff.
+
+## December 25 · Five features merged on main (Claude swarm, pushed December 26, not installed)
+
+**Before you push or install:** `main` also holds the Assistant goals (`31f498f`, `dd7e596`). Read the note "For the
+agent that finishes the other Dec 25 work" in the next section; its docs are uncommitted and must go in too.
+
+Built as a swarm (Fable 5.2 lead, Opus builders in worktrees, Sonnet reviewers and on-screen looks) and merged one at a
+time into local `main`, with `tools/check.py` run in full after each merge. Checks and commits are in
+[COMPLETED](COMPLETED.md). Widgets were left out at the user's choice.
+
+| Feature | Merge on main | Branch |
+| --- | --- | --- |
+| Mini timer window (Track shrinks to a small always-on-top window) | `70aa5a8` | `swarm/mini-timer` |
+| Three task levels and moving a task to another level | `d9c6580` | `swarm/task-levels` |
+| Project page, Tree view, a starting view per project (migration 0037) | `2153f6f` | `swarm/tree-view` |
+| Week screen: Alt+arrows no longer reorder a task while its menu is opening (a fix, one commit) | `daf0fd5` | `fix/week-menu-reorder` |
+| Light background running (start at login without a window) | `01dec48` | `swarm/background` |
+| Planner view (month and year) | `6eb22ea` | `swarm/planner` |
+| Notifications: morning summary and due-date reminders (migration 0038) | `120c45b` | `swarm/notifications` |
+| Mindmap view and loose ideas (migration 0039) | `f5e1c7e` | `swarm/mindmap` |
+| Polish: "Closed weeks" switch in the Planner, a warning before removing a subtask that ideas point at, project screen fixes | `c5e3b69` | `swarm/polish` |
+
+Another session merged "Assistant goals" (`31f498f`) into main between the Mindmap and polish merges; `c5e3b69`
+holds both.
+
+**Gate limit.** The user chose "Override for these five" on December 25 when asked about the open-gate limit, so this
+build started with more than three user-owned gates open. The override covers these five features only.
+
+**Decided by the user on December 25:** past tracked time stays where it is when a task moves; the Planner shows one
+project by default with an "All projects" option; each project remembers its starting view; green is kept for forest
+trees; "Finish these first" is a side panel; Tree and Planner are locked until every idea has its details, ideas are
+always saved and every other page stays open; notifications use macOS's built-in script notifications (they appear
+under Script Editor's name), because macOS refuses Electron's own notifications for this ad-hoc signed app; in the
+Mindmap "Add task" stays and each task box has a "+"; finishing a project is refused while it has ideas (open tasks
+do not block it); the Assistant says up front when a project still has ideas; the Planner can also show the days
+planned in closed weeks, as an option that is off by default; removing a subtask that ideas are set to go under stays
+allowed, with a warning in the confirmation window; Notifications stays a group in Settings › Appearance.
+
+**Not done, in order:**
+1. Pushed to `origin/main` on December 26 after the full check passed on `dd7e596` and a final review, on the
+   user's instruction. The installed app is unchanged: installing is the user's to start. The database on main is schema 39; installing needs the usual
+   rehearsal on a copy and a rollback folder.
+2. Hands-on checks G-24 to G-27 in [GATES](GATES.md): none has been done. No real notification has been seen: the app
+   must be rebuilt with `npm run package` first.
+3. Known small faults, left as they are: at 1280 px the Mindmap's title row sits 92 px inside the canvas edges; at
+   375 px its header buttons wrap unevenly; the side panel's heading scrolls away with many cards; on a large map at
+   640 px the zoom control covers two boxes until scrolled; a five-week Planner month with three chips in a day
+   scrolls about 70 px at 1280×860; the Tree does not scroll by itself while dragging; `ai_proposals.py`
+   `_row_to_project` always reports the starting view "tree"; `will-navigate` in `desktop/main.cjs` guards only http(s).
+   From the polish round: turning "Closed weeks" on makes the month taller as chips arrive; in the Year view a month
+   with open due tasks says only "3 tasks due" even when it also has closed days; at 390 px the Planner toolbar takes
+   three rows; a six-week month scrolls a little more on short windows now that names get two lines.
+   Not built: the Assistant cannot list or read Mindmap ideas. `MAX_TASK_LEVELS` is defined twice
+   (`backend/domain/tasks.py`, `frontend/src/projectTreeMoves.ts`).
+   Where the two Dec 25 builds meet (final review of `dd7e596`, not fixed, for the Assistant work to pick up):
+   "Break this project into tasks" does not look at the project's unfinished ideas, so it can suggest a task with an
+   idea's title; the task is created, the idea stays, and finishing the project is refused until the idea is dealt with
+   (`backend/domain/assistant_planner.py:246`, `assistant_goals.py:466,587`). Plan-card rows show title and project but
+   not the parent, so two sub-subtasks with the same name look alike (`frontend/src/AssistantPlanCard.tsx:153`). When
+   Undo of a break-down is refused because an idea now points at one of its tasks, the message says "This task"
+   without naming it (`backend/domain/tasks.py:650`).
+4. An awake, unlocked Mac gets the morning summary at 5:01 from a timer, not at first use: macOS reports only wake,
+   unlock and switching back to the account.
+5. Worktrees under `.claude/worktrees/` (mini-timer, task-levels, task-levels-readers, tree-view, background, week-fix,
+   planner, notifications, mindmap, polish) and their branches can go once the user is content with main.
+
+**Next:** the user installs (once, for this build and the Assistant goals together), then does G-24 to G-27.
+
+## December 25 · A more autonomous Assistant (Claude swarm, merged on local main, not pushed, not installed)
+
+The Assistant can now work toward three whole-message goals and returns one plan card to review:
+"Plan my week around my deadlines", "I missed two days. Fix my plan", "Break this project into tasks and schedule them".
+Nothing is saved before Apply; one Undo; Apply only plans days or creates tasks, never deletes; the first two goals call
+no model, the third asks the local model only for task titles and estimates.
+[Build record](reviews/2026-12-25-autonomous-assistant-build.md) · [plan](plans/2026-12-25-autonomous-assistant.md) ·
+[ledger](plans/2026-12-25-autonomous-assistant-ledger.md).
+
+**Where it is:** merged into local `main` as `31f498f` on Dec 25 at the user's request (branch
+`swarm/assistant-goals` at `0a61f35`). Not pushed, not installed.
+
+**Checked on merged main:** full `python3 tools/check.py`, all 6 steps: page tests 1,007 passed, backend 4,674 passed
+(real-browser tests included), extension unit and e2e. On the branch before the merge: `tools/goal_evaluation.py`
+with qwen3:8b, goal A 6/6, B 6/6, C 16/16 runs, 10 of 10 projects usable and safe, median 2.4 s; the three goals, Apply
+and Undo tried in the app on a throwaway data folder. Not run: live Google sync, the installed app.
+
+**For the agent that finishes the other Dec 25 work (read before you commit, push or install):**
+- The Assistant goals are already in local `main`: merge commit `31f498f` and the fix `dd7e596`. Do not merge the
+  `swarm/assistant-*` branches again and do not reset or rebuild `main` from an older point; keep these commits in
+  whatever you push or install.
+- These uncommitted files in the main folder belong to this work and must go in with it: `docs/PROGRESS.md`,
+  `docs/COMPLETED.md`, `docs/LOCAL_ASSISTANT.md`, the goal-plan paragraph in `AGENTS.md` (under the five-changes rule),
+  `docs/plans/2026-12-25-autonomous-assistant*.md` and `docs/reviews/2026-12-25-autonomous-assistant-build.md`.
+- Install: on Dec 26 the user asked to install all of `main`, then paused it so it happens once, together with your
+  work. Nothing was installed and nothing on the real data was touched. When you install, use the usual steps (new
+  folder in `BearPlans-Releases`, rehearsal of schema 36 to 39 on a copy, backup, rollback folder), then add the three
+  goals to the hands-on checks: type each sentence, look at the card, and press Apply only on a throwaway copy first.
+- After `dd7e596` only `tools/check.py --fast` was run; run the full check again before installing.
+
+**Decided Dec 25 (later):** a week plan shares the work between the days before each deadline instead of filling
+the first free day. It falls back to first-day filling when sharing would leave a task out or add a late row.
+Catch-up and project plans still take the first day with room.
+
+**Known limits:** a task snoozed even one day is left out of the whole week (it is named on the card); stage 2 (the
+model fills a typed form and code builds the steps) is not started. Fixed Dec 26: a duplicate title found at Apply
+keeps the card open and names the row to untick; AGENTS.md and `docs/LOCAL_ASSISTANT.md` describe goal plans.
+
+**Next:** a manual gate in the installed app for the three goals; then decide on stage 2.
 
 ## December 24 · Finish a project (Claude, built and installed, not committed on main)
 

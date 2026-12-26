@@ -156,6 +156,17 @@ Recorded so nothing is lost; they are tracked elsewhere.
 - **Housekeeping**: Codex's project registration still names the old nested
   folder; the user reopens `~/Desktop/Projects/Episteme_Bearplan`.
 
+### December 25 swarm build (five features on local main, not installed)
+
+Not yet decided by the user, so they wait here and are not counted in the limit. None has been done.
+
+| ID | What must be checked | Owner | What to do, roughly how long | Blocks | Evidence | Opened |
+| --- | --- | --- | --- | --- | --- | --- |
+| G-24 | Notifications really appear | User | Rebuild the app (`npm run package` in `desktop/`), open Settings › Notifications, press "Send a test notification" and see it under Script Editor's name; if not, allow Script Editor in System Settings › Notifications. Next morning, wake or unlock the Mac after 5:00 and see one summary; set a task due tomorrow and see its reminder; about 10 minutes over two days | Acceptance of notifications | [PROGRESS](PROGRESS.md) December 25 | Dec 25 |
+| G-25 | Mini timer window and start at login in the real app | User | In the rebuilt app: start a countdown, shrink Track to the small window and check it stays on top with the time and task name. Turn on "Open BearPlans when I log in", log out and in, and check it starts without a window; about 10 minutes | Acceptance of the mini timer and background running | [PROGRESS](PROGRESS.md) December 25 | Dec 25 |
+| G-26 | Tree, Planner and Mindmap on real projects | User | On a copy of real data: move a task to another level and undo it, look at a month and a year in Planner, add two ideas in Mindmap, finish them in the side panel, and try Finish project while one idea remains; light and dark; about 20 minutes | Acceptance of the project views | [PROGRESS](PROGRESS.md) December 25; screenshots were taken only in headless Chromium | Dec 25 |
+| G-27 | Idle cost of the app in the background | Agent | Run `tools/measure_idle.py` on the rebuilt app before and after, and record memory and idle CPU; about 15 minutes | The "light and efficient" claim, which has no numbers yet | [PROGRESS](PROGRESS.md) December 25 | Dec 25 |
+
 ## How to update this file
 
 Every delivery that leaves a user check open adds a row here. When a gate

@@ -24,7 +24,8 @@ Reopening a child or adding unfinished work reopens the parent. Progress totals
 count leaf work items once, excluding containers. Put additional parent work in an
 explicit subtask. Subtask removal is available through Edit and requires confirmation;
 removing the last child leaves an incomplete task with an enabled checkbox.
-General task/project deletion and re-parenting are deferred. Reopening closed weeks,
+Tasks nest up to three levels (task, subtask, sub-subtask), and a task can be moved to another
+level within its project from the project page's Tree or Mindmap view. General task/project deletion is deferred. Reopening closed weeks,
 recurring tasks, automatic bulk carryover and advanced reports are later work. Finishing a timer never automatically completes its task.
 
 ## Project folder

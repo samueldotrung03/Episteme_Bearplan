@@ -1,5 +1,30 @@
 # BearPlans — completed work log
 
+## 2026-12-25 — Mini timer, task levels, project Tree, Planner and Mindmap, background running, notifications
+
+Built by a Claude swarm (Fable 5.2 lead, Opus builders in worktrees, Sonnet reviewers and on-screen looks) and merged one at a time into local `main`. **Not pushed, not installed**; schema 39 (migrations 0037 starting view, 0038 notifications, 0039 ideas). Widgets were left out at the user's choice. Decisions, known small faults and what is left are in [PROGRESS](PROGRESS.md); the user's hands-on checks are G-24 to G-27 in [GATES](GATES.md).
+
+- **Mini timer** (`70aa5a8`): Track shrinks to a small always-on-top window with the countdown and task name.
+- **Three task levels** (`d9c6580`): project → task → subtask → sub-subtask, and moving a task to another level; tracked time stays where it is.
+- **Project page and Tree view** (`2153f6f`), with a starting view per project. A Week screen fix found on the way (`daf0fd5`): Alt+arrows no longer reorder a task while its menu is opening.
+- **Light background running** (`01dec48`): start at login without a window.
+- **Planner view** (`6eb22ea`): month and year, one project by default, "All projects" as an option.
+- **Notifications** (`120c45b`): a morning summary and due-date reminders as macOS script notifications (shown under Script Editor's name); controls in Settings › Appearance.
+- **Mindmap view and loose ideas** (`f5e1c7e`): Tree and Planner stay locked until every idea has its details; finishing a project is refused while it has ideas.
+- **Polish** (`c5e3b69`): a "Closed weeks" switch in the Planner (off by default) that also shows the days planned in closed weeks, read by `GET /api/weeks/closed/placements`; a warning before removing a subtask that ideas are set to go under (`GET /api/tasks/{id}/removal`); Mindmap names no longer break inside a word; Tree rows at 390 px; Planner chip names on two lines with the full name as a tooltip; dialog buttons in line with their fields; three unused API functions removed.
+
+Checks: `tools/check.py` in full after each merge. All six steps passed on `6eb22ea`, `120c45b` and `f5e1c7e` (980 frontend, 4,359 backend, 9 extension e2e on the last). On `c5e3b69`, which also holds another session's "Assistant goals" merge (`31f498f`): desktop tests 73 passed; frontend typecheck, 1,037 tests and build passed; backend 4,691 passed, 1 skipped, **1 failed**: `tests/test_google_browser.py::test_calendars_events_start_time_and_ticks_from_google` ("1 upcoming event" not shown). That run crossed midnight (December 25 to 26); the file then passed alone three times (6 passed each). The date change is the likely cause and is not proven. The extension steps did not run in that last check because it stops at the first failed step. The full check was then run again on `dd7e596` (main with the Assistant fix on top), after midnight: all six steps passed, desktop tests 73, frontend 1,039, backend 4,693 passed and 1 skipped, extension e2e 9. A final review of where this build meets the Assistant goals found nothing that blocks a push; its three findings are in PROGRESS. Each feature had a code review and a security review by separate agents and on-screen looks in a headless browser on throwaway data; the last small fixes in the polish round (review lows, one focus-ring style line) were not reviewed again.
+
+Not checked: the real Mac app window, the mini timer in the installed app, a real notification, start at login across a logout, idle memory and CPU, the Assistant's on-screen reply about ideas (needs local Ollama), touch and a screen reader.
+
+## 2026-12-25 — The Assistant works toward three goals
+
+"Plan my week around my deadlines", "I missed two days. Fix my plan" and "Break this project into tasks and schedule them" each return one plan card of up to 20 rows; nothing is saved before Apply and one Undo restores it. Week plans share the work between the days before each deadline. [Build record](reviews/2026-12-25-autonomous-assistant-build.md).
+
+Files: `backend/domain/assistant_planner.py`, `assistant_cards.py`, `assistant_goals.py`, `assistant_actions.py`, `assistant.py`, `dayplan.py`, `backend/routes/assistant.py`, `backend/app.py`, `frontend/src/AssistantPlanCard.tsx`, `Assistant.tsx`, `App.tsx`, `api.ts`, `assistantActionPresentation.ts`, `atelier-ask-screen.css`, `tools/goal_evaluation.py` and their tests. Merge commit `31f498f` on local main (branch `swarm/assistant-goals`, `0a61f35`); not pushed, not installed.
+
+Checks on merged main: `python3 tools/check.py` all 6 steps (page 1,007 passed, 1 skipped; backend 4,674 passed, 2 skipped; extension unit; extension e2e 9 passed). On the branch: `tools/goal_evaluation.py --model qwen3:8b` goal A 6/6, B 6/6, C 16/16. Not run: live Google sync, the installed app. Left open: AGENTS.md and `docs/LOCAL_ASSISTANT.md` do not describe goal cards; a duplicate title found at Apply closes the whole card.
+
 ## 2026-12-24 — Choose another default project
 
 Projects › **Change default** lets another open project take tasks without a project, so the former default can be finished. Existing tasks stay where they are. An Assistant task card, or a list from ChatGPT or Claude, is saved only in the project it shows, even if the default changes in between. The Assistant says which project is the default and where to change it. New: `tests/test_default_project.py`. [Build record](reviews/2026-12-24-finish-project.md). Installed December 24 at the user's request from git tree `d0d9619` (on `ffe31da`, not committed): rehearsed on a copy of the real data, where the default was changed and the former default finished and reopened; after the install all 496 records matched the backup taken just before.

@@ -123,7 +123,8 @@ Follow these in every slice so the screens stay consistent:
 - The one before (`d48ad7d`, schema 33) and a backup are in `~/Library/Application Support/BearPlans Rollback 2026-12-23 899d3f1`. It cannot open the current database.
 - The one before (`9f1bc5d`, schema 33) and a backup are in `~/Library/Application Support/BearPlans Rollback 2026-12-23 d48ad7d`. It cannot open the current database.
 - The app before morning email (`89d0308`, schema 32) and a backup from before the update are in `~/Library/Application Support/BearPlans Rollback 2026-12-23 9f1bc5d`. It **cannot** open the upgraded database; see “Going back”.
-- The older app (`c18dfb7`, schema 28) and two backups from before the update are in `~/Library/Application Support/BearPlans Rollback 2026-12-22 c2e4bb7`, with a receipt. The previous release folder is kept.
+- The older app (`c18dfb7`, schema 28) and two backups from before the update are in `~/Library/Application Support/BearPlans Rollback 2026-12-22 c2e4bb7`, with a receipt.
+- **Old release folders removed, Dec 25 (user's request):** `BearPlans-Releases` keeps only `2026-12-24-tree-d0d9619-runtime` (in use) and `2026-12-24-tree-ffa97af-runtime` (the one before). The other 20 were moved to the Trash, in `BearPlans old versions 2026-12-25`. Every rollback app listed here except tree `ffa97af` needs its release folder put back before it can start. The database backups in the rollback folders were not touched.
 - No app before tree `e939bda` can open the current database.
 - If main gains a newer migration, do not run `python3 launch.py` from main on the real data folder before the next update: it would upgrade the database and lock out the installed version.
 - While the installed app is open, `launch.py` from another build stops with “a different build is running”. That is the intended protection.

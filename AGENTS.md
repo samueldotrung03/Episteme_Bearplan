@@ -155,8 +155,15 @@ python3 tools/check.py --fast
   a later list. A calendar date is a target, not proof of completion. Current status
   and the next eligible build belong in progress; do not start it merely on handoff.
 - A subtask is a task row with `parent_id`, in the same project as its parent.
-  Nesting is one level only. Reject nonexistent parents, cross-project relationships,
-  self-parenting and deeper nesting; do not introduce cycles.
+  Nesting stops at three levels: task, subtask, sub-subtask (user decision, December 25,
+  2026; one level before). Reject nonexistent parents, cross-project relationships,
+  self-parenting and deeper nesting; do not introduce cycles. `POST /api/tasks/{id}/move`
+  changes a task's parent within its project under the same rules; past tracked time
+  stays where it is.
+- A project can hold loose ideas (`project_ideas`), which are not tasks. An idea becomes
+  a task only when it has a level, a due date and a time estimate. While a project has
+  ideas, its Tree and Planner views are locked and the project cannot be finished; open
+  tasks do not block finishing.
 - A task with no children has explicit completion control. A task with children
   derives completion entirely from them: it is complete exactly when all children
   are complete, with the completion instant of the last child completed.
@@ -169,7 +176,7 @@ python3 tools/check.py --fast
   Additional parent work must be an explicit subtask. Removing the last child leaves
   an incomplete standalone task with explicit completion control, never a restored
   stale completion. M1 supports confirmed subtask removal; general task/project
-  deletion and re-parenting remain deferred.
+  deletion remains deferred.
 - New countdown sessions require an incomplete leaf task, scheduled or unscheduled.
   Local UI or Assistant completion of a task also finishes its matching running
   or paused countdown, saving confirmed time as Finish early (user decision,
@@ -341,6 +348,12 @@ python3 tools/check.py --fast
   task and plan changes as one reviewed list, saved and undone all together (user
   decision, 2026-12-23, replacing one change per request); proposals
   are stateless and fully revalidated by the service on Apply.
+  Exception for goal plans (user decision, 2026-12-25): "plan my week", "I missed
+  days, fix my plan" and "break this project into tasks" return one plan card of up
+  to 20 rows. The card is kept in server memory for 30 minutes, is rechecked against
+  saved records on Apply, saves only day plans and new tasks, never deletes, and has
+  one Undo. A week plan shares work between the days before each deadline. Model-made
+  task titles are shown as Suggested, and a task with no estimate counts as 30 minutes.
   For assistant write actions use the
   [assistant actions skill](.agents/skills/bearplans-assistant-actions/SKILL.md).
 

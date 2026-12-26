@@ -107,6 +107,24 @@ write-acceptance gate remain later tickets. Apart from
 the last task and the recent messages described above, each question is independent; selected project/week IDs provide context. Conversation text is not
 written to the database or browser storage.
 
+## Goal plans
+
+Three whole-message goals return one plan card instead of a single proposal:
+
+- **“Plan my week around my deadlines.”** Open tasks that are overdue or due in the next seven days get a day. Work
+  is shared between the days before each deadline; a task with no estimate counts as 30 minutes. No model call.
+- **“I missed two days. Fix my plan.”** Unfinished work planned on the missed days moves to a day with room. If the
+  days are not stated, it asks once with buttons. Timed or locked work is left where it is. No model call.
+- **“Break this project into tasks and schedule them.”** The local model suggests 3 to 10 task titles with estimates
+  for one named or selected project; code checks them and places them in order. These rows are marked **Suggested**.
+
+A card holds up to 20 rows. Untick any row, then press **Apply**; nothing is saved before that, and **Undo** puts
+every row back. Apply only plans days and creates tasks; it never deletes. The card is kept in memory for 30 minutes
+and is checked again against the saved records on Apply. If one suggested title already exists by then, the card
+stays open and names the row to untick; any other change closes the card, and you ask again. Notes under the rows
+name what was placed after its deadline, what did not fit, what is parked or snoozed, and projects over their weekly
+budget. `python tools/goal_evaluation.py --model qwen3:8b --goal A|B|C` measures the three goals on a fixed day.
+
 ## Keep the trial copy separate
 
 Use `/Users/hiberkeley/Desktop/BearPlans-core-trial-2026-11-01` for the seven-day
