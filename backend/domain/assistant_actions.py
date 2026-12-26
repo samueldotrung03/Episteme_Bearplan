@@ -17,12 +17,14 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
+from collections.abc import Callable, Collection
 from datetime import date
 from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, ValidationError
 
+from backend.domain.assistant_cards import Card, CardStore
 from backend.domain.assistant_pages import apply_page_action, is_page_proposal
 from backend.domain.errors import InvalidInput
 from backend.domain.planning import (
@@ -41,6 +43,7 @@ from backend.storage.db import Database, utc_now
 TASK_KINDS = ("create_task", "update_task", "assign_task_date", "complete_task", "remove_from_day", "set_start_time")
 LIST_KIND = "change_list"
 MAX_LISTED = 5
+GOAL_ROWS = 20  # most rows saved from one goal card
 TIMER_KINDS = ("start_timer", "pause_timer", "resume_timer", "finish_timer")
 WEEK_KINDS = ("carry_over_week",)
 PROJECT_KINDS = ("create_project", "finish_project", "reopen_project")
@@ -717,10 +720,11 @@ def apply_action(db: Database, timer: TimerService | None, proposal: object, ope
         return _receipt(conn, key, parsed, args, fingerprint, _summary(parsed.kind, args, _before(result)), result, undo)
 
 
-def _listed(changes: object) -> list[tuple[Proposal, dict[str, Any]]]:
+def _listed(changes: object, *, limit: int = MAX_LISTED,
+            kinds: Collection[str] = TASK_KINDS) -> list[tuple[Proposal, dict[str, Any]]]:
     """The rows of a reviewed list, each checked like a card of its own."""
-    if not isinstance(changes, list) or not 1 <= len(changes) <= MAX_LISTED:
-        raise InvalidInput("changes", f"Choose between 1 and {MAX_LISTED} changes. Nothing was changed.")
+    if not isinstance(changes, list) or not 1 <= len(changes) <= limit:
+        raise InvalidInput("changes", f"Choose between 1 and {limit} changes. Nothing was changed.")
     rows: list[tuple[Proposal, dict[str, Any]]] = []
     touched: set[tuple[str, str]] = set()
     for change in changes:
@@ -730,6 +734,8 @@ def _listed(changes: object) -> list[tuple[Proposal, dict[str, Any]]]:
             raise InvalidInput("changes", "One of these changes is malformed. Ask the assistant again; nothing was changed.") from None
         if parsed.kind not in TASK_KINDS:
             raise InvalidInput("changes", "Countdown, week and project changes go on their own card. Nothing was changed.")
+        if parsed.kind not in kinds:
+            raise InvalidInput("changes", "This plan cannot hold that kind of change. Ask again; nothing was changed.")
         args = _arguments(parsed.kind, parsed.arguments)
         # Each record changes once, so every row can be checked first and undone exactly.
         record = (("task", args["task_id"]) if parsed.kind in ("update_task", "complete_task")
@@ -763,9 +769,10 @@ def _list_summary(saved: list[dict[str, Any]]) -> str:
     return f"{len(saved)} change{'s' if len(saved) != 1 else ''}"
 
 
-def propose_list(db: Database, proposals: list[dict[str, Any]]) -> dict[str, Any]:
+def propose_list(db: Database, proposals: list[dict[str, Any]], *, limit: int = MAX_LISTED,
+                 kinds: Collection[str] = TASK_KINDS) -> dict[str, Any]:
     """One card for several prepared changes, tried together first and then rolled back."""
-    rows = _listed(proposals)
+    rows = _listed(proposals, limit=limit, kinds=kinds)
     try:
         with db.write() as conn:
             raise _DryRun(_save_list(conn, None, rows, finishing=False)[0])
@@ -777,11 +784,12 @@ def propose_list(db: Database, proposals: list[dict[str, Any]]) -> dict[str, Any
             "summary": _list_summary(saved), "undoable": True, "preview": {}}
 
 
-def _apply_list(db: Database, timer: TimerService | None, key: str, proposal: Proposal) -> dict[str, Any]:
+def _apply_list(db: Database, timer: TimerService | None, key: str, proposal: Proposal, *, limit: int = MAX_LISTED,
+                kinds: Collection[str] = TASK_KINDS) -> dict[str, Any]:
     """Save the rows the user kept: all of them, or none."""
     if set(proposal.arguments) != {"changes"}:
         raise InvalidInput("arguments", "This list is malformed. Ask the assistant again; nothing was changed.")
-    rows = _listed(proposal.arguments["changes"])
+    rows = _listed(proposal.arguments["changes"], limit=limit, kinds=kinds)
     args = {"changes": [{"kind": row.kind, "arguments": values, "expected": _reviewed(row.expected)} for row, values in rows]}
     fingerprint = _fingerprint(proposal, args)
     finishing = timer is not None and any(row.kind == "complete_task" and values["complete"] for row, values in rows)
@@ -791,6 +799,51 @@ def _apply_list(db: Database, timer: TimerService | None, key: str, proposal: Pr
             return _replay(prior, fingerprint)
         saved, undo = _save_list(conn, timer, rows, finishing=finishing)
         return _receipt(conn, key, proposal, args, fingerprint, _list_summary(saved), {"changes": saved}, {"changes": undo})
+
+
+def _kept_rows(card: Card, rows: object) -> list[dict[str, Any]]:
+    """The ticked rows, in the card's own order."""
+    if (not isinstance(rows, list) or not rows or any(isinstance(index, bool) or not isinstance(index, int) for index in rows)
+            or len(set(rows)) != len(rows)):
+        raise InvalidInput("rows", "Choose at least one row of this plan, each once. Nothing was changed.")
+    if min(rows) < 0 or max(rows) >= len(card.rows):
+        raise InvalidInput("rows", "This plan does not have that row. Ask again; nothing was changed.")
+    return [card.rows[index] for index in sorted(rows)]
+
+
+def _planned_day(row: dict[str, Any]) -> str | None:
+    """The day a row plans work on, from what would be saved rather than from what the card displays."""
+    field = {"assign_task_date": "date", "create_task": "planned_date"}.get(row["kind"])
+    return row["arguments"].get(field) if field else None
+
+
+def apply_card(db: Database, timer: TimerService | None, store: CardStore, card_id: str, rows: object, operation_id: object, *,
+               today: date, recheck: Callable[[Card, list[dict[str, Any]]], list[str]] | None = None) -> dict[str, Any]:
+    """Save the ticked rows of a goal card once, as one list with one Undo; a retried key returns the original result."""
+    key = _key(operation_id)
+    closed = InvalidInput("card", "This plan is no longer open. Ask again; nothing was changed.")
+    card = store.get(card_id)
+    if card is None:
+        raise closed
+    with card.lock:  # Two presses at once: the second waits, then sees that the card was applied.
+        if store.get(card_id) is None:
+            raise closed
+        if card.operation_id not in (None, key):
+            raise ActionConflict("card", "This plan was already saved. Nothing else was changed.")
+        kept = _kept_rows(card, rows)
+        if card.operation_id is None:
+            if card.today < today:
+                raise ActionConflict("card", "This plan was made on an earlier day. Ask again; nothing was changed.")
+            if any(day is not None and day < today.isoformat() for day in map(_planned_day, kept)):
+                raise ActionConflict("rows", "This plan has a day that has already passed. Ask again; nothing was changed.")
+            problems = recheck(card, kept) if recheck is not None else []
+            if problems:
+                raise ActionConflict("card", problems[0])
+        changes = [{name: row[name] for name in ("kind", "arguments", "expected")} for row in kept]
+        proposal = Proposal(kind=LIST_KIND, arguments={"changes": changes}, expected=Expected())
+        receipt = _apply_list(db, timer, key, proposal, limit=GOAL_ROWS, kinds=card.kinds)
+        card.operation_id = key
+        return receipt
 
 
 def _check_session(conn: sqlite3.Connection, task_id: str, expected: Expected) -> None:
