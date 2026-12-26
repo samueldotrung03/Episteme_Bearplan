@@ -1,0 +1,236 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { createRef, useState } from "react";
+import { vi } from "vitest";
+import type { Project, Task } from "./api";
+import { ProjectPage, type ProjectPageView } from "./ProjectPage";
+import { ProjectsScreen, type ProjectsScreenProps } from "./Projects";
+import { chooseRowAction } from "./test-rowMenu";
+
+const at = "2026-12-25T12:00:00Z";
+const essay: Project = { id: "p1", name: "Essay", is_default: true, completed_at: null, starting_view: "tree", created_at: at, updated_at: at, revision: 1 };
+const lab: Project = { ...essay, id: "p2", name: "Lab", is_default: false, starting_view: "planner" };
+
+function task(id: string, title: string, parent_id: string | null = null, over: Partial<Task> = {}): Task {
+  return {
+    id, title, parent_id, project_id: "p1", notes: "", deadline: null, estimate_minutes: null, completed: false, completed_at: null,
+    subtask_count: 0, completed_subtask_count: 0, created_at: at, updated_at: at, revision: 1, ...over,
+  };
+}
+const tasks = [
+  task("a", "Research", null, { subtask_count: 1 }),
+  task("b", "Find sources", "a", { subtask_count: 1 }),
+  task("c", "Library search", "b"),
+];
+
+const sent: { url: string; method: string; body: unknown }[] = [];
+beforeEach(() => {
+  sent.length = 0;
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    sent.push({ url: String(input), method: init?.method ?? "GET", body });
+    const base = String(input).endsWith("/p2") ? lab : init?.method === "POST" ? { ...essay, id: "p3", is_default: false } : essay;
+    return new Response(JSON.stringify({ ...base, ...body }), { status: 200, headers: { "Content-Type": "application/json" } });
+  });
+});
+
+const onAddTask = vi.fn();
+function Screen(over: Partial<ProjectsScreenProps>) {
+  const [projects, setProjects] = useState<Project[] | null>([essay, lab]);
+  const [selectedId, setSelectedId] = useState("p1");
+  const [refs] = useState(() => ({ add: createRef<HTMLButtonElement>(), project: createRef<HTMLButtonElement>(), heading: createRef<HTMLHeadingElement>() }));
+  return <ProjectsScreen
+    visible projects={projects} selected={projects?.find((item) => item.id === selectedId) ?? null} setProjects={setProjects} setSelectedId={setSelectedId}
+    onProjectSaved={() => {}} newProjectRequest={0} loadError={null} plan={null} planLoading={false} planError={null} planRefresh={() => {}}
+    tasksByProject={{ p1: { tasks, progress: { completed: 0, total: 1 } }, p2: { tasks: [], progress: { completed: 0, total: 0 } } }}
+    selectedDay="2026-12-25" mutations={0} onRun={async (work) => { await work(); }} onTrack={() => {}} onStatus={() => {}}
+    hasDraft={false} draftProjects={[]} onAddTask={onAddTask} addTaskRef={refs.add} addProjectRef={refs.project} tasksHeadingRef={refs.heading} notices={null}
+    {...over}
+  />;
+}
+const openButton = (name: string) => screen.getByRole("button", { name: new RegExp(`^Open\\s?“${name}”$`) });
+const renameButton = (name: string) => screen.getByRole("button", { name: new RegExp(`^Rename\\s?“${name}”$`) });
+
+test("a project opens on its own page, and Back returns to its Open button", async () => {
+  const user = userEvent.setup();
+  render(<Screen />);
+  await user.click(openButton("Lab"));
+  expect(screen.getByRole("heading", { name: "Lab" })).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "Essay" })).not.toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole("heading", { name: "Lab" })).toHaveFocus());
+  await user.click(screen.getByRole("button", { name: /Projects$/ }));
+  expect(screen.getByRole("heading", { name: "Projects" })).toBeInTheDocument();
+  await waitFor(() => expect(openButton("Lab")).toHaveFocus());
+});
+
+test("Add task on the page uses the shared task dialog", async () => {
+  const user = userEvent.setup();
+  render(<Screen />);
+  await user.click(openButton("Essay"));
+  await user.click(screen.getByRole("button", { name: "Add task" }));
+  expect(onAddTask).toHaveBeenCalledWith(expect.any(HTMLElement));
+});
+
+test("a tree row's Edit opens the task editor, which will not remove a subtask that has subtasks", async () => {
+  const user = userEvent.setup();
+  render(<Screen />);
+  await user.click(openButton("Essay"));
+  await chooseRowAction(user, "Find sources", "Edit");
+  const editor = await screen.findByRole("dialog", { name: "Edit subtask" });
+  expect(within(editor).getByLabelText("Title")).toHaveValue("Find sources");
+  expect(within(editor).queryByRole("button", { name: "Remove subtask" })).not.toBeInTheDocument();
+  expect(within(editor).getByText("To remove this subtask, first remove the subtasks under it.")).toBeInTheDocument();
+});
+
+test("ticking a task on the page sends its completion", async () => {
+  const user = userEvent.setup();
+  render(<Screen />);
+  await user.click(openButton("Essay"));
+  await user.click(screen.getByRole("checkbox", { name: "Library search" }));
+  await waitFor(() => expect(sent).toContainEqual({ url: "/api/tasks/c/completion", method: "PUT", body: { complete: true } }));
+});
+
+test("a move on the page is sent to the server, and Undo sends the previous parent", async () => {
+  const user = userEvent.setup();
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    sent.push({ url: String(input), method: init?.method ?? "GET", body: JSON.parse(String(init?.body)) });
+    return new Response(JSON.stringify({ task: tasks[2], previous_parent_id: "b" }), { status: 200 });
+  });
+  render(<Screen />);
+  await user.click(openButton("Essay"));
+  await chooseRowAction(user, "Library search", "Make main task");
+  await user.click(await screen.findByRole("button", { name: "Undo" }));
+  await waitFor(() => expect(sent).toEqual([
+    { url: "/api/tasks/c/move", method: "POST", body: { parent_id: null } },
+    { url: "/api/tasks/c/move", method: "POST", body: { parent_id: "b" } },
+  ]));
+});
+
+test("a tree row's Add subtask opens the subtask form", async () => {
+  const user = userEvent.setup();
+  render(<Screen />);
+  await user.click(openButton("Essay"));
+  await chooseRowAction(user, "Find sources", "Add subtask");
+  expect(await screen.findByRole("dialog", { name: "New subtask" })).toHaveTextContent("A subtask of Find sources.");
+});
+
+test("the list shows the third level and offers Add subtask down to the second", async () => {
+  const user = userEvent.setup();
+  render(<Screen />);
+  expect(within(screen.getByRole("list", { name: "Subtasks of Find sources" })).getByRole("checkbox", { name: "Library search" })).toBeInTheDocument();
+  // Without a plan, a lowest-level task has no other actions, so it has no menu at all.
+  expect(screen.queryByRole("button", { name: "More actions for Library search" })).not.toBeInTheDocument();
+  await chooseRowAction(user, "Find sources", "Add subtask");
+  expect(await screen.findByRole("dialog", { name: "New subtask" })).toHaveTextContent("A subtask of Find sources.");
+});
+
+test("Rename saves the name and Opens in together, in one request", async () => {
+  const user = userEvent.setup();
+  render(<Screen />);
+  await user.click(renameButton("Lab"));
+  const choice = screen.getByRole("radiogroup", { name: "Opens in" });
+  expect(within(choice).getByRole("radio", { name: "Planner" })).toBeChecked();
+  const field = screen.getByLabelText("Rename “Lab”");
+  await user.clear(field);
+  await user.type(field, "Lab 2");
+  await user.click(within(choice).getByRole("radio", { name: "Mindmap" }));
+  await user.click(screen.getByRole("button", { name: "Save name" }));
+  expect(await screen.findByRole("heading", { name: "Lab 2" })).toBeInTheDocument();
+  expect(sent).toEqual([{ url: "/api/projects/p2", method: "PATCH", body: { name: "Lab 2", starting_view: "mindmap" } }]);
+});
+
+test("only what changed is sent, and saving without a change just closes", async () => {
+  const user = userEvent.setup();
+  render(<Screen />);
+  await user.click(renameButton("Lab"));
+  await user.click(screen.getByRole("button", { name: "Save name" }));
+  await waitFor(() => expect(screen.queryByLabelText("Rename “Lab”")).not.toBeInTheDocument());
+  expect(sent).toEqual([]);
+
+  await user.click(renameButton("Lab"));
+  await user.type(screen.getByLabelText("Rename “Lab”"), " 2");
+  await user.click(screen.getByRole("button", { name: "Save name" }));
+  expect(await screen.findByRole("heading", { name: "Lab 2" })).toBeInTheDocument();
+  expect(sent).toEqual([{ url: "/api/projects/p2", method: "PATCH", body: { name: "Lab 2" } }]);
+
+  sent.length = 0;
+  await user.click(openButton("Essay"));
+  await chooseRowAction(user, "Essay", "Edit project");
+  const dialog = await screen.findByRole("dialog", { name: "Edit project" });
+  await user.click(within(dialog).getByRole("radio", { name: "Mindmap" }));
+  await user.click(within(dialog).getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(sent).toEqual([{ url: "/api/projects/p1", method: "PATCH", body: { starting_view: "mindmap" } }]));
+});
+
+test("a rename being typed survives a visit to another project", async () => {
+  const user = userEvent.setup();
+  render(<Screen />);
+  await user.click(renameButton("Lab"));
+  await user.type(screen.getByLabelText("Rename “Lab”"), " report");
+  await user.click(openButton("Essay"));
+  await user.click(screen.getByRole("button", { name: /Projects$/ }));
+  expect(screen.getByLabelText("Rename “Lab”")).toHaveValue("Lab report");
+});
+
+test("a kept rename does not undo a rename made elsewhere", async () => {
+  const user = userEvent.setup();
+  const { rerender } = render(<Screen projects={[essay, lab]} />);
+  await user.click(renameButton("Lab"));
+  await user.click(screen.getByRole("radio", { name: "Mindmap" }));
+  rerender(<Screen projects={[essay, { ...lab, name: "Physics lab" }]} />);
+  expect(screen.getByLabelText("Rename “Physics lab”")).toBeInTheDocument();
+  expect(screen.getByRole("radio", { name: "Mindmap" })).toBeChecked();
+  await user.click(screen.getByRole("button", { name: "Save name" }));
+  await waitFor(() => expect(sent).toEqual([{ url: "/api/projects/p2", method: "PATCH", body: { starting_view: "mindmap" } }]));
+});
+
+test("the page edits the project's name and Opens in in one dialog and one request", async () => {
+  const user = userEvent.setup();
+  render(<Screen />);
+  await user.click(openButton("Essay"));
+  await chooseRowAction(user, "Essay", "Edit project");
+  const dialog = await screen.findByRole("dialog", { name: "Edit project" });
+  await user.type(within(dialog).getByLabelText("Project name"), " two");
+  await user.click(within(dialog).getByRole("radio", { name: "Planner" }));
+  await user.click(within(dialog).getByRole("button", { name: "Save" }));
+  expect(await screen.findByRole("heading", { name: "Essay two" })).toBeInTheDocument();
+  expect(sent).toEqual([{ url: "/api/projects/p1", method: "PATCH", body: { name: "Essay two", starting_view: "planner" } }]);
+});
+
+test("a new project is created with the view it opens in", async () => {
+  const user = userEvent.setup();
+  render(<Screen />);
+  await user.click(screen.getByRole("button", { name: "+ Add project" }));
+  await user.type(screen.getByLabelText("New project"), "Thesis");
+  await user.click(screen.getByRole("radio", { name: "Mindmap" }));
+  await user.click(screen.getByRole("button", { name: "Add project" }));
+  expect(await screen.findByRole("heading", { name: "Thesis" })).toBeInTheDocument();
+  expect(sent).toEqual([{ url: "/api/projects", method: "POST", body: { name: "Thesis", starting_view: "mindmap" } }]);
+});
+
+describe("views", () => {
+  const planner: ProjectPageView = { id: "planner", label: "Planner", render: () => <p>Planner here</p> };
+  const tree: ProjectPageView = { id: "tree", label: "Tree", render: () => <p>Tree here</p> };
+  const page = (project: Project, views?: readonly ProjectPageView[]) => render(<ProjectPage
+    project={project} entry={{ tasks, progress: { completed: 0, total: 1 } }} loading={false} locked={false} hasDraft={false} views={views}
+    onBack={() => {}} onAddTask={() => {}} onToggle={async () => {}} onMove={async () => null} onAddSubtask={() => {}} onEditTask={() => {}} onEditProject={() => {}} />);
+
+  test("with only Tree built there is no switcher, and a Planner project opens in Tree", () => {
+    page(lab);
+    expect(screen.queryByRole("radiogroup")).not.toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Library search" })).toBeInTheDocument();
+  });
+
+  test("a project without a saved view opens in Tree", () => {
+    page({ ...essay, starting_view: undefined }, [planner, tree]);
+    expect(screen.getByText("Tree here")).toBeInTheDocument();
+  });
+
+  test("with more views the switcher shows, starting on the project's own", async () => {
+    const user = userEvent.setup();
+    page(lab, [tree, planner]);
+    expect(screen.getByText("Planner here")).toBeInTheDocument();
+    await user.click(within(screen.getByRole("radiogroup", { name: "View" })).getByRole("radio", { name: "Tree" }));
+    expect(screen.getByText("Tree here")).toBeInTheDocument();
+  });
+});

@@ -5,22 +5,24 @@ import {
   ESTIMATE_MIN_MINUTES,
   NAME_MAX_LENGTH,
   TITLE_MAX_LENGTH,
-  createProject,
   createTask,
   finishPreview,
   finishProject,
   makeDefaultProject,
+  moveTask,
   removeSubtask,
-  renameProject,
   reopenProject,
   setTaskCompletion,
   updateTask,
   type FinishPreview,
   type Planning,
   type Project,
+  type ProjectView,
   type Task,
   type TaskEdit,
 } from "./api";
+import { createProjectWithView, editProject } from "./projectViewsApi";
+import { ProjectPage } from "./ProjectPage";
 import { PlanCheckbox } from "./Today";
 import { PlanSummary, shortDate, TaskPlanning } from "./WeeklyPlanner";
 import { RowMenu, useRowMenu } from "./RowMenu";
@@ -52,7 +54,7 @@ export function formatEstimate(minutes: number): string {
 const plural = (count: number, one: string) => `${count} ${count === 1 ? one : `${one}s`}`;
 
 /** Focus something that appears as a dialog closes or a panel leaves; the closing dialog can hand focus back to the page once more. */
-function settleFocus(find: () => HTMLElement | null) {
+export function settleFocus(find: () => HTMLElement | null) {
   requestAnimationFrame(() => { find()?.focus(); reveal(find()); });
   window.setTimeout(() => {
     const target = find();
@@ -130,6 +132,12 @@ export function ProjectsScreen(props: ProjectsScreenProps) {
   const [addingProject, setAddingProject] = useState(false);
   const [savingProject, setSavingProject] = useState(false);
   const renameTriggers = useRef(new Map<string, HTMLButtonElement>());
+  /** Project forms still being typed, by project id or "new": the list leaves the screen while a project's page shows. */
+  const projectDrafts = useRef(new Map<string, KeptProjectDraft>());
+  /** The project shown on its own page, in place of the list. */
+  const [openId, setOpenId] = useState<string | null>(null);
+  const openTriggers = useRef(new Map<string, HTMLButtonElement>());
+  const [editingProject, setEditingProject] = useState(false);
   const focusSavedProject = useRef(false);
   const addProjectTrigger = props.addProjectRef;
   const newProject = useRef<HTMLElement>(null);
@@ -154,7 +162,31 @@ export function ProjectsScreen(props: ProjectsScreenProps) {
   // Reopened from anywhere, chat included: the notice is over and must not return with a later finish.
   useEffect(() => { if (finishedId && !justFinished) setFinishedId(null); }, [finishedId, justFinished]);
 
+  const openProject = openProjects.find((project) => project.id === openId) ?? null;
+  // Finished from anywhere, chat included: back to the list, and reopening it later does not bring the page back.
+  useEffect(() => { if (openId && projects && !openProject) { setOpenId(null); setEditingProject(false); } }, [openId, projects, openProject]);
+
+  function openPage(project: Project) {
+    choose(project);
+    setOpenId(project.id);
+    settleFocus(() => document.getElementById("projects-heading"));
+  }
+  function closePage() {
+    const id = openId;
+    setOpenId(null);
+    settleFocus(() => (id ? openTriggers.current.get(id) : null) ?? document.getElementById("projects-heading"));
+  }
+  /** Sends only what was changed in the form, so an edit made elsewhere meanwhile stays. */
+  async function saveProjectEdit(project: Project, { name, view }: ProjectDraft, began: ProjectDraft) {
+    const newView = view === began.view ? {} : { starting_view: view };
+    if (name === began.name && !newView.starting_view) return;
+    const updated = await editProject(project.id, name === began.name ? { starting_view: view } : { name, ...newView });
+    setProjects((current) => (current ?? []).map((item) => (item.id === updated.id ? updated : item)));
+    onStatus(updated.name === project.name ? "Changes saved." : `Renamed to “${updated.name}”.`);
+  }
+
   function openNewProject() {
+    setOpenId(null);
     setMode("active");
     setAddingProject(true);
     settleFocus(() => newProject.current?.querySelector("input") ?? null);
@@ -195,14 +227,23 @@ export function ProjectsScreen(props: ProjectsScreenProps) {
   const parentOfNew = editor?.kind === "subtask" ? allTasks.find((task) => task.id === editor.parentId) ?? null : null;
   const doneTotal = (plan?.done_completed ?? 0) + (plan?.done_unplanned?.length ?? 0);
 
-  function row(task: Task, child: boolean) {
+  const toggleTask = (task: Task, complete: boolean) => onRun(() => setTaskCompletion(task.id, complete), complete ? "Marked complete." : "Reopened.");
+
+  async function moveTo(task: Task, parentId: string | null, done: string) {
+    let previous = task.parent_id;
+    await onRun(async () => { previous = (await moveTask(task.id, parentId)).previous_parent_id; }, done);
+    return previous;
+  }
+
+  /** Level 1 is a main task; a level 3 task cannot hold subtasks. */
+  function row(task: Task, level: number) {
     const marker = plan?.source_markers?.[task.id] ?? null;
     return <ProjectTaskRow
       task={task}
       source={marker ? <TaskSourceBadges marker={marker} taskTitle={task.title} onReviewChanges={openBCoursesReview} /> : null}
-      onToggle={(complete) => onRun(() => setTaskCompletion(task.id, complete), complete ? "Marked complete." : "Reopened.")}
+      onToggle={(complete) => toggleTask(task, complete)}
       onEdit={() => setEditor({ kind: "edit", id: task.id })}
-      onAddSubtask={child ? undefined : () => setEditor({ kind: "subtask", parentId: task.id })}
+      onAddSubtask={level > 2 ? undefined : () => setEditor({ kind: "subtask", parentId: task.id })}
       locked={locked}
       plan={plan}
       selectedDay={selectedDay}
@@ -211,11 +252,39 @@ export function ProjectsScreen(props: ProjectsScreenProps) {
     />;
   }
 
+  function taskItem(task: Task, level = 1): ReactNode {
+    const children = subtasksOf(task.id);
+    return <li key={task.id} className={level === 1 ? "project-task" : "project-task project-step"}>
+      {row(task, level)}
+      {children.length ? <ul className="list steps-list" aria-label={`Subtasks of ${task.title}`}>{children.map((child) => taskItem(child, level + 1))}</ul> : null}
+    </li>;
+  }
+
   const choose = (project: Project) => { if (project.id !== selected?.id) setSelectedId(project.id); };
   const subtitle = !projects ? null : mode === "active" ? plural(openProjects.length, "project")
     : finished.length ? `${plural(finished.length, "finished project")} · ${plural(doneTotal, "completed task")}` : `${doneTotal} completed`;
 
-  return <section className="projects-screen" aria-labelledby="projects-heading" hidden={!props.visible}>
+  return <section className="projects-screen" aria-labelledby="projects-heading" hidden={!props.visible}
+    onFocusCapture={openProject ? () => choose(openProject) : undefined} onPointerDownCapture={openProject ? () => choose(openProject) : undefined}>
+    {openProject ? <ProjectPage
+      key={openProject.id}
+      project={openProject}
+      entry={tasksByProject[openProject.id]}
+      loading={!loadError}
+      locked={locked}
+      today={plan?.today}
+      hasDraft={props.draftProjects.includes(openProject.id)}
+      notices={props.notices}
+      addTaskRef={props.addTaskRef}
+      headingRef={props.tasksHeadingRef}
+      onBack={closePage}
+      onAddTask={props.onAddTask}
+      onToggle={toggleTask}
+      onMove={moveTo}
+      onAddSubtask={(parent) => setEditor({ kind: "subtask", parentId: parent.id })}
+      onEditTask={(task) => setEditor({ kind: "edit", id: task.id })}
+      onEditProject={() => setEditingProject(true)}
+    /> : <>
     <div className="screen-head projects-head">
       <div>
         <h2 id="projects-heading" className="projects-title" tabIndex={-1}>Projects</h2>
@@ -230,7 +299,7 @@ export function ProjectsScreen(props: ProjectsScreenProps) {
           onValueChange={setMode}
           options={PROJECT_LIST_OPTIONS}
         />
-        <TintedButton tone="surface" ref={addProjectTrigger} aria-expanded={addingProject} disabled={savingProject || projects === null} onClick={() => setAddingProject((open) => !open)}
+        <TintedButton tone="surface" ref={addProjectTrigger} aria-expanded={addingProject} disabled={savingProject || projects === null} onClick={() => { projectDrafts.current.delete("new"); setAddingProject((open) => !open); }}
           icon={<span className="icon icon-plus" aria-hidden="true" />} iconPosition="start"><span className="visually-hidden">+</span>{" "}<span className="add-project-label">Add project</span></TintedButton>
         <GlassButton ref={props.addTaskRef} material="tinted" className={GLASS_ACCENT} aria-haspopup="dialog" disabled={!selected || !tasksByProject[selected.id] || Boolean(loadError)}
           icon={<span className="icon icon-plus" aria-hidden="true" />} iconPosition="start"
@@ -252,20 +321,22 @@ export function ProjectsScreen(props: ProjectsScreenProps) {
     /> : null}
 
     {addingProject ? <section ref={newProject} className="panel project-new">
-      <TextForm
+      <ProjectForm
         label="New project"
         placeholder="Add a project"
         submitLabel="Add project"
-        maxLength={NAME_MAX_LENGTH}
-        onCancel={() => { setAddingProject(false); addProjectTrigger.current?.focus(); }}
-        onSubmit={async (name) => {
+        draft={projectDrafts.current.get("new")}
+        onDraft={(draft) => projectDrafts.current.set("new", draft)}
+        onCancel={() => { projectDrafts.current.delete("new"); setAddingProject(false); addProjectTrigger.current?.focus(); }}
+        onSubmit={async ({ name, view }) => {
           setSavingProject(true);
           try {
-            const project = await createProject(name);
+            const project = await createProjectWithView(name, view);
             setProjects((current) => [...(current ?? []), project]);
             setSelectedId(project.id);
             setRenamingId(null);
             setFinishedId(null);
+            projectDrafts.current.delete("new");
             focusSavedProject.current = true;
             setAddingProject(false);
             onStatus(`Added project “${project.name}”.`);
@@ -310,8 +381,12 @@ export function ProjectsScreen(props: ProjectsScreenProps) {
           <div className="project-head-tools">
             {entry?.progress.total ? <span className="count">{entry.progress.completed} of {entry.progress.total} done</span> : null}
             {renamingId === project.id ? null : (
+              <TintedButton tone="surface" size="sm" ref={(node: HTMLButtonElement | null) => { if (node) openTriggers.current.set(project.id, node); else openTriggers.current.delete(project.id); }}
+                onClick={() => openPage(project)}>Open<span className="visually-hidden"> “{project.name}”</span></TintedButton>
+            )}
+            {renamingId === project.id ? null : (
               <GlassButton ref={(node: HTMLButtonElement | null) => { if (node) renameTriggers.current.set(project.id, node); else renameTriggers.current.delete(project.id); }}
-                size="sm" material="tinted" className={GLASS_SURFACE} onClick={() => setRenamingId(project.id)}>
+                size="sm" material="tinted" className={GLASS_SURFACE} onClick={() => { projectDrafts.current.delete(project.id); setRenamingId(project.id); }}>
                 Rename<span className="visually-hidden"> “{project.name}”</span>
               </GlassButton>
             )}
@@ -327,19 +402,18 @@ export function ProjectsScreen(props: ProjectsScreenProps) {
           </div>
         </div>
         {renamingId === project.id ? (
-          <TextForm
+          <ProjectForm
             key={`rename-${project.id}-${project.name}`} // Other changes to the project keep what is being typed.
             label={`Rename “${project.name}”`}
             placeholder="New name"
             submitLabel="Save name"
-            initial={project.name}
-            maxLength={NAME_MAX_LENGTH}
+            initial={{ name: project.name, view: project.starting_view ?? "tree" }}
+            draft={projectDrafts.current.get(project.id)}
+            onDraft={(draft) => projectDrafts.current.set(project.id, draft)}
             onCancel={() => { setRenamingId(null); requestAnimationFrame(() => renameTriggers.current.get(project.id)?.focus()); }}
-            onSubmit={async (name) => {
-              const updated = await renameProject(project.id, name);
-              setProjects((current) => (current ?? []).map((p) => (p.id === updated.id ? updated : p)));
+            onSubmit={async (next, began) => {
+              await saveProjectEdit(project, next, began);
               setRenamingId(null);
-              onStatus(`Renamed to “${updated.name}”.`);
               requestAnimationFrame(() => renameTriggers.current.get(project.id)?.focus());
             }}
           />
@@ -347,19 +421,14 @@ export function ProjectsScreen(props: ProjectsScreenProps) {
         {!entry && !loadError ? <p className="muted">Loading…</p> : null}
         {entry && parents.length === 0 ? <p className="muted">No tasks in this project yet.</p> : null}
         <ul className="list project-task-list" aria-label={`Tasks in ${project.name}`}>
-          {parents.map((task) => {
-            const children = subtasksOf(task.id);
-            return <li key={task.id} className="project-task">
-              {row(task, false)}
-              {children.length ? <ul className="list steps-list" aria-label={`Subtasks of ${task.title}`}>
-                {children.map((child) => <li key={child.id} className="project-task project-step">{row(child, true)}</li>)}
-              </ul> : null}
-            </li>;
-          })}
+          {parents.map((task) => taskItem(task))}
         </ul>
       </section>;
     }) : null}
+    </>}
 
+    <EditProjectDialog project={editingProject ? openProject : null} onClose={() => setEditingProject(false)}
+      onSave={async (project, next, began) => { await saveProjectEdit(project, next, began); setEditingProject(false); }} />
     <TaskEditorDialog
       target={editor}
       drafts={drafts}
@@ -607,6 +676,7 @@ function TaskEditorDialog({ target, drafts, onDraft, task, parent, onClose, onSa
             onDraft={(draft) => onDraft(draftKey(shown.target), draft)}
             submitLabel="Save changes"
             onBusy={(value) => { busy.current = value; }}
+            hasSubtasks={shown.task.subtask_count > 0}
             onRemove={shown.task.parent_id ? () => onRemove(shown.task!) : undefined}
             onCancel={onClose}
             onSubmit={(edit) => onSaveEdit(shown.task!, edit)}
@@ -719,6 +789,7 @@ function TaskForm({
   onSubmit,
   onCancel,
   onRemove,
+  hasSubtasks = false,
   onBusy,
 }: {
   task?: Task;
@@ -729,6 +800,8 @@ function TaskForm({
   onSubmit: (edit: TaskEdit & { title?: string }) => Promise<void>;
   onCancel?: () => void;
   onRemove?: () => Promise<void>;
+  /** A task with subtasks under it cannot be removed. */
+  hasSubtasks?: boolean;
   onBusy?: (busy: boolean) => void;
 }) {
   const saved: FormDraft = { title: task?.title ?? "", notes: task?.notes ?? "", deadline: task?.deadline ?? "", estimate: task?.estimate_minutes ? String(task.estimate_minutes) : "" };
@@ -843,7 +916,7 @@ function TaskForm({
       {tooLong ? <p className="error">Keep the title to {TITLE_MAX_LENGTH} characters or fewer.</p> : null}
       {error ? <p className="error" role="alert">{error}</p> : null}
       <div className="form-actions">
-        {onRemove ? (
+        {onRemove && hasSubtasks ? <p className="project-remove-note">To remove this subtask, first remove the subtasks under it.</p> : onRemove ? (
           <button type="button" className="text-link project-remove" disabled={busy} onClick={() => setConfirmRemoval(true)}>
             Remove subtask
           </button>
@@ -851,7 +924,7 @@ function TaskForm({
         {onCancel ? <TintedButton tone="surface" className={DIALOG_CANCEL} type="button" disabled={busy} onClick={onCancel}>Cancel</TintedButton> : null}
         <TintedButton tone="accent" type="submit" disabled={!trimmed || tooLong || busy}>{busy ? "Saving…" : submitLabel}</TintedButton>
       </div>
-      {confirmRemoval && onRemove ? (
+      {confirmRemoval && onRemove && !hasSubtasks ? (
         <div className="confirm-removal">
           <p>Remove this subtask permanently? Removing the last subtask leaves its parent incomplete.</p>
           <div className="form-actions">
@@ -870,59 +943,93 @@ function TaskForm({
   );
 }
 
-/** A one-field form, used for creating and renaming projects. */
-function TextForm({
-  label,
-  placeholder,
-  submitLabel,
-  initial = "",
-  maxLength,
-  onSubmit,
-  onCancel,
-}: {
+const PROJECT_VIEW_OPTIONS = [{ value: "tree", label: "Tree" }, { value: "planner", label: "Planner" }, { value: "mindmap", label: "Mindmap" }] as const satisfies readonly { value: ProjectView; label: string }[];
+
+type ProjectDraft = { name: string; view: ProjectView };
+/** Typing kept while its form is off the screen, with the values it started from. */
+type KeptProjectDraft = ProjectDraft & { began: ProjectDraft };
+
+/** A project's name and the view it opens in, for creating and editing projects. */
+function ProjectForm({ label, placeholder, submitLabel, initial, draft, inDialog = false, onDraft, onBusy, onSubmit, onCancel }: {
   label: string;
-  placeholder: string;
+  placeholder?: string;
   submitLabel: string;
-  initial?: string;
-  maxLength: number;
-  onSubmit: (value: string) => Promise<void>;
-  onCancel?: () => void;
+  initial?: ProjectDraft;
+  /** Typing kept from before the form left the screen. */
+  draft?: KeptProjectDraft;
+  inDialog?: boolean;
+  onDraft?: (draft: KeptProjectDraft) => void;
+  onBusy?: (busy: boolean) => void;
+  /** `began` is what the typing started from, which the project may have moved on from since. */
+  onSubmit: (next: ProjectDraft, began: ProjectDraft) => Promise<void>;
+  onCancel: () => void;
 }) {
-  const [value, setValue] = useState(initial);
-  const [busy, setBusy] = useState(false);
+  const [began] = useState<ProjectDraft>(draft?.began ?? initial ?? { name: "", view: "tree" });
+  const start = draft ?? began;
+  const [name, setName] = useState(start.name);
+  const [view, setView] = useState<ProjectView>(start.view);
+  const [busy, setBusyState] = useState(false);
+  const setBusy = (value: boolean) => { setBusyState(value); onBusy?.(value); };
   const [error, setError] = useState<string | null>(null);
-  const trimmed = value.trim();
-  const tooLong = [...trimmed].length > maxLength;
+  const trimmed = name.trim();
+  const tooLong = [...trimmed].length > NAME_MAX_LENGTH;
   const id = useId();
 
-  return (
-    <form
-      className="text-form project-text-form"
-      onSubmit={async (event) => {
-        event.preventDefault();
-        if (!trimmed || tooLong || busy) return;
-        setBusy(true);
-        setError(null);
-        try {
-          await onSubmit(trimmed);
-          if (!initial) setValue("");
-        } catch (caught) {
-          setError(errorMessage(caught));
-        } finally {
-          setBusy(false);
-        }
-      }}
-    >
-      <label htmlFor={id}>{label}</label>
-      <div className="field-row">
-        <GlassTextField className="text-form-glass" clearLabel="Clear project name" autoFocus id={id} value={value} placeholder={placeholder} maxLength={maxLength * 2} onValueChange={setValue} />
-        <TintedButton tone="accent" type="submit" disabled={!trimmed || tooLong || busy}>{submitLabel}</TintedButton>
-        {onCancel ? <TintedButton tone="surface" type="button" disabled={busy} onClick={onCancel}>Cancel</TintedButton> : null}
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!trimmed || tooLong || busy) return;
+    setBusy(true);
+    setError(null);
+    try { await onSubmit({ name: trimmed, view }, began); }
+    catch (caught) { setError(errorMessage(caught)); }
+    finally { setBusy(false); }
+  }
+
+  const field = <GlassTextField className={inDialog ? "w-full" : "text-form-glass"} clearLabel="Clear project name" autoFocus id={id} value={name} placeholder={placeholder}
+    maxLength={NAME_MAX_LENGTH * 2} onValueChange={(next) => { setName(next); onDraft?.({ name: next, view, began }); }} />;
+  const opensIn = <div className="opens-in">
+    <span aria-hidden="true">Opens in</span>
+    <GlassTabs aria-label="Opens in" highlightClassName={GLASS_HIGHLIGHT} value={view} options={PROJECT_VIEW_OPTIONS}
+      onValueChange={(next) => { if (!busy) { setView(next); onDraft?.({ name, view: next, began }); } }} />
+  </div>;
+  const save = <TintedButton tone="accent" type="submit" disabled={!trimmed || tooLong || busy}>{submitLabel}</TintedButton>;
+  const cancel = <TintedButton tone="surface" className={inDialog ? DIALOG_CANCEL : undefined} type="button" disabled={busy} onClick={onCancel}>Cancel</TintedButton>;
+  const problems = <>
+    {tooLong ? <p className="error">Keep this to {NAME_MAX_LENGTH} characters or fewer.</p> : null}
+    {error ? <p className="error" role="alert">{error}</p> : null}
+  </>;
+
+  if (inDialog) return <form className="task-form project-form" onSubmit={submit}>
+    <div className="field"><label htmlFor={id}>{label}</label>{field}</div>
+    {opensIn}
+    {problems}
+    <div className="form-actions">{cancel}{save}</div>
+  </form>;
+  return <form className="text-form project-text-form" onSubmit={submit}>
+    <label htmlFor={id}>{label}</label>
+    <div className="field-row">{field}</div>
+    <div className="project-form-foot">{opensIn}<div className="project-form-buttons">{save}{cancel}</div></div>
+    {problems}
+  </form>;
+}
+
+/** Edits a project from its own page. */
+function EditProjectDialog({ project, onClose, onSave }: { project: Project | null; onClose: () => void; onSave: (project: Project, next: ProjectDraft, began: ProjectDraft) => Promise<void> }) {
+  const reduceTransparency = useReducedTransparency();
+  const busy = useRef(false);
+  // The pane sinks away over a moment; keep what it showed until it has gone.
+  const last = useRef<Project | null>(null);
+  if (project) last.current = project;
+  const shown = project ?? last.current;
+  return <GlassDialog open={Boolean(project)} onOpenChange={(next) => { if (!next && !busy.current) onClose(); }}>
+    <GlassDialogContent {...(reduceTransparency ? OPAQUE_GLASS : {})} className="project-dialog" initialFocus="input:not(:disabled)">
+      <GlassDialogTitle>Edit project</GlassDialogTitle>
+      <div className="project-dialog-body">
+        {shown ? <ProjectForm key={shown.id} inDialog label="Project name" submitLabel="Save" initial={{ name: shown.name, view: shown.starting_view ?? "tree" }}
+          onBusy={(value) => { busy.current = value; }} onCancel={onClose} onSubmit={(next, began) => onSave(shown, next, began)} /> : null}
       </div>
-      {tooLong ? <p className="error">Keep this to {maxLength} characters or fewer.</p> : null}
-      {error ? <p className="error" role="alert">{error}</p> : null}
-    </form>
-  );
+    </GlassDialogContent>
+  </GlassDialog>;
 }
 
 /**
