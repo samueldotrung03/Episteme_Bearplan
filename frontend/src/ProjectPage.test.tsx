@@ -32,11 +32,13 @@ const idea: Idea = {
 };
 /** The ideas the service has. Reading them is part of opening a page, so it is not in `sent`. */
 let served: Idea[] = [];
+let readFails = false;
 const isIdeasRead = (input: unknown, init?: RequestInit) => String(input).endsWith("/ideas") && !init?.method;
-const ideasAnswer = () => new Response(JSON.stringify({ ideas: served }), { status: 200 });
+const ideasAnswer = () => readFails ? new Response(JSON.stringify({ error: { message: "Not now." } }), { status: 500 }) : new Response(JSON.stringify({ ideas: served }), { status: 200 });
 beforeEach(() => {
   sent.length = 0;
   served = [];
+  readFails = false;
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     if (isIdeasRead(input, init)) return ideasAnswer();
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
@@ -349,6 +351,27 @@ describe("a project with ideas that need details", () => {
     expect(view("Mindmap")).toBeChecked();
     await user.click(view("Tree"));
     expect(screen.getByRole("checkbox", { name: "Library search" })).toBeInTheDocument();
+  });
+
+  test("when the ideas cannot be read every view stays open and says so, and trying again locks them", async () => {
+    const user = userEvent.setup();
+    readFails = true;
+    render(<Screen />);
+    await openPage(user, "Essay");
+    expect(view("Tree")).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Library search" })).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Ideas in Essay could not be read, so some may be missing here.");
+    await user.click(view("Mindmap"));
+    expect(screen.getByRole("alert")).toHaveTextContent("Ideas could not be read.");
+    expect(within(screen.getByRole("alert")).getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    await user.click(view("Planner"));
+    expect(view("Planner")).toBeChecked();
+    readFails = false;
+    served = [idea];
+    await user.click(within(screen.getByRole("alert")).getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(view("Mindmap")).toBeChecked());
+    expect(view("Tree")).toHaveAttribute("aria-disabled", "true");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   test("without ideas nothing is locked, and Mindmap offers Add idea in place of Add task", async () => {

@@ -55,13 +55,14 @@ function view({ ideas = [], ...over }: Partial<Omit<ProjectMindmapProps, "ideas"
     onMove: vi.fn<ProjectMindmapProps["onMove"]>(async () => null), onAddSubtask: vi.fn(), onEditTask: vi.fn(), onEditProject: vi.fn(),
     onFinishIdea: vi.fn(async (_idea: Idea, _details: IdeaDetails) => {}), onIdeasDone: vi.fn(), ...over,
   };
+  /** The page's own buttons: Add idea, and a view that is locked while there are ideas. */
   function Page() {
     const [list, setList] = useState<readonly Idea[]>(ideas);
     const [requests, setRequests] = useState(NO_REQUESTS);
     const held = useMemo<ProjectIdeas>(() => ({ list, loading: false, error: null, retry: () => {}, change: setList }), [list]);
     return <>
       <button type="button" onClick={() => setRequests((current) => ({ ...current, add: current.add + 1 }))}>Add idea</button>
-      <button type="button" onClick={() => setRequests((current) => ({ ...current, finish: current.finish + 1 }))}>Locked view</button>
+      <button type="button" onClick={() => setRequests((current) => ({ ...current, finish: current.finish + 1 }))}>Tree</button>
       <ProjectMindmap {...props} ideas={held} requests={requests} />
     </>;
   }
@@ -69,7 +70,7 @@ function view({ ideas = [], ...over }: Partial<Omit<ProjectMindmapProps, "ideas"
   return props;
 }
 const node = (name: string | RegExp) => screen.getByRole("group", { name });
-const ideaNode = (title: string) => screen.getByRole("button", { name: new RegExp(`^${title}\\s?, Needs details`) });
+const ideaNode = (title: string) => screen.getByRole("button", { name: new RegExp(`^${title}, Needs details(, Selected)?$`) });
 const panel = () => screen.getByRole("complementary", { name: "Finish these first" });
 
 test("each node says what it is, where it is and how far it is", () => {
@@ -166,7 +167,18 @@ describe("ideas", () => {
     await user.click(within(dialog).getByRole("button", { name: "Delete idea" }));
     await waitFor(() => expect(screen.queryByRole("button", { name: /^Compare two archives/ })).not.toBeInTheDocument());
     expect(sent).toEqual([{ url: "/api/ideas/i1", method: "DELETE", body: undefined }]);
-    expect(ideaNode("Ask a friend")).toBeInTheDocument();
+    await waitFor(() => expect(ideaNode("Ask a friend")).toBeInTheDocument());
+  });
+
+  test("an idea is a button that says it needs details, and when it is selected", async () => {
+    const user = userEvent.setup();
+    // Even with nothing missing, it is an idea until it has become a task.
+    view({ ideas: [{ ...archives, missing: [] }] });
+    const button = screen.getByRole("button", { name: "Compare two archives, Needs details" });
+    button.focus();
+    await user.keyboard("{Enter}");
+    expect(button).toHaveAccessibleName("Compare two archives, Needs details, Selected");
+    expect(panel()).toBeInTheDocument();
   });
 });
 
@@ -181,7 +193,7 @@ describe("Finish these first", () => {
     expect(ideaNode("Compare two archives")).toHaveAttribute("aria-pressed", "true");
     await user.click(within(panel()).getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Locked view" }));
+    await user.click(screen.getByRole("button", { name: "Tree" }));
     expect(panel()).toBeInTheDocument();
   });
 
@@ -242,13 +254,18 @@ describe("moving a task", () => {
 
   test("a place that does not fit is refused", async () => {
     const { onMove } = view();
-    // Under itself, under a finished task, too deep, and where it already is.
-    for (const [from, to] of [[/^Research,/, /^Find sources,/], [/^Submit,/, /^Library search,/], [/^Submit,/, /^Ask the TA,/], [/^Find sources,/, /^Research,/]]) {
+    // Under its own subtask, under a finished task, too deep, and where it already is.
+    for (const [from, to] of [[/^Find sources,/, /^Ask the TA,/], [/^Submit,/, /^Library search,/], [/^Submit,/, /^Ask the TA,/], [/^Find sources,/, /^Research,/]]) {
       drag(from, to);
       expect(node(to)).not.toHaveAttribute("data-dropping");
       expect(node(to)).toHaveAttribute("data-refused");
       await drop(to);
+      expect(node(to)).not.toHaveAttribute("data-refused");
     }
+    // Three levels tall, so it fits nowhere else and cannot be picked up at all.
+    drag(/^Research,/, /^Draft,/);
+    expect(node(/^Research,/)).not.toHaveAttribute("data-dragged");
+    await drop(/^Draft,/);
     expect(onMove).not.toHaveBeenCalled();
   });
 

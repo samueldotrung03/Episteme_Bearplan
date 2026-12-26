@@ -3,8 +3,9 @@ import { GlassTabs } from "@/components/liquid-glass";
 import type { Placement, Project, ProjectView, Task } from "./api";
 import { GLASS_HIGHLIGHT } from "./glassTheme";
 import { PLANNER_START, ProjectPlanner, type PlannerShown } from "./ProjectPlanner";
+import { AlertIcon } from "./MindmapFinishPanel";
 import { NO_REQUESTS, ProjectMindmap, type ProjectMindmapProps } from "./ProjectMindmap";
-import { settleFocus, type ProjectTasks } from "./Projects";
+import { errorMessage, settleFocus, type ProjectTasks } from "./Projects";
 import { ProjectTree, type ProjectTreeProps } from "./ProjectTree";
 import { TintedButton } from "./TintedButton";
 
@@ -103,6 +104,12 @@ export function ProjectPage({ project, entry, loading, locked, today, hasDraft, 
       </div>
     </div>
     {notices}
+    {/* Without its ideas a project locks nothing, so that no one is stuck. The Mindmap has this message of its own. */}
+    {ideas?.error && view.id !== "mindmap" && views.some((item) => item.id === "mindmap") ? <div className="mindmap-banner ideas-notice" role="alert">
+      <AlertIcon />
+      <p>Ideas in {project.name} could not be read, so some may be missing here. {errorMessage(ideas.error)}</p>
+      <TintedButton tone="surface" onClick={ideas.retry}>Try again</TintedButton>
+    </div> : null}
     {/* Until the ideas are read, it is not known which view opens. */}
     {entry && !ideas?.loading ? view.render({ project, tasks: entry.tasks, progress: entry.progress, today, locked, loadFailed: !loading, onToggle, onMove, onAddSubtask, onEditTask, onEditProject, onAddTask, placements, projects, tasksByProject, allProjects, onAllProjects: setAllProjects, shown: plannerShown, onShown: setPlannerShown,
       ideas, onFinishIdea, requests, onIdeasDone: () => settleFocus(() => switcher.current?.querySelector<HTMLElement>("[role=radio]") ?? null) })

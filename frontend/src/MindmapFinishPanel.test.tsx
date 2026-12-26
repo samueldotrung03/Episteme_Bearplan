@@ -32,7 +32,7 @@ test("what is missing is said in words", () => {
   expect(needs(bare)).toBe("Needs all 3 details");
   expect(needs({ missing: ["estimate"] })).toBe("Needs a time estimate");
   expect(needs({ missing: ["level", "deadline"] })).toBe("Needs a level and a due date");
-  expect(needs({ missing: [] })).toBe("Ready to save");
+  expect(needs({ missing: [] })).toBe("Ready. Save details to add it as a task.");
 });
 
 test("Level offers a main task and every task that can hold one, with its path", async () => {
@@ -82,9 +82,49 @@ test("the service's refusal is shown on the card and what was typed stays", asyn
   expect(save()).toBeInTheDocument();
 });
 
+test.each([
+  ["parent_id", "That task is already planned.", level],
+  ["deadline", "The due date is in the past.", due],
+  ["estimate_minutes", "Add a time estimate.", time],
+])("a refusal about %s is on its input", async (field, message, input) => {
+  const { user } = view({ ...bare, top_level: true, deadline: "2027-01-13", estimate_minutes: 30, missing: [] }, { onFinish: async () => { throw Object.assign(new ApiError(message), { field }); } });
+  await user.click(save());
+  expect(await screen.findByRole("alert")).toHaveTextContent(message);
+  for (const each of [level, due, time]) {
+    if (each === input) {
+      expect(each()).toHaveAttribute("aria-invalid", "true");
+      expect(each()).toHaveAccessibleDescription(new RegExp(message));
+    } else expect(each()).not.toHaveAccessibleDescription(new RegExp(message));
+  }
+});
+
+test("a refusal goes once its input is changed", async () => {
+  const { user } = view({ ...bare, top_level: true, deadline: "2027-01-13", estimate_minutes: 30, missing: [] }, { onFinish: async () => { throw Object.assign(new ApiError("Too long."), { field: "estimate_minutes" }); } });
+  await user.click(save());
+  await screen.findByRole("alert");
+  await user.type(time(), "0");
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(time()).not.toHaveAttribute("aria-invalid");
+});
+
+test("a refusal about the project is for the whole card", async () => {
+  const { user } = view({ ...bare, top_level: true, deadline: "2027-01-13", estimate_minutes: 30, missing: [] }, { onFinish: async () => { throw Object.assign(new ApiError("This project is finished."), { field: "project_id" }); } });
+  await user.click(save());
+  expect(await screen.findByRole("alert")).toHaveTextContent("This project is finished.");
+  for (const input of [level, due, time]) expect(input()).not.toHaveAccessibleDescription(/This project is finished/);
+});
+
+test("a card with nothing missing says that saving adds the task", async () => {
+  const { user } = view({ ...bare, top_level: true, deadline: "2027-01-13", missing: ["estimate"] });
+  expect(screen.getByText("Needs a time estimate")).toBeInTheDocument();
+  await user.type(time(), "90");
+  expect(screen.getByText("Ready. Save details to add it as a task.")).toBeInTheDocument();
+});
+
 test("a parent that can no longer hold it counts as not chosen", async () => {
   const { user, onSave, onFinish } = view({ ...bare, parent_id: "done", deadline: "2027-01-13", estimate_minutes: 30, missing: [] });
   expect(level()).toHaveTextContent("Choose where it goes");
+  expect(screen.getByText("Needs a level")).toBeInTheDocument();
   await user.click(save());
   expect(onFinish).not.toHaveBeenCalled();
   expect(onSave).toHaveBeenCalledWith(expect.anything(), { top_level: false, parent_id: null });

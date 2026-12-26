@@ -1,6 +1,6 @@
-import { useId, useMemo, useRef, useState, type FormEvent } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { GlassSelect } from "@/components/liquid-glass/glass-select";
-import { ESTIMATE_MAX_MINUTES, ESTIMATE_MIN_MINUTES } from "./api";
+import { ApiError, ESTIMATE_MAX_MINUTES, ESTIMATE_MIN_MINUTES } from "./api";
 import type { Idea, IdeaDetail, IdeaDetails } from "./ideasApi";
 import { errorMessage } from "./Projects";
 import { MAX_TASK_LEVELS, type TaskIndex } from "./projectTreeMoves";
@@ -10,9 +10,12 @@ const MAIN_TASK = "main";
 const underTask = (id: string) => `task:${id}`;
 const NEEDED: Record<IdeaDetail, string> = { level: "a level", deadline: "a due date", estimate: "a time estimate" };
 
+/** The input each of the service's field names is about. A refusal about anything else, such as the project, is for the whole card. */
+const INPUT_OF: Record<string, IdeaDetail> = { parent_id: "level", top_level: "level", deadline: "deadline", estimate_minutes: "estimate" };
+
 /** What an idea still needs, in words. */
 export function needs({ missing }: Pick<Idea, "missing">): string {
-  if (missing.length === 0) return "Ready to save";
+  if (missing.length === 0) return "Ready. Save details to add it as a task.";
   return missing.length === 3 ? "Needs all 3 details" : `Needs ${missing.map((detail) => NEEDED[detail]).join(" and ")}`;
 }
 
@@ -67,21 +70,43 @@ function IdeaCard({ idea, levels, today, selected, onSelect, onSave, onFinish }:
   const [deadline, setDeadline] = useState(idea.deadline ?? "");
   const [estimate, setEstimate] = useState(idea.estimate_minutes ? String(idea.estimate_minutes) : "");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ on: IdeaDetail | null; message: string } | null>(null);
   // The task it was to go under can be finished, moved or removed meanwhile.
   const level = levels.some((option) => option.value === chosenLevel) ? chosenLevel : null;
+  // From what the card shows, so that it is right before a save too.
+  const missing: IdeaDetail[] = [...(level === null ? ["level" as const] : []), ...(deadline === "" ? ["deadline" as const] : []), ...(estimate.trim() === "" ? ["estimate" as const] : [])];
+
+  const errorId = `error-${uid}`;
+  const invalid = (detail: IdeaDetail) => (error?.on === detail ? { "aria-invalid": true, "aria-describedby": errorId } : {});
+  const message = (detail: IdeaDetail | null) => (error?.on === detail ? <p id={errorId} className="error" role="alert">{error.message}</p> : null);
+  /** A refusal goes once its input is changed. */
+  const changed = (detail: IdeaDetail) => setError((current) => (current?.on === detail ? null : current));
+  // Set on the kit's select itself, as the page does for its locked views.
+  const levelRefused = error?.on === "level";
+  useLayoutEffect(() => {
+    const select = form.current?.querySelector("[role=combobox]");
+    if (!levelRefused || !select) return;
+    const described = select.getAttribute("aria-describedby");
+    select.setAttribute("aria-invalid", "true");
+    select.setAttribute("aria-describedby", described ? `${described} ${errorId}` : errorId);
+    return () => {
+      select.removeAttribute("aria-invalid");
+      if (described) select.setAttribute("aria-describedby", described);
+      else select.removeAttribute("aria-describedby");
+    };
+  }, [levelRefused, errorId]);
 
   async function save(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
     const minutes = estimate.trim() === "" ? null : Number(estimate);
     const complete = level !== null && deadline !== "" && minutes !== null;
-    const changed: IdeaDetails = {
+    const edits: IdeaDetails = {
       ...(level === savedLevel(idea) ? {} : levelDetails(level)),
       ...((deadline || null) === idea.deadline ? {} : { deadline: deadline || null }),
       ...(minutes === idea.estimate_minutes ? {} : { estimate_minutes: minutes }),
     };
-    if (!complete && Object.keys(changed).length === 0) {
+    if (!complete && Object.keys(edits).length === 0) {
       // Nothing new to save: go to what is still missing.
       form.current?.querySelector<HTMLElement>(level === null ? "[role=combobox]" : deadline === "" ? "input[type=date]" : "input[type=number]")?.focus();
       return;
@@ -90,32 +115,35 @@ function IdeaCard({ idea, levels, today, selected, onSelect, onSave, onFinish }:
     setError(null);
     try {
       if (complete) await onFinish(idea, { ...levelDetails(level), deadline, estimate_minutes: minutes });
-      else await onSave(idea, changed);
+      else await onSave(idea, edits);
     } catch (caught) {
-      setError(errorMessage(caught));
+      setError({ on: (caught instanceof ApiError && INPUT_OF[caught.field ?? ""]) || null, message: errorMessage(caught) });
     } finally { setBusy(false); }
   }
 
   return <li className="mindmap-card" data-selected={selected || undefined} aria-current={selected || undefined} onFocusCapture={onSelect} onPointerDown={onSelect}>
     <form ref={form} noValidate aria-labelledby={cardHeadingId(idea.id)} onSubmit={save}>
       <h4 id={cardHeadingId(idea.id)} tabIndex={-1}>{idea.title}</h4>
-      <p className="mindmap-needs"><AlertIcon />{needs(idea)}</p>
-      <GlassSelect label="Level" className="mindmap-level" placeholder="Choose where it goes" value={level} options={levels} onValueChange={setLevel} />
+      <p className="mindmap-needs">{missing.length ? <AlertIcon /> : null}{needs({ missing })}</p>
+      <GlassSelect label="Level" className="mindmap-level" placeholder="Choose where it goes" value={level} options={levels} onValueChange={(next) => { setLevel(next); changed("level"); }} />
+      {message("level")}
       <div className="mindmap-fields">
         <div>
           <label htmlFor={`due-${uid}`}>Due date</label>
-          <input id={`due-${uid}`} type="date" min={today} value={deadline} onChange={(event) => setDeadline(event.target.value)} />
+          <input id={`due-${uid}`} type="date" min={today} value={deadline} {...invalid("deadline")} onChange={(event) => { setDeadline(event.target.value); changed("deadline"); }} />
+          {message("deadline")}
         </div>
         <div>
           <label htmlFor={`time-${uid}`}>Time estimate<span className="visually-hidden"> in minutes</span></label>
           <div className="mindmap-minutes">
             <input id={`time-${uid}`} type="number" inputMode="numeric" min={ESTIMATE_MIN_MINUTES} max={ESTIMATE_MAX_MINUTES} placeholder="Add a time"
-              value={estimate} onChange={(event) => setEstimate(event.target.value)} />
+              value={estimate} {...invalid("estimate")} onChange={(event) => { setEstimate(event.target.value); changed("estimate"); }} />
             <span aria-hidden="true">min</span>
           </div>
+          {message("estimate")}
         </div>
       </div>
-      {error ? <p className="error" role="alert">{error}</p> : null}
+      {error ? message(null) : null}
       {/* Not `disabled` while it saves, which would drop the focus it has. */}
       <TintedButton tone={selected ? "accent" : "surface"} className="w-full" type="submit" aria-disabled={busy || undefined}>{busy ? "Saving…" : "Save details"}</TintedButton>
     </form>

@@ -387,10 +387,9 @@ const IdeaNode = memo(function IdeaNode({ id, ideaId, title, box, editing, selec
   </div></li>;
   return <li>
     <div id={id} className="mindmap-node" data-kind="idea" data-selected={selected || undefined} style={placeOf(box)} onContextMenu={menu.onContextMenu}>
-      <button type="button" className="mindmap-idea-title" aria-pressed={selected} onClick={() => act.select(ideaId)}>
+      <button type="button" className="mindmap-idea-title" aria-label={`${title}, Needs details${selected ? ", Selected" : ""}`} aria-pressed={selected} onClick={() => act.select(ideaId)}>
         <span className="mindmap-title" title={title}><span>{title}</span></span>
-        <span className="visually-hidden">, </span>
-        <span className="mindmap-detail"><AlertIcon />Needs details{selected ? <span aria-hidden="true"> · Selected</span> : null}</span>
+        <span className="mindmap-detail"><AlertIcon />Needs details{selected ? " · Selected" : null}</span>
       </button>
       <RowMenu label={`More actions for ${title}`} open={menu.open} onOpenChange={menu.setOpen} items={[
         { label: "Rename", onSelect: () => act.startRename(ideaId) },
