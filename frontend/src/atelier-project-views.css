@@ -199,6 +199,8 @@
 .planner-swatch:is([data-swatch="dot"], [data-swatch="speck"]) { background: var(--color-ink-muted); }
 .planner-swatch[data-swatch="speck"] { width: 6px; height: 6px; border: 0; border-radius: 50%; }
 .project-planner .planner-note { color: var(--color-ink-muted); font-size: 0.8125rem; text-align: center; }
+/* The reading line takes focus during a keyboard retry: its focus ring fits the words, not the page. */
+.project-planner .planner-reading { width: max-content; max-width: 100%; margin-inline: auto; }
 .planner-failed { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--space-2) var(--space-3); }
 
 /* Wide: the month fills the window down to its foot, and its rows share the height that is left.
