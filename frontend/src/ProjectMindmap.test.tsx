@@ -380,8 +380,14 @@ describe("Finish these first", () => {
       await user.click(screen.getByRole("button", { name: "Finish these first" }));
       await save(user, archives.title);
       await save(user, friend.title);
+      const second = within(heading(friend.title).closest("li")!).getByRole("button", { name: "Saving…" });
+      expect(second).toHaveFocus();
       await act(async () => { answers.i1.resolve(); });
-      await waitFor(() => expect(heading(friend.title)).toHaveFocus());
+      expect(within(panel()).queryByRole("heading", { name: archives.title })).not.toBeInTheDocument();
+      // Already in a card that stays, so it stays there, also once the panel has settled.
+      expect(second).toHaveFocus();
+      await act(() => new Promise<void>((resolve) => { setTimeout(resolve, 400); }));
+      expect(second).toHaveFocus();
       expect(onIdeasDone).not.toHaveBeenCalled();
       await act(async () => { answers.i2.resolve(); });
       expect(screen.getByText("Ask a friend is now a task. Tree and Planner are open")).toBeInTheDocument();

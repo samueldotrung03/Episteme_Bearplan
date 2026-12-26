@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { createRef, useState } from "react";
 import { vi } from "vitest";
@@ -353,19 +353,58 @@ describe("a project with ideas that need details", () => {
     expect(screen.getByRole("checkbox", { name: "Library search" })).toBeInTheDocument();
   });
 
-  test("a field reached before the panel has settled keeps the focus, so nothing typed is lost", async () => {
+  /** Holds every frame until it is run, so that a test decides what comes before it. */
+  function holdFrames() {
+    const frames = new Map<number, FrameRequestCallback>();
+    let last = 0;
+    const spies = [
+      vi.spyOn(globalThis, "requestAnimationFrame").mockImplementation((callback) => { frames.set(++last, callback); return last; }),
+      vi.spyOn(globalThis, "cancelAnimationFrame").mockImplementation((id) => { frames.delete(id); }),
+    ];
+    return {
+      run: () => act(() => {
+        const due = [...frames.values()];
+        frames.clear();
+        due.forEach((callback) => callback(performance.now()));
+      }),
+      release: () => spies.forEach((spy) => spy.mockRestore()),
+    };
+  }
+  const openers: { by: string; open: (user: UserEvent) => Promise<void> }[] = [
+    // The frame that puts the focus on the page's heading is still to come here, as when a computer is slow.
+    { by: "Finish these first", open: async (user) => { render(<Screen />); await openPage(user, "Essay"); await user.click(screen.getByRole("button", { name: "Finish these first" })); } },
+    { by: "a locked view", open: async (user) => { render(<Screen />); await openPage(user, "Essay"); await user.click(view("Tree")); } },
+    { by: "Open Mindmap", open: async () => {
+      render(<ProjectPage
+        project={essay} entry={{ tasks, progress: { completed: 0, total: 1 } }} loading={false} locked={false} hasDraft={false} ideasFirst
+        ideas={{ list: served, loading: false, error: null, retry: () => {}, change: () => {} }} onFinishIdea={async () => {}}
+        onBack={() => {}} onAddTask={() => {}} onToggle={async () => {}} onMove={async () => null} onAddSubtask={() => {}} onEditTask={() => {}} onEditProject={() => {}} />);
+    } },
+  ];
+  test.each(openers.flatMap((opener) => [{ ...opener, when: "before" }, { ...opener, when: "after" }]))("a field reached $when the next frame, in a panel opened by $by, keeps the focus and what is typed", async ({ open, when }) => {
     const user = userEvent.setup();
     served = [idea];
-    render(<Screen />);
-    await openPage(user, "Essay");
-    // Both in one step, so that no frame can come between them.
-    fireEvent.click(screen.getByRole("button", { name: "Finish these first" }));
-    const field = screen.getByLabelText(/^Time estimate/);
-    act(() => field.focus());
-    await act(() => new Promise<void>((resolve) => { requestAnimationFrame(() => resolve()); }));
-    expect(field).toHaveFocus();
-    await user.keyboard("60");
-    expect(field).toHaveValue(60);
+    const frames = holdFrames();
+    try {
+      await open(user);
+      const heading = await screen.findByRole("heading", { name: idea.title });
+      expect(heading).toHaveFocus();
+      if (when === "after") {
+        frames.run();
+        expect(heading).toHaveFocus();
+      }
+      const field = screen.getByLabelText(/^Time estimate/);
+      await user.click(field);
+      await user.keyboard("6");
+      frames.run();
+      expect(field).toHaveFocus();
+      // Longer than opening the panel goes on looking for lost focus.
+      await act(() => new Promise<void>((resolve) => { setTimeout(resolve, 400); }));
+      frames.run();
+      expect(field).toHaveFocus();
+      await user.keyboard("0");
+      expect(field).toHaveValue(60);
+    } finally { frames.release(); }
   });
 
   test.each([

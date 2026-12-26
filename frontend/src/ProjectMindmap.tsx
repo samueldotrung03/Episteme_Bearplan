@@ -117,14 +117,27 @@ export function ProjectMindmap({ project, tasks, progress, today, locked, onMove
     unsaved.current.add(id);
     setNotice(NOT_SAVED);
   }
-  /** To an idea's card. A field in the panel that was reached before the next frame keeps the focus, or what is typed there would be lost. */
-  function goToCard(id: string) {
-    settleFocus(() => {
-      const heading = document.getElementById(cardHeadingId(id));
+  /** The idea whose card is to take the focus. A new object each time, so the same card can be asked for again. */
+  const [cardDue, setCardDue] = useState<{ id: string } | null>(null);
+  const goToCard = (id: string) => setCardDue({ id });
+  /** Where in the panel the focus was last, since a card was last asked for. */
+  const heldInPanel = useRef<HTMLElement | null>(null);
+  // In the same step that opens the panel or removes the finished card, so the focus is never left on nothing.
+  // Each look, now, at the next frame and later, leaves a place in the panel or a title being written alone, or what is typed there would be lost.
+  useLayoutEffect(() => {
+    if (!cardDue) return;
+    const place = () => {
       const active = document.activeElement;
-      return active instanceof HTMLElement && heading?.closest(".mindmap-side")?.contains(active) ? active : heading;
-    });
-  }
+      if (active instanceof HTMLElement && (active.closest(".mindmap-side") || (active.matches("input") && scroller.current?.contains(active)))) return active;
+      // The page's opening can take the focus to its heading in the same frame: it goes back to where it was.
+      return heldInPanel.current?.isConnected ? heldInPanel.current : document.getElementById(cardHeadingId(cardDue.id));
+    };
+    heldInPanel.current = null;
+    const first = place();
+    if (first !== document.activeElement) first?.focus();
+    if (first?.closest(".mindmap-side")) heldInPanel.current = first;
+    settleFocus(place);
+  }, [cardDue]);
   function openFinish() {
     const first = list.find((idea) => idea.id === selectedId) ?? list[0];
     if (!first) return;
@@ -335,7 +348,7 @@ export function ProjectMindmap({ project, tasks, progress, today, locked, onMove
       <p>Ideas could not be read. {errorMessage(ideas.error)}</p>
       <TintedButton tone="surface" onClick={ideas.retry}>Try again</TintedButton>
     </div> : null}
-    <div className="mindmap-split">
+    <div className="mindmap-split" onFocusCapture={({ target }) => { if (target.closest(".mindmap-side")) heldInPanel.current = target as HTMLElement; }}>
       <section ref={map} className="panel mindmap-map" aria-label={`Mindmap of ${project.name}`} data-dragging={drag ? true : undefined} onKeyDown={tabToUndo}>
         {/* Focusable, so that the arrow keys scroll it. */}
         <div ref={scroller} className="mindmap-scroll" role="group" aria-label="Map" tabIndex={0} onPointerDown={startPan}>
