@@ -1,0 +1,136 @@
+import type { Placement, Project, Task } from "./api";
+import { addDays } from "./WeeklyPlanner";
+
+/** Main tasks, or projects, take these in turn. The first three are the Tree's. Green stays with the forest's trees. */
+export const PLANNER_MARKS = ["circle", "square", "diamond", "hexagon", "cross", "house", "shield", "tag", "octagon"] as const;
+export type PlannerMark = (typeof PLANNER_MARKS)[number];
+export const markAt = (index: number): PlannerMark => PLANNER_MARKS[index % PLANNER_MARKS.length];
+
+/** What a mark stands for: a main task of one project, or a project. */
+export type PlannerGroup = { id: string; name: string; mark: PlannerMark };
+/** `parent` is the due date of a task with subtasks. */
+export type ChipKind = "due" | "parent" | "planned";
+export type PlannerChip = {
+  id: string; kind: ChipKind; date: string; task: Task; group: PlannerGroup;
+  /** The task's whole estimate, on one of its chips at most, so that several planned days do not each claim it. */
+  minutes: number | null;
+};
+export type ChipsByDay = ReadonlyMap<string, PlannerChip[]>;
+
+/** Months are "YYYY-MM", days "YYYY-MM-DD". */
+export const monthOf = (day: string) => day.slice(0, 7);
+
+export function addMonths(month: string, amount: number): string {
+  const [year, number] = month.split("-").map(Number);
+  const months = year * 12 + number - 1 + amount;
+  return `${String(Math.floor(months / 12)).padStart(4, "0")}-${String((months % 12) + 1).padStart(2, "0")}`;
+}
+
+/** Whole weeks, Monday first, from the one holding the 1st to the one holding the last day. */
+export function monthGrid(month: string): string[] {
+  const first = `${month}-01`;
+  const last = addDays(`${addMonths(month, 1)}-01`, -1);
+  const afterMonday = (new Date(`${first}T00:00:00Z`).getUTCDay() + 6) % 7;
+  const days: string[] = [];
+  for (let day = addDays(first, -afterMonday); day <= last || days.length % 7; day = addDays(day, 1)) days.push(day);
+  return days;
+}
+
+export const monthsOfYear = (year: string) => Array.from({ length: 12 }, (_, index) => `${year}-${String(index + 1).padStart(2, "0")}`);
+
+const KIND_ORDER: Record<ChipKind, number> = { due: 0, parent: 1, planned: 2 };
+
+function chipsOf(task: Task, group: PlannerGroup, placements: Placement[]): PlannerChip[] {
+  const chips: PlannerChip[] = [];
+  const onPlannedDay = placements.length === 1;
+  if (task.deadline) {
+    const parent = task.subtask_count > 0;
+    chips.push({ id: `due-${task.id}`, kind: parent ? "parent" : "due", date: task.deadline, task, group, minutes: parent || onPlannedDay ? null : task.estimate_minutes });
+  }
+  for (const placement of placements) {
+    chips.push({ id: `planned-${placement.id}`, kind: "planned", date: placement.planned_date, task, group, minutes: onPlannedDay ? task.estimate_minutes : null });
+  }
+  return chips;
+}
+
+function byDay(tasks: readonly Task[], groupOf: (task: Task) => PlannerGroup | undefined, placements: readonly Placement[]): ChipsByDay {
+  const placementsOf = new Map<string, Placement[]>();
+  const position = new Map<string, number>();
+  for (const placement of placements) {
+    placementsOf.set(placement.task_id, [...(placementsOf.get(placement.task_id) ?? []), placement]);
+    position.set(`planned-${placement.id}`, placement.position ?? Number.MAX_SAFE_INTEGER);
+  }
+  const days = new Map<string, PlannerChip[]>();
+  for (const task of tasks) {
+    const group = groupOf(task);
+    if (!group) continue;
+    for (const chip of chipsOf(task, group, placementsOf.get(task.id) ?? [])) days.set(chip.date, [...(days.get(chip.date) ?? []), chip]);
+  }
+  // Unfinished first, then due dates before planned work, and planned work in the day's own order.
+  for (const chips of days.values()) {
+    chips.sort((a, b) => Number(a.task.completed) - Number(b.task.completed) || KIND_ORDER[a.kind] - KIND_ORDER[b.kind]
+      || (position.get(a.id) ?? 0) - (position.get(b.id) ?? 0));
+  }
+  return days;
+}
+
+/** One project's dates, marked by main task as in the Tree. */
+export function projectChips(tasks: readonly Task[], placements: readonly Placement[]): ChipsByDay {
+  const byId = new Map(tasks.map((task) => [task.id, task]));
+  const mainTasks = tasks.filter((task) => !task.parent_id || !byId.has(task.parent_id));
+  const groups = new Map(mainTasks.map((task, index) => [task.id, { id: task.id, name: task.title, mark: markAt(index) }]));
+  const groupOf = (task: Task) => {
+    let main = task;
+    while (!groups.has(main.id)) main = byId.get(main.parent_id!)!;
+    return groups.get(main.id);
+  };
+  return byDay(tasks, groupOf, placements);
+}
+
+/** Every open project's dates, marked by project. */
+export function allProjectChips(projects: readonly Project[], tasksByProject: Readonly<Record<string, { tasks: Task[] }>>, placements: readonly Placement[]): ChipsByDay {
+  const open = projects.filter((project) => !project.completed_at);
+  const groups = new Map(open.map((project, index) => [project.id, { id: project.id, name: project.name, mark: markAt(index) }]));
+  return byDay(open.flatMap((project) => tasksByProject[project.id]?.tasks ?? []), (task) => groups.get(task.project_id), placements);
+}
+
+/** The groups with something on these days, in the order their marks were given. */
+export function groupsOn(chips: ChipsByDay, days: readonly string[], order: readonly string[]): PlannerGroup[] {
+  const found = new Map<string, PlannerGroup>();
+  for (const day of days) for (const { group } of chips.get(day) ?? []) found.set(group.id, group);
+  return [...found.values()].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+}
+
+/** Up to `limit` chips show whole. With more, one place goes to "+N more". */
+export function fitChips(chips: readonly PlannerChip[], limit: number): { shown: readonly PlannerChip[]; more: number } {
+  if (chips.length <= limit) return { shown: chips, more: 0 };
+  return { shown: chips.slice(0, limit - 1), more: chips.length - limit + 1 };
+}
+
+/** The one mark a day carries in the year: a due task before a parent's due date, before planned work. */
+export function dayMark(chips: readonly PlannerChip[]): PlannerChip | null {
+  return chips.reduce<PlannerChip | null>((best, chip) => (!best || KIND_ORDER[chip.kind] < KIND_ORDER[best.kind] ? chip : best), null);
+}
+
+const count = (number: number, one: string, many: string) => `${number} ${number === 1 ? one : many}`;
+
+/** "7 tasks, 3 parents due", "2 planned days" or "No tasks". */
+export function monthSummary(chips: ChipsByDay, month: string): string {
+  let due = 0, parents = 0, planned = 0;
+  for (const [day, items] of chips) {
+    if (monthOf(day) !== month) continue;
+    due += items.filter((chip) => chip.kind === "due").length;
+    parents += items.filter((chip) => chip.kind === "parent").length;
+    if (items.some((chip) => chip.kind === "planned")) planned += 1;
+  }
+  const parts = [due ? count(due, "task", "tasks") : "", parents ? count(parents, "parent", "parents") : ""].filter(Boolean);
+  if (parts.length) return `${parts.join(", ")} due`;
+  return planned ? count(planned, "planned day", "planned days") : "No tasks";
+}
+
+/** "2 due, 1 planned", for a screen reader. */
+export function daySummary(chips: readonly PlannerChip[]): string {
+  const planned = chips.filter((chip) => chip.kind === "planned").length;
+  const due = chips.length - planned;
+  return [due ? `${due} due` : "", planned ? `${planned} planned` : ""].filter(Boolean).join(", ");
+}
