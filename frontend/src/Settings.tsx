@@ -163,6 +163,7 @@ function NotificationsGroup() {
   const changedRow = useRef<HTMLDivElement | null>(null);
   const summaryRow = useRef<HTMLDivElement>(null);
   const dueRow = useRef<HTMLDivElement>(null);
+  const retried = useRef(false);
   const mac = canNotify();
 
   useEffect(() => {
@@ -176,7 +177,22 @@ function NotificationsGroup() {
     return () => controller.abort();
   }, [attempt]);
 
-  // The browser drops the focus of a control that is disabled while it saves. Give it back.
+  const retry = () => {
+    if (reading) return;
+    retried.current = true;
+    setAttempt((value) => value + 1);
+  };
+
+  // A successful retry removes the Retry button, and the focus with it. Move on to the first choice.
+  useEffect(() => {
+    if (!saved || !retried.current) return;
+    retried.current = false;
+    if (document.activeElement === document.body) {
+      summaryRow.current?.querySelector<HTMLElement>("[role=switch]")?.focus({ preventScroll: true });
+    }
+  }, [saved]);
+
+  // The kit's switch and select only offer `disabled`. The browser drops the focus of a control that is disabled while it saves. Give it back.
   useEffect(() => {
     if (pending || !changedRow.current) return;
     if (document.activeElement === document.body) {
@@ -228,19 +244,20 @@ function NotificationsGroup() {
           theme={resolvedAppearance()} color={accentToken()} />
       </div>
       <div className="set-appearance-motion" ref={dueRow}>
-        <GlassSelect label="Due-date reminders" options={DUE_CHOICES} value={shown.due_reminders} disabled={pending !== null}
+        <GlassSelect label="Due-date reminders" className="settings-select-row" options={DUE_CHOICES} value={shown.due_reminders} disabled={pending !== null}
           onValueChange={(next) => { if (next && next !== shown.due_reminders) void save({ due_reminders: next as DueReminders }, dueRow.current); }} />
       </div>
     </> : readError ? <div className="settings-feedback">
       <p role="alert" className="error settings-callout">Could not read the notification settings. {readError}</p>
-      <SettingsButton tone="surface" disabled={reading} onClick={() => setAttempt((value) => value + 1)}>{reading ? "Checking…" : "Retry"}</SettingsButton>
+      {/* Not `disabled`, which would drop the keyboard focus. */}
+      <SettingsButton tone="surface" aria-disabled={reading} onClick={retry}>{reading ? "Checking…" : "Retry"}</SettingsButton>
     </div> : <p className="settings-group-footer">Checking…</p>}
     {notice ? <p role="status" className="settings-group-footer">{notice}</p> : null}
     {mac ? <div className="settings-actions">
       {/* Not `disabled`, which would drop the keyboard focus. */}
       <SettingsButton tone="surface" aria-disabled={sending} onClick={() => void sendTest()}>Send a test notification</SettingsButton>
+      {sent ? <p role="status" className="settings-action-result">{sent}</p> : null}
     </div> : null}
-    {sent ? <p role="status" className="settings-group-footer">{sent}</p> : null}
   </SettingsGroup>;
 }
 

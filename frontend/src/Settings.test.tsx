@@ -432,6 +432,40 @@ describe("Notifications", () => {
     expect(screen.queryByText(/Could not read the notification settings/)).toBeNull();
   });
 
+  it("keeps the focus on Retry while it reads, then moves it to the first choice", async () => {
+    mockProviders();
+    const read = vi.mocked(notifications.getNotificationPreferences).mockRejectedValueOnce(new api.ApiError("Service unavailable."));
+    window.history.replaceState(null, "", "#settings/appearance");
+    renderSettings();
+    const user = userEvent.setup();
+    const button = await screen.findByRole("button", { name: "Retry" });
+    let finish: (next: notifications.NotificationPreferences) => void = () => {};
+    read.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    const before = read.mock.calls.length;
+    act(() => button.focus());
+    await user.keyboard("{Enter}");
+    expect(button).toHaveTextContent("Checking…");
+    expect(button).not.toHaveAttribute("disabled"); // A browser takes the focus from a disabled button; jsdom does not.
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(button).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(read).toHaveBeenCalledTimes(before + 1);
+    await act(async () => { finish(preferences); });
+    expect(await screen.findByRole("switch", { name: SUMMARY })).toHaveFocus();
+  });
+
+  it("keeps the focus on Retry when the choices still cannot be read", async () => {
+    mockProviders();
+    vi.mocked(notifications.getNotificationPreferences).mockRejectedValue(new api.ApiError("Service unavailable."));
+    window.history.replaceState(null, "", "#settings/appearance");
+    renderSettings();
+    const button = await screen.findByRole("button", { name: "Retry" });
+    act(() => button.focus());
+    await userEvent.setup().keyboard("{Enter}");
+    await waitFor(() => expect(button).toHaveTextContent("Retry"));
+    expect(button).toHaveFocus();
+  });
+
   it("sends a test notification from the Mac app", async () => {
     const { shell, user } = openNotifications({ ok: true });
     expect(await screen.findByText("Reminders are shown by the Mac app while it is running. They appear under Script Editor’s name.")).toBeVisible();
@@ -460,7 +494,10 @@ describe("Notifications", () => {
   it("says why a test notification was not shown", async () => {
     const { user } = openNotifications({ ok: false, reason: "macOS didn’t accept the notification." });
     await user.click(await screen.findByRole("button", { name: TEST }));
-    expect(await screen.findByText("macOS didn’t accept the notification.")).toBeVisible();
+    const result = await screen.findByText("macOS didn’t accept the notification.");
+    expect(result).toBeVisible();
+    expect(result).toHaveAttribute("role", "status");
+    expect(result.parentElement).toContainElement(screen.getByRole("button", { name: TEST })); // Beside its button, not with the footer.
   });
 });
 
