@@ -606,6 +606,9 @@ def _task_use(conn: sqlite3.Connection, task_id: str, *, plans: bool = True) -> 
             "SELECT 1 FROM task_resume WHERE task_id = ? AND (next_step <> '' OR materials <> '') LIMIT 1",
             "it has a saved resume note",
         ))
+    # Its removal would silently clear the place chosen for the idea.
+    if _has_table(conn, "project_ideas"):
+        dependents.append(("SELECT 1 FROM project_ideas WHERE parent_id = ? LIMIT 1", "an idea in the Mindmap is set to go under it"))
     return next((reason for sql, reason in dependents if conn.execute(sql, (task_id,)).fetchone()), None)
 
 
@@ -613,8 +616,8 @@ def _delete_unused_task_tx(conn: sqlite3.Connection, task_id: str) -> None:
     """Remove a task nothing depends on, for Undo of an assistant-created task.
 
     General deletion stays deferred. This refuses any task with subtasks, active
-    or closed placements, countdown history, a linked Inbox item or a resume note,
-    so no plan, snapshot or recorded work can lose its subject. A removed subtask's parent never regains a stale
+    or closed placements, countdown history, a linked Inbox item, a resume note or
+    an idea set to go under it, so no plan, snapshot or recorded work can lose its subject. A removed subtask's parent never regains a stale
     completion, matching remove_subtask.
     """
     row = _require_task(conn, task_id)
@@ -647,6 +650,8 @@ class FinishPreview(BaseModel):
     countdown: ProjectCountdown | None
     completed: int
     total: int
+    # Ideas that are not tasks yet. The project cannot be finished while it has any.
+    open_ideas: int
     preview_token: str
 
 
@@ -684,6 +689,13 @@ def _project_countdown(conn: sqlite3.Connection, project_id: str) -> sqlite3.Row
                         " WHERE t.project_id = ? AND s.state <> 'finished'", (project_id,)).fetchone()
 
 
+def _count_ideas(conn: sqlite3.Connection, project_id: str) -> int:
+    # Upgrade tests also open genuine schemas from before ideas.
+    if not _has_table(conn, "project_ideas"):
+        return 0
+    return conn.execute("SELECT COUNT(*) FROM project_ideas WHERE project_id = ?", (project_id,)).fetchone()[0]
+
+
 def _finish_preview_tx(conn: sqlite3.Connection, project_id: str) -> FinishPreview:
     project = _finishable_project(conn, project_id)
     tasks = _list_tasks(conn, project_id)
@@ -699,6 +711,7 @@ def _finish_preview_tx(conn: sqlite3.Connection, project_id: str) -> FinishPrevi
                     for task in unfinished],
         countdown=ProjectCountdown(task_id=countdown["task_id"], task_title=countdown["task_title"]) if countdown else None,
         completed=progress.completed, total=progress.total,
+        open_ideas=_count_ideas(conn, project_id),
         preview_token=hashlib.sha256(json.dumps(covered).encode("utf-8")).hexdigest(),
     )
 
@@ -716,6 +729,9 @@ def _finish_project_tx(
     if project.completed_at is not None:
         return FinishResult(project=project, completed_tasks=0)
     preview = _finish_preview_tx(conn, project_id)
+    if preview.open_ideas:
+        ideas, them = ("1 idea that needs", "it") if preview.open_ideas == 1 else (f"{preview.open_ideas} ideas that need", "them")
+        raise ProjectConflict("project_id", f"This project still has {ideas} details. Finish or delete {them} first.")
     if preview_token != preview.preview_token:
         raise ProjectConflict("preview_token", "This project, its tasks or its countdown changed after you reviewed it. "
                                                "Review it again; nothing was changed.")

@@ -130,7 +130,7 @@ function fakeService(projects: Project[], tasks: Task[], fail?: { url: string; s
       const open = own.filter((t) => !t.completed);
       const token = JSON.stringify([projects[index].revision, ...open.map((t) => [t.id, t.revision])]);
       if (action === "finish-preview") {
-        return json({ project: projects[index], completed: own.length - open.length, total: own.length, preview_token: token, countdown: null,
+        return json({ project: projects[index], completed: own.length - open.length, total: own.length, open_ideas: 0, preview_token: token, countdown: null,
           open_tasks: open.map((t) => ({ id: t.id, title: t.title, parent_title: tasks.find((p) => p.id === t.parent_id)?.title ?? null })) });
       }
       if (action === "finish") {
@@ -1509,7 +1509,7 @@ describe("finishing a project", () => {
   test("the dialog says that a countdown stops", async () => {
     fakeService([project(MATH, "Math 55", true), project(CS, "Essay")], essay());
     vi.spyOn(api, "finishPreview").mockResolvedValue({ project: project(CS, "Essay"), open_tasks: [{ id: OPEN, title: "Draft intro", parent_title: null }],
-      countdown: { task_id: OPEN, task_title: "Draft intro" }, completed: 1, total: 2, preview_token: "t" });
+      countdown: { task_id: OPEN, task_title: "Draft intro" }, completed: 1, total: 2, open_ideas: 0, preview_token: "t" });
     const user = userEvent.setup();
     await openProjects(user);
     await user.click(screen.getByRole("button", finishButton));
@@ -1524,7 +1524,7 @@ describe("finishing a project", () => {
   ])("with nothing open (%i of %i done, countdown %s) one press finishes", async (completed, total, timed, words) => {
     fakeService([project(MATH, "Math 55", true), project(CS, "Essay")], essay());
     vi.spyOn(api, "finishPreview").mockResolvedValue({ project: project(CS, "Essay"), open_tasks: [],
-      countdown: timed ? { task_id: OPEN, task_title: timed } : null, completed, total, preview_token: "t" });
+      countdown: timed ? { task_id: OPEN, task_title: timed } : null, completed, total, open_ideas: 0, preview_token: "t" });
     const user = userEvent.setup();
     await openProjects(user);
     await user.click(screen.getByRole("button", finishButton));

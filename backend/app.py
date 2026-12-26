@@ -38,7 +38,7 @@ from backend.domain.rewards import RewardConfig, ShopConflict, ShopService
 from backend.domain.streaks import StreakDataError
 from backend.domain.study import StudyConflict, StudyNotFound, StudyService
 from backend.domain.timer import Clock, TimerConflict, TimerService
-from backend.routes import academic, ai, assistant, bcourses, chain, connections, corrections, dayplan, extension, forest, google, inbox, intake, mail, notifications, planning, profile, projects, shop, statistics, streaks, study, tasks, timer, weeks
+from backend.routes import academic, ai, assistant, bcourses, chain, connections, corrections, dayplan, extension, forest, google, ideas, inbox, intake, mail, notifications, planning, profile, projects, shop, statistics, streaks, study, tasks, timer, weeks
 from backend.storage.db import Database, StorageError
 
 LOCAL_HOSTNAMES = frozenset({"127.0.0.1", "localhost", "[::1]"})
@@ -173,7 +173,9 @@ class LocalOnlyMiddleware:
 
 
 def _sized_path(path: str) -> bool:
-    return path in {"/api/profile", "/api/answers"} or path.startswith(("/api/answers/", *PRIVATE_PATHS))
+    is_project_ideas = path.startswith("/api/projects/") and path.endswith("/ideas")
+    return is_project_ideas or path in {"/api/profile", "/api/answers"} or path.startswith(
+        ("/api/answers/", "/api/ideas/", *PRIVATE_PATHS))
 
 
 def _body_limit(path: str) -> int:
@@ -448,6 +450,7 @@ def create_app(
     app.include_router(inbox.router)
     app.include_router(mail.router)
     app.include_router(notifications.router)
+    app.include_router(ideas.router)
     app.include_router(academic.router)
     app.include_router(dayplan.router)
     app.include_router(intake.router)
