@@ -49,7 +49,7 @@ test("an answer for a range that has been left is dropped", async () => {
   expect(result.current.days).toMatchObject({ placements: [row("2027-02-03")], failed: false });
 });
 
-test("a failed read says so, keeps saying so through a new try, and is over once it is read", async () => {
+test("a failed read says so, a new try is only reading, and it is over once it is read", async () => {
   const fetched = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(answer({}, 500));
   const { result } = hook();
   act(() => result.current.closed.onChange(true));
@@ -58,7 +58,34 @@ test("a failed read says so, keeps saying so through a new try, and is over once
   let reply!: (response: Response) => void;
   fetched.mockImplementationOnce(() => new Promise((resolve) => { reply = resolve; }));
   act(() => result.current.days.retry());
-  expect(result.current.days).toMatchObject({ failed: true, retrying: true });
+  expect(result.current.days).toMatchObject({ failed: false, reading: true });
   await act(async () => { reply(answer({ placements: [row("2027-01-05")] })); });
-  expect(result.current.days).toMatchObject({ failed: false, retrying: false, placements: [row("2027-01-05")] });
+  expect(result.current.days).toMatchObject({ failed: false, reading: false, placements: [row("2027-01-05")] });
+});
+
+test.each(["another range and back", "off and on"])("after a failure, %s reads again and does not show the old failure meanwhile", async (way) => {
+  const fetched = serve();
+  const { result, rerender } = hook();
+  rerender({ range: february, count: 1 });
+  act(() => result.current.closed.onChange(true));
+  await waitFor(() => expect(result.current.days.placements).toEqual([row("2027-02-01")]));
+  fetched.mockResolvedValueOnce(answer({}, 500));
+  rerender({ range: january, count: 1 });
+  await waitFor(() => expect(result.current.days).toMatchObject({ failed: true, reading: false }));
+
+  let reply!: (response: Response) => void;
+  fetched.mockImplementationOnce(() => new Promise((resolve) => { reply = resolve; }));
+  if (way === "off and on") {
+    act(() => result.current.closed.onChange(false));
+    expect(result.current.days).toMatchObject({ failed: false, reading: false });
+    act(() => result.current.closed.onChange(true));
+  } else {
+    rerender({ range: february, count: 1 });
+    expect(result.current.days).toMatchObject({ failed: false, reading: false });
+    rerender({ range: january, count: 1 });
+  }
+  expect(result.current.days).toMatchObject({ failed: false, reading: true });
+  await act(async () => { reply(answer({}, 500)); });
+  expect(result.current.days).toMatchObject({ failed: true, reading: false });
+  expect(fetched).toHaveBeenCalledTimes(3);
 });

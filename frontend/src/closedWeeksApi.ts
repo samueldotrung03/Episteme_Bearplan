@@ -36,7 +36,7 @@ export function useClosedWeeks(count = 0): ClosedWeeks {
 }
 
 const NONE: ClosedPlacement[] = [];
-export type ClosedDays = { placements: ClosedPlacement[]; failed: boolean; retrying: boolean; retry: () => void };
+export type ClosedDays = { placements: ClosedPlacement[]; reading: boolean; failed: boolean; retry: () => void };
 
 /** The closed weeks' planned days from one day to another. Nothing is asked for while the choice is off, or before there is a range. */
 export function useClosedDays(closed: ClosedWeeks | undefined, range: { from: string; to: string } | null): ClosedDays {
@@ -45,24 +45,24 @@ export function useClosedDays(closed: ClosedWeeks | undefined, range: { from: st
   const key = from && to ? `${closed?.count} ${from} ${to}` : null;
   const known = key ? closed?.read[key] : undefined;
   const onRead = closed?.onRead;
-  /** The range that could not be read. It stays through a new try, so that its message and button do not come and go. */
-  const [failure, setFailure] = useState<{ key: string; retrying: boolean } | null>(null);
+  /** The range whose latest read failed. A new try, or leaving the range, forgets it. */
+  const [failure, setFailure] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const needed = Boolean(key) && !known;
   useEffect(() => {
     if (!needed || !key || !from || !to || !onRead) return;
     const controller = new AbortController();
     getClosedPlacements(from, to, controller.signal).then(
-      (placements) => { if (!controller.signal.aborted) { onRead(key, placements); setFailure(null); } },
-      () => { if (!controller.signal.aborted) setFailure({ key, retrying: false }); },
+      (placements) => { if (!controller.signal.aborted) { onRead(key, placements); } },
+      () => { if (!controller.signal.aborted) setFailure(key); },
     );
-    return () => controller.abort();
+    return () => { controller.abort(); setFailure(null); };
   }, [needed, key, from, to, onRead, attempt]);
 
   const retry = useCallback(() => {
-    setFailure((current) => current && { ...current, retrying: true });
+    setFailure(null);
     setAttempt((count) => count + 1);
   }, []);
-  const failed = needed && failure?.key === key;
-  return { placements: known ?? NONE, failed, retrying: failed && Boolean(failure?.retrying), retry };
+  const failed = needed && failure === key;
+  return { placements: known ?? NONE, reading: needed && !failed, failed, retry };
 }

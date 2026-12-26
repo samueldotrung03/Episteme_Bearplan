@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState, type ReactElement } from "react";
 import { vi } from "vitest";
@@ -29,10 +29,10 @@ const progress = { completed: 0, total: 1 };
 const onEditTask = vi.fn();
 beforeEach(() => { onEditTask.mockClear(); });
 
-function Planner(over: Partial<ProjectPlannerProps>) {
+function Planner({ closedCount = 1, ...over }: Partial<ProjectPlannerProps> & { closedCount?: number }) {
   const [all, setAll] = useState(false);
   const [shown, setShown] = useState(PLANNER_START);
-  const closedWeeks = useClosedWeeks(1);
+  const closedWeeks = useClosedWeeks(closedCount);
   return <ProjectPlanner project={essay} tasks={tasks} today="2027-01-11" placements={placements} projects={[essay, lab]}
     tasksByProject={{ p1: { tasks, progress }, p2: { tasks: [report], progress } }} allProjects={all} onAllProjects={setAll} shown={shown} onShown={setShown} closedWeeks={closedWeeks} onEditTask={onEditTask} {...over} />;
 }
@@ -395,5 +395,101 @@ describe("closed weeks", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
     expect(closedSwitch()).toHaveFocus();
+  });
+
+  /** The next read waits for its answer. */
+  function hold(fetched: ReturnType<typeof serve>) {
+    let reply!: (response: Response) => void;
+    fetched.mockImplementationOnce(() => new Promise((resolve) => { reply = resolve; }));
+    return (response: Response) => act(async () => { reply(response); });
+  }
+  const failure = "Closed weeks could not be read.";
+  const reading = "Reading closed weeks…";
+
+  test("a month is not called empty while its closed days are being read, or when they could not be", async () => {
+    const fetched = serve();
+    const user = userEvent.setup();
+    const empty = "No due dates or planned days in January 2027";
+    render(<Planner tasks={[]} placements={[]} />);
+    expect(screen.getByText(empty)).toBeInTheDocument();
+    const reply = hold(fetched);
+    await user.click(screen.getByText("Closed weeks"));
+    expect(screen.getByText(reading)).toHaveAttribute("role", "status");
+    expect(screen.queryByText(empty)).not.toBeInTheDocument();
+    expect(screen.queryByText("Nothing today")).not.toBeInTheDocument();
+    await reply(answer({}, 500));
+    expect(screen.getByRole("alert")).toHaveTextContent(failure);
+    expect(screen.queryByText(empty)).not.toBeInTheDocument();
+    expect(screen.queryByText("Nothing today")).not.toBeInTheDocument();
+    fetched.mockResolvedValueOnce(answer({ placements: [] }));
+    await press(user, "Try again");
+    expect(await screen.findByText(empty)).toBeInTheDocument();
+    expect(screen.getByText("Nothing today")).toBeInTheDocument();
+  });
+
+  test("a year and its months are not called empty before their closed days are read", async () => {
+    const fetched = serve();
+    const user = userEvent.setup();
+    render(<Planner tasks={[]} placements={[]} />);
+    await user.click(screen.getByRole("radio", { name: "Year" }));
+    expect(screen.getAllByText("No tasks")).toHaveLength(12);
+    const reply = hold(fetched);
+    await user.click(screen.getByText("Closed weeks"));
+    expect(screen.queryByText("No tasks")).not.toBeInTheDocument();
+    expect(screen.queryByText("No due dates or planned days in 2027")).not.toBeInTheDocument();
+    await reply(answer({ placements: [] }));
+    expect(screen.getAllByText("No tasks")).toHaveLength(12);
+    expect(screen.getByText("No due dates or planned days in 2027")).toBeInTheDocument();
+  });
+
+  test("switched off while a read is pending, the late answer draws nothing and no error appears", async () => {
+    const fetched = serve();
+    const user = userEvent.setup();
+    render(<Planner />);
+    for (const late of [answer({ placements: all }), answer({}, 500)]) {
+      const reply = hold(fetched);
+      await user.click(screen.getByText("Closed weeks"));
+      expect(screen.getByText(reading)).toBeInTheDocument();
+      await user.click(screen.getByText("Closed weeks"));
+      await reply(late);
+      expect(closedSwitch()).not.toBeChecked();
+      expect(screen.queryByText(/closed week/)).not.toBeInTheDocument();
+      expect(screen.queryByText(reading)).not.toBeInTheDocument();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    }
+  });
+
+  test("a retry that fails again says so again, with the focus on a Try again that works", async () => {
+    const fetched = serve();
+    fetched.mockResolvedValueOnce(answer({}, 500));
+    const user = userEvent.setup();
+    render(<Planner />);
+    await user.click(screen.getByText("Closed weeks"));
+    await screen.findByRole("alert");
+    const reply = hold(fetched);
+    await press(user, "Try again");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+    expect(screen.getByText(reading)).toHaveFocus();
+    await reply(answer({}, 500));
+    expect(screen.getByRole("alert")).toHaveTextContent(failure);
+    expect(screen.getByRole("button", { name: "Try again" })).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(await screen.findByText(/^Take first notes, planned/)).toBeInTheDocument();
+    expect(fetched).toHaveBeenCalledTimes(3);
+  });
+
+  test("closing a week reads the visible range again, and its days appear", async () => {
+    const fetched = serve(all.slice(0, 1));
+    const user = userEvent.setup();
+    const { rerender } = render(<Planner closedCount={1} />);
+    await user.click(screen.getByText("Closed weeks"));
+    await screen.findByText(/^Take first notes, planned/);
+    fetched.mockResolvedValueOnce(answer({ placements: [all[0], recorded("d", "Newly closed", "2027-01-08")] }));
+    rerender(<Planner closedCount={2} />);
+    expect(await screen.findByText("Newly closed, planned Friday, January 8, closed week")).toBeInTheDocument();
+    expect(screen.getByText(/^Take first notes, planned/)).toBeInTheDocument();
+    const january = "/api/weeks/closed/placements?from=2026-12-28&to=2027-01-31";
+    expect(asked(fetched)).toEqual([january, january]);
   });
 });

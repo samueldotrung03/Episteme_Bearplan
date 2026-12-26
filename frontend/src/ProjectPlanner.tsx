@@ -3,6 +3,7 @@ import { GlassTabs } from "@/components/liquid-glass";
 import { Switch } from "@/components/liquid-glass/controls/Switch";
 import { GlassDialog, GlassDialogContent, GlassDialogTitle } from "@/components/liquid-glass/glass-dialog";
 import { GlassMenu, GlassMenuContent, GlassMenuRadioGroup, GlassMenuRadioItem, GlassMenuTrigger } from "@/components/liquid-glass/glass-menu";
+import { accentToken } from "./accentToken";
 import type { Placement, Project, Task } from "./api";
 import { useResolvedAppearance } from "./appearance";
 import { useClosedDays, type ClosedDays, type ClosedWeeks } from "./closedWeeksApi";
@@ -94,6 +95,8 @@ export function ProjectPlanner({ project, tasks, today, placements = NO_PLACEMEN
     ? allProjectChips(projects, tasksByProject, placements) : projectChips(tasks, placements), [allProjects, projects, tasksByProject, tasks, placements]);
   const closedDays = useClosedDays(closedWeeks, today ? shownRange(span, shown.month ?? monthOf(today)) : null);
   const recorded = closedDays.placements;
+  const planner = useRef<HTMLDivElement>(null);
+  const retryClosed = useRetryFocus(planner, closedDays);
   const closedChips = useMemo(() => allProjects && projects && tasksByProject
     ? allClosedChips(recorded, projects) : projectClosedChips(recorded, project.id, tasks), [allProjects, projects, tasksByProject, recorded, project.id, tasks]);
   const chips = useMemo(() => withClosed(openChips, closedChips), [openChips, closedChips]);
@@ -108,12 +111,14 @@ export function ProjectPlanner({ project, tasks, today, placements = NO_PLACEMEN
   const step = (amount: number) => onShown({ span, month: addMonths(month, monthly ? amount : amount * 12) });
   const days = monthly ? monthGrid(month) : [...chips.keys()].filter((day) => day.startsWith(`${year}-`));
   const groups = groupsOn(chips, days, (everyProject?.projects ?? tasks).map((item) => item.id));
-  const nothing = ![...chips.keys()].some((day) => day.startsWith(monthly ? `${month}-` : `${year}-`))
+  // Until the closed days are read, no day, month or year can be said to have nothing.
+  const unsure = closedDays.reading || closedDays.failed;
+  const nothing = !unsure && ![...chips.keys()].some((day) => day.startsWith(monthly ? `${month}-` : `${year}-`))
     ? `No due dates or planned days in ${title}` : null;
   const anyClosed = days.some((day) => chips.get(day)?.some((chip) => chip.kind === "closed"));
   const unread = everyProject?.projects.filter((item) => !everyProject.tasksByProject[item.id]) ?? [];
 
-  return <div className="project-planner">
+  return <div ref={planner} className="project-planner">
     <div className="planner-bar">
       <div className="planner-when">
         <TintedButton tone="surface" className="w-10 !px-0" aria-label={`Previous ${span}`} onClick={() => step(-1)}><Icon path="M7.5 2.5 4 6l3.5 3.5" /></TintedButton>
@@ -123,13 +128,13 @@ export function ProjectPlanner({ project, tasks, today, placements = NO_PLACEMEN
       </div>
       <div className="planner-tools">
         {projects && tasksByProject && onAllProjects ? <ScopeMenu name={project.name} all={allProjects} onChange={onAllProjects} /> : null}
-        {closedWeeks ? <ClosedSwitch closed={closedWeeks} retrying={closedDays.retrying} failed={closedDays.failed} /> : null}
+        {closedWeeks ? <ClosedSwitch closed={closedWeeks} /> : null}
         <GlassTabs<Span> aria-label="Show" highlightClassName={GLASS_HIGHLIGHT} value={span} onValueChange={(next) => onShown({ ...shown, span: next })} options={SPANS} />
       </div>
     </div>
     {nothing && !monthly ? <p className="planner-empty">{nothing}</p> : null}
-    {monthly ? <MonthView days={days} month={month} title={title} nothing={nothing} today={today} chips={chips} named={Boolean(everyProject)} fullName={fullName} onEdit={editFrom} />
-      : <YearView year={year} today={today} chips={chips} onOpen={(next) => { openedMonth.current = true; onShown({ span: "month", month: next }); }} />}
+    {monthly ? <MonthView days={days} month={month} title={title} nothing={nothing} unsure={unsure} today={today} chips={chips} named={Boolean(everyProject)} fullName={fullName} onEdit={editFrom} />
+      : <YearView year={year} today={today} chips={chips} unsure={unsure} onOpen={(next) => { openedMonth.current = true; onShown({ span: "month", month: next }); }} />}
     {groups.length || anyClosed ? <div className="planner-legend">
       {groups.length ? <ul role="list" aria-label={everyProject ? "Projects" : "Main tasks"}>{groups.map((group) => <li key={group.id}><MarkShape mark={group.mark} /><span className="planner-legend-name" title={group.name}>{group.name}</span></li>)}</ul> : null}
       <ul role="list" aria-label="Key">
@@ -145,34 +150,36 @@ export function ProjectPlanner({ project, tasks, today, placements = NO_PLACEMEN
       </ul>
     </div> : null}
     {unread.length ? <p className="planner-note">Tasks not read yet: {unread.map((item) => item.name).join(", ")}</p> : null}
-    <PlannedNote closed={closedWeeks} days={closedDays} />
+    <PlannedNote closed={closedWeeks} days={closedDays} onRetry={retryClosed} />
   </div>;
 }
 
-/** The kit draws the switch's track in WebGL, which cannot read a CSS variable: hand it the token's current value. */
-const accentToken = () => getComputedStyle(document.documentElement).getPropertyValue("--color-accent").trim() || "#1f4fb8";
-
-function ClosedSwitch({ closed, retrying, failed }: { closed: ClosedWeeks; retrying: boolean; failed: boolean }) {
-  const theme = useResolvedAppearance();
-  const place = useRef<HTMLDivElement>(null);
+/** "Try again" goes while it tries. The focus it had waits on the status, then goes back to it, or to the switch once the days are read. */
+function useRetryFocus(planner: RefObject<HTMLElement | null>, { reading, failed, retry }: ClosedDays) {
   const retried = useRef(false);
-  // "Try again" goes once the days are read. If it had the focus, this takes it, and not someone's new place.
   useLayoutEffect(() => {
-    if (retried.current && !failed && (!document.activeElement || document.activeElement === document.body)) {
-      place.current?.querySelector<HTMLElement>("[role=switch]")?.focus({ preventScroll: true });
-    }
-    retried.current = retrying;
-  }, [retrying, failed]);
-  return <div ref={place} className="planner-closed"><Switch label="Closed weeks" size="sm" checked={closed.on} onChange={closed.onChange} theme={theme} color={accentToken()} /></div>;
+    if (!retried.current) return;
+    retried.current = reading;
+    // Focus that has gone elsewhere since is someone's new place.
+    if (document.activeElement && document.activeElement !== document.body) return;
+    planner.current?.querySelector<HTMLElement>(reading ? ".planner-reading" : failed ? ".planner-failed button" : ".planner-closed [role=switch]")?.focus({ preventScroll: true });
+  }, [planner, reading, failed]);
+  return () => { retried.current = true; retry(); };
 }
 
-/** Where the planned days come from, or that the closed weeks' could not be read. */
-function PlannedNote({ closed, days }: { closed: ClosedWeeks | undefined; days: ClosedDays }) {
+function ClosedSwitch({ closed }: { closed: ClosedWeeks }) {
+  const theme = useResolvedAppearance();
+  return <div className="planner-closed"><Switch label="Closed weeks" size="sm" checked={closed.on} onChange={closed.onChange} theme={theme} color={accentToken()} /></div>;
+}
+
+/** Where the planned days come from, or that the closed weeks' are being read or could not be. The keys keep focus from staying on a line that has changed its role. */
+function PlannedNote({ closed, days, onRetry }: { closed: ClosedWeeks | undefined; days: ClosedDays; onRetry: () => void }) {
+  if (days.reading) return <p key="reading" className="planner-note planner-reading" role="status" tabIndex={-1}>Reading closed weeks…</p>;
   if (days.failed) return <div className="planner-note planner-failed">
-    <p role="alert">{days.retrying ? "Reading closed weeks…" : "Closed weeks could not be read."}</p>
-    <TintedButton tone="surface" aria-disabled={days.retrying || undefined} onClick={() => { if (!days.retrying) days.retry(); }}>Try again</TintedButton>
+    <p role="alert">Closed weeks could not be read.</p>
+    <TintedButton tone="surface" onClick={onRetry}>Try again</TintedButton>
   </div>;
-  return <p className="planner-note">{closed?.on ? "Days from closed weeks are shown as they were recorded."
+  return <p key="source" className="planner-note">{closed?.on ? "Days from closed weeks are shown as they were recorded."
     : `Planned days come from your open plan.${closed ? " Turn on Closed weeks to see days from weeks you have closed." : ""}`}</p>;
 }
 
@@ -239,8 +246,8 @@ function ScopeMenu({ name, all, onChange }: { name: string; all: boolean; onChan
 }
 
 /** Seven columns of days; in a narrow space, a list of today and the month's days that have something. */
-function MonthView({ days, month, title, nothing, today, chips, named, fullName, onEdit }: {
-  days: string[]; month: string; title: string; nothing: string | null; today: string; chips: DayChips; named: boolean; fullName: FullName; onEdit: EditFrom;
+function MonthView({ days, month, title, nothing, unsure, today, chips, named, fullName, onEdit }: {
+  days: string[]; month: string; title: string; nothing: string | null; unsure: boolean; today: string; chips: DayChips; named: boolean; fullName: FullName; onEdit: EditFrom;
 }) {
   const [openDay, setOpenDay] = useState<string | null>(null);
   const opener = useRef<HTMLButtonElement | null>(null);
@@ -263,7 +270,7 @@ function MonthView({ days, month, title, nothing, today, chips, named, fullName,
           {shown.map((chip) => <li key={chip.id}><AnyChip chip={chip} named={named} fullName={fullName} onChoose={onEdit} /></li>)}
           {more ? <li><button type="button" className="planner-more" aria-haspopup="dialog" onClick={(event) => { opener.current = event.currentTarget; setOpenDay(day); }}>
             +{more} more{" "}<span className="visually-hidden">on {spokenDay(day)}</span></button></li> : null}
-        </ul> : isToday ? <p className="planner-nothing">Nothing today</p> : null}
+        </ul> : isToday && !unsure ? <p className="planner-nothing">Nothing today</p> : null}
       </li>;
     })}</ol>
   </section>
@@ -335,11 +342,11 @@ function Chip({ chip: { kind, task, group, minutes }, named, fullName, onChoose 
 }
 
 /** Twelve small months. Each is a button that opens it. */
-function YearView({ year, today, chips, onOpen }: { year: string; today: string; chips: DayChips; onOpen: (month: string) => void }) {
+function YearView({ year, today, chips, unsure, onOpen }: { year: string; today: string; chips: DayChips; unsure: boolean; onOpen: (month: string) => void }) {
   return <ol className="planner-year" aria-label={year}>{monthsOfYear(year).map((month) => {
     const days = monthGrid(month);
     const busy = days.filter((day) => monthOf(day) === month && chips.has(day));
-    const summary = monthSummary(chips, month);
+    const summary = busy.length || !unsure ? monthSummary(chips, month) : null;
     return <li key={month} className="panel planner-mini">
       <div className="planner-mini-head">
         <h4><button type="button" onClick={() => onOpen(month)}>{monthName(`${month}-01`)}</button></h4>

@@ -155,6 +155,27 @@ describe("removing a subtask that ideas are set to go under", () => {
     await waitFor(() => expect(sent).toEqual([removed]));
   });
 
+  test("the confirmation's buttons are brought into view when it opens, and again when its warning arrives", async () => {
+    const into = vi.fn<(this: Element, options?: ScrollIntoViewOptions | boolean) => void>();
+    const before = Object.getOwnPropertyDescriptor(Element.prototype, "scrollIntoView");
+    Object.defineProperty(Element.prototype, "scrollIntoView", { configurable: true, writable: true, value: into });
+    try {
+      let reply!: (response: Response) => void;
+      serveRemoval(() => new Promise((resolve) => { reply = resolve; }));
+      const editor = await askRemoval(userEvent.setup());
+      const actions = editor.getByRole("button", { name: "Confirm removal" }).closest(".form-actions");
+      const calls = () => into.mock.calls.filter((_, index) => into.mock.contexts[index] === actions);
+      expect(calls()).toEqual([[{ block: "nearest", behavior: "instant" }]]);
+      await waitFor(() => expect(reply).toBeDefined());
+      await act(async () => { reply(info(1, ["Compare two archives"])()); });
+      expect(await editor.findByText(/^1 idea in the Mindmap/)).toBeInTheDocument();
+      expect(calls()).toHaveLength(2);
+    } finally {
+      if (before) Object.defineProperty(Element.prototype, "scrollIntoView", before);
+      else Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+    }
+  });
+
   test("from the Mindmap it is the same confirmation, and the ideas are read again after it", async () => {
     const user = userEvent.setup();
     const under: Idea = { ...idea, top_level: false, parent_id: "c", estimate_minutes: 60, missing: [] };

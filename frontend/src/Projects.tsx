@@ -878,6 +878,12 @@ function TaskForm({
     );
     return () => { controller.abort(); setRemoval(null); };
   }, [confirmRemoval, taskId]);
+  const ideasWarning = removal && removal.ideas_under > 0 ? ideasUnderNote(removal) : null;
+  const removalActions = useRef<HTMLDivElement>(null);
+  // In a small window the confirmation, and then its warning, can push its buttons below the dialog's fold.
+  useEffect(() => {
+    if (confirmRemoval) removalActions.current?.scrollIntoView?.({ block: "nearest", behavior: "instant" });
+  }, [confirmRemoval, ideasWarning]);
   // Several of these forms can be open at once, so ids must be unique per instance.
   const uid = useId();
 
@@ -982,8 +988,8 @@ function TaskForm({
       {confirmRemoval && onRemove && !hasSubtasks ? (
         <div className="confirm-removal">
           <p>Remove this subtask permanently? Removing the last subtask leaves its parent incomplete.</p>
-          <div aria-live="polite">{removal && removal.ideas_under > 0 ? <p>{ideasUnderNote(removal)}</p> : null}</div>
-          <div className="form-actions">
+          <div aria-live="polite">{ideasWarning ? <p>{ideasWarning}</p> : null}</div>
+          <div ref={removalActions} className="form-actions">
             <TintedButton tone="surface" type="button" disabled={busy} onClick={() => setConfirmRemoval(false)}>Keep subtask</TintedButton>
             <GlassButton material="tinted" type="button" className={GLASS_ACCENT_PALE} disabled={busy} onClick={async () => {
               setBusy(true);
