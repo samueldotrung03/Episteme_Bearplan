@@ -18,6 +18,7 @@ from backend.domain.ai_connector import CONNECTOR_PATHS, TOKEN_HEADER, token_mat
 from backend.domain.ai_proposals import ProposalConflict, ProposalNotFound
 from backend.domain.assistant import AssistantError, AssistantService, Provider
 from backend.domain.assistant_actions import ActionConflict
+from backend.domain.assistant_cards import CardStore
 from backend.platform.bcourses import BCoursesUnavailable
 from backend.platform import google as google_platform
 from backend.platform.gmail import GmailReader, MailAuth
@@ -241,6 +242,7 @@ def create_app(
     app.state.shop = ShopService(db, config)
     app.state.study = StudyService(db)
     app.state.assistant = AssistantService(db, model_provider, countdown)
+    app.state.assistant_cards = CardStore()
     app.state.dayplan = DayPlanService(db, busy_windows, academic_needs)
     app.state.bcourses_client = bcourses_client  # None: the real client, token from the secrets file
     app.state.bcourses_token_checker = None  # None: check a pasted token with one read-only bCourses request

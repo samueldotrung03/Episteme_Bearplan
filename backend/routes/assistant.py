@@ -6,8 +6,8 @@ from typing import Annotated
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict, Field
 
-from backend.domain.assistant import AssistantError
-from backend.domain.assistant_actions import apply_action, undo_action
+from backend.domain.assistant import AssistantError, _today
+from backend.domain.assistant_actions import apply_action, apply_card, undo_action
 from backend.domain.assistant_memory import MAX_RECENT
 from backend.domain.assistant_understanding import MAX_HISTORY, Exchange
 
@@ -35,6 +35,8 @@ class ChatRequest(BaseModel):
     tracking: str | None = Field(default=None, max_length=100)
     # The details of the change card that is still open, so "actually Sunday" can replace it. Checked again.
     draft: dict | None = None
+    # A goal run's answer, or the goal card that is open. Accepted but not used yet.
+    goal: dict | None = None
     # The last questions and replies of this chat, so a follow-up makes sense. Used for this reply only.
     history: list[Exchange] | None = Field(default=None, max_length=MAX_HISTORY)
 
@@ -71,6 +73,12 @@ class ApplyRequest(BaseModel):
     operation_id: str = Field(max_length=36)
 
 
+class ApplyCardRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    rows: list[int]
+    operation_id: str = Field(max_length=36)
+
+
 class UndoRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     undo_operation_id: str = Field(max_length=36)
@@ -80,6 +88,12 @@ class UndoRequest(BaseModel):
 @router.post("/actions/apply")
 def apply(body: ApplyRequest, request: Request) -> dict:
     return apply_action(request.app.state.db, request.app.state.timer, body.proposal, body.operation_id)
+
+
+@router.post("/cards/{card_id}/apply")
+def apply_goal_card(card_id: str, body: ApplyCardRequest, request: Request) -> dict:
+    state = request.app.state
+    return apply_card(state.db, state.timer, state.assistant_cards, card_id, body.rows, body.operation_id, today=_today())
 
 
 @router.post("/actions/{operation_id}/undo")
