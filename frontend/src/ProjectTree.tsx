@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { GlassDialog, GlassDialogContent, GlassDialogTitle } from "@/components/liquid-glass/glass-dialog";
 import type { Project, Task } from "./api";
@@ -116,25 +116,7 @@ export function ProjectTree({ project, tasks, progress, today, locked, loadFaile
   // The Undo message comes after the whole tree on the page, so Tab goes to it from the moved row's menu button,
   // and from there on to what follows that button. Entered any other way, Undo keeps the page's own order.
   const treeRef = useRef<HTMLElement | null>(null);
-  const undoRef = useRef<HTMLButtonElement | null>(null);
-  const undoAfter = useRef<HTMLElement | null>(null);
-  function tabToUndo(event: ReactKeyboardEvent) {
-    if (event.key !== "Tab" || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey || !moved || !undoRef.current) return;
-    const button = menuButton(moved.task.id);
-    if (!button || event.target !== button) return;
-    event.preventDefault();
-    undoRef.current.focus();
-    undoAfter.current = button;
-  }
-  function tabFromUndo(event: ReactKeyboardEvent) {
-    const button = undoAfter.current;
-    if (event.key !== "Tab" || event.altKey || event.ctrlKey || event.metaKey || !button?.isConnected) return;
-    const stops = [...treeRef.current?.querySelectorAll<HTMLElement>("button:not(:disabled), a[href], input:not(:disabled), [tabindex]") ?? []].filter((stop) => stop.tabIndex >= 0);
-    const next = event.shiftKey ? button : stops[stops.indexOf(button) + 1];
-    if (!next) return; // The moved row is the last: go on to what follows the message.
-    event.preventDefault();
-    next.focus();
-  }
+  const { undoRef, tabToUndo, tabFromUndo, leaveUndo } = useUndoTab(treeRef, () => (moved ? menuButton(moved.task.id) : null));
 
   const toast = moved && index.byId.has(moved.task.id) ? moved : null;
   const toastKey = toast ? `${toast.task.id}-${toast.previous}-${toast.task.revision}` : undoBlocked;
@@ -220,7 +202,7 @@ export function ProjectTree({ project, tasks, progress, today, locked, loadFaile
     {/* Always here, so a screen reader hears the message arrive. */}
     <div ref={toastRegion} className="tree-toast-region" role="status">
       {toast ? <MoveToast key={toastKey} title={toast.task.title} disabled={!canMove} undoRef={undoRef}
-        onUndo={() => undo(toast)} onExpire={() => setMoved(null)} onKeyDown={tabFromUndo} onLeave={() => { undoAfter.current = null; }} />
+        onUndo={() => undo(toast)} onExpire={() => setMoved(null)} onKeyDown={tabFromUndo} onLeave={leaveUndo} />
         : undoBlocked !== null ? <UndoBlockedToast title={undoBlocked} onExpire={() => setUndoBlocked(null)} /> : null}
     </div>
     <ParentDialog task={choosing} index={index} disabled={!canMove} onClose={() => setChoosing(null)} finalFocus={menuButton}
@@ -238,9 +220,9 @@ const markAt = (index: number): Mark => MARKS[index % MARKS.length];
 
 /**
  * Drags a row with the pointer. `over` is the row under it when a drop there is allowed, `refused` when it is not.
- * The rows' ids are in data-drop-id. The menu offers the same moves, so the keyboard needs none of this.
+ * The rows' ids are in data-drop-id, inside the element that `area` selects. The menu offers the same moves, so the keyboard needs none of this.
  */
-function useTreeDrag(allowed: (id: string, over: string) => boolean, onDrop: (id: string, over: string) => void) {
+export function useTreeDrag(allowed: (id: string, over: string) => boolean, onDrop: (id: string, over: string) => void, area = ".project-tree") {
   const [drag, setDrag] = useState<{ id: string; over: string | null; refused: string | null } | null>(null);
   const card = useRef<HTMLDivElement | null>(null);
   const point = useRef({ x: 0, y: 0 });
@@ -258,7 +240,7 @@ function useTreeDrag(allowed: (id: string, over: string) => boolean, onDrop: (id
     // A menu's events reach the row through React although the menu is elsewhere on the page.
     if (event.button !== 0 || event.ctrlKey || !event.currentTarget.contains(pressed) || pressed.closest(ROW_CONTROLS)) return;
     stop.current?.();
-    const tree = event.currentTarget.closest(".project-tree");
+    const tree = event.currentTarget.closest(area);
     const from = { x: event.clientX, y: event.clientY };
     let dragging = false;
 
@@ -307,8 +289,32 @@ function useTreeDrag(allowed: (id: string, over: string) => boolean, onDrop: (id
   return { drag, startDrag, cardRef };
 }
 
+/** Tab from the moved task's button to the Undo message, which is after `area` on the page, and on from there to what follows that button. */
+export function useUndoTab(area: RefObject<HTMLElement | null>, movedButton: () => HTMLElement | null) {
+  const undoRef = useRef<HTMLButtonElement | null>(null);
+  const undoAfter = useRef<HTMLElement | null>(null);
+  function tabToUndo(event: ReactKeyboardEvent) {
+    if (event.key !== "Tab" || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey || !undoRef.current) return;
+    const button = movedButton();
+    if (!button || event.target !== button) return;
+    event.preventDefault();
+    undoRef.current.focus();
+    undoAfter.current = button;
+  }
+  function tabFromUndo(event: ReactKeyboardEvent) {
+    const button = undoAfter.current;
+    if (event.key !== "Tab" || event.altKey || event.ctrlKey || event.metaKey || !button?.isConnected) return;
+    const stops = [...area.current?.querySelectorAll<HTMLElement>("button:not(:disabled), a[href], input:not(:disabled), [tabindex]") ?? []].filter((stop) => stop.tabIndex >= 0);
+    const next = event.shiftKey ? button : stops[stops.indexOf(button) + 1];
+    if (!next) return; // The moved row is the last: go on to what follows the message.
+    event.preventDefault();
+    next.focus();
+  }
+  return { undoRef, tabToUndo, tabFromUndo, leaveUndo: () => { undoAfter.current = null; } };
+}
+
 /** Calls `onExpire` after a while, but not while `held`. */
-function useExpiry(held: boolean, onExpire: () => void) {
+export function useExpiry(held: boolean, onExpire: () => void) {
   const expire = useRef(onExpire);
   useEffect(() => { expire.current = onExpire; });
   useEffect(() => {
@@ -318,7 +324,7 @@ function useExpiry(held: boolean, onExpire: () => void) {
   }, [held]);
 }
 
-function UndoBlockedToast({ title, onExpire }: { title: string; onExpire: () => void }) {
+export function UndoBlockedToast({ title, onExpire }: { title: string; onExpire: () => void }) {
   const [hovered, setHovered] = useState(false);
   useExpiry(hovered, onExpire);
   return <div className="tree-toast is-message" onPointerEnter={() => setHovered(true)} onPointerLeave={() => setHovered(false)}>
@@ -327,7 +333,7 @@ function UndoBlockedToast({ title, onExpire }: { title: string; onExpire: () => 
 }
 
 /** Says what moved and offers to put it back. It waits while it is hovered or focused. */
-function MoveToast({ title, disabled, undoRef, onUndo, onExpire, onKeyDown, onLeave }: {
+export function MoveToast({ title, disabled, undoRef, onUndo, onExpire, onKeyDown, onLeave }: {
   title: string; disabled: boolean; undoRef: Ref<HTMLButtonElement>; onUndo: () => void; onExpire: () => void;
   onKeyDown: (event: ReactKeyboardEvent) => void; onLeave: () => void;
 }) {
