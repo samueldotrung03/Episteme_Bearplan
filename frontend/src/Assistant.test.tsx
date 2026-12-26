@@ -1234,4 +1234,61 @@ describe("goals", () => {
     expect(first.queryByRole("button")).not.toBeInTheDocument();
     expect(within(screen.getByRole("article", { name: "Proposed plan: Second plan" })).getByRole("button", { name: "Apply 1 change" })).toBeEnabled();
   });
+
+  test("the day the page was given is marked as today, not the shown week's first day", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => json(String(input).endsWith("/status") ? status : planned));
+    render(<Assistant visible projectId={null} date="2026-12-21" today="2026-12-26" />);
+    await screen.findByRole("option", { name: "qwen3:4b" });
+    await userEvent.type(screen.getByRole("textbox", { name: "Question" }), "plan my week{Enter}");
+    const card = within(await screen.findByRole("article", { name: "Proposed plan: First plan" }));
+    expect(card.getByRole("heading", { level: 4 })).toHaveTextContent(/^Today · /);
+  });
+
+  test("an applied plan drops the whole ready sentence, also with a period in a project name", async () => {
+    const ready = "Ready to review: 1 change for Node.js app.";
+    const { user, say } = await open(() => ({ ...planned, goal: { ...goal, ready }, answer: `${ready} Nothing has changed yet. Friday stays free.` }), saved);
+    await say("break it down");
+    expect(screen.getByText(ready)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Apply 1 change" }));
+    await screen.findByRole("button", { name: "Undo" });
+    expect(screen.getByText("Friday stays free.")).toBeVisible();
+    expect(screen.queryByText(/Ready to review|js app|Nothing has changed yet/)).not.toBeInTheDocument();
+  });
+
+  const draft = { intent: "assign_task_date", slots: { task: "Essay" }, round: 1 };
+  const change = { ...base, kind: "proposal", answer: "Ready to apply.", draft, proposals: [{ kind: "assign_task_date", arguments: { task_id: "t1", date: "2026-12-25" },
+    summary: 'Plan "Essay" on Fri 2026-12-25', undoable: true, expected: { tasks: { t1: 3 }, session_id: null, session_revision: null }, preview: {} }] };
+  const changeCard = () => within(screen.getByRole("article", { name: /^Proposed change: Plan "Essay"/ }));
+
+  test("a goal reply that replaces an open change card closes it", async () => {
+    const { sent, say } = await open(() => change, () => ({ ...planned, replaces: true }));
+    await say("plan essay friday");
+    await say("plan my week");
+    expect(sent[1].draft).toEqual(draft);
+    expect(changeCard().getByRole("status")).toHaveTextContent("Closed by your next message. Nothing was changed.");
+    expect(changeCard().queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Apply 1 change" })).toBeEnabled();
+  });
+
+  test("the change card also closes when the goal asked a question first", async () => {
+    const { user, sent, say } = await open(() => change, () => asking, () => ({ ...planned, replaces: true }));
+    await say("plan essay friday");
+    await say("break it down");
+    expect(changeCard().getByRole("button", { name: "Apply" })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Biology" }));
+    await screen.findByRole("article", { name: "Proposed plan: First plan" });
+    expect(sent[2].goal).toEqual({ run: "run1", answer: "p2" });
+    expect(changeCard().getByRole("status")).toHaveTextContent("Closed by your next message. Nothing was changed.");
+    expect(changeCard().queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  test("after a typed never mind the goal's run is not sent again", async () => {
+    const { sent, say } = await open(() => asking, () => ({ ...base, kind: "answer", goal, answer: "OK, cancelled. Nothing was changed." }), () => base);
+    await say("break it down");
+    await say("never mind");
+    expect(sent[1].goal).toEqual({ run: "run1" });
+    expect(screen.queryByRole("group", { name: "Answers" })).not.toBeInTheDocument();
+    await say("what is due today");
+    expect(sent[2]).not.toHaveProperty("goal");
+  });
 });

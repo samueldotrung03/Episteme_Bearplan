@@ -31,12 +31,6 @@ const longDay = new Intl.DateTimeFormat(undefined, { weekday: "long", month: "sh
 const shortDay = new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 const dayText = (format: Intl.DateTimeFormat, day: string) => format.format(new Date(`${day}T00:00:00Z`));
 
-/** Today on this computer's clock, as YYYY-MM-DD. */
-function localToday(): string {
-  const now = new Date();
-  return [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, "0")).join("-");
-}
-
 function byDay(rows: AssistantGoalRow[]): [string, AssistantGoalRow[]][] {
   const days = new Map<string, AssistantGoalRow[]>();
   for (const row of rows) days.set(row.day, [...days.get(row.day) ?? [], row]);
@@ -47,7 +41,7 @@ function marks(row: AssistantGoalRow): string[] {
   return [
     row.suggested ? "Suggested" : "",
     row.no_estimate ? "No estimate, counted as 30 min" : row.minutes ? `${row.minutes} min` : "",
-    row.late ? "Already late" : "",
+    row.overdue ? "Already late" : row.late ? "After its deadline" : "",
     row.moved_from ? `Moved from ${dayText(shortDay, row.moved_from)}` : "",
   ].filter(Boolean);
 }
@@ -56,8 +50,9 @@ const changesText = (count: number) => `${count} ${count === 1 ? "change" : "cha
 
 /** A goal's plan: tick the rows to keep, then save them together. Its state lives in the parent,
  *  so switching chats can never reset an applied plan back to Apply. */
-export function AssistantPlanCard({ card, state, update, onChanged }: {
-  card: AssistantGoalCard; state: PlanCardState; update: (next: (current: PlanCardState) => PlanCardState) => void; onChanged?: () => void;
+export function AssistantPlanCard({ card, today, state, update, onChanged }: {
+  card: AssistantGoalCard; /** The service's today, YYYY-MM-DD. Without it no day is marked as today. */ today?: string | null;
+  state: PlanCardState; update: (next: (current: PlanCardState) => PlanCardState) => void; onChanged?: () => void;
 }) {
   const id = useId();
   const article = useRef<HTMLElement>(null);
@@ -70,7 +65,6 @@ export function AssistantPlanCard({ card, state, update, onChanged }: {
   const open = !replaced && (phase === "ready" || phase === "applying");
   const applied = phase === "applied" || phase === "undoing";
   const kept = card.rows.filter((row) => !state.left.includes(row.index)).map((row) => row.index);
-  const today = localToday();
 
   useEffect(() => {
     if (!restoreFocus.current || phase === "applying" || phase === "undoing") return;
@@ -124,9 +118,10 @@ export function AssistantPlanCard({ card, state, update, onChanged }: {
     : phase === "undone" ? UNDONE
     : phase === "closed" ? uncertain ? "This plan is closed. Check Plan to see if your first try was saved." : "This plan is closed."
     : uncertain ? "Save result unverified. Press Apply again to check it."
-    : `${kept.length} of ${card.rows.length} selected`;
+    : kept.length < card.rows.length ? `${kept.length} of ${card.rows.length} selected` : "";
   const lists = [
     { title: "Already late", items: card.notes.late },
+    { title: "Over this week's budget", items: card.notes.over_budget },
     { title: "Did not fit", items: card.notes.did_not_fit },
     { title: "Left as it is", items: card.notes.left },
   ].filter((list) => list.items?.length);

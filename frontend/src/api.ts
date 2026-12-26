@@ -126,7 +126,7 @@ export interface AssistantReply {
   /** Answers to a goal's question. */
   choices?: AssistantGoalChoice[];
 }
-export interface AssistantGoal { run: string; kind: "plan_week" | "catch_up" | "break_down"; /** What the reply asks for, when it is a question. */ asks?: "project" | "days" }
+export interface AssistantGoal { run: string; kind: "plan_week" | "catch_up" | "break_down"; /** What the reply asks for, when it is a question. */ asks?: "project" | "days"; /** The answer's exact first sentence, "Ready to review: …", when the reply has a plan. */ ready?: string }
 export interface AssistantGoalChoice { label: string; goal_answer: string }
 export interface AssistantGoalRow {
   /** The row's place in the saved card; Apply sends these. */
@@ -134,11 +134,11 @@ export interface AssistantGoalRow {
   summary: string; title?: string; minutes?: number; day: string; project_name?: string | null;
   /** The Assistant wrote this title. */
   suggested: boolean;
-  no_estimate: boolean; late: boolean; moved_from: string | null;
+  no_estimate: boolean; /** Planned after its deadline. */ late: boolean; /** The deadline has already passed. */ overdue?: boolean; moved_from: string | null;
 }
 export interface AssistantGoalCard {
   id: string; kind: "goal_card"; title: string; rows: AssistantGoalRow[]; undoable: boolean;
-  notes: { late?: string[]; did_not_fit?: string[]; left?: string[]; /** Tasks cut off by the row limit. */ more?: string[]; /** New tasks also go to Google. */ google?: boolean; undo?: string | null };
+  notes: { late?: string[]; /** Ready sentences about days or projects past their weekly budget. */ over_budget?: string[]; did_not_fit?: string[]; left?: string[]; /** Tasks cut off by the row limit. */ more?: string[]; /** New tasks also go to Google. */ google?: boolean; undo?: string | null };
 }
 export interface AssistantSuggestion { label: string; prompt: string }
 /** One row of a `change_list` proposal (arguments.changes). */

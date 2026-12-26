@@ -408,8 +408,14 @@ function besideCard(answer: string, proposals: AssistantProposal[]): string {
   return proposals.reduce((text, { summary }) => text.replace(`Ready to apply: ${summary}.`, () => ""), answer).replace(REVIEW_LINE, () => "").trim();
 }
 
-export function Assistant({ visible, projectId, date, trackingTaskId, onChanged, onPendingChanged, onNewProject, onOpenSettings }: {
-  visible: boolean; projectId: string | null; date?: string; trackingTaskId?: string | null; projectName?: string | null; onChanged?: (action?: AppliedAssistantAction) => void; onPendingChanged?: (operationId: string, proposal: AssistantProposal | null) => void;
+/** A plan's answer without its "Ready to review" sentence. The pattern is only for a reply that does not name the sentence. */
+function withoutReady(answer: string, ready?: string): string {
+  if (!ready) return answer.replace(/^Ready to review:[^.\n]*\.\s*/, "");
+  return answer.startsWith(ready) ? answer.slice(ready.length) : answer;
+}
+
+export function Assistant({ visible, projectId, date, today, trackingTaskId, onChanged, onPendingChanged, onNewProject, onOpenSettings }: {
+  visible: boolean; projectId: string | null; date?: string; /** The service's today, YYYY-MM-DD; `date` is the shown week's first day. */ today?: string | null; trackingTaskId?: string | null; projectName?: string | null; onChanged?: (action?: AppliedAssistantAction) => void; onPendingChanged?: (operationId: string, proposal: AssistantProposal | null) => void;
   /** Opens the Add project form on Projects. */
   onNewProject?: () => void;
   onOpenSettings?: (event: MouseEvent<HTMLAnchorElement>) => void;
@@ -545,12 +551,13 @@ export function Assistant({ visible, projectId, date, trackingTaskId, onChanged,
           focus: result.focus ?? null,
           turns: chat.turns.map((item) => item.id === turn.id ? { ...item, reply: result } : item),
         }));
-        // With a goal in play, only its own plan can be the card this reply replaces.
+        // The plan that was sent along is the one this reply replaces.
         if (plan && result.replaces) setPlans((current) => ({ ...current, [plan.turnId]: { ...(current[plan.turnId] ?? PLAN_READY), replaced: true } }));
         // A new plan closes every older plan in this chat, also one that a question or another message came after.
         if (result.card) setPlans((current) => ({ ...current, ...Object.fromEntries((active?.turns ?? []).filter((item) => item.reply?.card).map((item) =>
           [item.id, { ...(current[item.id] ?? PLAN_READY), replaced: true }])) }));
-        if (result.replaces && !goal && earlier) setCards((current) => ({ ...current, ...Object.fromEntries(earlier.reply!.proposals!.map((_, index) => {
+        // An ordinary change card closes too when the reply that takes its place belongs to a goal.
+        if (result.replaces && (!goal || result.goal) && earlier) setCards((current) => ({ ...current, ...Object.fromEntries(earlier.reply!.proposals!.map((_, index) => {
           const key = cardKey(earlier.id, index);
           return [key, { ...(current[key] ?? READY), replaced: true }];
         })) }));
@@ -731,7 +738,7 @@ export function Assistant({ visible, projectId, date, trackingTaskId, onChanged,
               const last = index === active.turns.length - 1;
               return <div key={turn.id} className="ask-turn" ref={last ? lastTurn : undefined}>
                 <p className="ask-question">{turn.question}</p>
-                {turn.reply ? <Reply reply={turn.reply} turnId={turn.id} last={last} open={last && Boolean(active.pending)} busy={busy} cards={cards} updateCard={updateCard} plan={plans[turn.id] ?? PLAN_READY} updatePlan={updatePlan(turn.id)}
+                {turn.reply ? <Reply reply={turn.reply} today={today} turnId={turn.id} last={last} open={last && Boolean(active.pending)} busy={busy} cards={cards} updateCard={updateCard} plan={plans[turn.id] ?? PLAN_READY} updatePlan={updatePlan(turn.id)}
                   onGoalAnswer={(run, answer, label) => void send(label, { goal: { run, answer } })}
                   onApplying={rememberApplied(active.id)} onChanged={onChanged} onPendingChanged={onPendingChanged} onNewProject={onNewProject} onChoice={(slot, value, label) => void send("", { choice: { slot, value }, label })} onSend={ready && !busy ? (text) => void send(text) : undefined} />
                   : <p className="ask-thinking" role="status">Reading saved records… You can still use Plan, Track and Stats.</p>}
@@ -773,8 +780,8 @@ export function Assistant({ visible, projectId, date, trackingTaskId, onChanged,
   </section>;
 }
 
-function Reply({ reply, turnId, last, open, busy, cards, updateCard, plan, updatePlan, onGoalAnswer, onApplying, onChanged, onPendingChanged, onNewProject, onChoice, onSend }: {
-  reply: AssistantReply; turnId: string; last: boolean; open: boolean; busy: boolean; cards: Record<string, CardState>;
+function Reply({ reply, today, turnId, last, open, busy, cards, updateCard, plan, updatePlan, onGoalAnswer, onApplying, onChanged, onPendingChanged, onNewProject, onChoice, onSend }: {
+  reply: AssistantReply; today?: string | null; turnId: string; last: boolean; open: boolean; busy: boolean; cards: Record<string, CardState>;
   updateCard: (key: string) => (next: (current: CardState) => CardState) => void; onApplying: ApplyStarted; onChanged?: (action?: AppliedAssistantAction) => void; onPendingChanged?: (operationId: string, proposal: AssistantProposal | null) => void;
   onNewProject?: () => void;
   plan: PlanCardState; updatePlan: (next: (current: PlanCardState) => PlanCardState) => void;
@@ -792,7 +799,7 @@ function Reply({ reply, turnId, last, open, busy, cards, updateCard, plan, updat
   const goalCard = reply.card?.kind === "goal_card" ? reply.card : null;
   const { goal } = reply;
   // Once the plan was sent or closed, "Ready to review" and "Nothing has changed yet" may no longer be true.
-  const answer = goalCard && !isPlanOpen(plan) ? reply.answer.replace(/^Ready to review:[^.\n]*\.\s*/, "").replace("Nothing has changed yet.", "").trim()
+  const answer = goalCard && !isPlanOpen(plan) ? withoutReady(reply.answer, goal?.ready).replace("Nothing has changed yet.", "").trim()
     : projectCard ? besideCard(reply.answer, reply.proposals!) : typedAction && !partial ? "" : reply.answer;
   const [lead, body] = reply.kind !== "clarify" || goal ? splitAnswer(answer) : [null, null];
   const questions = reply.clarification?.questions ?? [];
@@ -815,7 +822,7 @@ function Reply({ reply, turnId, last, open, busy, cards, updateCard, plan, updat
     {goal && last && reply.choices?.length ? <div role="group" aria-label="Answers" className="ask-choices">
       {reply.choices.map(({ label, goal_answer }) => <GlassButton material="tinted" className={`${GLASS_ACCENT_PALE} ask-long-button`} key={goal_answer} disabled={!onSend} onClick={() => onGoalAnswer(goal.run, goal_answer, label)}>{label}</GlassButton>)}
     </div> : null}
-    {goalCard ? <AssistantPlanCard card={goalCard} state={plan} update={updatePlan} onChanged={onChanged} /> : null}
+    {goalCard ? <AssistantPlanCard card={goalCard} today={today} state={plan} update={updatePlan} onChanged={onChanged} /> : null}
     {reply.proposals?.map((proposal, index) => {
       const key = cardKey(turnId, index);
       return <Proposal key={key} proposal={proposal} state={cards[key] ?? READY} update={updateCard(key)} onStart={last ? onSend : undefined} onApplying={onApplying} onChanged={onChanged} onPendingChanged={onPendingChanged} onNewProject={onNewProject} />;

@@ -6,24 +6,20 @@ import type { AssistantGoalCard, AssistantGoalRow } from "./api";
 import { AssistantPlanCard, PLAN_READY, type PlanCardState } from "./AssistantPlanCard";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
-const localDay = (offset: number) => {
-  const day = new Date();
-  day.setDate(day.getDate() + offset);
-  return [day.getFullYear(), day.getMonth() + 1, day.getDate()].map((part) => String(part).padStart(2, "0")).join("-");
-};
 const dayName = (day: string, weekday: "long" | "short") =>
   new Intl.DateTimeFormat(undefined, { weekday, month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${day}T00:00:00Z`));
 
-const today = localDay(0);
-const tomorrow = localDay(1);
-const yesterday = localDay(-1);
+// Fixed days, away from this computer's own date: the card must use the day it is given.
+const today = "2026-03-10";
+const tomorrow = "2026-03-11";
+const yesterday = "2026-03-09";
 const row = (index: number, summary: string, day: string, extra: Partial<AssistantGoalRow> = {}): AssistantGoalRow =>
   ({ index, summary, day, suggested: false, no_estimate: false, late: false, moved_from: null, project_name: "Biology", ...extra });
 const card: AssistantGoalCard = {
   id: "card 1", kind: "goal_card", title: "Plan for this week", undoable: true,
   rows: [
     row(0, "Plan Lab", tomorrow, { no_estimate: true }),
-    row(1, "Plan Essay", today, { late: true, moved_from: yesterday }),
+    row(1, "Plan Essay", today, { late: true, overdue: true, moved_from: yesterday }),
     row(2, "Create Outline", tomorrow, { suggested: true, project_name: "History" }),
   ],
   notes: { late: ["Essay was due yesterday"], did_not_fit: ["Reading"], left: ["Lecture has a fixed time"], google: true, undo: "Undo reverses all of it." },
@@ -43,7 +39,7 @@ function show(shown: AssistantGoalCard = card, ...answers: ((sent: Sent) => Resp
   const changed = vi.fn();
   function Page() {
     const [state, setState] = useState<PlanCardState>(PLAN_READY);
-    return <AssistantPlanCard card={shown} state={state} update={setState} onChanged={changed} />;
+    return <AssistantPlanCard card={shown} today={today} state={state} update={setState} onChanged={changed} />;
   }
   render(<Page />);
   return { user: userEvent.setup(), sent, changed };
@@ -60,6 +56,35 @@ test("rows sit under day headings in date order, with today marked and every row
   expect(within(screen.getByRole("group", { name: first })).getAllByRole("checkbox")).toEqual([box("Plan Essay")]);
   expect(within(screen.getByRole("group", { name: second })).getAllByRole("checkbox")).toEqual([box("Plan Lab"), box("Create Outline")]);
   for (const item of screen.getAllByRole("checkbox")) expect(item).toBeChecked();
+});
+
+test("no day is marked as today when the service's day is unknown", () => {
+  const now = new Date();
+  const clock = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, "0")).join("-");
+  render(<AssistantPlanCard card={{ ...card, rows: [row(0, "Plan Lab", clock)] }} state={PLAN_READY} update={() => {}} />);
+  expect(screen.getByRole("heading", { level: 4, name: dayName(clock, "long") })).toBeVisible();
+  expect(screen.queryByText(/Today/)).not.toBeInTheDocument();
+});
+
+test("a passed deadline and a day after the deadline read differently", () => {
+  show({ ...card, rows: [row(0, "Both", today, { late: true, overdue: true }), row(1, "Passed", today, { overdue: true }), row(2, "After", today, { late: true })] });
+  expect(box("Both")).toHaveAccessibleDescription("Biology Already late");
+  expect(box("Passed")).toHaveAccessibleDescription("Biology Already late");
+  expect(box("After")).toHaveAccessibleDescription("Biology After its deadline");
+});
+
+test("the count shows only while a row is unticked", async () => {
+  const { user } = show();
+  expect(screen.getByRole("status")).toBeEmptyDOMElement();
+  await user.click(box("Plan Lab"));
+  expect(screen.getByRole("status")).toHaveTextContent("2 of 3 selected");
+  await user.click(box("Plan Lab"));
+  expect(screen.getByRole("status")).toBeEmptyDOMElement();
+});
+
+test("sentences about the week's budget have their own list", () => {
+  show({ ...card, notes: { ...card.notes, over_budget: ["Biology is 2 h over."] } });
+  expect(screen.getByRole("list", { name: "Over this week's budget" })).toHaveTextContent("Biology is 2 h over.");
 });
 
 test("a row names its project and its marks", () => {
