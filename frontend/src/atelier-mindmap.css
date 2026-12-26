@@ -18,7 +18,7 @@
 }
 .head-add-idea { display: contents; }
 /* A narrow window: the switcher and Add task share a row in every view, and Add idea has the next one to itself. */
-@media (max-width: 640px) {
+@media (max-width: 639px) {
   .project-page-head > .head-controls > .view-switcher.view-switcher { order: -1; margin-right: auto; margin-left: 0; }
   .head-controls > .head-add-idea { display: flex; flex: 0 0 100%; order: 1; justify-content: flex-end; }
 }

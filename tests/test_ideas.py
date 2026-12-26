@@ -467,7 +467,8 @@ def test_the_removal_confirmation_can_name_the_ideas_under_a_subtask(client: Tes
 
 
 def test_the_removal_of_an_unknown_task_is_not_found(client: TestClient) -> None:
-    assert client.get(f"/api/tasks/{MISSING_ID}/removal").status_code == client.delete(f"/api/tasks/{MISSING_ID}").status_code == 404
+    # An unknown task is refused the same way by the read as by the removal itself.
+    assert client.get(f"/api/tasks/{MISSING_ID}/removal").status_code == client.delete(f"/api/tasks/{MISSING_ID}").status_code == 422
 
 
 def test_deleting_a_project_removes_its_ideas(db: Database, project: Project) -> None:

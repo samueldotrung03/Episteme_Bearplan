@@ -223,10 +223,8 @@
 :root .project-dialog .project-form textarea:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 0; border-color: transparent; }
 @media (max-width: 420px) { :root .project-dialog .project-form .field-row > .field { flex-basis: 100%; } }
 
-/* Editing a project: the buttons line up with the name and "Opens in" above them. */
-:root .project-dialog .project-form:has(> .opens-in) > .form-actions { margin-inline: 0; }
-/* Cancel and Save share the row equally, 48 px tall; Keep draft and Remove sit on their own line under them. */
-:root .project-dialog .project-form .form-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 4px -8px 0; }
+/* Cancel and Save share the row equally and line up with the fields above them, 48 px tall; Keep draft and Remove sit on their own line under them. */
+:root .project-dialog .project-form .form-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 4px 0 0; }
 :root .project-dialog .project-form .form-actions > button:not(.text-link) { box-sizing: border-box; width: 100%; height: 48px; padding: 0 20px; font-size: 1rem; font-weight: 600; white-space: nowrap; }
 :root .project-dialog .project-form .form-actions > button.keep-draft:not(.text-link) { grid-column: 1 / -1; height: 40px; font-size: 0.875rem; }
 :root .project-dialog .project-form .form-actions > .project-remove { grid-column: 1 / -1; margin: 0; text-align: center; }
