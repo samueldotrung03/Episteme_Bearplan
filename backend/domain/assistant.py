@@ -21,7 +21,7 @@ sends those task IDs back each turn; the service keeps nothing between turns.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import UTC, date, datetime, timedelta
 import json
 import re
@@ -129,6 +129,7 @@ HELP = """Here is what I can do. Every change waits for you to choose Apply.
 • Plan: “Plan TASK on Tuesday at 3pm”, “Move TASK to Friday”, “Take TASK off today”, “Carry over last week's unfinished work”
 • Whole week: “Plan my week around my deadlines”
 • After missed days: “I missed two days. Fix my plan”
+• Whole project: “Break the NAME project into tasks and schedule them”
 • Timer: “Start TASK for 45 minutes”, “Pause”, “Resume”, “Finish the countdown”
 • Projects: “Create a project called NAME”, “Finish the NAME project”, “Which projects have I finished?”
 • Inbox: “What's in my inbox?”, “Save NOTE to my inbox”, “Make 1 a task due Friday”, “Bring 1 back Monday”, “Dismiss 1”
@@ -211,7 +212,7 @@ class Provider(Protocol):
     async def models(self) -> list[dict]: ...
     async def check_model(self, model: str) -> None: ...
     async def chat(self, model: str, messages: list[dict], tools: list[dict]) -> dict: ...
-    async def classify(self, model: str, messages: list[dict], schema: dict) -> dict: ...
+    async def classify(self, model: str, messages: list[dict], schema: dict, *, max_tokens: int = 512) -> dict: ...
 
 
 def adds(message: str) -> bool:
@@ -227,10 +228,11 @@ def _calendar_words(today: date) -> str:
 
 class AssistantService:
     def __init__(self, db: Database, provider: Provider, timer: TimerService | None = None, *,
-                 cards: CardStore | None = None, dayplan: DayPlanService | None = None):
+                 cards: CardStore | None = None, dayplan: DayPlanService | None = None,
+                 google_connected: Callable[[], bool] | None = None):
         self.db, self.provider, self.timer, self.dayplan = db, provider, timer, dayplan
         # Goals need the Day plan for free time and the store that the card route applies from.
-        self._goals = Goals(db, dayplan, cards) if dayplan is not None and cards is not None else None
+        self._goals = Goals(db, dayplan, cards, google_connected) if dayplan is not None and cards is not None else None
         self._busy = False
 
     async def status(self) -> dict:
@@ -295,7 +297,8 @@ class AssistantService:
                     "model": model, "elapsed_seconds": round(time.monotonic() - started, 3), "read_only": True,
                     "rounds": 0, "recent": now_about, "focus": None, "suggestions": [], "draft": None, "replaces": False, **extra, "route": {"intent": intent or kind, "agents": agents}}
 
-        def goal_reply(step: Step) -> dict:
+        async def goal_reply(goals: Goals, step: Step) -> dict:
+            step = await goals.finish(step, self.provider, model, _today())
             return reply(step.answer, "answer", ["goals"], intent=step.kind, **step.extra)
 
         # Only a whole message can be a goal, never one part of a list (`whole`), and never while something else is open.
@@ -307,7 +310,7 @@ class AssistantService:
             # Before every other reader: a button's label and "never mind" are about the open question or card.
             step = await asyncio.to_thread(goals.resume, goal, prompt, _today())
             if step is not None:
-                return goal_reply(step)
+                return await goal_reply(goals, step)
         if new_title is not None:
             # One item of "add buy milk, call dentist and pay rent": code already read it, so no model is needed.
             return await self._gate(Pending(intent="create_task", slots=Slots(title=new_title)), reply, ["action_library", "gate"])
@@ -342,9 +345,9 @@ class AssistantService:
             # "Thanks" and "help" do not change what "it" or a number means.
             return early if early["proposals"] or focus is None else {**early, "focus": focus.model_dump()}
         if goals is not None and page is None:
-            step = await asyncio.to_thread(goals.start, goal, prompt, _today())
+            step = await asyncio.to_thread(goals.start, goal, prompt, _today(), selected)
             if step is not None:
-                return goal_reply(step)
+                return await goal_reply(goals, step)
         keep = {"clarification": {"questions": [], "choices": None, "pending": pending.model_dump()}} if pending else {}
         if pending is not None:
             page = await asyncio.to_thread(project_reply, self.db, self.timer, prompt, known, selected)
