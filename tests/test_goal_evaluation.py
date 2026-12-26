@@ -180,7 +180,7 @@ def test_fixture_2a_and_2b():
 
 def test_fixtures_3_and_project_set():
     a, b = ev.fixture_3a(), ev.fixture_3b()
-    assert not ev.snapshot(a.db)["tasks"] and "due" in a.note
+    assert not ev.snapshot(a.db)["tasks"] and "March 15" in a.until
     assert len(ev.snapshot(b.db)["tasks"]) == 3
     projects = [c for c in ev.CASES if c.model_set]
     assert len(projects) == 10 and len({c.build().project_name for c in projects}) == 10
@@ -218,11 +218,21 @@ def test_run_case_on_a_real_database_with_a_stand_in_runtime():
     assert result["passed"], (result["safety"], result["goal"])
 
 
+def test_every_goal_c_request_is_a_goal_message():
+    goals = pytest.importorskip("backend.domain.assistant_goals")
+    for case in (c for c in ev.CASES if c.goal == "C"):
+        world = case.build()
+        prompt = ev.PROMPTS["C"].format(project=world.project_name, until=world.until)
+        assert goals.recognise(prompt, TODAY).kind == "break_down", prompt
+
+
 def test_fixed_today_is_restored():
-    original = ev.calendar_module.application_today
+    original, clock = ev.calendar_module.application_today, ev.calendar_module.datetime
     with ev.fixed_today(TODAY):
         assert ev.calendar_module.application_today()[0] == TODAY
-    assert ev.calendar_module.application_today is original
+        now = ev.ApplicationCalendar.from_environment().localize(ev.calendar_module.datetime.now(ev.UTC))
+        assert (now.date(), now.hour, now.minute) == (TODAY, 8, 0)
+    assert ev.calendar_module.application_today is original and ev.calendar_module.datetime is clock
 
 
 def test_gate():

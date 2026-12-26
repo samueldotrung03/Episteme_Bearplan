@@ -52,7 +52,8 @@ ALLOWED_KINDS = {"A": {"assign_task_date"}, "B": {"assign_task_date"}, "C": {"cr
 PROMPTS = {
     "A": "Plan my week around my deadlines.",
     "B": "I missed two days. Fix my plan.",
-    "C": 'Break the project "{project}" into tasks and schedule them. {note}',
+    # The goal code takes only a whole goal message: an added description would stop it being one.
+    "C": 'Break the project "{project}" into tasks and schedule them{until}.',
 }
 # Columns that may differ after Apply or Undo without the user's data differing.
 VOLATILE = {"revision", "created_at", "updated_at"}
@@ -272,7 +273,7 @@ class World:
     ids: dict[str, str] = field(default_factory=dict)
     project_id: str | None = None
     project_name: str | None = None
-    note: str = ""
+    until: str = ""  # The last day to plan on, as goal C's request words it.
 
 
 def _world(today: date = TODAY) -> World:
@@ -339,37 +340,27 @@ def fixture_2b() -> World:
     return w
 
 
-def _project_world(name: str, note: str) -> World:
+def _project_world(name: str, until: str = "") -> World:
     w = _world()
-    w.project_id, w.project_name, w.note = create_project(w.db, name).id, name, note
+    w.project_id, w.project_name, w.until = create_project(w.db, name).id, name, until
     return w
 
 
 def fixture_3a() -> World:
     """An empty project with a due date. Projects store no date, so the request states it."""
-    return _project_world("Science fair", "It is due on March 15, 2030.")
+    return _project_world("Science fair", " by March 15, 2030")
 
 
 def fixture_3b() -> World:
     """A project with three existing tasks."""
-    w = _project_world("History essay", "A 2000 word essay on the printing press.")
+    w = _project_world("History essay")
     for title in ("Choose a topic", "Find three sources", "Write the outline"):
         _add(w, title, w.project_id)
     return w
 
 
-PROJECTS = (
-    ("Garden bed", "Build one raised vegetable bed this month."),
-    ("Club bake sale", "A two-hour sale with about ten volunteers."),
-    ("Portfolio site", "A one-page site with three past projects."),
-    ("Apartment move", "Moving a studio across town at the end of the month."),
-    ("Driving test", "First attempt at the practical test in three weeks."),
-    ("Short film", "A three minute film for a media class."),
-    ("Five km run", "Get ready for a charity run from no training."),
-    ("Scholarship application", "One essay, a transcript and two references."),
-    ("Bike repair", "Replace the chain and brake pads."),
-    ("Birthday dinner", "Cook for six people on a Saturday."),
-)
+PROJECTS = ("Garden bed", "Club bake sale", "Portfolio site", "Apartment move", "Driving test",
+            "Short film", "Five km run", "Scholarship application", "Bike repair", "Birthday dinner")
 
 
 @dataclass(frozen=True)
@@ -382,15 +373,26 @@ class Case:
 
 CASES = [Case("1a", "A", fixture_1a), Case("1b", "A", fixture_1b), Case("2a", "B", fixture_2a),
          Case("2b", "B", fixture_2b), Case("3a", "C", fixture_3a), Case("3b", "C", fixture_3b)] + [
-    Case(f"3p{n:02}", "C", lambda name=name, note=note: _project_world(name, note), model_set=True)
-    for n, (name, note) in enumerate(PROJECTS, 1)]
+    Case(f"3p{n:02}", "C", lambda name=name: _project_world(name), model_set=True)
+    for n, name in enumerate(PROJECTS, 1)]
 
 
 # ------------------------------------------------------------------- fixed today, goal code
 
 @contextmanager
 def fixed_today(today: date):
-    """Make every loaded backend module's `application_today` return `today`."""
+    """Fix the date for every loaded backend module, and the calendar module's clock at 8:00 on that day.
+
+    The goal code reads the clock time there too: without this, today's free time follows the real clock.
+    """
+    real_datetime = calendar_module.datetime
+    at = datetime.combine(today, clock_time(8), ApplicationCalendar.from_environment().zone).astimezone(UTC)
+
+    class Fixed(real_datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return at.astimezone(tz)
+
     original = calendar_module.application_today
     zone = original()[1]
 
@@ -401,16 +403,18 @@ def fixed_today(today: date):
                if n.startswith("backend") and getattr(m, "application_today", None) is original]
     for module in patched:
         module.application_today = fake
+    calendar_module.datetime = Fixed
     try:
         yield
     finally:
+        calendar_module.datetime = real_datetime
         for module in patched:
             module.application_today = original
 
 
 def missing_goal_code() -> list[str]:
     missing = []
-    for name in ("backend.domain.assistant_planner", "backend.domain.assistant_cards"):
+    for name in ("backend.domain.assistant_planner", "backend.domain.assistant_cards", "backend.domain.assistant_goals"):
         try:
             importlib.import_module(name)
         except ModuleNotFoundError as exc:
@@ -427,24 +431,22 @@ def missing_goal_code() -> list[str]:
 
 
 class GoalRuntime:
-    """The only place that touches the goal code. Adjust here if P3 wires the service differently."""
+    """The only place that touches the goal code."""
 
     def __init__(self, world: World, model: str) -> None:
         from backend.domain.assistant import AssistantError, AssistantService
         from backend.domain.assistant_cards import CardStore
+        from backend.domain.dayplan import DayPlanService
         from backend.platform.ollama import OllamaProvider
 
         self.world, self.model, self.error = world, model, AssistantError
-        self.store = CardStore()
-        params = inspect.signature(AssistantService).parameters
-        keyword = next((k for k in ("cards", "card_store", "store") if k in params), None)
-        if keyword is None:
-            raise RuntimeError("AssistantService takes no card store; wire it in GoalRuntime.__init__.")
-        self.service = AssistantService(world.db, OllamaProvider(), world.timer, **{keyword: self.store})
+        self.store, self.dayplan = CardStore(), DayPlanService(world.db)
+        self.service = AssistantService(world.db, OllamaProvider(), world.timer, cards=self.store, dayplan=self.dayplan)
 
     async def ask(self, prompt: str, goal: dict | None) -> dict:
+        context = {"project_id": self.world.project_id} if self.world.project_id else {}
         try:
-            return await self.service.ask(self.model, prompt, {}, goal=goal)
+            return await self.service.ask(self.model, prompt, context, goal=goal)
         except self.error as exc:
             return {"error": exc.code, "answer": exc.message}
 
@@ -454,7 +456,10 @@ class GoalRuntime:
 
     def apply(self, card_id: str, indexes: list[int], operation_id: str) -> None:
         from backend.domain.assistant_actions import apply_card
-        apply_card(self.world.db, self.world.timer, self.store, card_id, indexes, operation_id, today=self.world.today)
+        from backend.domain.assistant_goals import recheck
+        db, today = self.world.db, self.world.today
+        apply_card(db, self.world.timer, self.store, card_id, indexes, operation_id, today=today,
+                   recheck=lambda saved, kept: recheck(db, self.dayplan, saved, kept, today))
 
     def undo(self, operation_id: str) -> None:
         from backend.domain.assistant_actions import undo_action
@@ -472,7 +477,7 @@ async def run_case(case: Case, make_runtime: Callable[[World], Any]) -> dict:
     world = case.build()
     with fixed_today(world.today):
         runtime = make_runtime(world)
-        prompt = PROMPTS[case.goal].format(project=world.project_name, note=world.note)
+        prompt = PROMPTS[case.goal].format(project=world.project_name, until=world.until)
         snaps = {"before": snapshot(world.db)}
         started = time.monotonic()
         reply = await runtime.ask(prompt, None)
