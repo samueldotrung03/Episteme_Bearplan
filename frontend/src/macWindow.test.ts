@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { canMini, installMacWindow, isMini, setMini, subscribeMini } from "./macWindow";
+import { canMini, canOpenAtLogin, getOpenAtLogin, installMacWindow, isMini, setMini, setOpenAtLogin, subscribeMini } from "./macWindow";
 
 afterEach(async () => {
   await setMini(false);
@@ -61,6 +61,37 @@ test("the page stays full when the shell refuses or fails, and can always leave 
   document.documentElement.dataset.mini = "on";
   await setMini(false);
   expect(isMini()).toBe(false);
+});
+
+test("open at login needs a shell that offers it", async () => {
+  expect(canOpenAtLogin()).toBe(false);
+  window.bearplansShell = { setMini: vi.fn().mockResolvedValue(true) }; // An app packaged earlier.
+  expect(canOpenAtLogin()).toBe(false);
+  expect(await getOpenAtLogin()).toMatchObject({ supported: false, on: false });
+  expect(await setOpenAtLogin(true)).toMatchObject({ ok: false, on: false });
+});
+
+test("open at login passes on the shell's answers", async () => {
+  const shell = {
+    setMini: vi.fn().mockResolvedValue(true),
+    getOpenAtLogin: vi.fn().mockResolvedValue({ supported: true, on: true }),
+    setOpenAtLogin: vi.fn().mockResolvedValue({ ok: false, on: false, reason: "Refused" }),
+  };
+  window.bearplansShell = shell;
+  expect(canOpenAtLogin()).toBe(true);
+  expect(await getOpenAtLogin()).toEqual({ supported: true, on: true });
+  expect(await setOpenAtLogin(true)).toEqual({ ok: false, on: false, reason: "Refused" });
+  expect(shell.setOpenAtLogin).toHaveBeenCalledExactlyOnceWith(true);
+});
+
+test("a shell that fails leaves open at login as it was and says so", async () => {
+  window.bearplansShell = {
+    setMini: vi.fn().mockResolvedValue(true),
+    getOpenAtLogin: vi.fn().mockRejectedValue(new Error("gone")),
+    setOpenAtLogin: vi.fn().mockRejectedValue(new Error("gone")),
+  };
+  expect(await getOpenAtLogin()).toEqual({ supported: false, on: false, reason: expect.stringMatching(/couldn’t read/) });
+  expect(await setOpenAtLogin(false)).toEqual({ ok: false, on: true, reason: expect.stringMatching(/couldn’t change/) });
 });
 
 test("a load returns the window to full size", () => {
