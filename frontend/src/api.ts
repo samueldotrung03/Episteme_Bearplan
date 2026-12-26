@@ -119,6 +119,26 @@ export interface AssistantReply {
   draft?: Record<string, unknown> | null;
   /** This reply takes the place of the earlier card that was still open. */
   replaces?: boolean;
+  /** Set when the reply belongs to a goal, such as planning the week. */
+  goal?: AssistantGoal | null;
+  /** The plan a goal prepared. Nothing is saved until the user applies it. */
+  card?: AssistantGoalCard | null;
+  /** Answers to a goal's question. */
+  choices?: AssistantGoalChoice[];
+}
+export interface AssistantGoal { run: string; kind: "plan_week" | "catch_up" | "break_down"; /** What the reply asks for, when it is a question. */ asks?: "project" | "days"; /** The answer's exact first sentence, "Ready to review: …", when the reply has a plan. */ ready?: string }
+export interface AssistantGoalChoice { label: string; goal_answer: string }
+export interface AssistantGoalRow {
+  /** The row's place in the saved card; Apply sends these. */
+  index: number;
+  summary: string; title?: string; minutes?: number; day: string; project_name?: string | null;
+  /** The Assistant wrote this title. */
+  suggested: boolean;
+  no_estimate: boolean; /** Planned after its deadline. */ late: boolean; /** The deadline has already passed. */ overdue?: boolean; moved_from: string | null;
+}
+export interface AssistantGoalCard {
+  id: string; kind: "goal_card"; title: string; rows: AssistantGoalRow[]; undoable: boolean;
+  notes: { late?: string[]; /** Ready sentences about days or projects past their weekly budget. */ over_budget?: string[]; did_not_fit?: string[]; left?: string[]; /** Tasks cut off by the row limit. */ more?: string[]; /** New tasks also go to Google. */ google?: boolean; undo?: string | null };
 }
 export interface AssistantSuggestion { label: string; prompt: string }
 /** One row of a `change_list` proposal (arguments.changes). */
@@ -128,7 +148,9 @@ export interface AssistantExchange { question: string; answer: string }
 export interface AssistantFocus { area: string; ids: string[] }
 export interface AssistantTurn { pending?: Record<string, unknown> | null; choice?: { slot: string; value: string } | null; recent?: string[];
   focus?: AssistantFocus | null; /** The task picked on Track, which only the page knows. */ tracking?: string | null;
-  history?: AssistantExchange[]; draft?: Record<string, unknown> | null }
+  history?: AssistantExchange[]; draft?: Record<string, unknown> | null;
+  /** The answer to a goal's question (a typed one has no `answer`; the prompt holds it), or the plan that is still open. */
+  goal?: { run: string; answer?: string } | { card: string } | null }
 export interface AssistantActionResult { operation_id: string; kind: string; summary: string; applied_at: string; undoable: boolean; replayed: boolean; task?: { id: string; title?: string }; focus?: AssistantFocus;
   /** What a `change_list` saved, in order. */
   changes?: { kind: string; summary: string; task?: { id: string; title?: string } }[];
@@ -140,6 +162,10 @@ export interface AssistantUndoResult { operation_id: string; action_operation_id
 export function applyAssistantAction(proposal: AssistantProposal, operationId: string): Promise<AssistantActionResult> {
   return request<AssistantActionResult>("/api/assistant/actions/apply", json("POST", { proposal, operation_id: operationId }));
 }
+/** Saves the kept rows of a goal card together. A retry must send the same rows and operation ID. */
+export function applyAssistantCard(cardId: string, rows: number[], operationId: string): Promise<AssistantActionResult> {
+  return request<AssistantActionResult>(`/api/assistant/cards/${encodeURIComponent(cardId)}/apply`, json("POST", { rows, operation_id: operationId }));
+}
 export function undoAssistantAction(operationId: string, undoOperationId: string): Promise<AssistantUndoResult> {
   return request<AssistantUndoResult>(`/api/assistant/actions/${encodeURIComponent(operationId)}/undo`, json("POST", { undo_operation_id: undoOperationId }));
 }
@@ -149,7 +175,7 @@ export function getAssistantStatus(signal?: AbortSignal): Promise<AssistantStatu
 export function askAssistant(model: string, prompt: string, context: { project_id: string | null; date: string | null }, signal?: AbortSignal, turn: AssistantTurn = {}): Promise<AssistantReply> {
   const body = { model, prompt, context, ...(turn.pending ? { pending: turn.pending } : {}), ...(turn.choice ? { choice: turn.choice } : {}),
     ...(turn.recent ? { recent: turn.recent } : {}), ...(turn.focus ? { focus: turn.focus } : {}), ...(turn.tracking ? { tracking: turn.tracking } : {}),
-    ...(turn.history?.length ? { history: turn.history } : {}), ...(turn.draft ? { draft: turn.draft } : {}) };
+    ...(turn.history?.length ? { history: turn.history } : {}), ...(turn.draft ? { draft: turn.draft } : {}), ...(turn.goal ? { goal: turn.goal } : {}) };
   return request<AssistantReply>("/api/assistant/chat", { ...json("POST", body), signal });
 }
 

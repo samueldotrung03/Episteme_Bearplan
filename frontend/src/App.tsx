@@ -603,7 +603,7 @@ export default function App() {
       <More visible={shows("more")} onNavigate={(event, hash) => hash === "#settings" ? openSettings(event) : followNav(event, hash)} />
       <Statistics visible={shows("stats")} />
       <Study visible={shows("study")} />
-      <Assistant visible={shows("assistant")} trackingTaskId={pickedTask} projectId={selectedId} projectName={selected?.name ?? null} date={planning.plan?.week_start} onOpenSettings={openSettings}
+      <Assistant visible={shows("assistant")} trackingTaskId={pickedTask} projectId={selectedId} projectName={selected?.name ?? null} date={planning.plan?.week_start} today={planning.plan?.today ?? null} onOpenSettings={openSettings}
         onPendingChanged={(operationId, proposal) => setPendingActions((current) => [
           ...current.filter((item) => item.operationId !== operationId), ...(proposal ? [{ operationId, proposal }] : []),
         ])}
