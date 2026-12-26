@@ -222,7 +222,7 @@ function NotificationsGroup() {
     : "Reminders are shown by the BearPlans Mac app."}>
     {shown ? <>
       <div className="set-appearance-motion" ref={summaryRow}>
-        <Switch label="Morning summary" description="Once a day, the first time you use your Mac after 5:00"
+        <Switch label="Morning summary" description="Once a day, when your Mac wakes or is unlocked after 5:00"
           checked={shown.morning_summary} disabled={pending !== null}
           onChange={(on) => void save({ morning_summary: on }, summaryRow.current)}
           theme={resolvedAppearance()} color={accentToken()} />
