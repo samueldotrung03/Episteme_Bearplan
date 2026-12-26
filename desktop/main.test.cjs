@@ -489,8 +489,14 @@ test("a login item the system refuses or holds for approval is reported as off, 
 
   const waiting = await boot({ ...INSTALLED, login: { accepts: false, status: "requires-approval" } });
   waiting.launcher.stdout.write(READY);
-  assert.match((await waiting.ask(SET_LOGIN, true)).reason, /approval/);
-  assert.match((await waiting.ask(GET_LOGIN)).reason, /approval/);
+  const reason = "Waiting for your approval in System Settings › General › Login Items";
+  assert.deepEqual(await waiting.ask(SET_LOGIN, true), { ok: false, on: false, reason });
+  assert.deepEqual(await waiting.ask(GET_LOGIN), { supported: true, on: false, reason });
+
+  // Registered is not the same as approved.
+  const registered = await boot({ ...INSTALLED, login: { openAtLogin: true, status: "requires-approval" } });
+  registered.launcher.stdout.write(READY);
+  assert.deepEqual(await registered.ask(GET_LOGIN), { supported: true, on: false, reason });
 });
 
 test("a start at login runs the service without a window until the Dock icon is clicked", async () => {
@@ -511,6 +517,44 @@ test("a Dock click before the service is ready shows the start page, then the ap
   state.launcher.stdout.write(READY);
   assert.equal(state.windows.length, 1);
   assert.equal(state.urls.at(-1), "http://127.0.0.1:8765/?window=mac");
+});
+
+const AT_LOGIN = { ...INSTALLED, pendingDialog: true, login: { openAtLogin: true, wasOpenedAtLogin: true } };
+
+test("a start at login whose service fails shows the error dialog and no window", async () => {
+  const state = await boot(AT_LOGIN);
+  await close(state.launcher, 1);
+  assert.equal(state.windows.length, 0);
+  assert.equal(state.dialogs.length, 1);
+  assert.equal(state.dialogs[0].message, "BearPlans couldn’t start");
+});
+
+test("Try Again after a failed start at login opens one window with the app", async () => {
+  const state = await boot(AT_LOGIN);
+  await close(state.launcher, 1);
+  state.resolveDialog(0);
+  await tick();
+  assert.equal(state.launchers.length, 2);
+  state.launchers[1].stdout.write(READY);
+  assert.equal(state.windows.length, 1);
+  assert.equal(state.windows[0].webContents.url, "http://127.0.0.1:8765/?window=mac");
+});
+
+test("a Dock click while the error dialog is open shows that BearPlans couldn’t start", async () => {
+  for (const wasReady of [false, true]) { // It can also stop after it was ready, which leaves a dead address.
+    const state = await boot(AT_LOGIN);
+    if (wasReady) state.launcher.stdout.write(READY);
+    await close(state.launcher, 1);
+    state.app.emit("activate");
+    assert.equal(state.windows.length, 1);
+    assert.match(decodeURIComponent(state.urls.at(-1)), /<h1>BearPlans couldn’t start<\/h1><p>The BearPlans service stopped \(exit 1\)/);
+    state.resolveDialog(0);
+    await tick();
+    assert.match(decodeURIComponent(state.urls.at(-1)), /Trying again/);
+    state.launchers[1].stdout.write(READY);
+    assert.equal(state.windows.length, 1);
+    assert.equal(state.urls.at(-1), "http://127.0.0.1:8765/?window=mac");
+  }
 });
 
 test("a start by the user opens the window even when BearPlans is a login item", async () => {

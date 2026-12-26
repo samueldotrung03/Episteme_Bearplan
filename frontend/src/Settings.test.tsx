@@ -1,5 +1,5 @@
 import { createRef } from "react";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as api from "./api";
@@ -291,6 +291,31 @@ describe("Open at login", () => {
     await userEvent.setup().click(screen.getByText(NAME));
     expect(await screen.findByText("macOS didn’t accept the change.")).toBeVisible();
     await waitFor(() => expect(control).not.toBeChecked());
+  });
+
+  it("says that macOS is waiting for approval, and stays off", async () => {
+    const reason = "Waiting for your approval in System Settings › General › Login Items";
+    openAppearance({ supported: true, on: false, reason });
+    const control = await screen.findByRole("switch", { name: NAME });
+    expect(control).not.toBeChecked();
+    expect(control).toBeEnabled();
+    expect(screen.getByText(reason)).toBeVisible();
+  });
+
+  it("keeps the newest choice when two quick changes are answered out of order", async () => {
+    const shell = openAppearance({ supported: true, on: false });
+    const answers: ((answer: OpenAtLoginChange) => void)[] = [];
+    shell.setOpenAtLogin.mockImplementation(() => new Promise<OpenAtLoginChange>((resolve) => { answers.push(resolve); }));
+    const control = await screen.findByRole("switch", { name: NAME });
+    const user = userEvent.setup();
+    await user.click(screen.getByText(NAME));
+    await user.click(screen.getByText(NAME));
+    expect(shell.setOpenAtLogin.mock.calls).toEqual([[true], [false]]);
+    await act(async () => { answers[1]({ ok: false, on: false, reason: "Second answer" }); });
+    expect(screen.getByText("Second answer")).toBeVisible();
+    await act(async () => { answers[0]({ ok: true, on: true }); });
+    expect(control).not.toBeChecked();
+    expect(screen.getByText("Second answer")).toBeVisible();
   });
 
   it("cannot be used outside the installed app and says why", async () => {

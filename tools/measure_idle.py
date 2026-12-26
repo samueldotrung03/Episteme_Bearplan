@@ -134,11 +134,18 @@ def read_processes() -> dict[int, Process]:
     return parse_ps(result.stdout)
 
 
-def positive(text: str) -> float:
-    value = float(text)
-    if not math.isfinite(value) or value <= 0:
-        raise argparse.ArgumentTypeError("must be more than 0")
+def duration(text: str) -> float:
+    try:
+        value = float(text)
+    except ValueError:
+        value = math.nan
+    if not math.isfinite(value) or value < INTERVAL:
+        raise argparse.ArgumentTypeError(f"must be a number of at least {INTERVAL:g}, the time between two samples")
     return value
+
+
+def heading(pid: int, samples: int, seconds: float) -> str:
+    return f"Process {pid}, {samples} {'sample' if samples == 1 else 'samples'} over {seconds:g} s"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -146,28 +153,30 @@ def main(argv: list[str] | None = None) -> int:
     target = parser.add_mutually_exclusive_group()
     target.add_argument("--pid", type=int, help="the app's main process id")
     target.add_argument("--match", default=DEFAULT_MATCH, help="text in the main process's command (default: %(default)s)")
-    parser.add_argument("--seconds", type=positive, default=60.0, help="how long to measure (default: 60)")
+    parser.add_argument("--seconds", type=duration, default=60.0, help="how long to measure, at least 5 (default: 60)")
     parser.add_argument("--json", action="store_true", help="print JSON instead of a table")
     args = parser.parse_args(argv)
 
     samples = []
     try:
+        started = latest = time.monotonic()
         processes = read_processes()
         pid = args.pid if args.pid is not None else find_main(processes, args.match, os.getpid())
         samples.append(group_processes(processes, pid))
-        started = time.monotonic()
         for step in range(1, int(args.seconds // INTERVAL) + 1):
             time.sleep(max(0.0, started + step * INTERVAL - time.monotonic()))
+            latest = time.monotonic()
             samples.append(group_processes(read_processes(), pid))
     except LookupError as error:
         print(error, file=sys.stderr)
         return 1
 
     rows = summarise(samples)
+    seconds = round(latest - started, 1)  # what was sampled, which can differ from what was asked for
     if args.json:
-        print(json.dumps({"pid": pid, "seconds": args.seconds, "samples": len(samples), "groups": rows}, indent=2))
+        print(json.dumps({"pid": pid, "seconds": seconds, "samples": len(samples), "groups": rows}, indent=2))
     else:
-        print(f"Process {pid}, {len(samples)} samples over {args.seconds:g} s")
+        print(heading(pid, len(samples), seconds))
         print(table(rows))
     if not rows["service"]["processes"]:
         print("No service runs under this app. It may be showing one that was started elsewhere.", file=sys.stderr)

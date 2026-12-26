@@ -52,6 +52,7 @@ let serviceUrl = null;    // where the app is served
 let ownsService = false;  // false when we joined an instance someone else started
 let quitting = false;
 let quietStart = false;   // started by login: no window until someone asks for one
+let failure = null;       // why the service is not running, until the person tries again
 const output = [];
 
 const logFile = () => path.join(app.getPath("logs"), "launcher.log");
@@ -79,6 +80,8 @@ function page(title, detail) {
 </style><main><h1>${title}</h1><p>${detail}</p></main>`;
   return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
 }
+
+const failedPage = () => page("BearPlans couldn’t start", failure);
 
 // The page draws its own bar around the traffic lights when it is told it is in the Mac window.
 // `serviceUrl` stays without the query, because the external-link rule compares against it.
@@ -123,7 +126,8 @@ function createWindow() {
     }
   });
 
-  void win.loadURL(serviceUrl ? appAddress() : page("Starting BearPlans…", "Getting your plan ready. The first start may take a minute while it sets up."));
+  if (failure) void win.loadURL(failedPage());
+  else void win.loadURL(serviceUrl ? appAddress() : page("Starting BearPlans…", "Getting your plan ready. The first start may take a minute while it sets up."));
 }
 
 function unpin(target) {
@@ -183,12 +187,14 @@ ipcMain.handle("bearplans:set-mini", async (event, on) => {
 const canOpenAtLogin = () => onMac && app.isPackaged;
 const ONLY_INSTALLED = "Only in the installed app";
 const NOT_ALLOWED = "This page can’t change that setting.";
-const NEEDS_APPROVAL = "macOS is waiting for your approval. Allow BearPlans in System Settings › General › Login Items.";
+const NEEDS_APPROVAL = "Waiting for your approval in System Settings › General › Login Items";
 const NOT_ACCEPTED = "macOS didn’t accept the change. Check BearPlans in System Settings › General › Login Items.";
 
 function readOpenAtLogin() {
   const { openAtLogin, status } = app.getLoginItemSettings();
-  return { on: openAtLogin === true, ...(status === "requires-approval" ? { reason: NEEDS_APPROVAL } : {}) };
+  // Until it is approved, the item is registered but does not open anything.
+  if (status === "requires-approval") return { on: false, reason: NEEDS_APPROVAL };
+  return { on: openAtLogin === true };
 }
 
 ipcMain.handle("bearplans:get-open-at-login", (event) => {
@@ -246,9 +252,10 @@ function startService() {
 
 async function failed(reason) {
   if (quitting) return;
+  failure = reason;
   leaveMini(); // The error page has no Expand button.
   const detail = `${reason}\n\n${output.slice(-12).join("\n")}\n\nFull log: ${logFile()}`;
-  if (win) void win.loadURL(page("BearPlans couldn’t start", reason));
+  if (win) void win.loadURL(failedPage());
   const { response } = await dialog.showMessageBox(win ?? undefined, {
     type: "error",
     message: "BearPlans couldn’t start",
@@ -259,8 +266,10 @@ async function failed(reason) {
   });
   if (quitting) return; // The dialog may settle after the user has already quit.
   if (response === 0) {
+    failure = null;
     if (win) void win.loadURL(page("Starting BearPlans…", "Trying again."));
     startService();
+    if (!win) createWindow(); // Someone clicked, so a quiet start at login is over.
   } else {
     app.quit();
   }

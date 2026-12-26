@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -76,10 +77,16 @@ def test_averages_over_samples_including_ones_without_a_page():
     assert rows["total"] == {"processes": 6, "memory_mb": 375.0, "cpu_percent": 3.65}
 
 
-def test_samples_every_five_seconds_and_prints_a_table_or_json(monkeypatch, capsys):
-    sleeps = []
+@pytest.fixture
+def sleeps(monkeypatch):
+    """A clock that moves only when the tool sleeps; returns the sleeps."""
+    slept = []
+    monkeypatch.setattr(measure_idle, "time", SimpleNamespace(sleep=slept.append, monotonic=lambda: 1000.0 + sum(slept)))
+    return slept
+
+
+def test_samples_every_five_seconds_and_prints_a_table_or_json(sleeps, monkeypatch, capsys):
     monkeypatch.setattr(measure_idle, "read_processes", lambda: measure_idle.parse_ps(CLOSED))
-    monkeypatch.setattr(measure_idle.time, "sleep", sleeps.append)
     assert measure_idle.main(["--pid", "500", "--seconds", "20"]) == 0
     assert len(sleeps) == 4
     lines = capsys.readouterr().out.splitlines()
@@ -88,6 +95,39 @@ def test_samples_every_five_seconds_and_prints_a_table_or_json(monkeypatch, caps
 
     assert measure_idle.main(["--pid", "500", "--seconds", "20", "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["groups"]["pages"]["processes"] == 0
+
+
+def test_reports_the_time_sampled_and_not_the_time_asked_for(sleeps, monkeypatch, capsys):
+    monkeypatch.setattr(measure_idle, "read_processes", lambda: measure_idle.parse_ps(OPEN))
+    assert measure_idle.main(["--pid", "500", "--seconds", "12"]) == 0
+    assert capsys.readouterr().out.splitlines()[0] == "Process 500, 3 samples over 10 s"
+    assert measure_idle.main(["--pid", "500", "--seconds", "12", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert (result["seconds"], result["samples"]) == (10, 3)
+
+
+def test_a_late_last_sample_counts_in_the_time_sampled(monkeypatch, capsys):
+    clock = [0.0]
+
+    def sleep(seconds):
+        clock[0] += seconds + 2.5  # The Mac was busy, or asleep.
+
+    monkeypatch.setattr(measure_idle, "time", SimpleNamespace(sleep=sleep, monotonic=lambda: clock[0]))
+    monkeypatch.setattr(measure_idle, "read_processes", lambda: measure_idle.parse_ps(OPEN))
+    assert measure_idle.main(["--pid", "500", "--seconds", "5"]) == 0
+    assert capsys.readouterr().out.splitlines()[0] == "Process 500, 2 samples over 7.5 s"
+
+
+def test_one_sample_is_singular():
+    assert measure_idle.heading(500, 1, 0) == "Process 500, 1 sample over 0 s"
+
+
+@pytest.mark.parametrize("seconds", ["3", "4.9", "0", "-5", "nan", "inf", "soon"])
+def test_rejects_a_time_too_short_for_two_samples(seconds, capsys):
+    with pytest.raises(SystemExit) as stopped:
+        measure_idle.main(["--pid", "500", f"--seconds={seconds}"])
+    assert stopped.value.code == 2
+    assert "--seconds: must be a number of at least 5" in capsys.readouterr().err
 
 
 def test_reports_an_app_that_is_not_running(monkeypatch, capsys):
