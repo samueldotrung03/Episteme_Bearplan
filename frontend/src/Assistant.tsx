@@ -546,7 +546,10 @@ export function Assistant({ visible, projectId, date, trackingTaskId, onChanged,
           turns: chat.turns.map((item) => item.id === turn.id ? { ...item, reply: result } : item),
         }));
         // With a goal in play, only its own plan can be the card this reply replaces.
-        if (plan && (result.replaces || result.card)) setPlans((current) => ({ ...current, [plan.turnId]: { ...(current[plan.turnId] ?? PLAN_READY), replaced: true } }));
+        if (plan && result.replaces) setPlans((current) => ({ ...current, [plan.turnId]: { ...(current[plan.turnId] ?? PLAN_READY), replaced: true } }));
+        // A new plan closes every older plan in this chat, also one that a question or another message came after.
+        if (result.card) setPlans((current) => ({ ...current, ...Object.fromEntries((active?.turns ?? []).filter((item) => item.reply?.card).map((item) =>
+          [item.id, { ...(current[item.id] ?? PLAN_READY), replaced: true }])) }));
         if (result.replaces && !goal && earlier) setCards((current) => ({ ...current, ...Object.fromEntries(earlier.reply!.proposals!.map((_, index) => {
           const key = cardKey(earlier.id, index);
           return [key, { ...(current[key] ?? READY), replaced: true }];
