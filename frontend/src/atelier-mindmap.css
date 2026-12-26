@@ -77,6 +77,19 @@
 .mindmap-map[data-dragging] .row-menu { visibility: hidden; }
 @media (hover: none) { .mindmap-node > .row-menu { opacity: 1; } }
 
+/* The "+" on a box: on its edge away from the project, or under the project itself. It starts below the menu's corner, also on a one-line box. */
+.mindmap-node > .mindmap-add { position: absolute; z-index: 2; top: max(16px, calc(50% - 12px)); display: grid; place-items: center; box-sizing: border-box; width: 24px; min-width: 0; height: 24px; min-height: 0; margin: 0; padding: 0; border: 1px solid var(--color-control-edge); border-radius: 50%; background: var(--color-surface-raised); box-shadow: none; color: var(--color-ink); cursor: pointer; opacity: 0; }
+.mindmap-node > .mindmap-add[data-side="right"] { right: -14px; }
+.mindmap-node > .mindmap-add[data-side="left"] { left: -14px; }
+.mindmap-node > .mindmap-add[data-side="bottom"] { top: auto; bottom: -14px; left: calc(50% - 12px); }
+.mindmap-node:is(:hover, :focus-within) > .mindmap-add { opacity: 1; }
+.mindmap-node > .mindmap-add:hover { background: var(--color-accent-pale); color: var(--color-accent-ink); }
+.mindmap-node > .mindmap-add:focus-visible { outline: 2px solid var(--focus-ring, var(--focus)); outline-offset: 2px; }
+.mindmap-node > .mindmap-add[aria-disabled="true"] { background: var(--color-surface-raised); color: var(--color-ink-muted); cursor: not-allowed; }
+.mindmap-node > .mindmap-add[aria-disabled="true"] > svg { opacity: 0.5; }
+.mindmap-map[data-dragging] .mindmap-add { visibility: hidden; }
+@media (hover: none) { .mindmap-node > .mindmap-add { opacity: 1; } }
+
 .mindmap-foot { position: absolute; bottom: 18px; left: 20px; display: grid; gap: 4px; max-width: calc(100% - 200px); pointer-events: none; }
 .mindmap-foot > p { display: flex; align-items: center; gap: 6px; font-size: 0.8125rem; }
 .mindmap-foot > .error { pointer-events: auto; }

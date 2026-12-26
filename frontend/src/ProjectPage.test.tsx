@@ -429,14 +429,17 @@ describe("a project with ideas that need details", () => {
     expect(zoom).toHaveFocus();
   });
 
-  test("without ideas nothing is locked, and Mindmap offers Add idea in place of Add task", async () => {
+  test("without ideas nothing is locked, and Mindmap offers Add idea next to Add task", async () => {
     const user = userEvent.setup();
     render(<Screen />);
     await openPage(user, "Essay");
     expect(view("Tree")).toBeChecked();
     expect(view("Planner")).not.toHaveAttribute("aria-disabled");
     await user.click(view("Mindmap"));
-    expect(screen.queryByRole("button", { name: "Add task" })).not.toBeInTheDocument();
+    onAddTask.mockClear();
+    const addTask = screen.getByRole("button", { name: "Add task" });
+    await user.click(addTask);
+    expect(onAddTask).toHaveBeenCalledWith(addTask);
     await user.click(screen.getByRole("button", { name: "Add idea" }));
     expect(await screen.findByRole("textbox", { name: "Idea" })).toBeInTheDocument();
   });

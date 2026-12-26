@@ -33,7 +33,7 @@ const VIEWS: readonly ProjectPageView[] = [
 const LockIcon = () => <svg width="12" height="13" viewBox="0 0 12 13" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><rect x="1.5" y="5.5" width="9" height="6.5" rx="1.5" /><path d="M3.5 5.5V4a2.5 2.5 0 0 1 5 0v1.5" /></svg>;
 
 /** One project on a page of its own, in the view it is set to open in. */
-export function ProjectPage({ project, entry, loading, locked, today, hasDraft, notices, addTaskRef, headingRef, views = VIEWS, placements, projects, tasksByProject, onBack, onAddTask, onToggle, onMove, onAddSubtask, onEditTask, onEditProject, ideas, onFinishIdea }: {
+export function ProjectPage({ project, entry, loading, locked, today, hasDraft, notices, addTaskRef, headingRef, views = VIEWS, placements, projects, tasksByProject, onBack, onAddTask, onToggle, onMove, onAddSubtask, onEditTask, onEditProject, ideas, onFinishIdea, ideasFirst = false }: {
   project: Project;
   entry: ProjectTasks | undefined;
   /** False once reading the tasks has failed. */
@@ -58,9 +58,11 @@ export function ProjectPage({ project, entry, loading, locked, today, hasDraft, 
   onEditProject: () => void;
   ideas?: ProjectMindmapProps["ideas"];
   onFinishIdea?: ProjectMindmapProps["onFinishIdea"];
+  /** Opens in Mindmap with "Finish these first" open, because its ideas keep the project from being finished. Read once. */
+  ideasFirst?: boolean;
 }) {
   // Read once: changing "Opens in" is for the next visit and does not move this one.
-  const [viewId, setViewId] = useState<ProjectView>(project.starting_view ?? "tree");
+  const [viewId, setViewId] = useState<ProjectView>(ideasFirst ? "mindmap" : project.starting_view ?? "tree");
   const [allProjects, setAllProjects] = useState(false);
   const [plannerShown, setPlannerShown] = useState(PLANNER_START);
   const [requests, setRequests] = useState(NO_REQUESTS);
@@ -83,6 +85,7 @@ export function ProjectPage({ project, entry, loading, locked, today, hasDraft, 
   });
   const ownAddRef = useRef<HTMLButtonElement | null>(null);
   const addRef = addTaskRef ?? ownAddRef;
+  const addIdeaRef = useRef<HTMLButtonElement | null>(null);
   /** "Try again" was pressed, and goes once the ideas have been read. */
   const retried = useRef(false);
   const ideasError = ideas?.error;
@@ -92,6 +95,16 @@ export function ProjectPage({ project, entry, loading, locked, today, hasDraft, 
     if (ideasError || (document.activeElement && document.activeElement !== document.body)) return;
     settleFocus(() => switcher.current?.querySelector<HTMLElement>("[role=radio][aria-checked=true]") ?? headingRef?.current ?? null);
   }, [ideasError, headingRef]);
+  /** The panel is still to be opened: the ideas have not been read yet. */
+  const panelDue = useRef(ideasFirst);
+  const readyIdeas = entry && ideas && !ideas.loading ? ideas.list.length : 0;
+  useEffect(() => {
+    if (!panelDue.current) return;
+    if (readyIdeas > 0) {
+      panelDue.current = false;
+      setRequests((current) => ({ ...current, finish: current.finish + 1 }));
+    } else if (ideasError) settleFocus(() => headingRef?.current ?? null); // Trying again still opens it.
+  }, [readyIdeas, ideasError, headingRef]);
   const retryIdeas = () => { retried.current = true; ideas?.retry(); };
 
   function choose(next: ProjectView) {
@@ -111,9 +124,12 @@ export function ProjectPage({ project, entry, loading, locked, today, hasDraft, 
             options={views.map(({ id, label }) => ({ value: id, label, icon: waiting && id !== "mindmap" ? <LockIcon /> : undefined }))} />
           {waiting ? <span id={lockReason} role="tooltip" className="view-lock-reason">Opens when every idea has its details</span> : null}
         </div> : null}
-        {view.id === "mindmap" ? <TintedButton ref={addRef} tone="ink" disabled={!entry || !ideas || ideas.loading || Boolean(ideas.error)} onClick={() => setRequests((current) => ({ ...current, add: current.add + 1 }))}>Add idea</TintedButton>
-        : <TintedButton ref={addRef} tone="ink" aria-haspopup="dialog" disabled={!entry} onClick={(event) => onAddTask(event.currentTarget)}>
-          {allProjects ? <span className="planner-scope-name" title={project.name}>{hasDraft ? "Continue task draft for" : "Add task to"} {project.name}</span> : hasDraft ? "Continue task draft" : "Add task"}</TintedButton>}
+        <TintedButton ref={addRef} tone={view.id === "mindmap" ? "surface" : "ink"} aria-haspopup="dialog" disabled={!entry} onClick={(event) => onAddTask(event.currentTarget)}>
+          {allProjects ? <span className="planner-scope-name" title={project.name}>{hasDraft ? "Continue task draft for" : "Add task to"} {project.name}</span> : hasDraft ? "Continue task draft" : "Add task"}</TintedButton>
+        {view.id === "mindmap" ? <TintedButton ref={addIdeaRef} tone="ink" disabled={!entry || !ideas || ideas.loading || Boolean(ideas.error)} onClick={() => {
+          panelDue.current = false; // A first idea of their own should not open the panel.
+          setRequests((current) => ({ ...current, add: current.add + 1 }));
+        }}>Add idea</TintedButton> : null}
       </div>
     </div>
     {notices}
@@ -125,7 +141,7 @@ export function ProjectPage({ project, entry, loading, locked, today, hasDraft, 
     </div> : null}
     {/* Until the ideas are read, it is not known which view opens. */}
     {entry && !ideas?.loading ? view.render({ project, tasks: entry.tasks, progress: entry.progress, today, locked, loadFailed: !loading, onToggle, onMove, onAddSubtask, onEditTask, onEditProject, onAddTask, placements, projects, tasksByProject, allProjects, onAllProjects: setAllProjects, shown: plannerShown, onShown: setPlannerShown,
-      ideas: ideas && { ...ideas, retry: retryIdeas }, onFinishIdea, requests, onIdeaLeft: () => settleFocus(() => addRef.current), onIdeasDone: () => settleFocus(() => switcher.current?.querySelector<HTMLElement>("[role=radio]") ?? null) })
+      ideas: ideas && { ...ideas, retry: retryIdeas }, onFinishIdea, requests, onIdeaLeft: () => settleFocus(() => addIdeaRef.current), onIdeasDone: () => settleFocus(() => switcher.current?.querySelector<HTMLElement>("[role=radio]") ?? null) })
       : loading ? <section className="panel"><p className="muted">Loading…</p></section> : null}
   </>;
 }

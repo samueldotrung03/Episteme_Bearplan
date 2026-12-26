@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { useMemo, useState } from "react";
 import { vi } from "vitest";
-import { ApiError, type Project, type Task } from "./api";
+import { ApiError, type Placement, type Project, type Task } from "./api";
 import type { Idea, IdeaDetails, ProjectIdeas } from "./ideasApi";
 import { NO_REQUESTS, ProjectMindmap, type ProjectMindmapProps } from "./ProjectMindmap";
 import { chooseRowAction } from "./test-rowMenu";
@@ -63,7 +63,7 @@ beforeEach(() => {
 function view({ ideas = [], ...over }: Partial<Omit<ProjectMindmapProps, "ideas">> & { ideas?: Idea[] } = {}) {
   const props = {
     project, tasks, progress: { completed: 1, total: 4 }, today: "2026-12-25", locked: false,
-    onMove: vi.fn<ProjectMindmapProps["onMove"]>(async () => null), onAddSubtask: vi.fn(), onEditTask: vi.fn(), onEditProject: vi.fn(),
+    onMove: vi.fn<ProjectMindmapProps["onMove"]>(async () => null), onAddTask: vi.fn(), onAddSubtask: vi.fn(), onEditTask: vi.fn(), onEditProject: vi.fn(),
     onFinishIdea: vi.fn(async (_idea: Idea, _details: IdeaDetails) => {}), onIdeasDone: vi.fn(), ...over,
   };
   /** The page's own buttons: Add idea, and a view that is locked while there are ideas. */
@@ -111,6 +111,70 @@ test("the menus edit, and add a subtask down to the second level", async () => {
   await user.click(screen.getByRole("button", { name: "More actions for Ask the TA" }));
   expect(await screen.findByRole("menuitem", { name: "Move to…" })).toBeInTheDocument();
   expect(screen.queryByRole("menuitem", { name: "Add subtask" })).not.toBeInTheDocument();
+});
+
+describe('the "+" on a box', () => {
+  const plus = (title: string) => screen.queryByRole("button", { name: `Add a subtask to ${title}` });
+  const toProject = () => screen.getByRole("button", { name: "Add a task to History essay" });
+
+  test("adds a subtask to its task, and a task to the project", async () => {
+    const user = userEvent.setup();
+    const { onAddTask, onAddSubtask } = view();
+    await user.click(plus("Find sources")!);
+    expect(onAddSubtask).toHaveBeenCalledWith(tasks[1]);
+    plus("Draft")!.focus();
+    await user.keyboard("{Enter}");
+    expect(onAddSubtask).toHaveBeenLastCalledWith(tasks[4]);
+    await user.click(toProject());
+    expect(onAddTask).toHaveBeenCalledWith(toProject());
+  });
+
+  test("is only on tasks that can take a subtask", () => {
+    const placement: Placement = { id: "x", task_id: "submit", planned_date: "2026-12-26", created_at: at, updated_at: at, revision: 1 };
+    view({ tasks: [...tasks, task("old", "Pick a topic", null, { completed: true })], placements: [placement], ideas: [archives] });
+    for (const title of ["Research", "Find sources", "Draft"]) expect(plus(title)).toBeInTheDocument();
+    // Third level, finished, planned itself, and an idea.
+    for (const title of ["Ask the TA", "Library search", "Pick a topic", "Submit", archives.title]) expect(plus(title)).not.toBeInTheDocument();
+  });
+
+  test("is on the side that faces away from the project", () => {
+    view();
+    const box = (name: RegExp) => ({ left: parseFloat(node(name).style.left), width: parseFloat(node(name).style.width) });
+    const project = box(/^History essay,/);
+    const sides = ["Research", "Find sources", "Draft", "Submit"].map((title) => {
+      const { left } = box(new RegExp(`^${title},`));
+      const side = plus(title)!.dataset.side;
+      expect(side).toBe(left > project.left ? "right" : "left");
+      return side;
+    });
+    expect(new Set(sides).size).toBe(2);
+  });
+
+  test("starts no drag of the box and no pan of the canvas", () => {
+    const { onMove } = view();
+    const map = node("Map");
+    map.scrollLeft = 50;
+    const pointer = (type: string, target: Element, x: number) => fireEvent(target, new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX: x, clientY: 0 }));
+    for (const button of [plus("Draft")!, toProject()]) {
+      pointer("pointerdown", button, 0);
+      pointer("pointermove", node(/^Research,/), 100);
+      expect(node(/^Draft,/)).not.toHaveAttribute("data-dragged");
+      pointer("pointerup", node(/^Research,/), 100);
+    }
+    expect(onMove).not.toHaveBeenCalled();
+    expect(map.scrollLeft).toBe(50);
+  });
+
+  test("does nothing while the page is locked", async () => {
+    const user = userEvent.setup();
+    const { onAddTask, onAddSubtask } = view({ locked: true });
+    for (const button of [plus("Draft")!, toProject()]) {
+      expect(button).toHaveAttribute("aria-disabled", "true");
+      await user.click(button);
+    }
+    expect(onAddTask).not.toHaveBeenCalled();
+    expect(onAddSubtask).not.toHaveBeenCalled();
+  });
 });
 
 describe("ideas", () => {

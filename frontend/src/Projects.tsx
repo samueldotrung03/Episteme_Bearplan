@@ -137,6 +137,8 @@ export function ProjectsScreen(props: ProjectsScreenProps) {
   const projectDrafts = useRef(new Map<string, KeptProjectDraft>());
   /** The project shown on its own page, in place of the list. */
   const [openId, setOpenId] = useState<string | null>(null);
+  /** The page was opened to finish the project's ideas. */
+  const [ideasFirst, setIdeasFirst] = useState(false);
   const openTriggers = useRef(new Map<string, HTMLButtonElement>());
   const ideas = useProjectIdeas(openId);
   const [editingProject, setEditingProject] = useState(false);
@@ -170,8 +172,17 @@ export function ProjectsScreen(props: ProjectsScreenProps) {
 
   function openPage(project: Project) {
     choose(project);
+    setIdeasFirst(false);
     setOpenId(project.id);
     settleFocus(() => document.getElementById("projects-heading"));
+  }
+  /** From the Finish project dialog. The page moves the focus to the first idea's card once the ideas are read. */
+  function openIdeas(project: Project) {
+    setFinishing(null);
+    choose(project);
+    setIdeasFirst(true);
+    setOpenId(project.id);
+    requestAnimationFrame(() => document.getElementById("projects-heading")?.focus());
   }
   function closePage() {
     const id = openId;
@@ -290,6 +301,7 @@ export function ProjectsScreen(props: ProjectsScreenProps) {
       onEditTask={(task) => setEditor({ kind: "edit", id: task.id })}
       onEditProject={() => setEditingProject(true)}
       ideas={ideas}
+      ideasFirst={ideasFirst}
       onFinishIdea={(idea, details) => onRun(() => finishIdea(idea.id, details), "")}
     /> : <>
     <div className="screen-head projects-head">
@@ -463,6 +475,7 @@ export function ProjectsScreen(props: ProjectsScreenProps) {
       hasDraft={Boolean(finishing && props.draftProjects.includes(finishing.project.id))}
       onClose={() => setFinishing(null)}
       onFinish={finish}
+      onOpenIdeas={openIdeas}
       finalFocus={() => finishedNotice.current ?? finishOpener.current}
     />
   </section>;
@@ -504,8 +517,8 @@ function FinishedNotice({ ref, name, onNewProject, onHistory, onUndo, onDismiss 
 type FinishTarget = { project: Project; opening: number };
 
 /** Says what finishing a project will do, from a fresh reading of its tasks, and asks once. */
-function FinishProjectDialog({ target, hasDraft, onClose, onFinish, finalFocus }: {
-  target: FinishTarget | null; hasDraft: boolean; onClose: () => void;
+function FinishProjectDialog({ target, hasDraft, onClose, onFinish, onOpenIdeas, finalFocus }: {
+  target: FinishTarget | null; hasDraft: boolean; onClose: () => void; onOpenIdeas: (project: Project) => void;
   onFinish: (project: Project, previewToken: string) => Promise<void>; finalFocus: () => HTMLElement | null;
 }) {
   const reduceTransparency = useReducedTransparency();
@@ -518,19 +531,20 @@ function FinishProjectDialog({ target, hasDraft, onClose, onFinish, finalFocus }
     <GlassDialogContent {...(reduceTransparency ? OPAQUE_GLASS : {})} className="project-dialog" finalFocus={finalFocus}>
       <GlassDialogTitle>Finish “{shown?.target.project.name}”?</GlassDialogTitle>
       {shown ? <FinishProjectForm key={shown.target.opening} project={shown.target.project} hasDraft={shown.hasDraft}
-        onBusy={(value) => { busy.current = value; }} onCancel={onClose} onFinish={onFinish} /> : null}
+        onBusy={(value) => { busy.current = value; }} onCancel={onClose} onFinish={onFinish} onOpenIdeas={onOpenIdeas} /> : null}
     </GlassDialogContent>
   </GlassDialog>;
 }
 
-function finishSummary({ open_tasks: { length: open }, countdown, total }: FinishPreview): string {
+function finishSummary({ open_tasks: { length: open }, countdown, total, open_ideas: ideas }: FinishPreview): string {
+  if (ideas) return `${plural(ideas, "idea")} still ${ideas === 1 ? "needs" : "need"} details. Finish or delete ${ideas === 1 ? "it" : "them"} before you finish this project.`;
   const tasks = open ? `${plural(open, "task")} ${open === 1 ? "is" : "are"} still open. Finishing marks ${open === 1 ? "it" : "them"} done.`
     : !total ? "This project has no tasks." : total === 1 ? "Its only task is done." : `All ${total} tasks are done.`;
   return countdown ? `${tasks} The countdown on “${countdown.task_title}” stops and its time is saved. Undo does not restart it.` : tasks;
 }
 
-function FinishProjectForm({ project, hasDraft, onBusy, onCancel, onFinish }: {
-  project: Project; hasDraft: boolean; onBusy: (busy: boolean) => void; onCancel: () => void;
+function FinishProjectForm({ project, hasDraft, onBusy, onCancel, onFinish, onOpenIdeas }: {
+  project: Project; hasDraft: boolean; onBusy: (busy: boolean) => void; onCancel: () => void; onOpenIdeas: (project: Project) => void;
   onFinish: (project: Project, previewToken: string) => Promise<void>;
 }) {
   const [preview, setPreview] = useState<FinishPreview | null>(null);
@@ -540,44 +554,52 @@ function FinishProjectForm({ project, hasDraft, onBusy, onCancel, onFinish }: {
   const alert = useRef<HTMLParagraphElement>(null);
   const cancelButton = useRef<HTMLButtonElement>(null);
   const setBusy = (value: boolean) => { sending.current = value; setBusyState(value); onBusy(value); };
+  const hasIdeas = (preview?.open_ideas ?? 0) > 0;
 
-  /** Reads the project again; returns what went wrong, if anything. */
-  async function load(): Promise<string | null> {
+  /** Reads the project again; returns what went wrong, if anything, and whether ideas keep it from being finished. */
+  async function load(): Promise<{ failed: string | null; hasIdeas: boolean }> {
     setPreview(null);
     setProblem(null);
-    try { setPreview(await finishPreview(project.id)); return null; }
-    catch (caught) { return errorMessage(caught); }
+    try {
+      const next = await finishPreview(project.id);
+      setPreview(next);
+      return { failed: null, hasIdeas: next.open_ideas > 0 };
+    } catch (caught) { return { failed: errorMessage(caught), hasIdeas: false }; }
   }
-  useEffect(() => { void load().then(setProblem); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const read = () => void load().then(({ failed }) => setProblem(failed));
+  useEffect(read, []); // eslint-disable-line react-hooks/exhaustive-deps
   // The pressed button was disabled while saving, so the message takes focus. A second Enter cannot confirm a changed list.
   useEffect(() => { if (problem && !busy) alert.current?.focus(); }, [problem, busy]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!preview || sending.current) return;
+    if (!preview || hasIdeas || sending.current) return;
     setBusy(true);
     setProblem(null);
     try { await onFinish(project, preview.preview_token); }
     catch (caught) {
-      setProblem(caught instanceof ApiError && caught.status === 409 && caught.code === "project_conflict"
-        ? await load() ?? "This project changed, so nothing was saved. Check it, then confirm again."
-        : errorMessage(caught));
+      if (caught instanceof ApiError && caught.status === 409 && caught.code === "project_conflict") {
+        const again = await load();
+        // Ideas were added meanwhile: the service's own message says so.
+        setProblem(again.failed ?? (again.hasIdeas ? caught.message : "This project changed, so nothing was saved. Check it, then confirm again."));
+      } else setProblem(errorMessage(caught));
     } finally { setBusy(false); }
   }
 
   const open = preview?.open_tasks.length ?? 0;
   return <form className="project-dialog-body project-form finish-project" onSubmit={submit}>
-    <p role="status">{preview ? finishSummary(preview) : problem ? "" : "Checking its tasks…"}</p>
-    <OpenTasks items={preview?.open_tasks} />
-    {hasDraft ? <p className="muted">Your task draft for this project is kept. Reopen the project to continue it.</p> : null}
+    <p role="status">{problem && (hasIdeas || !preview) ? "" : preview ? finishSummary(preview) : "Checking its tasks…"}</p>
+    {hasIdeas ? null : <OpenTasks items={preview?.open_tasks} />}
+    {hasDraft && !hasIdeas ? <p className="muted">Your task draft for this project is kept. Reopen the project to continue it.</p> : null}
     {problem ? <p ref={alert} tabIndex={-1} className="error" role="alert">{problem}</p> : null}
     <div className="form-actions">
       <TintedButton ref={cancelButton} tone="surface" className={DIALOG_CANCEL} type="button" disabled={busy} onClick={onCancel}>Cancel</TintedButton>
       {!preview && problem && !busy
         ? <TintedButton key="retry" tone="accent" type="button" onClick={() => {
           cancelButton.current?.focus(); // This button leaves while the list loads.
-          void load().then(setProblem);
+          read();
         }}>Try again</TintedButton>
+        : hasIdeas ? <TintedButton key="ideas" tone="accent" type="button" disabled={busy} onClick={() => onOpenIdeas(project)}>Open Mindmap</TintedButton>
         : <TintedButton key="finish" tone="accent" type="submit" disabled={!preview || busy}>{busy ? "Finishing…" : open ? `Mark ${open} done and finish` : "Finish project"}</TintedButton>}
     </div>
   </form>;

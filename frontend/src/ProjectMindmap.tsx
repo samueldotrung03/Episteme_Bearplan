@@ -2,7 +2,7 @@ import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, typ
 import { createPortal } from "react-dom";
 import { GlassButtonGroup, GlassButtonGroupItem } from "@/components/liquid-glass";
 import { GlassDialog, GlassDialogContent, GlassDialogTitle } from "@/components/liquid-glass/glass-dialog";
-import { TITLE_MAX_LENGTH, type Project, type Task } from "./api";
+import { TITLE_MAX_LENGTH, type Placement, type Project, type Task } from "./api";
 import "./atelier-mindmap.css";
 import { GLASS_SURFACE } from "./glassTheme";
 import { createIdea, deleteIdea, editIdea, type Idea, type IdeaDetails, type ProjectIdeas } from "./ideasApi";
@@ -43,9 +43,12 @@ export type ProjectMindmapProps = {
   /** Another change is being saved, or the tasks could not be read. */
   locked: boolean;
   onMove: (task: Task, parentId: string | null, done: string) => Promise<string | null>;
+  onAddTask: (opener: HTMLElement | null) => void;
   onAddSubtask: (parent: Task) => void;
   onEditTask: (task: Task) => void;
   onEditProject: () => void;
+  /** The open plan's days. A task that is planned itself takes no subtasks. */
+  placements?: Placement[];
   ideas?: ProjectIdeas;
   /** Makes an idea a task, and resolves once the tasks have been read again. */
   onFinishIdea?: (idea: Idea, details: IdeaDetails) => Promise<void>;
@@ -56,10 +59,10 @@ export type ProjectMindmapProps = {
   onIdeaLeft?: () => void;
 };
 
-type Item = { id: string; parentId: string | null; title: string; detail: string; done: boolean; label: string; canMove: boolean; canHold: boolean };
+type Item = { id: string; parentId: string | null; title: string; detail: string; done: boolean; label: string; canMove: boolean; canHold: boolean; /** Its box has the "+". */ canAdd: boolean };
 
 /** A project as a map: the project in the middle, tasks around it, and ideas that are not tasks yet. */
-export function ProjectMindmap({ project, tasks, progress, today, locked, onMove, onAddSubtask, onEditTask, onEditProject, ideas, onFinishIdea, requests = NO_REQUESTS, onIdeasDone, onIdeaLeft }: ProjectMindmapProps) {
+export function ProjectMindmap({ project, tasks, progress, today, locked, onMove, onAddTask, onAddSubtask, onEditTask, onEditProject, placements, ideas, onFinishIdea, requests = NO_REQUESTS, onIdeasDone, onIdeaLeft }: ProjectMindmapProps) {
   const mapId = useId();
   const nodeId = (id: string) => `${mapId}-${id}`;
   const find = (id: string, inside: string) => document.getElementById(nodeId(id))?.querySelector<HTMLElement>(inside) ?? null;
@@ -75,7 +78,8 @@ export function ProjectMindmap({ project, tasks, progress, today, locked, onMove
     ideas?.change(update);
   };
   const index = useMemo(() => indexTasks(tasks), [tasks]);
-  const items = useMemo(() => tasks.map((task) => describe(task, index, today)), [tasks, index, today]);
+  const planned = useMemo(() => new Set(placements?.map((placement) => placement.task_id)), [placements]);
+  const items = useMemo(() => tasks.map((task) => describe(task, index, planned, today)), [tasks, index, planned, today]);
 
   const [draft, setDraft] = useState<number | null>(null);
   /** More than one, because a title that is still being saved, or was not saved, keeps its field. */
@@ -238,6 +242,7 @@ export function ProjectMindmap({ project, tasks, progress, today, locked, onMove
   const withIdea = (id: string, act: (idea: Idea) => void) => { const idea = list.find((item) => item.id === id); if (idea) act(idea); };
   const actions: NodeActions = {
     edit: (id) => (id === project.id ? onEditProject() : withTask(id, onEditTask)),
+    addTask: onAddTask,
     addSubtask: (id) => withTask(id, onAddSubtask),
     chooseParent: (id) => withTask(id, setChoosing),
     startDrag: (event, id) => { if (event.pointerType !== "touch") startDrag(event, id); }, // A finger scrolls the canvas.
@@ -253,7 +258,7 @@ export function ProjectMindmap({ project, tasks, progress, today, locked, onMove
   };
   useLayoutEffect(() => { latest.current = actions; });
   const act = useMemo<NodeActions>(() => ({
-    edit: (id) => latest.current?.edit(id), addSubtask: (id) => latest.current?.addSubtask(id), chooseParent: (id) => latest.current?.chooseParent(id),
+    edit: (id) => latest.current?.edit(id), addTask: (opener) => latest.current?.addTask(opener), addSubtask: (id) => latest.current?.addSubtask(id), chooseParent: (id) => latest.current?.chooseParent(id),
     startDrag: (event, id) => latest.current?.startDrag(event, id), select: (id) => latest.current?.select(id), startRename: (id) => latest.current?.startRename(id),
     askDelete: (id) => latest.current?.askDelete(id), saveTitle: async (id, title) => { await latest.current?.saveTitle(id, title); }, cancelTitle: (id, refocus) => latest.current?.cancelTitle(id, refocus),
   }), []);
@@ -309,7 +314,7 @@ export function ProjectMindmap({ project, tasks, progress, today, locked, onMove
           <div className="mindmap-world" style={{ width: layout.width * zoom, height: layout.height * zoom }}>
             <div className="mindmap-plane" style={{ width: layout.width, height: layout.height, transform: `scale(${zoom})` }}>
               <svg width={layout.width} height={layout.height} aria-hidden="true">{layout.lines.map((line) => <path key={line.id} data-mark={markAt(line.branch)} d={line.path} />)}</svg>
-              <ProjectNode id={nodeId(project.id)} dropId={project.id} title={project.name} progress={progress} box={layout.root} dropping={drag?.over === project.id} act={act} />
+              <ProjectNode id={nodeId(project.id)} dropId={project.id} title={project.name} progress={progress} box={layout.root} locked={!canMove} dropping={drag?.over === project.id} act={act} />
               <ul aria-label={`Tasks in ${project.name}`}>{items.map((item) => {
                 const node = layout.nodes.get(item.id);
                 return node ? <TaskNode key={item.id} id={nodeId(item.id)} item={item} node={node} movable={canMove} dragged={drag?.id === item.id} dropping={drag?.over === item.id} refused={drag?.refused === item.id} act={act} /> : null;
@@ -348,9 +353,10 @@ export function ProjectMindmap({ project, tasks, progress, today, locked, onMove
 }
 
 /** What a task's node says and offers. */
-function describe(task: Task, index: TaskIndex, today?: string): Item {
+function describe(task: Task, index: TaskIndex, planned: ReadonlySet<string>, today?: string): Item {
   const children = index.under.get(task.id) ?? [];
   const parent = task.parent_id ? index.byId.get(task.parent_id) : undefined;
+  const canHold = (index.level.get(task.id) ?? 1) < MAX_TASK_LEVELS;
   const detail = children.length ? `${children.filter((child) => child.completed).length} of ${children.length} done`
     : task.completed ? "Done"
       : [task.deadline ? shortDate(task.deadline, today) : null, task.estimate_minutes ? formatEstimate(task.estimate_minutes) : null].filter(Boolean).join(" · ");
@@ -358,12 +364,13 @@ function describe(task: Task, index: TaskIndex, today?: string): Item {
     id: task.id, parentId: task.parent_id, title: task.title, detail, done: task.completed && children.length === 0,
     label: [task.title, parent ? `subtask of ${parent.title}` : "main task", detail].filter(Boolean).join(", "),
     canMove: task.parent_id !== null || hasValidParent(index, task.id),
-    canHold: (index.level.get(task.id) ?? 1) < MAX_TASK_LEVELS,
+    canHold, canAdd: canHold && !task.completed && !planned.has(task.id),
   };
 }
 
 type NodeActions = {
   edit: (id: string) => void;
+  addTask: (opener: HTMLElement | null) => void;
   addSubtask: (id: string) => void;
   chooseParent: (id: string) => void;
   startDrag: (event: ReactPointerEvent<HTMLElement>, id: string) => void;
@@ -376,8 +383,16 @@ type NodeActions = {
 
 const placeOf = ({ x, y, width, height, lines }: Box) => ({ left: x, top: y, width, height, "--lines": lines }) as CSSProperties;
 
-const ProjectNode = memo(function ProjectNode({ id, dropId, title, progress, box, dropping, act }: {
-  id: string; dropId: string; title: string; progress: { completed: number; total: number }; box: Box; dropping: boolean; act: NodeActions;
+/** The "+" on the edge of a box. Not `disabled` while the page is locked, which would drop the focus it has. */
+function AddButton({ label, side, locked, onAdd }: { label: string; side: "left" | "right" | "bottom"; locked: boolean; onAdd: (opener: HTMLElement) => void }) {
+  return <button type="button" className="mindmap-add" data-side={side} aria-label={label} title={label} aria-haspopup="dialog" aria-disabled={locked || undefined}
+    onPointerDown={(event) => event.stopPropagation() /* Or the box under it is dragged. */} onClick={(event) => { if (!locked) onAdd(event.currentTarget); }}>
+    <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M6 1.5v9M1.5 6h9" /></svg>
+  </button>;
+}
+
+const ProjectNode = memo(function ProjectNode({ id, dropId, title, progress, box, locked, dropping, act }: {
+  id: string; dropId: string; title: string; progress: { completed: number; total: number }; box: Box; locked: boolean; dropping: boolean; act: NodeActions;
 }) {
   const menu = useRowMenu();
   const detail = progress.total ? `${progress.completed} of ${progress.total} done` : "No tasks yet";
@@ -385,6 +400,7 @@ const ProjectNode = memo(function ProjectNode({ id, dropId, title, progress, box
     <span className="mindmap-title" title={title}>{title}</span>
     <span className="mindmap-detail">{detail}</span>
     <RowMenu label={`More actions for ${title}`} items={[{ label: "Edit project", onSelect: () => act.edit(dropId) }]} open={menu.open} onOpenChange={menu.setOpen} />
+    <AddButton label={`Add a task to ${title}`} side="bottom" locked={locked} onAdd={act.addTask} />
   </div>;
 });
 
@@ -404,6 +420,7 @@ const TaskNode = memo(function TaskNode({ id, item, node, movable, dragged, drop
         ...(item.canHold ? [{ label: "Add subtask", onSelect: () => act.addSubtask(item.id) }] : []),
         ...(canMove ? [{ label: "Move to…", onSelect: () => act.chooseParent(item.id) }] : []),
       ]} />
+      {item.canAdd ? <AddButton label={`Add a subtask to ${item.title}`} side={node.side} locked={!movable} onAdd={() => act.addSubtask(item.id)} /> : null}
     </div>
   </li>;
 }, sameNode);

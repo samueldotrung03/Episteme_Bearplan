@@ -265,13 +265,13 @@ export async function makeDefaultProject(id: string): Promise<Project[]> {
 export interface OpenTask { id: string; title: string; parent_title: string | null }
 /** The unfinished countdown that finishing a project stops and saves. */
 export interface StoppedCountdown { task_id: string; task_title: string }
-export interface FinishPreview { project: Project; open_tasks: OpenTask[]; countdown: StoppedCountdown | null; completed: number; total: number; preview_token: string }
+export interface FinishPreview { project: Project; open_tasks: OpenTask[]; countdown: StoppedCountdown | null; completed: number; total: number; /** Ideas that are not tasks yet. The project cannot be finished while it has any. */ open_ideas: number; preview_token: string }
 
 export function finishPreview(id: string): Promise<FinishPreview> {
   return request<FinishPreview>(`/api/projects/${encodeURIComponent(id)}/finish-preview`);
 }
 
-/** Marks the project's open tasks done and finishes it. A 409 `project_conflict` means it changed since the preview. */
+/** Marks the project's open tasks done and finishes it. A 409 `project_conflict` means it changed since the preview, or still has ideas. */
 export function finishProject(id: string, previewToken: string): Promise<{ project: Project; completed_tasks: number }> {
   return request(`/api/projects/${encodeURIComponent(id)}/finish`, json("POST", { preview_token: previewToken }));
 }
