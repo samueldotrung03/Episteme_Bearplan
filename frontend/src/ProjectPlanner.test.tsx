@@ -65,6 +65,42 @@ test("due, planned, parent and finished tasks each say what they are", () => {
   expect(within(day("Wednesday, January 6")).getByRole("button", { name: /^Library search Due, Done$/ })).toBeInTheDocument();
 });
 
+const chipIn = (spoken: string, name: RegExp) => within(day(spoken)).getByRole("button", { name });
+const mark = (chip: HTMLElement) => chip.querySelector(".planner-mark")?.getAttribute("data-mark");
+const has = (chip: HTMLElement, icon: "flag" | "icon") => chip.querySelector(`.planner-${icon}`) !== null;
+
+test("every chip has its main task's shape, and a parent's due date a flag as well", () => {
+  render(<Planner />);
+  const parent = chipIn("Friday, January 15", /^Research/);
+  expect(has(parent, "flag")).toBe(true);
+  expect(mark(parent)).toBe("circle");
+  const due = chipIn("Thursday, January 14", /^Take notes/);
+  expect(has(due, "flag")).toBe(false);
+  expect(mark(due)).toBe("circle");
+});
+
+test("a finished parent is quiet and checked, and keeps its flag and its count", () => {
+  render(<Planner tasks={[{ ...research, completed: true, completed_subtask_count: 3 }]} />);
+  const parent = chipIn("Friday, January 15", /^Research Due · 3 of 3 done$/);
+  expect(parent).toHaveAttribute("data-done");
+  expect(has(parent, "icon")).toBe(true);
+  expect(has(parent, "flag")).toBe(true);
+});
+
+test("a finished task's due date and planned day still say which they are, in sight", () => {
+  render(<Planner placements={[placement("x", "c", "2027-01-05")]} />);
+  const due = chipIn("Wednesday, January 6", /^Library search/);
+  const planned = chipIn("Tuesday, January 5", /^Library search/);
+  expect(within(due).getByText("Due, Done")).not.toHaveClass("visually-hidden");
+  expect(within(planned).getByText("Planned, Done")).not.toHaveClass("visually-hidden");
+  for (const chip of [due, planned]) expect(has(chip, "icon")).toBe(true);
+});
+
+test("in All projects a chip's name ends with its project, with no space before the comma", () => {
+  render(<Planner allProjects placements={[placement("x", "b", "2027-01-12")]} />);
+  expect(chipIn("Tuesday, January 12", /^Take notes Planned · 2 h, Essay$/)).toBeInTheDocument();
+});
+
 test("a chip opens its task", async () => {
   const user = userEvent.setup();
   render(<Planner />);

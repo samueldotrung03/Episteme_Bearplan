@@ -128,16 +128,20 @@
 .planner-day[aria-current="date"] .planner-date { font-weight: 700; }
 .planner-day > ul { display: grid; gap: var(--space-1); margin-top: var(--space-1); }
 
-/* Due is filled, planned is an outline, a parent's due date is a flag between two rules, done is quiet.
+/* Due is filled, planned is an outline, a parent's due date is a flag between two rules.
+   Done is the same three without their colour.
    :root, because glass.css takes the padding off plain buttons inside the kit's glass. */
 :root .planner-chip { display: flex; align-items: flex-start; gap: 7px; box-sizing: border-box; width: 100%; height: auto; min-height: 0; margin: 0; padding: 6px var(--space-2); border: 1px solid var(--mark); border-radius: var(--radius-sm); background: color-mix(in srgb, var(--mark) 15%, var(--color-surface)); box-shadow: none; color: var(--color-ink); font: inherit; font-size: 0.8125rem; line-height: 1.0625rem; text-align: left; white-space: normal; cursor: pointer; }
 :root .planner-chip[data-kind="planned"] { border-color: color-mix(in srgb, var(--mark) 50%, transparent); background: var(--color-surface); }
 :root .planner-chip[data-kind="parent"] { padding: 5px var(--space-1); border-width: 3px 0 1px; border-radius: 0; background: none; }
-:root .planner-chip[data-done] { border-color: transparent; background: var(--quiet, light-dark(rgb(27 26 23 / 0.075), rgb(255 255 255 / 0.09))); }
+:root .planner-chip[data-done] { border-color: color-mix(in srgb, var(--color-ink-muted) 60%, transparent); }
+:root .planner-chip[data-done][data-kind="due"] { background: var(--quiet, light-dark(rgb(27 26 23 / 0.075), rgb(255 255 255 / 0.09))); }
+:root .planner-chip[data-done][data-kind="planned"] { border-color: var(--color-line-strong); }
 :root .planner-chip:hover { box-shadow: 0 0 0 1px var(--mark); }
 .planner-chip:focus-visible, .planner-more:focus-visible { outline: 2px solid var(--focus-ring, var(--focus)); outline-offset: 1px; }
-.planner-chip > .planner-mark { margin-top: 4px; }
-.planner-chip > .planner-flag { margin-top: 2px; color: var(--mark); }
+/* The mark is level with the title; a parent's flag is under it, so the text keeps its width. */
+.planner-chip-marks { display: grid; flex: none; justify-items: center; gap: 5px; padding-top: 4px; }
+.planner-chip-marks > .planner-flag { color: var(--mark); }
 .planner-chip-text { min-width: 0; }
 .planner-chip-title { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-weight: 600; overflow-wrap: anywhere; }
 .planner-chip[data-done] .planner-chip-title { font-weight: 500; }

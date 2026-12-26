@@ -150,7 +150,7 @@ function MonthView({ days, month, title, nothing, today, chips, named, onEditTas
         {items.length ? <ul>
           {shown.map((chip) => <li key={chip.id}><Chip chip={chip} named={named} onChoose={() => onEditTask(chip.task)} /></li>)}
           {more ? <li><button type="button" className="planner-more" aria-haspopup="dialog" onClick={(event) => { opener.current = event.currentTarget; setOpenDay(day); }}>
-            +{more} more<span className="visually-hidden"> on {spokenDay(day)}</span></button></li> : null}
+            +{more} more{" "}<span className="visually-hidden">on {spokenDay(day)}</span></button></li> : null}
         </ul> : null}
       </li>;
     })}</ol>
@@ -191,15 +191,16 @@ function DayDialog({ day, chips, named, opener, onClose, onEditTask }: {
 
 function Chip({ chip: { kind, task, group, minutes }, named, onChoose }: { chip: PlannerChip; named: boolean; onChoose: () => void }) {
   const what = kind === "planned" ? "Planned" : "Due";
-  // A parent stays a flagged due date when its subtasks are done; the count says so.
-  const done = task.completed && kind !== "parent";
+  const done = task.completed;
+  const detail = kind === "parent" ? `Due · ${task.completed_subtask_count} of ${task.subtask_count} done`
+    : done ? `${what}, Done` : minutes ? `${what} · ${formatEstimate(minutes)}` : what;
   return <button type="button" className="planner-chip" data-kind={kind} data-mark={group.mark} data-done={done || undefined} aria-haspopup="dialog" onClick={onChoose}>
-    {kind === "parent" ? <Flag /> : <MarkShape mark={group.mark} />}
+    <span className="planner-chip-marks"><MarkShape mark={group.mark} />{kind === "parent" ? <Flag /> : null}</span>
     <span className="planner-chip-text">
       <span className="planner-chip-title">{task.title}</span>{" "}
-      <span className="planner-chip-detail">{done ? <><Check /><span className="visually-hidden">{what}, </span>Done</>
-        : kind === "parent" ? `Due · ${task.completed_subtask_count} of ${task.subtask_count} done` : minutes ? `${what} · ${formatEstimate(minutes)}` : what}</span>
-      {named ? <span className="visually-hidden">, {group.name}</span> : null}
+      <span className="planner-chip-detail">{done ? <Check /> : null}
+        {/* One run of text for a screen reader: a hidden ", project" of its own would be read with a space before the comma. */}
+        {named ? <><span aria-hidden="true">{detail}</span><span className="visually-hidden">{detail}, {group.name}</span></> : detail}</span>
     </span>
   </button>;
 }
