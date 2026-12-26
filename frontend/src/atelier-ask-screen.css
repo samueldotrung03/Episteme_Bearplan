@@ -142,6 +142,19 @@
 .ask-changes label:not(:has(input:checked)) { color: var(--color-ink-muted); }
 .ask-changes-saved { padding-left: 20px; font-size: 0.875rem; line-height: 1.5; }
 
+/* A goal's plan: rows under day headings, notes, then one line with the count or result and its button.
+   Unticking changes only colour and the count, so nothing moves. */
+.ask-plan-day, .ask-plan-note { display: grid; gap: 4px; min-width: 0; }
+.ask-plan-day h4, .ask-plan-note h4 { margin: 0; font-size: 0.8125rem; font-weight: 600; color: var(--color-ink); }
+.ask-changes .ask-plan-row { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 4px 0; }
+.ask-plan-text { display: grid; gap: 4px; }
+.ask-plan-about { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 0.75rem; color: var(--color-ink-muted); }
+.ask-plan-about > * { min-width: 0; overflow-wrap: anywhere; }
+.ask-plan-mark { padding: 0 8px; border-radius: 999px; background: color-mix(in srgb, var(--color-ink) 6%, transparent); }
+.ask-plan-note ul { margin: 0; padding-left: 20px; font-size: 0.8125rem; line-height: 1.5; overflow-wrap: anywhere; }
+.ask-plan-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; min-height: 40px; }
+.ask-plan-foot > .ask-proposal-meta { flex: 1 1 220px; min-width: 0; margin-top: 0; }
+
 /* Sources */
 .ask-sources { min-width: 0; }
 .ask-sources > summary { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; font-size: 0.8125rem; font-weight: 500; color: var(--color-sepia); list-style: none; cursor: pointer; }

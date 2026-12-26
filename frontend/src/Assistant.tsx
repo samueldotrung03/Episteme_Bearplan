@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent } from "react";
 import {
   ApiError, applyAssistantAction, askAssistant, getAssistantStatus, undoAssistantAction,
-  type AssistantActionResult, type AssistantExchange, type AssistantFocus, type AssistantListedChange, type AssistantProposal, type AssistantReply, type AssistantSource, type AssistantStatus,
+  type AssistantActionResult, type AssistantExchange, type AssistantFocus, type AssistantListedChange, type AssistantProposal, type AssistantReply, type AssistantSource, type AssistantStatus, type AssistantTurn,
 } from "./api";
 import { OpenTasks } from "./OpenTasks";
-import { actionPresentation, afterwards, changeTitle, undoneText, type AppliedAssistantAction } from "./assistantActionPresentation";
+import { actionPresentation, afterwards, changeTitle, failureText, isUncertainFailure, undoneText, UNDO_UNVERIFIED, type AppliedAssistantAction } from "./assistantActionPresentation";
+import { AssistantPlanCard, isPlanOpen, PLAN_READY, type PlanCardState } from "./AssistantPlanCard";
 import { AssistantQuiz } from "./AssistantQuiz";
 import { savedDuration } from "./savedTime";
 import "./atelier-ask-screen.css";
@@ -161,11 +162,6 @@ function Proposal({ proposal, state, update, onStart, onNewProject, onApplying, 
     }
     restoreFocus.current = false;
   }, [state.phase]);
-  const failure = (caught: unknown) => !(caught instanceof ApiError) ? "The request could not finish. Try again."
-    : caught.status === undefined ? `${caught.message} Trying again safely repeats the same request; it is never applied twice.`
-    : caught.message;
-
-  const uncertainFailure = (caught: unknown) => !(caught instanceof ApiError) || caught.status === undefined || caught.status >= 500 || caught.status === 408;
 
   async function apply(choice: AssistantProposal = first) {
     if (inFlight.current || state.phase !== "ready" || ticked?.length === 0) return;
@@ -188,10 +184,10 @@ function Proposal({ proposal, state, update, onStart, onNewProject, onApplying, 
       onChanged?.({ proposal: sent, result, origin });
       onPendingChanged?.(applyKey, null);
     } catch (caught) {
-      const uncertain = Boolean(state.uncertain || uncertainFailure(caught));
+      const uncertain = Boolean(state.uncertain || isUncertainFailure(caught));
       if (!uncertain) onPendingChanged?.(applyKey, null);
       // A clear refusal saved nothing, so a list's rows or the other choice can be sent as a new request.
-      update((current) => ({ ...current, phase: "ready", uncertain, error: failure(caught), ...((ticked || alternative) && !uncertain ? { applyKey: undefined, sent: undefined } : {}) }));
+      update((current) => ({ ...current, phase: "ready", uncertain, error: failureText(caught), ...((ticked || alternative) && !uncertain ? { applyKey: undefined, sent: undefined } : {}) }));
     } finally { inFlight.current = false; }
   }
 
@@ -207,7 +203,7 @@ function Proposal({ proposal, state, update, onStart, onNewProject, onApplying, 
       update((current) => ({ ...current, phase: "undone", undoUncertain: false }));
       onChanged?.();
     } catch (caught) {
-      update((current) => ({ ...current, phase: "applied", undoUncertain: current.undoUncertain || uncertainFailure(caught), error: failure(caught) }));
+      update((current) => ({ ...current, phase: "applied", undoUncertain: current.undoUncertain || isUncertainFailure(caught), error: failureText(caught) }));
     } finally { inFlight.current = false; }
   }
 
@@ -231,7 +227,7 @@ function Proposal({ proposal, state, update, onStart, onNewProject, onApplying, 
           : asking ? "Not applied yet. Mark complete finishes the task; Stop & save keeps it open. Both stop the countdown and save your time."
           : phase === "applying" ? `${presentation.pending} Waiting for BearPlans to confirm.`
           : ["Not applied yet", presentation.detail].filter(Boolean).join(". ")}{asking || shown.undoable ? "" : `${!state.uncertain && phase === "ready" && !presentation.detail ? "." : ""} ${afterwards(shown.kind).before}`}</p> : null}
-        {applied ? <p ref={outcome} tabIndex={-1} className="ask-proposal-meta" role="status">{state.undoUncertain ? "Undo result unverified. Retry Undo to check the saved state." : presentation.saved}{state.result?.undoable ? "" : ` ${afterwards(shown.kind).after}`}</p> : null}
+        {applied ? <p ref={outcome} tabIndex={-1} className="ask-proposal-meta" role="status">{state.undoUncertain ? UNDO_UNVERIFIED : presentation.saved}{state.result?.undoable ? "" : ` ${afterwards(shown.kind).after}`}</p> : null}
         {phase === "undone" ? <p ref={outcome} tabIndex={-1} className="ask-proposal-meta" role="status">{undoneText(shown)}</p> : null}
         {phase === "dismissed" ? <p ref={outcome} tabIndex={-1} className="ask-proposal-meta" role="status">Cancelled. Nothing was changed.</p> : null}
         {phase === "replaced" ? <p className="ask-proposal-meta" role="status">Closed by your next message. Nothing was changed.</p> : null}
@@ -296,6 +292,19 @@ function openDraft(chat: Chat | null, cards: Record<string, CardState>): Record<
     return cardPhase(state) === "ready" && !state.uncertain;
   });
   return open ? turn.reply.draft : null;
+}
+
+/** The plan in the last reply, only while it could still be applied for the first time. */
+function openPlan(chat: Chat | null, plans: Record<string, PlanCardState>): { turnId: string; card: string } | null {
+  const turn = currentTurns(chat).at(-1);
+  const card = turn?.reply?.card;
+  return turn && card && isPlanOpen(plans[turn.id] ?? PLAN_READY) ? { turnId: turn.id, card: card.id } : null;
+}
+
+/** The goal whose question is the last reply, so a typed message can answer it. */
+function askedGoal(chat: Chat | null): { run: string } | null {
+  const reply = currentTurns(chat).at(-1)?.reply;
+  return reply?.goal?.asks && reply.choices?.length ? { run: reply.goal.run } : null;
 }
 
 /** The one task an applied card changed. Week and countdown controls name none, so "it" keeps its meaning. */
@@ -415,6 +424,8 @@ export function Assistant({ visible, projectId, date, trackingTaskId, onChanged,
   const [chats, setChats] = useState<Chat[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [cards, setCards] = useState<Record<string, CardState>>({});
+  /** Goal cards by turn ID; a reply has at most one. */
+  const [plans, setPlans] = useState<Record<string, PlanCardState>>({});
   const [query, setQuery] = useState("");
   const [railOpen, setRailOpen] = useState(false);
   const [renamingId, setRenamingId] = useState<string | null>(null);
@@ -499,7 +510,7 @@ export function Assistant({ visible, projectId, date, trackingTaskId, onChanged,
     if (answered && frame && lastTurn.current!.getBoundingClientRect().top < frame.bottom) showTurn(lastTurn.current);
   }, [answered]);
 
-  async function send(text: string, options: { choice?: { slot: string; value: string }; label?: string; fromComposer?: boolean } = {}) {
+  async function send(text: string, options: { choice?: { slot: string; value: string }; goal?: AssistantTurn["goal"]; label?: string; fromComposer?: boolean } = {}) {
     if (busy || !model) return;
     const turn: Turn = { id: crypto.randomUUID(), question: options.label ?? text };
     const chatId = active?.id ?? crypto.randomUUID();
@@ -508,6 +519,8 @@ export function Assistant({ visible, projectId, date, trackingTaskId, onChanged,
     const sent = active?.recent ?? [];
     const history = chatHistory(active);
     const draft = carried || options.choice ? null : openDraft(active, cards);
+    const plan = carried || options.choice || options.goal ? null : openPlan(active, plans);
+    const goal = options.goal ?? (plan ? { card: plan.card } : options.fromComposer ? askedGoal(active) : null);
     const earlier = active?.turns.filter((item) => item.reply?.proposals?.length).at(-1);
     if (active) setChats((list) => list.map((chat) => chat.id === chatId ? { ...chat, turns: [...chat.turns, turn] } : chat));
     else {
@@ -518,7 +531,7 @@ export function Assistant({ visible, projectId, date, trackingTaskId, onChanged,
     request.current = controller;
     setBusy(true); setAskError(null); setQuery("");
     try {
-      const result = await askAssistant(model, text, { project_id: projectId, date: date ?? null }, controller.signal, { pending: carried, choice: options.choice, recent: sent, focus: active?.focus, tracking: trackingTaskId, history, draft });
+      const result = await askAssistant(model, text, { project_id: projectId, date: date ?? null }, controller.signal, { pending: carried, choice: options.choice, recent: sent, focus: active?.focus, tracking: trackingTaskId, history, draft, goal });
       if (!controller.signal.aborted) {
         flight.current = null;
         // The same tasks as were sent means the reply named none, so an Apply that finished meanwhile still counts.
@@ -532,7 +545,9 @@ export function Assistant({ visible, projectId, date, trackingTaskId, onChanged,
           focus: result.focus ?? null,
           turns: chat.turns.map((item) => item.id === turn.id ? { ...item, reply: result } : item),
         }));
-        if (result.replaces && earlier) setCards((current) => ({ ...current, ...Object.fromEntries(earlier.reply!.proposals!.map((_, index) => {
+        // With a goal in play, only its own plan can be the card this reply replaces.
+        if (plan && (result.replaces || result.card)) setPlans((current) => ({ ...current, [plan.turnId]: { ...(current[plan.turnId] ?? PLAN_READY), replaced: true } }));
+        if (result.replaces && !goal && earlier) setCards((current) => ({ ...current, ...Object.fromEntries(earlier.reply!.proposals!.map((_, index) => {
           const key = cardKey(earlier.id, index);
           return [key, { ...(current[key] ?? READY), replaced: true }];
         })) }));
@@ -617,6 +632,9 @@ export function Assistant({ visible, projectId, date, trackingTaskId, onChanged,
 
   const updateCard = (key: string) => (next: (current: CardState) => CardState) =>
     setCards((current) => ({ ...current, [key]: next(current[key] ?? READY) }));
+
+  const updatePlan = (turnId: string) => (next: (current: PlanCardState) => PlanCardState) =>
+    setPlans((current) => ({ ...current, [turnId]: next(current[turnId] ?? PLAN_READY) }));
 
   /** "It" becomes the applied task unless a reply, Start over or a newer applied change decided it after this Apply started. */
   const rememberApplied = (chatId: string): ApplyStarted => (proposal) => {
@@ -710,7 +728,8 @@ export function Assistant({ visible, projectId, date, trackingTaskId, onChanged,
               const last = index === active.turns.length - 1;
               return <div key={turn.id} className="ask-turn" ref={last ? lastTurn : undefined}>
                 <p className="ask-question">{turn.question}</p>
-                {turn.reply ? <Reply reply={turn.reply} turnId={turn.id} last={last} open={last && Boolean(active.pending)} busy={busy} cards={cards} updateCard={updateCard}
+                {turn.reply ? <Reply reply={turn.reply} turnId={turn.id} last={last} open={last && Boolean(active.pending)} busy={busy} cards={cards} updateCard={updateCard} plan={plans[turn.id] ?? PLAN_READY} updatePlan={updatePlan(turn.id)}
+                  onGoalAnswer={(run, answer, label) => void send(label, { goal: { run, answer } })}
                   onApplying={rememberApplied(active.id)} onChanged={onChanged} onPendingChanged={onPendingChanged} onNewProject={onNewProject} onChoice={(slot, value, label) => void send("", { choice: { slot, value }, label })} onSend={ready && !busy ? (text) => void send(text) : undefined} />
                   : <p className="ask-thinking" role="status">Reading saved records… You can still use Plan, Track and Stats.</p>}
               </div>;
@@ -751,10 +770,12 @@ export function Assistant({ visible, projectId, date, trackingTaskId, onChanged,
   </section>;
 }
 
-function Reply({ reply, turnId, last, open, busy, cards, updateCard, onApplying, onChanged, onPendingChanged, onNewProject, onChoice, onSend }: {
+function Reply({ reply, turnId, last, open, busy, cards, updateCard, plan, updatePlan, onGoalAnswer, onApplying, onChanged, onPendingChanged, onNewProject, onChoice, onSend }: {
   reply: AssistantReply; turnId: string; last: boolean; open: boolean; busy: boolean; cards: Record<string, CardState>;
   updateCard: (key: string) => (next: (current: CardState) => CardState) => void; onApplying: ApplyStarted; onChanged?: (action?: AppliedAssistantAction) => void; onPendingChanged?: (operationId: string, proposal: AssistantProposal | null) => void;
   onNewProject?: () => void;
+  plan: PlanCardState; updatePlan: (next: (current: PlanCardState) => PlanCardState) => void;
+  onGoalAnswer: (run: string, answer: string, label: string) => void;
   onChoice: (slot: string, value: string, label: string) => void;
   /** Sends an ordinary message; absent while one can't be sent. */
   onSend?: (text: string) => void;
@@ -765,13 +786,17 @@ function Reply({ reply, turnId, last, open, busy, cards, updateCard, onApplying,
   // One of several requests: the answer also names the parts that were left out.
   const partial = reply.route?.intent === "multiple";
   const projectCard = reply.proposals?.some((p) => PROJECT_CARDS.includes(p.kind));
-  const answer = projectCard ? besideCard(reply.answer, reply.proposals!) : typedAction && !partial ? "" : reply.answer;
-  const [lead, body] = reply.kind !== "clarify" ? splitAnswer(answer) : [null, null];
+  const goalCard = reply.card?.kind === "goal_card" ? reply.card : null;
+  const { goal } = reply;
+  // Once the plan was sent, "Nothing has changed yet" may no longer be true.
+  const answer = goalCard && !isPlanOpen(plan) ? reply.answer.replace("Nothing has changed yet.", "").trim()
+    : projectCard ? besideCard(reply.answer, reply.proposals!) : typedAction && !partial ? "" : reply.answer;
+  const [lead, body] = reply.kind !== "clarify" || goal ? splitAnswer(answer) : [null, null];
   const questions = reply.clarification?.questions ?? [];
   const sources = usefulSources(reply.sources);
   const suggestions = last ? reply.suggestions ?? [] : [];
-  const isAnswer = !reply.kind || reply.kind === "answer";
-  const meta = <p className="ask-meta">{reply.model} · {reply.elapsed_seconds} s · {reply.proposals?.length ? "Action cards" : "Read only"}{reply.route ? ` · ${reply.route.agents.join(" → ")}` : ""}</p>;
+  const isAnswer = !goal && !goalCard && (!reply.kind || reply.kind === "answer");
+  const meta = <p className="ask-meta">{reply.model} · {reply.elapsed_seconds} s · {reply.proposals?.length || goalCard ? "Action cards" : "Read only"}{reply.route ? ` · ${reply.route.agents.join(" → ")}` : ""}</p>;
   return <div className="ask-reply">
     {lead || body ? <div className="ask-answer">
       {lead ? <p className="ask-answer-lead">{lead}</p> : null}
@@ -784,6 +809,10 @@ function Reply({ reply, turnId, last, open, busy, cards, updateCard, onApplying,
         {options.map((option) => <GlassButton material="tinted" className={GLASS_ACCENT_PALE} key={option.value} disabled={busy} onClick={() => onChoice(slot, option.value, option.label)}>{option.label}</GlassButton>)}
       </div>)}
     </div> : <div className="ask-answer"><p className="ask-answer-body">{questions.join(" ")}</p></div> : null}
+    {goal && last && reply.choices?.length ? <div role="group" aria-label="Answers" className="ask-choices">
+      {reply.choices.map(({ label, goal_answer }) => <GlassButton material="tinted" className={`${GLASS_ACCENT_PALE} ask-long-button`} key={goal_answer} disabled={!onSend} onClick={() => onGoalAnswer(goal.run, goal_answer, label)}>{label}</GlassButton>)}
+    </div> : null}
+    {goalCard ? <AssistantPlanCard card={goalCard} state={plan} update={updatePlan} onChanged={onChanged} /> : null}
     {reply.proposals?.map((proposal, index) => {
       const key = cardKey(turnId, index);
       return <Proposal key={key} proposal={proposal} state={cards[key] ?? READY} update={updateCard(key)} onStart={last ? onSend : undefined} onApplying={onApplying} onChanged={onChanged} onPendingChanged={onPendingChanged} onNewProject={onNewProject} />;

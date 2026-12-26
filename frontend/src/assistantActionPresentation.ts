@@ -1,4 +1,4 @@
-import type { AssistantActionResult, AssistantProposal, StoppedCountdown } from "./api";
+import { ApiError, type AssistantActionResult, type AssistantProposal, type StoppedCountdown } from "./api";
 
 /** UI-only receipt. Never authority to perform another action. */
 export interface AppliedAssistantAction {
@@ -32,10 +32,24 @@ function stoppedCountdown({ kind, preview }: AssistantProposal): StoppedCountdow
   return kind === "finish_project" ? (preview.countdown as StoppedCountdown | null | undefined) ?? null : null;
 }
 
+export const UNDONE = "Undone. The earlier saved state was restored.";
+export const UNDO_UNVERIFIED = "Undo result unverified. Retry Undo to check the saved state.";
+
+/** What to show when Apply or Undo failed. */
+export function failureText(caught: unknown): string {
+  if (!(caught instanceof ApiError)) return "The request could not finish. Try again.";
+  return caught.status === undefined ? `${caught.message} Trying again safely repeats the same request; it is never applied twice.` : caught.message;
+}
+
+/** True when the change may have been saved even though the request failed. */
+export function isUncertainFailure(caught: unknown): boolean {
+  return !(caught instanceof ApiError) || caught.status === undefined || caught.status >= 500 || caught.status === 408;
+}
+
 /** The line after Undo. A stopped countdown stays stopped. */
 export function undoneText(proposal: AssistantProposal): string {
   return stoppedCountdown(proposal) ? "Undone. The project and its tasks are open again. The countdown was not restarted."
-    : "Undone. The earlier saved state was restored.";
+    : UNDONE;
 }
 
 /** Route by validated kind, never model prose, summary, title, or button text. */
