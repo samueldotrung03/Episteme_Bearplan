@@ -311,7 +311,8 @@ def items_for_missed(facts: Facts) -> tuple[list[Item], list[Left]]:
 # --------------------------------------------------------------------------- scheduling
 
 
-def schedule(items: Sequence[Item], days: Sequence[DayFact], today: date, *, keep_order: bool = False) -> Draft:
+def schedule(items: Sequence[Item], days: Sequence[DayFact], today: date, *, keep_order: bool = False,
+             spread: bool = False) -> Draft:
     """Give each item the first day with room that it is not already planned on, the most urgent item first.
 
     The first such day is on or before the deadline whenever there is one by then, so a row after
@@ -321,7 +322,23 @@ def schedule(items: Sequence[Item], days: Sequence[DayFact], today: date, *, kee
     keep_order keeps the given order, also in time: no item goes on a day before the previous
     item's, and once one item finds no room, every later one is left out too. An item longer than
     any day is left out alone.
+
+    spread gives an item the least busy day with room on or before its deadline (any day in the
+    window when it has none), the earlier one when two are equally busy, so a week's work is not
+    all put on the first free day. Busy counts the work already planned and the rows placed so far.
+    With no such day it falls back to the first day with room. Sharing never costs a deadline:
+    when it would leave out or delay more items than taking the first day does, the first-day plan is returned.
     """
+    if spread:
+        shared = _place(items, days, today, keep_order, True)
+        packed = _place(items, days, today, keep_order, False)
+        worse = lambda draft: len(draft.left) + sum(row.late for row in draft.rows)  # noqa: E731
+        return shared if worse(shared) <= worse(packed) else packed
+    return _place(items, days, today, keep_order, False)
+
+
+def _place(items: Sequence[Item], days: Sequence[DayFact], today: date, keep_order: bool, spread: bool) -> Draft:
+    opened = {fact.day: fact.open_minutes for fact in days}
     room = {fact.day: fact.free_minutes for fact in sorted(days, key=lambda fact: fact.day) if fact.day >= today}
     longest = max((fact.open_minutes for fact in days if fact.day >= today), default=0)
     if not keep_order:
@@ -341,8 +358,9 @@ def schedule(items: Sequence[Item], days: Sequence[DayFact], today: date, *, kee
         if 0 < longest < item.minutes:
             left.append(Left(item, "longer_than_a_day"))
             continue
-        day = next((day for day, free in room.items()
-                    if day >= earliest and day not in item.taken and free >= item.minutes), None)
+        fits = [day for day, free in room.items() if day >= earliest and day not in item.taken and free >= item.minutes]
+        in_time = [day for day in fits if item.deadline is None or day <= item.deadline] if spread else []
+        day = min(in_time, key=lambda day: (opened[day] - room[day], day)) if in_time else fits[0] if fits else None
         reason = "did_not_fit" if day is None else "over_limit" if len(rows) == GOAL_ROWS else None
         if day is None or reason:
             left.append(Left(item, reason))

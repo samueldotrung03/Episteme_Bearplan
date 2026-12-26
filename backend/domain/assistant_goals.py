@@ -251,6 +251,7 @@ class _Work:
     nothing: str  # The answer when there is no work to place at all.
     row_kind: str = ROW_KIND
     keep_order: bool = False
+    spread: bool = False  # Week plans share the work between the days before each deadline.
     window: str = f"in the next {PLAN_DAYS} days"
 
 
@@ -258,7 +259,7 @@ def _week_work(db: Database, dayplan: DayPlanService, goal: Goal, today: date, m
     last = today + timedelta(days=PLAN_DAYS - 1)
     found = _facts(db, dayplan, today, last, minute)
     return _Work(found, items_for_week(found), [], f"Plan for {_date(today)} – {_date(last)}",
-                 f"There is nothing to plan: no open task that is overdue or due by {_date(last)} still needs a day. Nothing was changed.")
+                 f"There is nothing to plan: no open task that is overdue or due by {_date(last)} still needs a day. Nothing was changed.", spread=True)
 
 
 def _missed_work(db: Database, dayplan: DayPlanService, goal: Goal, today: date, minute: int | None) -> _Work:
@@ -394,7 +395,7 @@ def _run(db: Database, dayplan: DayPlanService, goal: Goal, today: date, run_id:
     known, kinds = work.facts, frozenset({work.row_kind})
     day_of = {placement.placement_id: placement.day
               for placement in (*known.missed, *(p for task in known.tasks for p in task.placements))}
-    draft = schedule(work.items, known.days, today, keep_order=work.keep_order)
+    draft = schedule(work.items, known.days, today, keep_order=work.keep_order, spread=work.spread)
     ids = frozenset(day_of) | {task.task_id for task in known.tasks}
     problems = check(draft, known, today, known_ids=ids)
     if problems:

@@ -619,3 +619,31 @@ def test_free_minutes_matches_the_day_plan_for_a_coming_day(db):
     preferences(db, protected={THU.isoformat(): [[720, 780]]})
     service = dayplan(db, busy=[(480, 600)])
     assert service.free_minutes(THU.isoformat()) == service.preview({"day": THU.isoformat()})["capacity_minutes"]
+
+
+def test_spread_shares_the_work_between_the_days_before_each_deadline():
+    items = [item(letter, 60, deadline=FRI) for letter in "abcd"]
+    plan = schedule(items, days(480, 480, 480), TODAY, spread=True)
+    assert [(row.item.key, row.day) for row in plan.rows] == [("a", WED), ("b", THU), ("c", FRI), ("d", WED)]
+    assert not any(row.late for row in plan.rows)
+
+
+def test_spread_counts_work_already_planned_and_keeps_to_the_deadline():
+    busy = [DayFact(WED, 60, 480), DayFact(THU, 480, 480), DayFact(FRI, 480, 480)]
+    assert [row.day for row in schedule([item("a", 60, deadline=WED)], busy, TODAY, spread=True).rows] == [WED]
+    assert [row.day for row in schedule([item("a", 60, deadline=FRI)], busy, TODAY, spread=True).rows] == [THU]
+    late = schedule([item("a", 120, deadline=WED)], busy, TODAY, spread=True).rows[0]
+    assert (late.day, late.late) == (THU, True)  # No room in time: the first day with room, marked.
+
+
+def test_without_spread_the_first_day_with_room_is_taken():
+    plan = schedule([item(letter, 60, deadline=FRI) for letter in "abc"], days(480, 480, 480), TODAY)
+    assert {row.day for row in plan.rows} == {WED}
+
+
+def test_spread_gives_way_when_it_would_cost_a_deadline():
+    # Shared: the short task takes Thursday's room and the long one no longer fits by Thursday.
+    items = [item("short", 60, deadline=THU), item("long", 440, deadline=THU)]
+    free = [DayFact(WED, 480), DayFact(THU, 480), DayFact(FRI, 480)]
+    plan = schedule(items, free, TODAY, spread=True)
+    assert not any(row.late for row in plan.rows) and not plan.left

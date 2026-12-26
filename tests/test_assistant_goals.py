@@ -664,8 +664,9 @@ def test_recheck_refuses_a_day_that_filled_up(db, service, store):
 def test_recheck_refuses_a_finished_task_and_a_day_it_is_already_planned_on(db, service, store):
     essay, lab = create_task(db, "Essay", deadline=FRI), create_task(db, "Lab", deadline=FRI)
     first = ask(service, WEEK)
-    create_placement(db, lab.id, WED)
-    refused(service, store, first, "“Lab” is already planned on Wed, Mar 4")
+    [row] = by_title(first, "Lab")
+    create_placement(db, lab.id, row["day"])  # The very day the card would give it.
+    refused(service, store, first, "“Lab” is already planned on")
     second = ask(service, WEEK)
     set_task_completion(db, essay.id, True)
     refused(service, store, second, "no longer an open task")
