@@ -1,4 +1,4 @@
-/* A project's own page and its views (Tree now; Planner and Mindmap later).
+/* A project's own page and its views (Tree and Planner now; Mindmap later).
    atelier-projects.css imports this file, so it loads with the other Atelier sheets. */
 
 /* The third mark's colour; the other two are the accent and sepia. */
@@ -88,6 +88,140 @@
   .tree-progress:empty { margin-right: -12px; }
   .tree-due:empty, .tree-time:empty { display: none; }
   .tree-error { order: 4; flex: 1 0 100%; }
+}
+
+/* Planner: a month as a grid of days, or a year as twelve small months */
+.project-planner { --quiet: light-dark(rgb(27 26 23 / 0.075), rgb(255 255 255 / 0.09)); display: grid; gap: var(--space-3); min-width: 0; }
+.project-planner :is(p, h3, h4, ul, ol) { margin: 0; padding: 0; list-style: none; }
+.planner-bar, .planner-when, .planner-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.planner-bar { justify-content: space-between; gap: var(--space-3); }
+.planner-tools { gap: var(--space-3); min-width: 0; }
+.planner-when > h3 { min-width: 3.75rem; padding: 0 var(--space-2); font-size: 1.125rem; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
+.planner-when > h3:focus { outline: none; }
+.planner-when > h3:focus-visible { outline: 2px solid var(--focus-ring, var(--focus)); outline-offset: 2px; border-radius: var(--radius-sm); }
+.planner-scope { max-width: 100%; background-color: var(--color-surface-raised); }
+.planner-scope svg { width: 12px; height: 12px; }
+.planner-scope-name { max-width: min(260px, 60vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* A mark's shape and colour go together; no two shapes look alike without the colour */
+.planner-mark, .planner-chip { --mark: var(--color-accent-ink); }
+:is(.planner-mark, .planner-chip):is([data-mark="square"], [data-mark="cross"], [data-mark="tag"]) { --mark: var(--color-sepia); }
+:is(.planner-mark, .planner-chip):is([data-mark="diamond"], [data-mark="house"], [data-mark="pointer"]) { --mark: var(--mark-rose); }
+.planner-mark { flex: none; width: 10px; height: 10px; overflow: visible; fill: var(--mark); }
+.planner-mark[data-outline] { fill: none; stroke: var(--mark); stroke-width: 2; scale: 0.9; }
+.planner-icon, .planner-flag { flex: none; }
+
+.panel.planner-month { container-type: inline-size; overflow: hidden; padding: 0; }
+.planner-weekdays, .planner-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.planner-weekdays { min-height: 32px; align-items: center; color: var(--color-ink-muted); font-size: 0.8125rem; font-weight: 500; }
+.planner-weekdays > span { padding-left: 10px; }
+.project-planner .planner-empty { color: var(--color-ink-muted); font-size: 0.875rem; }
+.planner-month > .planner-empty { padding: var(--space-3) 10px; border-top: 1px solid var(--color-line); }
+.planner-day { box-sizing: border-box; min-width: 0; min-height: 76px; padding: var(--space-1); border-top: 1px solid var(--color-line); border-left: 1px solid var(--color-line); }
+.planner-days[data-weeks="6"] > .planner-day { min-height: 64px; }
+.planner-day:nth-child(7n + 1) { border-left-color: transparent; }
+.planner-day[data-outside] { background: var(--quiet); }
+.planner-day[aria-current="date"] { border-radius: var(--radius-sm); box-shadow: inset 0 0 0 2px var(--color-ink); }
+.planner-date { font-size: 0.8125rem; font-weight: 500; line-height: 1.25rem; font-variant-numeric: tabular-nums; }
+.planner-number, .planner-agenda-date { padding: 0 6px; }
+.planner-agenda-date, .planner-nothing { display: none; }
+.planner-day[data-outside] .planner-date { color: var(--color-ink-muted); font-weight: 400; }
+.planner-day[aria-current="date"] .planner-date { font-weight: 700; }
+.planner-day > ul { display: grid; gap: var(--space-1); margin-top: var(--space-1); }
+
+/* Due is filled, planned is an outline, a parent's due date is a flag between two rules.
+   Done is the same three without their colour.
+   :root and [data-kind], because glass.css takes the padding, border and fill off plain buttons inside the kit's glass. */
+:root .planner-chip[data-kind] { display: flex; align-items: flex-start; gap: 7px; box-sizing: border-box; width: 100%; height: auto; min-height: 0; margin: 0; padding: var(--space-1) var(--space-2); border: 1px solid var(--mark); border-radius: var(--radius-sm); background: color-mix(in srgb, var(--mark) 15%, var(--color-surface)); box-shadow: none; color: var(--color-ink); font: inherit; font-size: 0.8125rem; line-height: 1.0625rem; text-align: left; white-space: normal; cursor: pointer; }
+:root .planner-chip[data-kind="planned"] { border-color: color-mix(in srgb, var(--mark) 50%, transparent); background: var(--color-surface); }
+:root .planner-chip[data-kind="parent"] { padding: 3px 0 3px var(--space-1); border-width: 3px 0 1px; border-radius: 0; background: none; }
+:root .planner-chip[data-done] { border-color: color-mix(in srgb, var(--color-ink-muted) 60%, transparent); }
+:root .planner-chip[data-done][data-kind="due"] { background: var(--quiet, light-dark(rgb(27 26 23 / 0.075), rgb(255 255 255 / 0.09))); }
+:root .planner-chip[data-done][data-kind="planned"] { border-color: var(--color-line-strong); }
+:root .planner-chip[data-kind]:hover { box-shadow: 0 0 0 1px var(--mark); }
+.planner-chip:focus-visible, .planner-more:focus-visible { outline: 2px solid var(--focus-ring, var(--focus)); outline-offset: 1px; }
+/* The mark is level with the title; a parent's flag is under it, so the text keeps its width. */
+.planner-chip-marks { display: grid; flex: none; justify-items: center; gap: 5px; padding-top: 4px; }
+.planner-chip-marks > .planner-flag { color: var(--mark); }
+/* A finished parent is as quiet as its rules; the shapes stay. */
+.planner-chip[data-done][data-kind="parent"] :is(.planner-mark, .planner-flag) { --mark: var(--color-ink-muted); }
+.planner-chip-text { min-width: 0; }
+.planner-chip-title { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-weight: 600; overflow-wrap: anywhere; }
+.planner-chip[data-done] .planner-chip-title { font-weight: 500; }
+.planner-chip-detail { display: flex; align-items: center; gap: var(--space-1); font-size: 0.75rem; }
+.planner-chip:is([data-kind="planned"], [data-done]) .planner-chip-detail { color: var(--color-ink-muted); }
+.planner-more { box-sizing: border-box; width: 100%; height: auto; min-height: 24px; margin: 0; padding: 2px var(--space-2); border: 0; border-radius: var(--radius-sm); background: none; color: var(--color-ink); font: inherit; font-size: 0.8125rem; font-weight: 500; text-align: left; cursor: pointer; }
+.planner-more:hover { background: var(--quiet); }
+
+/* One day's whole list, in a dialog */
+.planner-day-list { display: grid; gap: var(--space-4); }
+.planner-day-list > ul { display: grid; gap: var(--space-2); min-height: 0; margin: 0; padding: var(--space-1); overflow-y: auto; max-height: 50vh; list-style: none; }
+:root .planner-day-list .planner-chip { min-height: 44px; padding: var(--space-2) var(--space-3); }
+.planner-day-list .planner-chip-title { display: block; }
+
+/* Up to four months across, fewer when narrow */
+.planner-year { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, max(232px, (100% - 36px) / 4)), 1fr)); gap: var(--space-3); }
+.panel.planner-mini { position: relative; margin: 0; padding: 10px var(--space-4) var(--space-4); }
+.panel.planner-mini:hover { border-color: var(--color-ink-muted); }
+.planner-mini-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--space-2); margin-bottom: var(--space-1); font-size: 0.8125rem; color: var(--color-ink-muted); }
+.planner-mini-head > [data-busy] { color: var(--color-accent-ink); font-weight: 600; }
+.planner-mini h4 { font-size: 0.9375rem; font-weight: 600; }
+.planner-mini h4 > button { height: auto; min-height: 0; margin: 0; padding: 0; border: 0; background: none; color: var(--color-ink); font: inherit; cursor: pointer; }
+/* The whole small month is the button's target. */
+.planner-mini h4 > button::after { content: ""; position: absolute; z-index: 1; inset: 0; border-radius: inherit; }
+.planner-mini h4 > button:focus-visible { outline: none; }
+.planner-mini:has(h4 > button:focus-visible) { outline: 2px solid var(--focus-ring, var(--focus)); outline-offset: 2px; }
+.planner-mini-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); font-size: 0.75rem; line-height: 21px; text-align: center; font-variant-numeric: tabular-nums; }
+.planner-mini-weekday { color: var(--color-ink-muted); }
+.planner-mini-day { position: relative; height: 21px; }
+.planner-mini-day > span { position: relative; }
+.planner-mini-day > .planner-mark { position: absolute; top: 50%; left: 50%; width: 20px; height: 20px; margin: -10px; }
+.planner-mini-day > .planner-mark[data-mark="diamond"] { scale: 0.95; }
+.planner-mini-day:is([data-kind="due"], [data-kind="parent"], [data-today]) > span { font-weight: 700; }
+.planner-mini-day[data-kind="due"] > span { color: var(--color-ink-inverse); }
+.planner-mini-day[data-kind="planned"] > .planner-mark { top: 2px; left: calc(50% + 9px); width: 6px; height: 6px; margin: 0; }
+.planner-mini-day > .planner-icon { position: absolute; top: 1px; left: calc(50% + 7px); width: 9px; height: 9px; color: var(--color-ink-muted); }
+.planner-mini-day[data-today] > span, .planner-today-key { font-weight: 700; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+
+/* Both lists run on as one wrapping row. They are inline and not "contents", which can cost them their role in Safari. */
+.planner-legend { margin-block: -2px; text-align: center; font-size: 0.75rem; line-height: 1.125rem; font-weight: 500; }
+.planner-legend > ul { display: inline; }
+.planner-legend > ul + ul > li:first-child { padding-left: var(--space-4); border-left: 1px solid var(--color-line-strong); }
+.planner-legend li { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; margin: 2px var(--space-2); vertical-align: top; white-space: nowrap; }
+.planner-legend-name { max-width: 9rem; overflow: hidden; text-overflow: ellipsis; }
+.planner-swatch { flex: none; box-sizing: border-box; width: 20px; height: 14px; border: 1px solid var(--color-ink-muted); border-radius: 4px; }
+.planner-swatch[data-swatch="due"] { background: color-mix(in srgb, var(--color-ink-muted) 35%, var(--color-surface)); }
+.planner-swatch:is([data-swatch="dot"], [data-swatch="ring"]) { width: 15px; height: 15px; border-width: 2px; border-radius: 50%; }
+.planner-swatch:is([data-swatch="dot"], [data-swatch="speck"]) { background: var(--color-ink-muted); }
+.planner-swatch[data-swatch="speck"] { width: 6px; height: 6px; border: 0; border-radius: 50%; }
+.project-planner .planner-note { color: var(--color-ink-muted); font-size: 0.8125rem; text-align: center; }
+
+/* Wide: the month fills the window down to its foot, and its rows share the height that is left.
+   171px is what is above the calendar (162px) and 8px under it, with 1px to spare; -48px takes back the page's own space at its foot. */
+@media (min-width: 960px) {
+  .project-planner { margin-bottom: -48px; }
+  .project-planner:has(> .planner-month) { display: flex; flex-direction: column; min-height: calc(100dvh - 171px); }
+  .panel.planner-month { display: flex; flex: 1 0 auto; flex-direction: column; }
+  .planner-days { flex: 1 0 auto; align-content: stretch; }
+}
+
+/* Six weeks: one-line titles, and "+N more" beside the date, so that every row stays low */
+@container (min-width: 860px) {
+  .planner-days[data-weeks="6"] > .planner-day { position: relative; }
+  .planner-days[data-weeks="6"] .planner-chip-title { -webkit-line-clamp: 1; word-break: break-all; }
+  .planner-days[data-weeks="6"] li:has(> .planner-more) { position: absolute; top: 2px; right: var(--space-1); }
+  .planner-days[data-weeks="6"] .planner-more { width: auto; padding-inline: 6px; }
+}
+
+/* Narrow: a list of today and the month's days that have something */
+@container (max-width: 720px) {
+  .planner-weekdays, .planner-number, .planner-day[data-outside], .planner-day[data-empty]:not([aria-current]) { display: none; }
+  .planner-days { display: block; }
+  .planner-agenda-date { display: inline; }
+  .project-planner .planner-nothing { display: block; padding: 0 6px; color: var(--color-ink-muted); font-size: 0.8125rem; }
+  .planner-day { min-height: 0; padding: 10px; border-left: 0; }
+  :root .planner-day .planner-chip { min-height: 44px; }
+  .planner-more { min-height: 44px; }
 }
 
 /* "Opens in", in the project forms */
