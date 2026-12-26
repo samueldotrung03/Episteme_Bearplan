@@ -117,12 +117,20 @@ export function ProjectMindmap({ project, tasks, progress, today, locked, onMove
     unsaved.current.add(id);
     setNotice(NOT_SAVED);
   }
+  /** To an idea's card. A field in the panel that was reached before the next frame keeps the focus, or what is typed there would be lost. */
+  function goToCard(id: string) {
+    settleFocus(() => {
+      const heading = document.getElementById(cardHeadingId(id));
+      const active = document.activeElement;
+      return active instanceof HTMLElement && heading?.closest(".mindmap-side")?.contains(active) ? active : heading;
+    });
+  }
   function openFinish() {
     const first = list.find((idea) => idea.id === selectedId) ?? list[0];
     if (!first) return;
     setPanelOpen(true);
     setSelectedId(first.id);
-    settleFocus(() => document.getElementById(cardHeadingId(first.id)));
+    goToCard(first.id);
   }
   useEffect(() => {
     const before = answered.current;
@@ -199,7 +207,7 @@ export function ProjectMindmap({ project, tasks, progress, today, locked, onMove
     const writing = document.getElementById(nodeId(DRAFT));
     const done = !next && !writing;
     setNotice(done ? `${idea.title} is now a task. Tree and Planner are open` : `${idea.title} is now a task`);
-    if (next) settleFocus(() => document.getElementById(cardHeadingId(next.id)));
+    if (next) goToCard(next.id);
     else if (done) onIdeasDone?.();
     else if (!writing?.contains(document.activeElement)) settleFocus(() => find(DRAFT, "input"));
   }

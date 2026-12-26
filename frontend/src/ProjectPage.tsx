@@ -96,6 +96,15 @@ export function ProjectPage({ project, entry, loading, locked, today, hasDraft, 
     if (document.activeElement && document.activeElement !== document.body) return;
     (switcher.current?.querySelector<HTMLElement>("[role=radio][aria-checked=true]") ?? headingRef?.current)?.focus();
   }, [ideasError, headingRef]);
+  /** The last idea became a task, so the views are about to open. */
+  const ideasDone = useRef(false);
+  // In the same step that removes the idea's card. Someone who has gone on to something else keeps their place.
+  useLayoutEffect(() => {
+    if (waiting || !ideasDone.current) return;
+    ideasDone.current = false;
+    if (document.activeElement && document.activeElement !== document.body) return;
+    switcher.current?.querySelector<HTMLElement>("[role=radio]")?.focus();
+  }, [waiting]);
   /** The panel is still to be opened: the ideas have not been read yet. */
   const panelDue = useRef(ideasFirst);
   const readyIdeas = entry && ideas && !ideas.loading ? ideas.list.length : 0;
@@ -143,7 +152,7 @@ export function ProjectPage({ project, entry, loading, locked, today, hasDraft, 
     </div> : null}
     {/* Until the ideas are read, it is not known which view opens. */}
     {entry && !ideas?.loading ? view.render({ project, tasks: entry.tasks, progress: entry.progress, today, locked, loadFailed: !loading, onToggle, onMove, onAddSubtask, onEditTask, onEditProject, onAddTask, placements, projects, tasksByProject, allProjects, onAllProjects: setAllProjects, shown: plannerShown, onShown: setPlannerShown,
-      ideas: ideas && { ...ideas, retry: retryIdeas }, onFinishIdea, requests, onIdeaLeft: () => settleFocus(() => addIdeaRef.current), onIdeasDone: () => settleFocus(() => switcher.current?.querySelector<HTMLElement>("[role=radio]") ?? null) })
+      ideas: ideas && { ...ideas, retry: retryIdeas }, onFinishIdea, requests, onIdeaLeft: () => settleFocus(() => addIdeaRef.current), onIdeasDone: () => { ideasDone.current = true; } })
       : loading ? <section className="panel"><p className="muted">Loading…</p></section> : null}
   </>;
 }

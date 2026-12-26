@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { createRef, useState } from "react";
 import { vi } from "vitest";
@@ -351,6 +351,58 @@ describe("a project with ideas that need details", () => {
     expect(view("Mindmap")).toBeChecked();
     await user.click(view("Tree"));
     expect(screen.getByRole("checkbox", { name: "Library search" })).toBeInTheDocument();
+  });
+
+  test("a field reached before the panel has settled keeps the focus, so nothing typed is lost", async () => {
+    const user = userEvent.setup();
+    served = [idea];
+    render(<Screen />);
+    await openPage(user, "Essay");
+    // Both in one step, so that no frame can come between them.
+    fireEvent.click(screen.getByRole("button", { name: "Finish these first" }));
+    const field = screen.getByLabelText(/^Time estimate/);
+    act(() => field.focus());
+    await act(() => new Promise<void>((resolve) => { requestAnimationFrame(() => resolve()); }));
+    expect(field).toHaveFocus();
+    await user.keyboard("60");
+    expect(field).toHaveValue(60);
+  });
+
+  test.each([
+    { when: "after a tick", wait: () => Promise.resolve() },
+    { when: "after a task", wait: () => new Promise<void>((resolve) => { setTimeout(resolve, 0); }) },
+  ])("a last idea finished $when moves the focus to the open Tree switch as its card goes", async ({ wait }) => {
+    const user = userEvent.setup();
+    served = [{ ...idea, estimate_minutes: 60, missing: [] }];
+    render(<Screen />);
+    await openPage(user, "Essay");
+    await user.click(screen.getByRole("button", { name: "Finish these first" }));
+    let answer: (response: Response) => void = () => {};
+    vi.mocked(fetch).mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+    const save = screen.getByRole("button", { name: "Save details" });
+    await user.click(save);
+    expect(save).toHaveFocus();
+    expect(view("Tree")).toHaveAttribute("aria-disabled", "true");
+
+    let whenGone: Element | null = null;
+    let lockedWhenGone: boolean | null = null;
+    const watch = new MutationObserver(() => {
+      if (save.isConnected) return;
+      whenGone ??= document.activeElement;
+      lockedWhenGone ??= view("Tree").hasAttribute("aria-disabled");
+    });
+    watch.observe(document.body, { childList: true, subtree: true });
+    try {
+      await wait();
+      answer(new Response(JSON.stringify({ task: task("i", idea.title) }), { status: 200 }));
+      await waitFor(() => expect(save).not.toBeInTheDocument());
+      // Longer than opening the panel goes on looking for lost focus.
+      await new Promise((resolve) => { setTimeout(resolve, 400); });
+    } finally { watch.disconnect(); }
+    expect(whenGone).toBe(view("Tree"));
+    expect(lockedWhenGone).toBe(false);
+    expect(view("Tree")).toHaveFocus();
+    expect(screen.getByText(`${idea.title} is now a task. Tree and Planner are open`)).toBeInTheDocument();
   });
 
   test("when the ideas cannot be read every view stays open and says so, and trying again locks them", async () => {
