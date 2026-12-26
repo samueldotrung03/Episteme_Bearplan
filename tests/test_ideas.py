@@ -2,20 +2,28 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from datetime import date
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
 
+from backend.app import MAX_REQUEST_BYTES
+from backend.domain.ai_proposals import ProposalConflict, undo as undo_list
+from backend.domain.assistant_actions import ActionConflict, apply_action, propose_action, undo_action
 from backend.domain.errors import InvalidInput
-from backend.domain.ideas import create_idea, finish_idea, list_ideas, update_idea
+from backend.domain.ideas import MAX_IDEAS_PER_PROJECT, create_idea, finish_idea, list_ideas, update_idea
 from backend.domain.planning import create_placement
 from backend.domain.projects import Project, _set_finished_tx, create_project
 from backend.domain.tasks import Task, create_task, get_task, list_tasks
+from backend.domain.timer import TimerService
 from backend.storage.db import Database
 from backend.storage.migrations import Migration, MigrationError, current_version, load_migrations, migrate
+from tests import test_ai_proposals as ai
+from tests.test_timer import FakeClock
 
 DUE = "2099-03-04"
 PAST = "2020-03-04"
@@ -93,6 +101,44 @@ def test_an_unknown_project_is_refused_as_elsewhere(client: TestClient) -> None:
     path = f"/api/projects/{MISSING_ID}/ideas"
     for response in (client.get(path), client.post(path, json={"title": "Lost"})):
         assert response.status_code == 422 and response.json()["error"]["field"] == "project_id"
+
+
+def test_an_empty_title_asks_for_the_idea_not_a_task(client: TestClient, db: Database, project: Project, idea: dict) -> None:
+    for response in (
+        client.post(f"/api/projects/{project.id}/ideas", json={"title": " "}),
+        client.patch(f"/api/ideas/{idea['id']}", json={"title": " "}),
+    ):
+        assert response.status_code == 422 and response.json()["error"]["message"] == "Enter a title for the idea."
+    with pytest.raises(InvalidInput, match="Enter a task title."):
+        create_task(db, " ", project_id=project.id)
+
+
+def test_a_project_holds_a_limited_number_of_ideas(client: TestClient, db: Database, project: Project) -> None:
+    assert MAX_IDEAS_PER_PROJECT == 200
+    for number in range(MAX_IDEAS_PER_PROJECT):
+        create_idea(db, project.id, f"Idea {number}")
+    path = f"/api/projects/{project.id}/ideas"
+    full = client.post(path, json={"title": "One more"})
+    assert full.status_code == 422
+    assert full.json()["error"]["message"] == "This project already has 200 ideas. Finish or delete some first."
+    saved = ideas(client, project)
+    assert len(saved) == MAX_IDEAS_PER_PROJECT
+    # The limit is per project, and deleting one makes room.
+    create_idea(db, create_project(db, "History").id, "Elsewhere")
+    assert client.delete(f"/api/ideas/{saved[0]['id']}").status_code == 204
+    assert client.post(path, json={"title": "One more"}).status_code == 201
+
+
+def test_an_oversized_body_is_refused_before_parsing(client: TestClient, project: Project, idea: dict) -> None:
+    # Not valid JSON, so anything that parsed it would answer 422 instead.
+    request = {"content": b"x" * (MAX_REQUEST_BYTES + 1), "headers": {"Content-Type": "application/json"}}
+    for method, path in (
+        ("POST", f"/api/projects/{project.id}/ideas"), ("PATCH", f"/api/ideas/{idea['id']}"),
+        ("POST", f"/api/ideas/{idea['id']}/finish"),
+    ):
+        response = client.request(method, path, **request)
+        assert response.status_code == 413 and response.json()["error"]["code"] == "payload_too_large"
+    assert ideas(client, project) == [idea]
 
 
 def test_deleting_an_idea(client: TestClient, project: Project, idea: dict) -> None:
@@ -180,6 +226,51 @@ def test_a_parent_from_another_project_is_refused(client: TestClient, db: Databa
     assert ideas(client, project) == [idea]
 
 
+def test_a_parent_id_that_cannot_be_saved_is_refused(client: TestClient, project: Project, idea: dict) -> None:
+    # json.dumps escapes the lone surrogate, as a browser would.
+    body = json.dumps({"parent_id": "\ud800"})
+    headers = {"Content-Type": "application/json"}
+    path = f"/api/ideas/{idea['id']}"
+    for response in (client.patch(path, content=body, headers=headers), client.post(f"{path}/finish", content=body, headers=headers)):
+        assert response.status_code == 422 and response.json()["error"]["field"] == "parent_id"
+    assert ideas(client, project) == [idea]
+
+
+@pytest.mark.parametrize("use", ["planned", "countdown"])
+def test_a_parent_that_cannot_take_subtasks_is_refused_when_chosen(
+    client: TestClient, db: Database, project: Project, idea: dict, use: str,
+) -> None:
+    parent = create_task(db, "Essay", project_id=project.id)
+    if use == "planned":
+        create_placement(db, parent.id, "2099-01-01")
+    else:
+        TimerService(db, FakeClock()).start(parent.id, 25, str(uuid4()))
+    response = client.patch(f"/api/ideas/{idea['id']}", json={"parent_id": parent.id})
+    assert response.status_code == 422 and response.json()["error"]["field"] == "parent_id"
+    assert ideas(client, project) == [idea]
+
+
+@pytest.mark.parametrize("change", ["planned", "moved"])
+def test_an_unchanged_parent_may_be_sent_again_after_it_becomes_unusable(
+    client: TestClient, db: Database, project: Project, idea: dict, change: str,
+) -> None:
+    parent = create_task(db, "Essay", project_id=project.id)
+    patch(client, idea, parent_id=parent.id)
+    if change == "planned":
+        create_placement(db, parent.id, "2099-01-01")
+    else:
+        other = create_project(db, "History")
+        with db.write() as conn:
+            conn.execute("UPDATE tasks SET project_id = ? WHERE id = ?", (other.id, parent.id))
+    again = patch(client, idea, parent_id=parent.id, title="Renamed")
+    assert (again["title"], again["parent_id"]) == ("Renamed", parent.id)
+    # Finishing still checks it.
+    details = {"parent_id": parent.id, "deadline": DUE, "estimate_minutes": 5}
+    refused = client.post(f"/api/ideas/{idea['id']}/finish", json=details)
+    assert refused.status_code == 422 and refused.json()["error"]["field"] == "parent_id"
+    assert ideas(client, project) == [again]
+
+
 def test_a_deleted_parent_leaves_the_other_details(client: TestClient, db: Database, project: Project, idea: dict) -> None:
     parent = create_task(db, "Essay", project_id=project.id)
     patch(client, idea, parent_id=parent.id, deadline=DUE, estimate_minutes=45)
@@ -221,17 +312,19 @@ def test_finishing_saves_sent_details_and_makes_a_subtask(client: TestClient, db
     assert get_task(db, parent.id).subtask_count == 1 and ideas(client, project) == []
 
 
-@pytest.mark.parametrize(("details", "missing"), [
-    ({}, ["level", "deadline", "estimate"]), ({"top_level": True}, ["deadline", "estimate"]),
-    ({"deadline": DUE, "estimate_minutes": 5}, ["level"]), ({"top_level": True, "estimate_minutes": 5}, ["deadline"]),
+@pytest.mark.parametrize(("details", "missing", "field"), [
+    ({}, ["level", "deadline", "estimate"], "parent_id"), ({"top_level": True}, ["deadline", "estimate"], "deadline"),
+    ({"deadline": DUE, "estimate_minutes": 5}, ["level"], "parent_id"),
+    ({"top_level": True, "estimate_minutes": 5}, ["deadline"], "deadline"),
+    ({"top_level": True, "deadline": DUE}, ["estimate"], "estimate_minutes"),
 ])
 def test_finishing_without_every_detail_changes_nothing(
-    client: TestClient, db: Database, project: Project, idea: dict, details: dict, missing: list[str],
+    client: TestClient, db: Database, project: Project, idea: dict, details: dict, missing: list[str], field: str,
 ) -> None:
     response = client.post(f"/api/ideas/{idea['id']}/finish", json=details)
     assert response.status_code == 422
     error = response.json()["error"]
-    assert (error["code"], error["field"], error["missing"]) == ("invalid_input", missing[0], missing)
+    assert (error["code"], error["field"], error["missing"]) == ("invalid_input", field, missing)
     assert ideas(client, project) == [idea] and list_tasks(db) == []
 
 
@@ -304,6 +397,26 @@ def test_deleting_a_project_removes_its_ideas(db: Database, project: Project) ->
         conn.execute("DELETE FROM projects WHERE id = ?", (project.id,))
     with db.read() as conn:
         assert conn.execute("SELECT COUNT(*) FROM project_ideas").fetchone()[0] == 0
+
+
+def test_undoing_an_assistant_project_keeps_one_with_an_idea(db: Database) -> None:
+    timer = TimerService(db, FakeClock())
+    operation_id = str(uuid4())
+    created = apply_action(db, timer, propose_action(db, timer, "create_project", {"name": "Biology"}), operation_id)["project"]
+    idea = create_idea(db, created["id"], "Keep me")
+    with pytest.raises(ActionConflict, match="already in use"):
+        undo_action(db, operation_id, str(uuid4()))
+    assert list_ideas(db, created["id"]) == [idea]
+
+
+def test_undoing_an_ai_list_keeps_a_project_with_an_idea(db: Database) -> None:
+    proposal = ai.send(db)
+    added = ai.press_add(db, proposal)
+    idea = create_idea(db, added.project.id, "Keep me")
+    tasks = list_tasks(db)
+    with pytest.raises(ProposalConflict, match="already in use"):
+        undo_list(db, proposal.id, str(uuid4()))
+    assert list_ideas(db, added.project.id) == [idea] and list_tasks(db) == tasks
 
 
 def test_another_site_cannot_change_ideas(client: TestClient, db: Database, project: Project, idea: dict) -> None:

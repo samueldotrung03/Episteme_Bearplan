@@ -17,12 +17,17 @@ from pydantic import BaseModel, ConfigDict
 from backend.domain.errors import InvalidInput
 from backend.domain.projects import require_project, require_unfinished
 from backend.domain.tasks import (
-    Task, _clean_deadline, _clean_estimate, _clean_title, _create_task_tx, _resolve_parent, require_deadline_not_past,
+    TITLE_MAX_LENGTH, Task, _clean_deadline, _clean_estimate, _create_task_tx, _require_accepts_subtasks, _resolve_parent,
+    require_deadline_not_past,
 )
+from backend.domain.text import clean_text
 from backend.storage.db import Database, utc_now
 
+MAX_IDEAS_PER_PROJECT = 200
 Detail = Literal["level", "deadline", "estimate"]
 _DETAIL_NAMES: dict[Detail, str] = {"level": "a place", "deadline": "a due date", "estimate": "a time estimate"}
+# The request field that supplies each detail.
+_DETAIL_FIELDS: dict[Detail, str] = {"level": "parent_id", "deadline": "deadline", "estimate": "estimate_minutes"}
 
 
 class Idea(BaseModel):
@@ -51,8 +56,19 @@ class IdeaIncomplete(InvalidInput):
     def __init__(self, missing: list[Detail]) -> None:
         names = [_DETAIL_NAMES[detail] for detail in missing]
         listed = " and ".join(filter(None, [", ".join(names[:-1]), names[-1]]))
-        super().__init__(missing[0], f"This idea still needs {listed} before it can become a task. Nothing was changed.")
+        super().__init__(_DETAIL_FIELDS[missing[0]], f"This idea still needs {listed} before it can become a task. Nothing was changed.")
         self.missing = missing
+
+
+def _clean_title(title: object) -> str:
+    return clean_text(
+        title,
+        "title",
+        max_length=TITLE_MAX_LENGTH,
+        required=True,
+        empty_message="Enter a title for the idea.",
+        long_message=f"Keep the title to {TITLE_MAX_LENGTH} characters or fewer.",
+    )
 
 
 def _row_to_idea(row: sqlite3.Row) -> Idea:
@@ -86,6 +102,10 @@ def _clean_level(fields: dict[str, Any]) -> dict[str, object]:
     if top_level:
         return {"top_level": 1, "parent_id": None}
     if parent_id is not None:
+        try:
+            str(parent_id).encode("utf-8")
+        except UnicodeEncodeError:
+            raise InvalidInput("parent_id", "Choose a task in the same project as this idea.") from None
         return {"top_level": 0, "parent_id": parent_id}
     return {name: empty for name, empty in (("top_level", 0), ("parent_id", None)) if name in fields}
 
@@ -107,6 +127,9 @@ def create_idea(db: Database, project_id: str, title: str) -> Idea:
     now = utc_now()
     with db.write() as conn:
         require_unfinished(conn, project_id)
+        [count] = conn.execute("SELECT COUNT(*) FROM project_ideas WHERE project_id = ?", (project_id,)).fetchone()
+        if count >= MAX_IDEAS_PER_PROJECT:
+            raise InvalidInput("project_id", f"This project already has {MAX_IDEAS_PER_PROJECT} ideas. Finish or delete some first.")
         conn.execute(
             "INSERT INTO project_ideas (id, project_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
             (idea_id, project_id, cleaned, now, now),
@@ -127,8 +150,10 @@ def _update_idea_tx(conn: sqlite3.Connection, idea_id: str, fields: dict[str, An
         raise InvalidInput(sorted(unknown)[0], "Only an idea's title, level, deadline and estimate can be edited.")
     updates = {name: clean(fields[name]) for name, clean in cleaners.items() if name in fields}
     updates |= _clean_level(fields)
-    if updates.get("parent_id") is not None:
+    # The stored parent may be sent again even if it has become unusable; finish_idea still checks it.
+    if updates.get("parent_id") not in (None, idea.parent_id):
         _require_parent_in_project(conn, updates["parent_id"], idea.project_id)
+        _require_accepts_subtasks(conn, updates["parent_id"])
     if today is not None and updates.get("deadline") is not None:
         stored = idea.deadline.isoformat() if idea.deadline else None
         require_deadline_not_past(updates["deadline"], today, current=stored)

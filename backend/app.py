@@ -173,7 +173,9 @@ class LocalOnlyMiddleware:
 
 
 def _sized_path(path: str) -> bool:
-    return path in {"/api/profile", "/api/answers"} or path.startswith(("/api/answers/", *PRIVATE_PATHS))
+    is_project_ideas = path.startswith("/api/projects/") and path.endswith("/ideas")
+    return is_project_ideas or path in {"/api/profile", "/api/answers"} or path.startswith(
+        ("/api/answers/", "/api/ideas/", *PRIVATE_PATHS))
 
 
 def _body_limit(path: str) -> int:

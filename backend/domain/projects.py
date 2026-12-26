@@ -171,7 +171,7 @@ def _create_project_tx(conn: sqlite3.Connection, name: str, starting_view: str |
 def _delete_unused_project_tx(conn: sqlite3.Connection, project_id: str) -> None:
     """Remove a project nothing depends on, for Undo of the change that created it."""
     for used in ("SELECT 1 FROM tasks WHERE project_id = ? LIMIT 1", "SELECT 1 FROM source_courses WHERE project_id = ? LIMIT 1",
-                 "SELECT 1 FROM timer_sessions WHERE project_id = ? LIMIT 1"):
+                 "SELECT 1 FROM timer_sessions WHERE project_id = ? LIMIT 1", "SELECT 1 FROM project_ideas WHERE project_id = ? LIMIT 1"):
         if conn.execute(used, (project_id,)).fetchone():
             raise ProjectConflict("undo", "The project is already in use, so creating it cannot be undone. Nothing was changed.")
     if _read_project(conn, project_id).is_default:
