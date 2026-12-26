@@ -247,6 +247,33 @@ def test_long_titles_are_trimmed_and_markup_stays_text(due_only: Database) -> No
         "Due today: " + "x" * 119 + "…", "Due today: " + "y" * 120, "Due today: <b>Bold</b>"]
 
 
+def test_control_characters_never_reach_a_notification(db: Database) -> None:
+    messy = "a\x00b\nc\u202e d"
+    project = create_project(db, messy)
+    task = create_task(db, messy, project_id=project.id, deadline=TODAY)
+    create_placement(db, task.id, TODAY)
+    morning, due = collect(db, FIVE)
+    assert morning.body == "1 task planned for today, 1 due today. Next: a b c d"
+    assert (due.title, due.body) == ("Due today: a b c d", "a b c d")
+
+
+@pytest.mark.parametrize(("text", "expected"), [
+    ("a\x00b\nc\u202e d", "a b c d"), ("  a\u2028\u2029\t b\u200b ", "a b"),
+    ("\x00\n\u202e\u200b", "Untitled task"), ("", "Untitled task"),
+])
+def test_user_text_becomes_one_plain_line(text: str, expected: str) -> None:
+    # Called directly: creating a task already refuses a title with nothing visible in it.
+    assert notifications._plain(text, "Untitled task") == expected
+
+
+def test_a_group_of_long_titles_keeps_its_count_in_view(due_only: Database) -> None:
+    for letter in "abcd":
+        create_task(due_only, letter * 120, deadline=TODAY)
+    [group] = collect(due_only, FIVE)
+    assert group.body == ", ".join(letter * 39 + "…" for letter in "abc") + " and 1 more"
+    assert len(group.body) < 150
+
+
 # --------------------------------------------------------------------------- once only
 
 
@@ -327,15 +354,17 @@ def test_preference_route_refuses_bad_bodies(client: TestClient, body: dict) -> 
 
 def test_collect_route_hands_out_once(client: TestClient, db: Database, monkeypatch) -> None:
     monkeypatch.setattr(notifications, "_now", lambda: FIVE)
-    task = create_task(db, "Essay", deadline=TODAY)
+    project = create_project(db, "Math 55")
+    task = create_task(db, "Essay", project_id=project.id, deadline=TODAY)
     response = client.post("/api/notifications/collect")
     assert response.status_code == 200
     morning, due = response.json()["notifications"]
     assert morning["body"] == "Nothing planned for today, 1 task due today."
     assert due == {
         "id": f"due_same_day:{task.id}:{TODAY}", "kind": "due_same_day", "title": "Due today: Essay",
-        "body": due["body"], "task_ids": [task.id], "open": "projects",
+        "body": "Math 55", "task_ids": [task.id], "open": "projects",
     }
+    assert claims(db) == [("due_same_day", f"{task.id}:{TODAY}"), ("morning", TODAY)]
     assert client.post("/api/notifications/collect").json() == {"notifications": []}
 
 

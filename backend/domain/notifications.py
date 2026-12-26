@@ -2,13 +2,17 @@
 
 Each notification is claimed in notifications_sent in the same transaction that
 builds it, so it is handed out once, whatever asks, however often, and across restarts.
+
+An item is claimed before it is shown, so a crash, a lost response or a failed display
+loses it. That is by design: each item is shown at most once, never twice.
 """
 
 from __future__ import annotations
 
 import sqlite3
+import unicodedata
 from datetime import UTC, date, datetime, time, timedelta
-from typing import Literal
+from typing import Literal, get_args
 
 from pydantic import BaseModel, ConfigDict
 
@@ -21,11 +25,12 @@ from backend.storage.db import Database, utc_now
 MORNING_STARTS = time(5, 0)  # Local time; nothing is handed out earlier in the day.
 KEEP_CLAIMS = timedelta(days=60)
 TITLE_LIMIT = 120
+GROUPED_TITLE_LIMIT = 40  # Three of these and "and N more" fit before macOS cuts the body off.
 MOST_SEPARATE = 3  # More new reminders of one kind than this become a single notification.
 
 DueReminders = Literal["off", "same_day", "day_before", "both"]
 Kind = Literal["morning", "due_same_day", "due_day_before"]
-_DUE_CHOICES = ("off", "same_day", "day_before", "both")
+_DUE_CHOICES = get_args(DueReminders)
 
 
 class NotificationPreferences(BaseModel):
@@ -142,7 +147,7 @@ def _morning(conn: sqlite3.Connection, tasks: list[Task], today: date) -> Notifi
         body = f"{_count(len(planned))} planned for today"
         if due:
             body += f", {len(due)} due today"
-        body += f". Next: {_trim(planned[0].title)}"
+        body += f". Next: {_task_title(planned[0])}"
     elif due:
         body = f"Nothing planned for today, {_count(len(due))} due today."
     else:
@@ -160,10 +165,10 @@ def _due(
     when = "today" if kind == "due_same_day" else "tomorrow"
     if len(new) <= MOST_SEPARATE:
         return [Notification(
-            id=f"{kind}:{_due_key(task)}", kind=kind, title=f"Due {when}: {_trim(task.title)}",
-            body=_trim(projects[task.project_id]), task_ids=[task.id], open="projects",
+            id=f"{kind}:{_due_key(task)}", kind=kind, title=f"Due {when}: {_task_title(task)}",
+            body=_plain(projects[task.project_id], "Untitled project"), task_ids=[task.id], open="projects",
         ) for task in new]
-    named = ", ".join(_trim(task.title) for task in new[:MOST_SEPARATE])
+    named = ", ".join(_task_title(task, GROUPED_TITLE_LIMIT) for task in new[:MOST_SEPARATE])
     return [Notification(
         # Named after its first task: a second group on the same day must not share an id.
         id=f"{kind}:{_due_key(new[0])}", kind=kind, title=f"{_count(len(new))} due {when}",
@@ -179,5 +184,12 @@ def _count(number: int) -> str:
     return "1 task" if number == 1 else f"{number} tasks"
 
 
-def _trim(text: str) -> str:
-    return text if len(text) <= TITLE_LIMIT else text[:TITLE_LIMIT - 1].rstrip() + "…"
+def _task_title(task: Task, limit: int = TITLE_LIMIT) -> str:
+    return _plain(task.title, "Untitled task", limit)
+
+
+def _plain(text: str, fallback: str, limit: int = TITLE_LIMIT) -> str:
+    """User text as one short line, without control, bidirectional or zero-width characters."""
+    spaced = "".join(" " if unicodedata.category(char) in ("Cc", "Cf", "Zl", "Zp") else char for char in text)
+    line = " ".join(spaced.split()) or fallback
+    return line if len(line) <= limit else line[:limit - 1].rstrip() + "…"
