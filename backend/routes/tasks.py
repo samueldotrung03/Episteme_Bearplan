@@ -8,8 +8,8 @@ from pydantic import BaseModel, ConfigDict, StrictBool, StrictInt, StrictStr
 from backend.domain.calendar import application_today
 from backend.domain.task_capture import CaptureResult, capture_task
 from backend.domain.tasks import (
-    UNSET, CompletionProgress, MoveResult, Task, completion_progress, create_task, list_tasks,
-    move_task, remove_subtask, update_task,
+    UNSET, CompletionProgress, MoveResult, RemovalInfo, Task, completion_progress, create_task, list_tasks,
+    move_task, removal_info, remove_subtask, update_task,
 )
 from backend.storage.db import Database
 from backend.storage.migrations import current_version
@@ -123,6 +123,11 @@ def put_task_completion(task_id: str, body: CompletionRequest, request: Request)
 @router.post("/tasks/{task_id}/move")
 def post_task_move(task_id: str, body: MoveRequest, request: Request) -> MoveResult:
     return move_task(_db(request), task_id, body.parent_id)
+
+
+@router.get("/tasks/{task_id}/removal")
+def get_task_removal(task_id: str, request: Request) -> RemovalInfo:
+    return removal_info(_db(request), task_id)
 
 
 @router.delete("/tasks/{task_id}")

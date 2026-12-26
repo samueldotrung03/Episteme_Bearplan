@@ -313,6 +313,15 @@ export function moveTask(id: string, parentId: string | null): Promise<{ task: T
   return request(`/api/tasks/${encodeURIComponent(id)}/move`, json("POST", { parent_id: parentId }));
 }
 
+/** What removing a task would change elsewhere. `idea_titles` holds at most three. */
+export interface RemovalInfo {
+  ideas_under: number;
+  idea_titles: string[];
+}
+export function getRemovalInfo(id: string, signal?: AbortSignal): Promise<RemovalInfo> {
+  return request<RemovalInfo>(`/api/tasks/${encodeURIComponent(id)}/removal`, { signal });
+}
+
 export function removeSubtask(id: string): Promise<Task> {
   return request<Task>(`/api/tasks/${encodeURIComponent(id)}`, { method: "DELETE" });
 }

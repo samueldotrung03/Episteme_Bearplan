@@ -559,6 +559,24 @@ def _require_parent_stays_done(conn: sqlite3.Connection, child: sqlite3.Row) -> 
         require_unfinished(conn, child["project_id"])
 
 
+class RemovalInfo(BaseModel):
+    """What removing a task would change elsewhere, for its confirmation."""
+
+    ideas_under: int
+    idea_titles: list[str]
+
+
+def removal_info(db: Database, task_id: str) -> RemovalInfo:
+    """The ideas set to go under this task, with the titles of the three oldest."""
+    with db.read() as conn:
+        _require_task(conn, task_id)
+        # Databases from before the Mindmap do not have this table.
+        titles = [row["title"] for row in conn.execute(
+            "SELECT title FROM project_ideas WHERE parent_id = ? ORDER BY created_at, rowid", (task_id,),
+        )] if _has_table(conn, "project_ideas") else []
+    return RemovalInfo(ideas_under=len(titles), idea_titles=titles[:3])
+
+
 def remove_subtask(db: Database, task_id: str) -> Task:
     """Remove only a subtask without subtasks and return its parent, in one transaction.
 
@@ -577,8 +595,12 @@ def remove_subtask(db: Database, task_id: str) -> Task:
         if conn.execute("SELECT 1 FROM planned_items WHERE task_id = ? LIMIT 1", (task_id,)).fetchone():
             raise InvalidInput("task_id", "Remove this subtask's planned placements before deleting it.")
         _require_parent_stays_done(conn, child)
+        now = utc_now()
+        # The delete clears the place of any idea set to go under this subtask.
+        if _has_table(conn, "project_ideas"):
+            conn.execute("UPDATE project_ideas SET updated_at = ? WHERE parent_id = ?", (now, task_id))
         conn.execute("DELETE FROM tasks WHERE id = ?", (task_id,))
-        _touch_ancestors(conn, [parent_id], utc_now())
+        _touch_ancestors(conn, [parent_id], now)
         return _read_task(conn, parent_id)
 
 

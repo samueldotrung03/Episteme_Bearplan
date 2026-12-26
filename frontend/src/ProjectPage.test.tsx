@@ -101,6 +101,78 @@ test("a tree row's Edit opens the task editor, which will not remove a subtask t
   expect(within(editor).getByText("To remove this subtask, first remove the subtasks under it.")).toBeInTheDocument();
 });
 
+describe("removing a subtask that ideas are set to go under", () => {
+  /** Answers the removal reading with `answer`; everything else as usual. Returns how often the ideas were read. */
+  function serveRemoval(answer: () => Response | Promise<Response>, onDelete = () => {}) {
+    const reads = { ideas: 0 };
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      if (isIdeasRead(input, init)) { reads.ideas += 1; return ideasAnswer(); }
+      if (String(input) === "/api/tasks/c/removal") return answer();
+      sent.push({ url: String(input), method: init?.method ?? "GET", body: undefined });
+      if (init?.method === "DELETE") onDelete();
+      return new Response(JSON.stringify(tasks[1]), { status: 200 });
+    });
+    return reads;
+  }
+  const info = (ideas_under: number, idea_titles: string[]) => () => new Response(JSON.stringify({ ideas_under, idea_titles }), { status: 200 });
+  async function askRemoval(user: UserEvent) {
+    render(<Screen />);
+    await openPage(user, "Essay");
+    await chooseRowAction(user, "Library search", "Edit");
+    const editor = within(await screen.findByRole("dialog", { name: "Edit subtask" }));
+    await user.click(editor.getByRole("button", { name: "Remove subtask" }));
+    return editor;
+  }
+  const removed = { url: "/api/tasks/c", method: "DELETE", body: undefined };
+
+  test.each([
+    { count: 1, titles: ["Compare two archives"], words: "1 idea in the Mindmap is set to go under this subtask (“Compare two archives”). It will need a new level." },
+    { count: 4, titles: ["One", "Two", "Three"], words: "4 ideas in the Mindmap are set to go under this subtask. They will need a new level." },
+  ])("the confirmation warns about $count, and removal stays allowed", async ({ count, titles, words }) => {
+    const user = userEvent.setup();
+    serveRemoval(info(count, titles));
+    const editor = await askRemoval(user);
+    expect(await editor.findByText(words)).toBeInTheDocument();
+    expect(sent).toEqual([]);
+    await user.click(editor.getByRole("button", { name: "Confirm removal" }));
+    await waitFor(() => expect(sent).toEqual([removed]));
+  });
+
+  test.each([
+    { name: "no ideas", answer: info(0, []) },
+    { name: "a failed reading", answer: () => new Response(JSON.stringify({ error: { message: "Not now." } }), { status: 500 }) },
+    { name: "a reading that has not come back", answer: () => new Promise<Response>(() => {}) },
+  ])("with $name the confirmation says nothing extra and still removes", async ({ answer }) => {
+    const user = userEvent.setup();
+    const asked = vi.fn(answer);
+    serveRemoval(asked);
+    const editor = await askRemoval(user);
+    await waitFor(() => expect(asked).toHaveBeenCalled());
+    await act(() => new Promise<void>((resolve) => { setTimeout(resolve, 0); }));
+    expect(editor.queryByText(/in the Mindmap/)).not.toBeInTheDocument();
+    expect(editor.queryByRole("alert")).not.toBeInTheDocument();
+    await user.click(editor.getByRole("button", { name: "Confirm removal" }));
+    await waitFor(() => expect(sent).toEqual([removed]));
+  });
+
+  test("from the Mindmap it is the same confirmation, and the ideas are read again after it", async () => {
+    const user = userEvent.setup();
+    const under: Idea = { ...idea, top_level: false, parent_id: "c", estimate_minutes: 60, missing: [] };
+    served = [under];
+    const reads = serveRemoval(info(1, [under.title]), () => { served = [{ ...under, parent_id: null, missing: ["level"] }]; });
+    const editor = await askRemoval(user);
+    expect(await editor.findByText(/^1 idea in the Mindmap/)).toBeInTheDocument();
+    expect(reads.ideas).toBe(1);
+    await user.click(editor.getByRole("button", { name: "Confirm removal" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(reads.ideas).toBe(2));
+    await act(() => new Promise<void>((resolve) => { setTimeout(resolve, 0); }));
+    await user.click(screen.getByRole("button", { name: "Finish these first" }));
+    const panel = within(await screen.findByRole("complementary", { name: "Finish these first" }));
+    expect(await panel.findByText("Needs a level")).toBeInTheDocument();
+  });
+});
+
 test("ticking a task on the page sends its completion", async () => {
   const user = userEvent.setup();
   render(<Screen />);
