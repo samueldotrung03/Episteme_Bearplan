@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { GlassTabs } from "@/components/liquid-glass";
 import type { Placement, Project, ProjectView, Task } from "./api";
 import { GLASS_HIGHLIGHT } from "./glassTheme";
@@ -21,7 +21,7 @@ export type ProjectViewProps = ProjectTreeProps & {
   /** Planner's month, and Month or Year. */
   shown: PlannerShown;
   onShown: (shown: PlannerShown) => void;
-} & Pick<ProjectMindmapProps, "ideas" | "onFinishIdea" | "requests" | "onIdeasDone">;
+} & Pick<ProjectMindmapProps, "ideas" | "onFinishIdea" | "requests" | "onIdeasDone" | "onIdeaLeft">;
 export type ProjectPageView = { id: ProjectView; label: string; render: (props: ProjectViewProps) => ReactNode };
 
 /** The views built so far. The switcher appears once there are two. */
@@ -81,6 +81,19 @@ export function ProjectPage({ project, entry, loading, locked, today, hasDraft, 
       else if (radio.getAttribute("aria-describedby") === lockReason) { radio.removeAttribute("aria-disabled"); radio.removeAttribute("aria-describedby"); }
     });
   });
+  const ownAddRef = useRef<HTMLButtonElement | null>(null);
+  const addRef = addTaskRef ?? ownAddRef;
+  /** "Try again" was pressed, and goes once the ideas have been read. */
+  const retried = useRef(false);
+  const ideasError = ideas?.error;
+  useEffect(() => {
+    if (!retried.current) return;
+    retried.current = false;
+    if (ideasError || (document.activeElement && document.activeElement !== document.body)) return;
+    settleFocus(() => switcher.current?.querySelector<HTMLElement>("[role=radio][aria-checked=true]") ?? headingRef?.current ?? null);
+  }, [ideasError, headingRef]);
+  const retryIdeas = () => { retried.current = true; ideas?.retry(); };
+
   function choose(next: ProjectView) {
     if (!waiting || next === "mindmap") setViewId(next);
     else if (!byArrow.current) setRequests((current) => ({ ...current, finish: current.finish + 1 }));
@@ -98,8 +111,8 @@ export function ProjectPage({ project, entry, loading, locked, today, hasDraft, 
             options={views.map(({ id, label }) => ({ value: id, label, icon: waiting && id !== "mindmap" ? <LockIcon /> : undefined }))} />
           {waiting ? <span id={lockReason} role="tooltip" className="view-lock-reason">Opens when every idea has its details</span> : null}
         </div> : null}
-        {view.id === "mindmap" ? <TintedButton ref={addTaskRef} tone="ink" disabled={!entry || !ideas || ideas.loading || Boolean(ideas.error)} onClick={() => setRequests((current) => ({ ...current, add: current.add + 1 }))}>Add idea</TintedButton>
-        : <TintedButton ref={addTaskRef} tone="ink" aria-haspopup="dialog" disabled={!entry} onClick={(event) => onAddTask(event.currentTarget)}>
+        {view.id === "mindmap" ? <TintedButton ref={addRef} tone="ink" disabled={!entry || !ideas || ideas.loading || Boolean(ideas.error)} onClick={() => setRequests((current) => ({ ...current, add: current.add + 1 }))}>Add idea</TintedButton>
+        : <TintedButton ref={addRef} tone="ink" aria-haspopup="dialog" disabled={!entry} onClick={(event) => onAddTask(event.currentTarget)}>
           {allProjects ? <span className="planner-scope-name" title={project.name}>{hasDraft ? "Continue task draft for" : "Add task to"} {project.name}</span> : hasDraft ? "Continue task draft" : "Add task"}</TintedButton>}
       </div>
     </div>
@@ -108,11 +121,11 @@ export function ProjectPage({ project, entry, loading, locked, today, hasDraft, 
     {ideas?.error && view.id !== "mindmap" && views.some((item) => item.id === "mindmap") ? <div className="mindmap-banner ideas-notice" role="alert">
       <AlertIcon />
       <p>Ideas in {project.name} could not be read, so some may be missing here. {errorMessage(ideas.error)}</p>
-      <TintedButton tone="surface" onClick={ideas.retry}>Try again</TintedButton>
+      <TintedButton tone="surface" onClick={retryIdeas}>Try again</TintedButton>
     </div> : null}
     {/* Until the ideas are read, it is not known which view opens. */}
     {entry && !ideas?.loading ? view.render({ project, tasks: entry.tasks, progress: entry.progress, today, locked, loadFailed: !loading, onToggle, onMove, onAddSubtask, onEditTask, onEditProject, onAddTask, placements, projects, tasksByProject, allProjects, onAllProjects: setAllProjects, shown: plannerShown, onShown: setPlannerShown,
-      ideas, onFinishIdea, requests, onIdeasDone: () => settleFocus(() => switcher.current?.querySelector<HTMLElement>("[role=radio]") ?? null) })
+      ideas: ideas && { ...ideas, retry: retryIdeas }, onFinishIdea, requests, onIdeaLeft: () => settleFocus(() => addRef.current), onIdeasDone: () => settleFocus(() => switcher.current?.querySelector<HTMLElement>("[role=radio]") ?? null) })
       : loading ? <section className="panel"><p className="muted">Loading…</p></section> : null}
   </>;
 }

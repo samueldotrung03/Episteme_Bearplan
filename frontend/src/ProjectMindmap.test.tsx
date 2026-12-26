@@ -32,12 +32,23 @@ const friend = idea("i2", "Ask a friend");
 const sent: { url: string; method: string; body: unknown }[] = [];
 /** Refuses the next request with these words. */
 let refusal: string | null = null;
+/** Keeps the next request waiting until this is settled. */
+let wait: Promise<void> | null = null;
+function deferred() {
+  let resolve = () => {};
+  const promise = new Promise<void>((done) => { resolve = done; });
+  return { promise, resolve };
+}
 beforeEach(() => {
   sent.length = 0;
   refusal = null;
+  wait = null;
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
     sent.push({ url: String(input), method: init?.method ?? "GET", body });
+    const waiting = wait;
+    wait = null;
+    await waiting;
     if (refusal) {
       const message = refusal;
       refusal = null;
@@ -141,6 +152,68 @@ describe("ideas", () => {
     expect(sent).toHaveLength(2);
   });
 
+  test("after a failed save the text stays when the field is left, and corrected text is saved by leaving", async () => {
+    const user = userEvent.setup();
+    view();
+    await user.click(screen.getByRole("button", { name: "Add idea" }));
+    const field = await screen.findByRole("textbox", { name: "Idea" });
+    refusal = "Could not save the idea.";
+    await user.type(field, "Visit the museum{Enter}");
+    await screen.findByRole("alert");
+    await user.click(document.body);
+    expect(field).toHaveValue("Visit the museum");
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    expect(sent).toHaveLength(1);
+    await user.type(field, "s");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(field).not.toHaveAttribute("aria-invalid");
+    await user.click(document.body);
+    expect(await screen.findByRole("button", { name: /^Visit the museums/ })).toBeInTheDocument();
+    expect(sent[1].body).toEqual({ title: "Visit the museums" });
+  });
+
+  test("a slow rename closes only its own field", async () => {
+    const user = userEvent.setup();
+    view({ ideas: [archives, friend] });
+    await chooseRowAction(user, archives.title, "Rename");
+    const first = await screen.findByRole("textbox", { name: "Rename Compare two archives" });
+    await user.clear(first);
+    const answer = deferred();
+    wait = answer.promise;
+    await user.type(first, "Compare archives{Enter}");
+    await chooseRowAction(user, friend.title, "Rename");
+    const second = await screen.findByRole("textbox", { name: "Rename Ask a friend" });
+    await waitFor(() => expect(second).toHaveFocus());
+    await user.clear(second);
+    await user.type(second, "Ask a cousin");
+    await act(async () => { answer.resolve(); });
+    await waitFor(() => expect(ideaNode("Compare archives")).toBeInTheDocument());
+    expect(second).toBeInTheDocument();
+    expect(second).toHaveValue("Ask a cousin");
+    expect(second).toHaveFocus();
+  });
+
+  test("a rename that was not saved keeps its field and text while another idea is renamed", async () => {
+    const user = userEvent.setup();
+    view({ ideas: [archives, friend] });
+    await chooseRowAction(user, archives.title, "Rename");
+    const first = await screen.findByRole("textbox", { name: "Rename Compare two archives" });
+    await user.clear(first);
+    refusal = "Could not save the idea.";
+    await user.type(first, "Compare archives{Enter}");
+    await screen.findByRole("alert");
+    await chooseRowAction(user, friend.title, "Rename");
+    const second = await screen.findByRole("textbox", { name: "Rename Ask a friend" });
+    await waitFor(() => expect(second).toHaveFocus());
+    await user.keyboard("{Escape}");
+    expect(second).not.toBeInTheDocument();
+    expect(first).toHaveValue("Compare archives");
+    expect(screen.getByText("Idea not saved")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(ideaNode("Compare archives")).toBeInTheDocument());
+    expect(screen.getByText("Ideas saved")).toBeInTheDocument();
+  });
+
   test("Rename saves the new title, and Escape keeps the old one", async () => {
     const user = userEvent.setup();
     view({ ideas: [archives] });
@@ -230,6 +303,59 @@ describe("Finish these first", () => {
     expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
     expect(screen.getByText("Ask a friend is now a task. Tree and Planner are open")).toBeInTheDocument();
   });
+
+  describe("while an answer is awaited", () => {
+    const ready = { top_level: true, deadline: "2027-01-13", estimate_minutes: 30, missing: [] };
+    const heading = (title: string) => within(panel()).getByRole("heading", { name: title });
+    const save = (user: ReturnType<typeof userEvent.setup>, title: string) => user.click(within(heading(title).closest("li")!).getByRole("button", { name: "Save details" }));
+
+    test("two ideas finished together leave one after the other, and then the page is told", async () => {
+      const user = userEvent.setup();
+      const answers = { i1: deferred(), i2: deferred() };
+      const { onIdeasDone } = view({ ideas: [{ ...archives, ...ready }, { ...friend, ...ready }], onFinishIdea: vi.fn((item: Idea) => answers[item.id as "i1" | "i2"].promise) });
+      await user.click(screen.getByRole("button", { name: "Finish these first" }));
+      await save(user, archives.title);
+      await save(user, friend.title);
+      await act(async () => { answers.i1.resolve(); });
+      await waitFor(() => expect(heading(friend.title)).toHaveFocus());
+      expect(onIdeasDone).not.toHaveBeenCalled();
+      await act(async () => { answers.i2.resolve(); });
+      expect(screen.getByText("Ask a friend is now a task. Tree and Planner are open")).toBeInTheDocument();
+      expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
+      expect(onIdeasDone).toHaveBeenCalledTimes(1);
+    });
+
+    test("an idea added during the last finish keeps the other views locked", async () => {
+      const user = userEvent.setup();
+      const answer = deferred();
+      const { onIdeasDone } = view({ ideas: [{ ...archives, ...ready }], onFinishIdea: vi.fn(() => answer.promise) });
+      await user.click(screen.getByRole("button", { name: "Finish these first" }));
+      await save(user, archives.title);
+      await user.click(screen.getByRole("button", { name: "Add idea" }));
+      await user.type(await screen.findByRole("textbox", { name: "Idea" }), "Visit the museum{Enter}");
+      await waitFor(() => expect(ideaNode("Visit the museum")).toBeInTheDocument());
+      await act(async () => { answer.resolve(); });
+      expect(screen.getByText("Compare two archives is now a task")).toBeInTheDocument();
+      await waitFor(() => expect(heading("Visit the museum")).toHaveFocus());
+      expect(onIdeasDone).not.toHaveBeenCalled();
+    });
+
+    test("an idea being written during the last finish keeps its field and the focus", async () => {
+      const user = userEvent.setup();
+      const answer = deferred();
+      const { onIdeasDone } = view({ ideas: [{ ...archives, ...ready }], onFinishIdea: vi.fn(() => answer.promise) });
+      await user.click(screen.getByRole("button", { name: "Finish these first" }));
+      await save(user, archives.title);
+      await user.click(screen.getByRole("button", { name: "Add idea" }));
+      const field = await screen.findByRole("textbox", { name: "Idea" });
+      await user.type(field, "Visit");
+      await act(async () => { answer.resolve(); });
+      expect(screen.getByText("Compare two archives is now a task")).toBeInTheDocument();
+      expect(field).toHaveFocus();
+      expect(field).toHaveValue("Visit");
+      expect(onIdeasDone).not.toHaveBeenCalled();
+    });
+  });
 });
 
 describe("moving a task", () => {
@@ -293,6 +419,67 @@ describe("moving a task", () => {
     await waitFor(() => expect(onMove).toHaveBeenLastCalledWith(tasks[3], "sources", "Moved Ask the TA back."));
   });
 
+  const menu = (title: string) => screen.getByRole("button", { name: `More actions for ${title}` });
+
+  test("Tab after a move reaches Undo, Shift+Tab goes back, and Tab goes on from there", async () => {
+    const user = userEvent.setup();
+    view();
+    await chooseRowAction(user, "Ask the TA", "Move to…");
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Subtask of Draft" }));
+    const undo = await screen.findByRole("button", { name: "Undo" });
+    await waitFor(() => expect(menu("Ask the TA")).toHaveFocus());
+    await user.tab();
+    expect(undo).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(menu("Ask the TA")).toHaveFocus();
+    await user.tab();
+    await user.tab();
+    expect(menu("Draft")).toHaveFocus();
+  });
+
+  test("a second move while Undo is showing makes it wait, with the reason, and then it is about that move", async () => {
+    const answer = deferred();
+    const onMove = vi.fn<ProjectMindmapProps["onMove"]>().mockResolvedValueOnce(null).mockImplementationOnce(async () => { await answer.promise; return "sources"; });
+    view({ onMove });
+    drag(/^Draft,/, /^Research,/);
+    await drop(/^Research,/);
+    expect(screen.getByText("Moved Draft.")).toBeInTheDocument();
+    drag(/^Ask the TA,/, /^History essay,/);
+    await drop(/^History essay,/);
+    const undo = screen.getByRole("button", { name: "Undo" });
+    expect(undo).toHaveAttribute("aria-disabled", "true");
+    expect(undo).toHaveAccessibleDescription("Undo works again once the tasks are saved and up to date.");
+    fireEvent.click(undo);
+    expect(onMove).toHaveBeenCalledTimes(2);
+    await act(async () => { answer.resolve(); });
+    expect(screen.getByText("Moved Ask the TA.")).toBeInTheDocument();
+    expect(screen.queryByText("Moved Draft.")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Undo" })).not.toHaveAttribute("aria-disabled");
+  });
+
+  test("Undo does not put a task back under one that is now done", async () => {
+    const user = userEvent.setup();
+    const { onMove } = view({ onMove: vi.fn<ProjectMindmapProps["onMove"]>(async () => "library") });
+    drag(/^Submit,/, /^Draft,/);
+    await drop(/^Draft,/);
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    expect(screen.getByText("Can’t undo: Library search is now done.")).toBeInTheDocument();
+    expect(onMove).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(menu("Submit")).toHaveFocus());
+  });
+
+  test("why a move was refused goes after a while", async () => {
+    vi.useFakeTimers();
+    try {
+      view({ onMove: vi.fn<ProjectMindmapProps["onMove"]>().mockRejectedValue(new ApiError("That task is finished.")) });
+      drag(/^Draft,/, /^Research,/);
+      await drop(/^Research,/);
+      expect(screen.getByRole("alert")).toHaveTextContent("That task is finished.");
+      act(() => { vi.advanceTimersByTime(10_000); });
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    } finally { vi.useRealTimers(); }
+  });
+
   test("a refused move says why", async () => {
     view({ onMove: vi.fn<ProjectMindmapProps["onMove"]>().mockRejectedValue(new ApiError("That task is finished.")) });
     drag(/^Draft,/, /^Research,/);
@@ -331,4 +518,17 @@ test("dragging the background moves the canvas", () => {
   at("pointerup", 80);
   at("pointermove", 10);
   expect(map.scrollLeft).toBe(70);
+});
+
+test("a press inside a node's open menu does not move the canvas", async () => {
+  const user = userEvent.setup();
+  view();
+  const map = node("Map");
+  await user.click(screen.getByRole("button", { name: "More actions for Draft" }));
+  const item = await screen.findByRole("menuitem", { name: "Edit" });
+  map.scrollLeft = 50;
+  fireEvent(item, new MouseEvent("pointerdown", { bubbles: true, button: 0, clientX: 100, clientY: 0 }));
+  fireEvent(item, new MouseEvent("pointermove", { bubbles: true, button: 0, clientX: 80, clientY: 0 }));
+  expect(map.scrollLeft).toBe(50);
+  expect(map).not.toHaveAttribute("data-panning");
 });

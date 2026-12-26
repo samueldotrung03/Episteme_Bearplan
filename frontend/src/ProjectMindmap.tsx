@@ -11,6 +11,7 @@ import { AlertIcon, cardHeadingId, MindmapFinishPanel } from "./MindmapFinishPan
 import { layoutMindmap, type Box, type MapIdea, type MapNode } from "./mindmapLayout";
 import { errorMessage, formatEstimate, settleFocus } from "./Projects";
 import { canMoveTo, hasValidParent, indexTasks, MAX_TASK_LEVELS, validParents, type TaskIndex } from "./projectTreeMoves";
+import { MoveToast, UndoBlockedToast, useExpiry, useTreeDrag, useUndoTab } from "./ProjectTree";
 import { RowMenu, useRowMenu } from "./RowMenu";
 import { DIALOG_CANCEL } from "./TaskCaptureForm";
 import { TintedButton } from "./TintedButton";
@@ -20,9 +21,6 @@ import { shortDate } from "./WeeklyPlanner";
 const MARKS = ["circle", "square", "diamond"] as const;
 const markAt = (branch: number) => MARKS[branch % MARKS.length];
 
-/** A press that moves less than this many pixels is a click. */
-const DRAG_THRESHOLD = 6;
-const UNDO_MS = 10_000;
 const [ZOOM_MIN, ZOOM_MAX, ZOOM_STEP] = [0.4, 2, 0.1];
 /** The new idea's node, before it is saved. */
 const DRAFT = "new-idea";
@@ -31,6 +29,7 @@ const FIELD_HEIGHT = 66;
 const MENU_CLOSES_MS = 400;
 /** What the zoom control and the saved line take at the bottom of the canvas. */
 const FOOT_HEIGHT = 72;
+const NOT_SAVED = "Idea not saved";
 
 /** Go up each time the page's buttons ask for something here. */
 export type MindmapRequests = { add: number; finish: number };
@@ -53,12 +52,14 @@ export type ProjectMindmapProps = {
   requests?: MindmapRequests;
   /** The last idea is a task now, so the other views are open again. */
   onIdeasDone?: () => void;
+  /** A new idea was left empty and its field, which had the focus, is gone. */
+  onIdeaLeft?: () => void;
 };
 
 type Item = { id: string; parentId: string | null; title: string; detail: string; done: boolean; label: string; canMove: boolean; canHold: boolean };
 
 /** A project as a map: the project in the middle, tasks around it, and ideas that are not tasks yet. */
-export function ProjectMindmap({ project, tasks, progress, today, locked, onMove, onAddSubtask, onEditTask, onEditProject, ideas, onFinishIdea, requests = NO_REQUESTS, onIdeasDone }: ProjectMindmapProps) {
+export function ProjectMindmap({ project, tasks, progress, today, locked, onMove, onAddSubtask, onEditTask, onEditProject, ideas, onFinishIdea, requests = NO_REQUESTS, onIdeasDone, onIdeaLeft }: ProjectMindmapProps) {
   const mapId = useId();
   const nodeId = (id: string) => `${mapId}-${id}`;
   const find = (id: string, inside: string) => document.getElementById(nodeId(id))?.querySelector<HTMLElement>(inside) ?? null;
@@ -66,11 +67,19 @@ export function ProjectMindmap({ project, tasks, progress, today, locked, onMove
   const ideaButton = (id: string) => find(id, ".mindmap-idea-title");
 
   const list = useMemo(() => ideas?.list ?? [], [ideas?.list]);
+  /** The ideas as they are now. An answer that took a while must not go by the list from when it was asked for. */
+  const listNow = useRef<readonly Idea[]>(list);
+  useLayoutEffect(() => { listNow.current = list; }, [list]);
+  const change: ProjectIdeas["change"] = (update) => {
+    listNow.current = update(listNow.current); // Two answers can come before the next render.
+    ideas?.change(update);
+  };
   const index = useMemo(() => indexTasks(tasks), [tasks]);
   const items = useMemo(() => tasks.map((task) => describe(task, index, today)), [tasks, index, today]);
 
   const [draft, setDraft] = useState<number | null>(null);
-  const [renaming, setRenaming] = useState<string | null>(null);
+  /** More than one, because a title that is still being saved, or was not saved, keeps its field. */
+  const [renaming, setRenaming] = useState<readonly string[]>([]);
   const [panelOpen, setPanelOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<Idea | null>(null);
@@ -78,13 +87,15 @@ export function ProjectMindmap({ project, tasks, progress, today, locked, onMove
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [moved, setMoved] = useState<{ task: Task; previous: string | null } | null>(null);
+  /** The task an Undo could not go back under, because it was ticked off since. */
+  const [undoBlocked, setUndoBlocked] = useState<string | null>(null);
   /** What the line at the bottom left says in place of "Ideas saved". */
   const [notice, setNotice] = useState<string | null>(null);
   const canMove = !locked && !saving;
   const finishing = panelOpen && list.length > 0;
 
   const mapIdeas = useMemo<MapIdea[]>(() => [
-    ...list.map(({ id, title }) => (id === renaming ? { id, title: "", height: FIELD_HEIGHT } : { id, title })),
+    ...list.map(({ id, title }) => (renaming.includes(id) ? { id, title: "", height: FIELD_HEIGHT } : { id, title })),
     ...(draft === null ? [] : [{ id: DRAFT, title: "", height: FIELD_HEIGHT }]),
   ], [list, renaming, draft]);
   const layout = useMemo(() => layoutMindmap({ title: project.name, items, ideas: mapIdeas, compact: finishing }), [project.name, items, mapIdeas, finishing]);
@@ -94,6 +105,16 @@ export function ProjectMindmap({ project, tasks, progress, today, locked, onMove
   /** Add idea was pressed while the last one was still being saved. */
   const another = useRef(false);
   const answered = useRef(requests);
+  /** The fields whose title could not be saved. */
+  const unsaved = useRef(new Set<string>());
+  function settle(id: string) {
+    unsaved.current.delete(id);
+    setNotice(unsaved.current.size ? NOT_SAVED : null);
+  }
+  function fail(id: string) {
+    unsaved.current.add(id);
+    setNotice(NOT_SAVED);
+  }
   function openFinish() {
     const first = list.find((idea) => idea.id === selectedId) ?? list[0];
     if (!first) return;
@@ -116,37 +137,44 @@ export function ProjectMindmap({ project, tasks, progress, today, locked, onMove
     setNotice("Saving…");
     try {
       const saved = await createIdea(project.id, title);
-      ideas?.change((current) => [...current, saved]);
-      setNotice(null);
+      change((current) => [...current, saved]);
+      settle(DRAFT);
       if (another.current) setDraft((current) => (current ?? 0) + 1); // A new key, so a new empty field.
       else {
         // Someone who has gone on to something else keeps their place.
         if (document.getElementById(nodeId(DRAFT))?.contains(document.activeElement)) settleFocus(() => ideaButton(saved.id));
         setDraft(null);
       }
-    } catch (caught) { setNotice("Idea not saved"); throw caught; } finally { draftSaving.current = false; another.current = false; }
+    } catch (caught) { fail(DRAFT); throw caught; } finally { draftSaving.current = false; another.current = false; }
   }
   async function rename(idea: Idea, title: string) {
     if (title !== idea.title) {
       setNotice("Saving…");
-      try { replace(await editIdea(idea.id, { title })); } catch (caught) { setNotice("Idea not saved"); throw caught; }
-      setNotice(null);
+      try { replace(await editIdea(idea.id, { title })); } catch (caught) { fail(idea.id); throw caught; }
     }
     stopRenaming(idea.id);
   }
-  function stopRenaming(id: string) {
-    if (document.getElementById(nodeId(id))?.contains(document.activeElement)) settleFocus(() => ideaButton(id));
-    setRenaming(null);
-    setNotice(null);
+  /** Closes this idea's field only: another may be open by now. */
+  function stopRenaming(id: string, refocus = false) {
+    if (refocus || document.getElementById(nodeId(id))?.contains(document.activeElement)) settleFocus(() => ideaButton(id));
+    setRenaming((current) => current.filter((each) => each !== id));
+    settle(id);
   }
-  const replace = (saved: Idea) => ideas?.change((current) => current.map((idea) => (idea.id === saved.id ? saved : idea)));
+  function cancelTitle(id: string, refocus: boolean) {
+    if (id !== DRAFT) { stopRenaming(id, refocus); return; }
+    setDraft(null);
+    settle(DRAFT);
+    if (refocus) onIdeaLeft?.();
+  }
+  const replace = (saved: Idea) => change((current) => current.map((idea) => (idea.id === saved.id ? saved : idea)));
 
   /** The idea that is next once one is gone, and takes its place as the selected one. */
   function leave(gone: Idea): Idea | null {
-    const at = list.findIndex((idea) => idea.id === gone.id);
-    const rest = list.filter((idea) => idea.id !== gone.id);
+    const at = listNow.current.findIndex((idea) => idea.id === gone.id);
+    const rest = listNow.current.filter((idea) => idea.id !== gone.id);
     const next = rest[Math.min(Math.max(at, 0), rest.length - 1)] ?? null;
-    ideas?.change((current) => current.filter((idea) => idea.id !== gone.id));
+    change((current) => current.filter((idea) => idea.id !== gone.id));
+    unsaved.current.delete(gone.id);
     setSelectedId(next?.id ?? null);
     if (!next) setPanelOpen(false);
     return next;
@@ -165,9 +193,13 @@ export function ProjectMindmap({ project, tasks, progress, today, locked, onMove
   async function finish(idea: Idea, details: IdeaDetails) {
     await onFinishIdea?.(idea, details);
     const next = leave(idea);
-    setNotice(next ? `${idea.title} is now a task` : `${idea.title} is now a task. Tree and Planner are open`);
+    // A new idea that is being written or saved locks the views again, so they are not said to be open.
+    const writing = document.getElementById(nodeId(DRAFT));
+    const done = !next && !writing;
+    setNotice(done ? `${idea.title} is now a task. Tree and Planner are open` : `${idea.title} is now a task`);
     if (next) settleFocus(() => document.getElementById(cardHeadingId(next.id)));
-    else onIdeasDone?.();
+    else if (done) onIdeasDone?.();
+    else if (!writing?.contains(document.activeElement)) settleFocus(() => find(DRAFT, "input"));
   }
 
   // ---- Moving a task
@@ -175,25 +207,30 @@ export function ProjectMindmap({ project, tasks, progress, today, locked, onMove
     if (!canMove) return;
     setSaving(true);
     setProblem(null);
-    setMoved(null);
+    setUndoBlocked(null);
     try {
       const previous = await onMove(task, parentId, undoing ? `Moved ${task.title} back.` : "");
-      if (!undoing) setMoved({ task, previous });
+      // The Undo button goes once the task is back. Someone who has gone on to something else keeps their place.
+      if (undoing && document.activeElement === undoRef.current) settleFocus(() => menuButton(task.id));
+      setMoved(undoing ? null : { task, previous });
     } catch (caught) { setProblem(errorMessage(caught)); } finally { setSaving(false); }
   }
   function undo({ task, previous }: { task: Task; previous: string | null }) {
-    settleFocus(() => menuButton(task.id)); // The Undo button that had the focus goes.
     const parent = previous ? index.byId.get(previous) : undefined;
     // As in the Tree: a subtask would take away the tick of a task that was ticked off by hand meanwhile.
     if (parent?.completed && !index.under.has(parent.id)) {
       setMoved(null);
-      setProblem(`Can’t undo: ${parent.title} is now done.`);
+      setUndoBlocked(parent.title);
+      settleFocus(() => menuButton(task.id)); // The Undo button that had the focus is gone.
     } else void move(task, previous, true);
   }
-  const { drag, startDrag, cardRef } = useMapDrag((id, over) => canMoveTo(index, id, over === project.id ? null : over), (id, over) => {
+  const map = useRef<HTMLElement | null>(null);
+  const { undoRef, tabToUndo, tabFromUndo, leaveUndo } = useUndoTab(map, () => (moved ? menuButton(moved.task.id) : null));
+  const toast = moved && index.byId.has(moved.task.id) ? moved : null;
+  const { drag, startDrag, cardRef } = useTreeDrag((id, over) => canMoveTo(index, id, over === project.id ? null : over), (id, over) => {
     const task = index.byId.get(id);
     if (task) void move(task, over === project.id ? null : over);
-  });
+  }, ".mindmap-map");
 
   // The nodes are memoised, so what they call must stay the same function while the tasks and state change.
   const latest = useRef<NodeActions | null>(null);
@@ -203,22 +240,22 @@ export function ProjectMindmap({ project, tasks, progress, today, locked, onMove
     edit: (id) => (id === project.id ? onEditProject() : withTask(id, onEditTask)),
     addSubtask: (id) => withTask(id, onAddSubtask),
     chooseParent: (id) => withTask(id, setChoosing),
-    startDrag,
+    startDrag: (event, id) => { if (event.pointerType !== "touch") startDrag(event, id); }, // A finger scrolls the canvas.
     select: (id) => {
       setSelectedId(id);
       setPanelOpen(true);
       requestAnimationFrame(() => document.getElementById(cardHeadingId(id))?.closest("li")?.scrollIntoView?.({ block: "nearest", behavior: "instant" }));
     },
-    startRename: setRenaming,
+    startRename: (id) => setRenaming((current) => (current.includes(id) ? current : [...current, id])),
     askDelete: (id) => withIdea(id, setDeleting),
     saveTitle: async (id, title) => { if (id === DRAFT) await add(title); else { const idea = list.find((item) => item.id === id); if (idea) await rename(idea, title); } },
-    cancelTitle: (id) => { if (id === DRAFT) { setDraft(null); setNotice(null); } else stopRenaming(id); },
+    cancelTitle,
   };
   useLayoutEffect(() => { latest.current = actions; });
   const act = useMemo<NodeActions>(() => ({
     edit: (id) => latest.current?.edit(id), addSubtask: (id) => latest.current?.addSubtask(id), chooseParent: (id) => latest.current?.chooseParent(id),
     startDrag: (event, id) => latest.current?.startDrag(event, id), select: (id) => latest.current?.select(id), startRename: (id) => latest.current?.startRename(id),
-    askDelete: (id) => latest.current?.askDelete(id), saveTitle: async (id, title) => { await latest.current?.saveTitle(id, title); }, cancelTitle: (id) => latest.current?.cancelTitle(id),
+    askDelete: (id) => latest.current?.askDelete(id), saveTitle: async (id, title) => { await latest.current?.saveTitle(id, title); }, cancelTitle: (id, refocus) => latest.current?.cancelTitle(id, refocus),
   }), []);
 
   // ---- The canvas
@@ -266,7 +303,7 @@ export function ProjectMindmap({ project, tasks, progress, today, locked, onMove
       <TintedButton tone="surface" onClick={ideas.retry}>Try again</TintedButton>
     </div> : null}
     <div className="mindmap-split">
-      <section className="panel mindmap-map" aria-label={`Mindmap of ${project.name}`} data-dragging={drag ? true : undefined}>
+      <section ref={map} className="panel mindmap-map" aria-label={`Mindmap of ${project.name}`} data-dragging={drag ? true : undefined} onKeyDown={tabToUndo}>
         {/* Focusable, so that the arrow keys scroll it. */}
         <div ref={scroller} className="mindmap-scroll" role="group" aria-label="Map" tabIndex={0} onPointerDown={startPan}>
           <div className="mindmap-world" style={{ width: layout.width * zoom, height: layout.height * zoom }}>
@@ -278,15 +315,15 @@ export function ProjectMindmap({ project, tasks, progress, today, locked, onMove
                 return node ? <TaskNode key={item.id} id={nodeId(item.id)} item={item} node={node} movable={canMove} dragged={drag?.id === item.id} dropping={drag?.over === item.id} refused={drag?.refused === item.id} act={act} /> : null;
               })}</ul>
               {mapIdeas.length ? <ul aria-label="Ideas">
-                {list.map((idea) => <IdeaNode key={idea.id} id={nodeId(idea.id)} ideaId={idea.id} title={idea.title} box={layout.ideas.get(idea.id)!} editing={renaming === idea.id} selected={finishing && selectedId === idea.id} act={act} />)}
+                {list.map((idea) => <IdeaNode key={idea.id} id={nodeId(idea.id)} ideaId={idea.id} title={idea.title} box={layout.ideas.get(idea.id)!} editing={renaming.includes(idea.id)} selected={finishing && selectedId === idea.id} act={act} />)}
                 {draft === null ? null : <IdeaNode key={`${DRAFT}-${draft}`} id={nodeId(DRAFT)} ideaId={DRAFT} title="" box={layout.ideas.get(DRAFT)!} editing selected={false} act={act} />}
               </ul> : null}
             </div>
           </div>
         </div>
         <div className="mindmap-foot">
-          <p role="status">{notice || count > 0 ? <>{notice === "Idea not saved" ? <AlertIcon /> : notice === "Saving…" ? null : <CheckIcon />}{notice ?? "Ideas saved"}</> : null}</p>
-          {problem ? <p className="error" role="alert">{problem}</p> : null}
+          <p role="status">{notice || count > 0 ? <>{notice === NOT_SAVED ? <AlertIcon /> : notice === "Saving…" ? null : <CheckIcon />}{notice ?? "Ideas saved"}</> : null}</p>
+          {problem ? <MoveProblem message={problem} onExpire={() => setProblem(null)} /> : null}
         </div>
         <GlassButtonGroup aria-label="Zoom" className={`mindmap-zoom ${GLASS_SURFACE}`}>
           <GlassButtonGroupItem aria-label="Zoom out" title="Zoom out" disabled={zoom <= ZOOM_MIN} onClick={() => zoomBy(-ZOOM_STEP)}><span aria-hidden="true">−</span></GlassButtonGroupItem>
@@ -298,7 +335,9 @@ export function ProjectMindmap({ project, tasks, progress, today, locked, onMove
         onClose={() => { setPanelOpen(false); const id = selectedId; settleFocus(() => (id ? ideaButton(id) : scroller.current)); }} onSave={saveDetails} onFinish={finish} /> : null}
     </div>
     <div className="tree-toast-region" role="status">
-      {moved && index.byId.has(moved.task.id) ? <UndoToast key={`${moved.task.id}-${moved.previous}`} title={moved.task.title} disabled={!canMove} onUndo={() => undo(moved)} onExpire={() => setMoved(null)} /> : null}
+      {toast ? <MoveToast key={`${toast.task.id}-${toast.previous}-${toast.task.revision}`} title={toast.task.title} disabled={!canMove} undoRef={undoRef}
+        onUndo={() => undo(toast)} onExpire={() => setMoved(null)} onKeyDown={tabFromUndo} onLeave={leaveUndo} />
+        : undoBlocked !== null ? <UndoBlockedToast title={undoBlocked} onExpire={() => setUndoBlocked(null)} /> : null}
     </div>
     <MoveDialog task={choosing} project={project} index={index} disabled={!canMove} finalFocus={menuButton} onClose={() => setChoosing(null)}
       onChoose={(task, parentId) => { setChoosing(null); void move(task, parentId); }} />
@@ -332,7 +371,7 @@ type NodeActions = {
   startRename: (id: string) => void;
   askDelete: (id: string) => void;
   saveTitle: (id: string, title: string) => Promise<void>;
-  cancelTitle: (id: string) => void;
+  cancelTitle: (id: string, refocus: boolean) => void;
 };
 
 const placeOf = ({ x, y, width, height, lines }: Box) => ({ left: x, top: y, width, height, "--lines": lines }) as CSSProperties;
@@ -342,7 +381,7 @@ const ProjectNode = memo(function ProjectNode({ id, dropId, title, progress, box
 }) {
   const menu = useRowMenu();
   const detail = progress.total ? `${progress.completed} of ${progress.total} done` : "No tasks yet";
-  return <div id={id} className="mindmap-node" data-kind="project" data-map-drop={dropId} data-dropping={dropping || undefined} role="group" aria-label={`${title}, project, ${detail}`} style={placeOf(box)} onContextMenu={menu.onContextMenu}>
+  return <div id={id} className="mindmap-node" data-kind="project" data-drop-id={dropId} data-dropping={dropping || undefined} role="group" aria-label={`${title}, project, ${detail}`} style={placeOf(box)} onContextMenu={menu.onContextMenu}>
     <span className="mindmap-title" title={title}>{title}</span>
     <span className="mindmap-detail">{detail}</span>
     <RowMenu label={`More actions for ${title}`} items={[{ label: "Edit project", onSelect: () => act.edit(dropId) }]} open={menu.open} onOpenChange={menu.setOpen} />
@@ -355,7 +394,7 @@ const TaskNode = memo(function TaskNode({ id, item, node, movable, dragged, drop
   const menu = useRowMenu();
   const canMove = movable && item.canMove;
   return <li>
-    <div id={id} className="mindmap-node" data-kind={node.level === 1 ? "main" : "task"} data-mark={markAt(node.branch)} data-map-drop={item.id} role="group" aria-label={item.label} style={placeOf(node)}
+    <div id={id} className="mindmap-node" data-kind={node.level === 1 ? "main" : "task"} data-mark={markAt(node.branch)} data-drop-id={item.id} role="group" aria-label={item.label} style={placeOf(node)}
       data-movable={canMove || undefined} data-dragged={dragged || undefined} data-dropping={dropping || undefined} data-refused={refused || undefined}
       onContextMenu={menu.onContextMenu} onPointerDown={canMove ? (event) => act.startDrag(event, item.id) : undefined}>
       <span className="mindmap-title" title={item.title}>{node.level === 1 ? <span className="tree-mark" data-mark={markAt(node.branch)} aria-hidden="true" /> : null}<span>{item.title}</span></span>
@@ -383,7 +422,7 @@ const IdeaNode = memo(function IdeaNode({ id, ideaId, title, box, editing, selec
 }) {
   const menu = useRowMenu();
   if (editing) return <li><div id={id} className="mindmap-node" data-kind="idea" data-editing="" style={placeOf(box)}>
-    <IdeaField initial={title} onSave={(next) => act.saveTitle(ideaId, next)} onCancel={() => act.cancelTitle(ideaId)} />
+    <IdeaField initial={title} onSave={(next) => act.saveTitle(ideaId, next)} onCancel={(refocus) => act.cancelTitle(ideaId, refocus)} />
   </div></li>;
   return <li>
     <div id={id} className="mindmap-node" data-kind="idea" data-selected={selected || undefined} style={placeOf(box)} onContextMenu={menu.onContextMenu}>
@@ -399,8 +438,8 @@ const IdeaNode = memo(function IdeaNode({ id, ideaId, title, box, editing, selec
   </li>;
 });
 
-/** An idea's title being written. Enter or leaving it saves; Escape leaves a rename, or a new idea that is still empty. */
-function IdeaField({ initial, onSave, onCancel }: { initial: string; onSave: (title: string) => Promise<void>; onCancel: () => void }) {
+/** An idea's title being written. Enter or leaving it saves; one that could not be saved stays, with "Try again". Escape leaves a rename, or a new idea that is still empty. */
+function IdeaField({ initial, onSave, onCancel }: { initial: string; onSave: (title: string) => Promise<void>; onCancel: (refocus: boolean) => void }) {
   const [title, setTitle] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   const busy = useRef(false);
@@ -412,11 +451,12 @@ function IdeaField({ initial, onSave, onCancel }: { initial: string; onSave: (ti
   // After the menu that asked for a rename has closed and given its focus back.
   useEffect(() => { input.current?.focus(); settleFocus(() => input.current); }, []);
 
-  function leave() { over.current = true; onCancel(); }
-  async function save() {
+  /** `refocus`: nothing else has the focus that this field had. */
+  function leave(refocus: boolean) { over.current = true; onCancel(refocus); }
+  async function save(refocus = true) {
     const next = title.trim();
     if (busy.current || over.current) return;
-    if (!next) { leave(); return; }
+    if (!next) { leave(refocus); return; }
     busy.current = true;
     setError(null);
     try { await onSave(next); over.current = true; } catch (caught) { setError(errorMessage(caught)); } finally { busy.current = false; }
@@ -424,16 +464,16 @@ function IdeaField({ initial, onSave, onCancel }: { initial: string; onSave: (ti
   function onKeyDown(event: ReactKeyboardEvent) {
     if (event.nativeEvent.isComposing) return;
     if (event.key === "Enter") { event.preventDefault(); void save(); }
-    if (event.key === "Escape" && (initial || !title.trim())) { event.stopPropagation(); leave(); }
+    if (event.key === "Escape" && (initial || !title.trim())) { event.stopPropagation(); leave(true); }
   }
   return <>
     <input ref={input} type="text" aria-label={initial ? `Rename ${initial}` : "Idea"} placeholder="Write an idea" maxLength={TITLE_MAX_LENGTH} value={title}
       aria-invalid={error ? true : undefined} aria-describedby={error ? errorId : undefined}
-      onChange={(event) => setTitle(event.target.value)} onKeyDown={onKeyDown}
-      onBlur={() => { if (!error && !(title === initial && performance.now() - opened.current < MENU_CLOSES_MS)) void save(); }} />
+      onChange={(event) => { setTitle(event.target.value); setError(null); }} onKeyDown={onKeyDown}
+      onBlur={(event) => { if (!error && !(title === initial && performance.now() - opened.current < MENU_CLOSES_MS)) void save(!event.relatedTarget); }} />
     {error ? <div className="mindmap-field-error">
       <p id={errorId} className="error" role="alert">{error}</p>
-      <button type="button" className="button-tertiary" onClick={() => void save()}>Try again</button>
+      <button type="button" className="button-tertiary" onClick={() => { input.current?.focus(); void save(); }}>Try again</button>
     </div> : null}
   </>;
 }
@@ -441,7 +481,10 @@ function IdeaField({ initial, onSave, onCancel }: { initial: string; onSave: (ti
 /** Drags the canvas by its background. A finger scrolls it already. */
 function startPan(event: ReactPointerEvent<HTMLDivElement>) {
   const view = event.currentTarget;
-  if (event.button !== 0 || event.pointerType === "touch" || (event.target as Element).closest(".mindmap-node")) return;
+  if (event.button !== 0 || event.pointerType === "touch") return;
+  const pressed = event.target as Element;
+  // A menu's events reach the canvas through React although the menu is elsewhere on the page.
+  if (!view.contains(pressed) || pressed.closest(".mindmap-node")) return;
   const from = { x: event.clientX, y: event.clientY, left: view.scrollLeft, top: view.scrollTop };
   const onMove = (moved: PointerEvent) => {
     view.dataset.panning = "";
@@ -491,87 +534,11 @@ function useZoom(scroller: { current: HTMLDivElement | null }) {
   return { zoom, zoomBy: (step: number) => { anchor.current = null; set((current) => current + step); }, resetZoom: () => { anchor.current = null; set(() => 1); } };
 }
 
-/** Drags a node with the pointer, as the Tree drags a row. `over` is the node under it when a drop there is allowed, `refused` when it is not. */
-function useMapDrag(allowed: (id: string, over: string) => boolean, onDrop: (id: string, over: string) => void) {
-  const [drag, setDrag] = useState<{ id: string; over: string | null; refused: string | null } | null>(null);
-  const card = useRef<HTMLDivElement | null>(null);
-  const point = useRef({ x: 0, y: 0 });
-  const stop = useRef<(() => void) | null>(null);
-  const latest = useRef({ allowed, onDrop });
-  useEffect(() => { latest.current = { allowed, onDrop }; });
-  useEffect(() => () => stop.current?.(), []);
-  const place = () => { if (card.current) card.current.style.translate = `${point.current.x + 12}px ${point.current.y + 12}px`; };
-  const cardRef = (node: HTMLDivElement | null) => { card.current = node; place(); };
-
-  function startDrag(event: ReactPointerEvent<HTMLElement>, id: string) {
-    const pressed = event.target as Element;
-    // A menu's events reach the node through React although the menu is elsewhere on the page.
-    if (event.button !== 0 || event.ctrlKey || event.pointerType === "touch" || !event.currentTarget.contains(pressed) || pressed.closest("button")) return;
-    stop.current?.();
-    const map = event.currentTarget.closest(".mindmap-map");
-    const from = { x: event.clientX, y: event.clientY };
-    let dragging = false;
-    const nodeUnder = ({ target }: Event): { over: string | null; refused: string | null } => {
-      const node = target instanceof Element && map?.contains(target) ? target.closest<HTMLElement>("[data-map-drop]") : null;
-      const under = node?.dataset.mapDrop ?? null;
-      if (under && latest.current.allowed(id, under)) return { over: under, refused: null };
-      return { over: null, refused: under === id ? null : under };
-    };
-    const onMove = (moved: PointerEvent) => {
-      point.current = { x: moved.clientX, y: moved.clientY };
-      if (!dragging && Math.hypot(moved.clientX - from.x, moved.clientY - from.y) < DRAG_THRESHOLD) return;
-      dragging = true;
-      place();
-      const { over, refused } = nodeUnder(moved);
-      setDrag((current) => (current?.id === id && current.over === over && current.refused === refused ? current : { id, over, refused }));
-    };
-    const onUp = (released: PointerEvent) => {
-      const over = dragging ? nodeUnder(released).over : null;
-      end();
-      if (over) latest.current.onDrop(id, over);
-    };
-    const onKey = (key: KeyboardEvent) => {
-      if (key.key !== "Escape") return;
-      if (dragging) { key.preventDefault(); key.stopPropagation(); }
-      end();
-    };
-    const end = () => {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerover", onMove);
-      window.removeEventListener("pointerup", onUp);
-      window.removeEventListener("pointercancel", end);
-      window.removeEventListener("blur", end);
-      window.removeEventListener("keydown", onKey, true);
-      stop.current = null;
-      setDrag(null);
-    };
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerover", onMove); // Scrolling brings another node under a still pointer.
-    window.addEventListener("pointerup", onUp);
-    window.addEventListener("pointercancel", end);
-    window.addEventListener("blur", end);
-    window.addEventListener("keydown", onKey, true);
-    stop.current = end;
-  }
-  return { drag, startDrag, cardRef };
-}
-
-/** Says what moved and offers to put it back. It waits while it is hovered or focused. */
-function UndoToast({ title, disabled, onUndo, onExpire }: { title: string; disabled: boolean; onUndo: () => void; onExpire: () => void }) {
+/** Why a task could not be moved. It goes after a while, as the Undo message does, but not while it is pointed at. */
+function MoveProblem({ message, onExpire }: { message: string; onExpire: () => void }) {
   const [hovered, setHovered] = useState(false);
-  const [focused, setFocused] = useState(false);
-  const held = hovered || focused;
-  const expire = useRef(onExpire);
-  useEffect(() => { expire.current = onExpire; });
-  useEffect(() => {
-    if (held) return;
-    const timeout = window.setTimeout(() => expire.current(), UNDO_MS);
-    return () => window.clearTimeout(timeout);
-  }, [held]);
-  return <div className="tree-toast" onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} onPointerEnter={() => setHovered(true)} onPointerLeave={() => setHovered(false)}>
-    <span>Moved {title}.</span>
-    <button type="button" className="button-tertiary" aria-disabled={disabled || undefined} onClick={() => { if (!disabled) onUndo(); }}><span className="icon icon-undo" aria-hidden="true" />Undo</button>
-  </div>;
+  useExpiry(hovered, onExpire);
+  return <p className="error" role="alert" onPointerEnter={() => setHovered(true)} onPointerLeave={() => setHovered(false)}>{message}</p>;
 }
 
 /** Everywhere a task fits: a main task, or under another task. Choosing one moves it. */

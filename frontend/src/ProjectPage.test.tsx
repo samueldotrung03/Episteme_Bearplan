@@ -372,6 +372,61 @@ describe("a project with ideas that need details", () => {
     await waitFor(() => expect(view("Mindmap")).toBeChecked());
     expect(view("Tree")).toHaveAttribute("aria-disabled", "true");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    await waitFor(() => expect(view("Mindmap")).toHaveFocus());
+  });
+
+  test.each(["Tree", "Mindmap"])("trying again in %s keeps the button while it fails, then goes to the selected view", async (name) => {
+    const user = userEvent.setup();
+    readFails = true;
+    render(<Screen />);
+    await openPage(user, "Essay");
+    await user.click(view(name));
+    if (name === "Mindmap") expect(screen.getByRole("button", { name: "Add idea" })).toBeDisabled();
+    const reads = () => vi.mocked(fetch).mock.calls.filter(([input, init]) => isIdeasRead(input, init)).length;
+    const before = reads();
+    const again = screen.getByRole("button", { name: "Try again" });
+    await user.click(again);
+    await waitFor(() => expect(reads()).toBe(before + 1));
+    expect(again).toBeInTheDocument();
+    expect(again).toHaveFocus();
+    readFails = false;
+    await user.click(again);
+    await waitFor(() => expect(again).not.toBeInTheDocument());
+    await waitFor(() => expect(view(name)).toHaveFocus());
+    expect(view(name)).toBeChecked();
+  });
+
+  test("leaving an empty new idea goes back to Add idea, unless something else took the focus", async () => {
+    const user = userEvent.setup();
+    render(<Screen />);
+    await openPage(user, "Essay");
+    await user.click(view("Mindmap"));
+    const add = screen.getByRole("button", { name: "Add idea" });
+    const open = async () => {
+      await user.click(add);
+      const field = await screen.findByRole("textbox", { name: "Idea" });
+      await waitFor(() => expect(field).toHaveFocus());
+      return field;
+    };
+    for (const key of ["{Escape}", "{Enter}"]) {
+      const field = await open();
+      await user.keyboard(key);
+      expect(field).not.toBeInTheDocument();
+      await waitFor(() => expect(add).toHaveFocus());
+    }
+    // Leaving it counts only once the field has been open for a moment.
+    const settled = () => new Promise((resolve) => { setTimeout(resolve, 450); });
+    let field = await open();
+    await settled();
+    await user.click(document.body);
+    expect(field).not.toBeInTheDocument();
+    await waitFor(() => expect(add).toHaveFocus());
+    field = await open();
+    await settled();
+    const zoom = screen.getByRole("button", { name: "Zoom in" });
+    await user.click(zoom);
+    expect(field).not.toBeInTheDocument();
+    expect(zoom).toHaveFocus();
   });
 
   test("without ideas nothing is locked, and Mindmap offers Add idea in place of Add task", async () => {

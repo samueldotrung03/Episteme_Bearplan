@@ -79,6 +79,7 @@
 
 .mindmap-foot { position: absolute; bottom: 18px; left: 20px; display: grid; gap: 4px; max-width: calc(100% - 200px); pointer-events: none; }
 .mindmap-foot > p { display: flex; align-items: center; gap: 6px; font-size: 0.8125rem; }
+.mindmap-foot > .error { pointer-events: auto; }
 .mindmap-foot > p:not(.error) { color: var(--color-ink-muted); }
 .mindmap-zoom { position: absolute; right: 16px; bottom: 16px; font-variant-numeric: tabular-nums; }
 
