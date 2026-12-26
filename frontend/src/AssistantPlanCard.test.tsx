@@ -84,7 +84,7 @@ test("the count shows only while a row is unticked", async () => {
 
 test("sentences about the week's budget have their own list", () => {
   show({ ...card, notes: { ...card.notes, over_budget: ["Biology is 2 h over."] } });
-  expect(screen.getByRole("list", { name: "Over this week's budget" })).toHaveTextContent("Biology is 2 h over.");
+  expect(screen.getByRole("list", { name: "Over the weekly budget" })).toHaveTextContent("Biology is 2 h over.");
 });
 
 test("a row names its project and its marks", () => {

@@ -189,7 +189,9 @@ def facts(db: Database, today: date, *, end: date, free_minutes_on: Callable[[da
     def minutes_to_plan(task: Task) -> int:
         if task.estimate_minutes is None:
             return DEFAULT_MINUTES
-        return max(SMALL_STEP, task.estimate_minutes - recorded[task.id] // MINUTE_US)
+        done = recorded[task.id] // MINUTE_US
+        # The floor is for what is left of started work; an untouched short task keeps its own estimate.
+        return max(SMALL_STEP, task.estimate_minutes - done) if done else task.estimate_minutes
 
     by_id = {task.id: task for task in every}
     open_leaves = {task.id: task for task in every if not task.is_parent and not task.completed}
@@ -367,8 +369,11 @@ def _is_blank(title: str) -> bool:
 
 
 def _has_control(title: str) -> bool:
-    """Has a control character, a line break, an invisible format character or half of a surrogate pair."""
-    return any(unicodedata.category(char) in ("Cc", "Cf", "Cs", "Zl", "Zp") for char in title)
+    """Has a control character, a line break, an invisible format character or half of a surrogate pair.
+
+    The two joiners stay allowed: U+200C is ordinary spelling in Persian and U+200D joins emoji.
+    """
+    return any(unicodedata.category(char) in ("Cc", "Cf", "Cs", "Zl", "Zp") and char not in "\u200c\u200d" for char in title)
 
 
 def check(draft: Draft, facts: Facts, today: date, *, known_ids: frozenset[str]) -> list[str]:

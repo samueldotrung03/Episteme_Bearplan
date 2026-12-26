@@ -121,7 +121,7 @@ export function AssistantPlanCard({ card, today, state, update, onChanged }: {
     : kept.length < card.rows.length ? `${kept.length} of ${card.rows.length} selected` : "";
   const lists = [
     { title: "Already late", items: card.notes.late },
-    { title: "Over this week's budget", items: card.notes.over_budget },
+    { title: "Over the weekly budget", items: card.notes.over_budget },
     { title: "Did not fit", items: card.notes.did_not_fit },
     { title: "Left as it is", items: card.notes.left },
   ].filter((list) => list.items?.length);

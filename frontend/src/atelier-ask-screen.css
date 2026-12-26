@@ -149,7 +149,8 @@
 .ask-plan-day, .ask-plan-note { display: grid; gap: 4px; min-width: 0; }
 .ask-plan-day h4, .ask-plan-note h4 { margin: 0; font-size: 0.8125rem; font-weight: 600; color: var(--color-ink); }
 /* The box sits on the title's first line; wrap with align-content only centres a short row in its 44 px. */
-.ask-changes .ask-plan-row { display: flex; flex-wrap: wrap; align-content: center; align-items: flex-start; gap: 12px; min-height: 44px; padding: 4px 0; }
+/* :root … :has() matches the app-wide checkbox label rule, which centres the box on the whole row. */
+:root .ask-changes label.ask-plan-row:has(> input) { display: flex; flex-wrap: wrap; align-content: center; align-items: flex-start; gap: 12px; min-height: 44px; padding: 4px 0; }
 /* font: inherit makes 1lh the title's line height. */
 .ask-changes .ask-plan-row input { font: inherit; margin-top: calc((1lh - 20px) / 2); }
 .ask-plan-text { display: grid; flex: 1 1 0; gap: 4px; }

@@ -123,11 +123,12 @@ def test_done_tasks_are_excluded_and_estimates_default(db):
 def test_recorded_time_is_taken_off_the_estimate(db):
     begun, nearly, unknown = (create_task(db, title, estimate_minutes=estimate)
                               for title, estimate in (("Begun", 120), ("Nearly", 60), ("Unknown", None)))
+    create_task(db, "Quick", estimate_minutes=5)  # Not started: it keeps its own short estimate.
     for task, minutes in ((begun, 50), (nearly, 55), (unknown, 20)):
         record(db, task, minutes)
     create_placement(db, begun.id, THU)
     result = read(db)
-    assert {task.title: task.minutes for task in result.tasks} == {"Begun": 70, "Nearly": 15, "Unknown": DEFAULT_MINUTES}
+    assert {task.title: task.minutes for task in result.tasks} == {"Begun": 70, "Nearly": 15, "Unknown": DEFAULT_MINUTES, "Quick": 5}
     assert result.days[1] == DayFact(THU, 410, 480)  # Planned work takes the same minutes.
 
 
@@ -524,6 +525,12 @@ def test_a_sound_draft_has_no_problems():
 def test_each_broken_draft_gets_one_sentence(rows, words):
     [sentence] = problems(*rows)
     assert words in sentence and sentence.endswith(".")
+
+
+def test_joiners_in_ordinary_spelling_and_emoji_are_allowed():
+    for title in ("Call \U0001f469\u200d\U0001f4bb about the site", "\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645"):
+        draft = Draft((Row(replace(NEW, title=title), THU, False),), ())
+        assert check(draft, FACTS, TODAY, known_ids=frozenset()) == []
 
 
 def test_suggested_titles_are_compared_in_one_unicode_form():

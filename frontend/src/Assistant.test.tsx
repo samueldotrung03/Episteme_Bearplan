@@ -1270,16 +1270,17 @@ describe("goals", () => {
     expect(screen.getByRole("button", { name: "Apply 1 change" })).toBeEnabled();
   });
 
-  test("the change card also closes when the goal asked a question first", async () => {
-    const { user, sent, say } = await open(() => change, () => asking, () => ({ ...planned, replaces: true }));
+  test("a goal question closes the open change card, and a later plan leaves other cards alone", async () => {
+    // The service answers a goal question with replaces: true when a change card was open.
+    const { user, sent, say } = await open(() => change, () => ({ ...asking, replaces: true }), () => ({ ...planned, replaces: true }));
     await say("plan essay friday");
     await say("break it down");
-    expect(changeCard().getByRole("button", { name: "Apply" })).toBeEnabled();
+    expect(sent[1]).toHaveProperty("draft");
+    expect(changeCard().getByRole("status")).toHaveTextContent("Closed by your next message. Nothing was changed.");
+    expect(changeCard().queryByRole("button")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Biology" }));
     await screen.findByRole("article", { name: "Proposed plan: First plan" });
     expect(sent[2].goal).toEqual({ run: "run1", answer: "p2" });
-    expect(changeCard().getByRole("status")).toHaveTextContent("Closed by your next message. Nothing was changed.");
-    expect(changeCard().queryByRole("button")).not.toBeInTheDocument();
   });
 
   test("after a typed never mind the goal's run is not sent again", async () => {

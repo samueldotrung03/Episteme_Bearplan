@@ -557,7 +557,7 @@ export function Assistant({ visible, projectId, date, today, trackingTaskId, onC
         if (result.card) setPlans((current) => ({ ...current, ...Object.fromEntries((active?.turns ?? []).filter((item) => item.reply?.card).map((item) =>
           [item.id, { ...(current[item.id] ?? PLAN_READY), replaced: true }])) }));
         // An ordinary change card closes too when the reply that takes its place belongs to a goal.
-        if (result.replaces && (!goal || result.goal) && earlier) setCards((current) => ({ ...current, ...Object.fromEntries(earlier.reply!.proposals!.map((_, index) => {
+        if (result.replaces && (!goal || draft) && earlier) setCards((current) => ({ ...current, ...Object.fromEntries(earlier.reply!.proposals!.map((_, index) => {
           const key = cardKey(earlier.id, index);
           return [key, { ...(current[key] ?? READY), replaced: true }];
         })) }));
