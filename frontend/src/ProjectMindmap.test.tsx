@@ -445,7 +445,7 @@ describe("moving a task", () => {
   test("a place that does not fit is refused", async () => {
     const { onMove } = view();
     // Under its own subtask, under a finished task, too deep, and where it already is.
-    for (const [from, to] of [[/^Find sources,/, /^Ask the TA,/], [/^Submit,/, /^Library search,/], [/^Submit,/, /^Ask the TA,/], [/^Find sources,/, /^Research,/]]) {
+    for (const [from, to] of [[/^Find sources,/, /^Ask the TA,/], [/^Submit,/, /^Library search,/], [/^Submit,/, /^Ask the TA,/], [/^Find sources,/, /^Research,/], [/^Submit,/, /^History essay,/]]) {
       drag(from, to);
       expect(node(to)).not.toHaveAttribute("data-dropping");
       expect(node(to)).toHaveAttribute("data-refused");
@@ -557,6 +557,7 @@ test("the zoom control goes in steps and back to 100%, and Ctrl with the wheel z
   view();
   const reading = () => screen.getByRole("button", { name: /go back to 100%$/ });
   expect(reading()).toHaveTextContent("100%");
+  expect([...reading().querySelectorAll("*"), reading()].flatMap((part) => [...part.childNodes]).filter((part) => part.nodeType === Node.TEXT_NODE).map((part) => part.textContent)).toEqual(["100%"]); // One piece, or the glass puts a gap in it.
   await user.click(screen.getByRole("button", { name: "Zoom in" }));
   expect(reading()).toHaveTextContent("110%");
   await user.click(screen.getByRole("button", { name: "Zoom out" }));
@@ -569,6 +570,27 @@ test("the zoom control goes in steps and back to 100%, and Ctrl with the wheel z
   expect(reading()).toHaveTextContent("100%");
   fireEvent.wheel(map, { deltaY: -10, ctrlKey: true });
   expect(reading()).toHaveTextContent("110%");
+});
+
+test("the map is fitted when it opens and when the panel comes or goes, and otherwise the zoom is the user's", async () => {
+  // jsdom lays nothing out: a canvas far smaller than the map.
+  const width = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(300);
+  const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(300);
+  try {
+    const user = userEvent.setup();
+    view({ ideas: [archives] });
+    const reading = () => screen.getByRole("button", { name: /go back to 100%$/ });
+    expect(reading()).toHaveTextContent("60%");
+    await user.click(screen.getByRole("button", { name: "Zoom in" }));
+    await user.click(screen.getByRole("button", { name: "Add idea" }));
+    expect(screen.getByRole("textbox", { name: "Idea" })).toBeInTheDocument();
+    expect(reading()).toHaveTextContent("70%");
+    await user.click(ideaNode("Compare two archives"));
+    expect(reading()).toHaveTextContent("60%");
+    await user.click(screen.getByRole("button", { name: "Zoom in" }));
+    await user.click(within(panel()).getByRole("button", { name: "Close" }));
+    expect(reading()).toHaveTextContent("60%");
+  } finally { width.mockRestore(); height.mockRestore(); }
 });
 
 test("dragging the background moves the canvas", () => {

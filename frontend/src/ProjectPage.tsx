@@ -113,7 +113,8 @@ export function ProjectPage({ project, entry, loading, locked, today, hasDraft, 
   }
 
   return <>
-    <div className="screen-head projects-head project-page-head">
+    {/* The page is wider for a map: atelier-mindmap.css. */}
+    <div className="screen-head projects-head project-page-head" data-wide={view.id === "mindmap" || undefined}>
       <div>
         <button type="button" className="project-back" onClick={onBack}><span className="visually-hidden">Back to </span>Projects</button>
         <h2 ref={headingRef} id="projects-heading" className="projects-title" tabIndex={-1}>{allProjects ? "All projects" : project.name}</h2>

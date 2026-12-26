@@ -129,7 +129,10 @@ function IdeaCard({ idea, levels, today, selected, onSelect, onSave, onFinish }:
       if (complete) await onFinish(idea, { ...levelDetails(level), deadline, estimate_minutes: minutes });
       else await onSave(idea, edits);
     } catch (caught) {
-      setError({ on: (caught instanceof ApiError && INPUT_OF[caught.field ?? ""]) || null, message: errorMessage(caught) });
+      const on = (caught instanceof ApiError && INPUT_OF[caught.field ?? ""]) || null;
+      // The service says "deadline" and writes dates as 2026-12-25; the input is called "Due date".
+      const past = on === "deadline" && today && deadline && deadline < today;
+      setError({ on, message: past ? "Choose today or a later date." : errorMessage(caught) });
     } finally { setBusy(false); }
   }
 
@@ -157,7 +160,7 @@ function IdeaCard({ idea, levels, today, selected, onSelect, onSave, onFinish }:
       </div>
       {error ? message(null) : null}
       {/* Not `disabled` while it saves, which would drop the focus it has. */}
-      <TintedButton tone={selected ? "accent" : "surface"} className="w-full" type="submit" aria-disabled={busy || undefined}>{busy ? "Saving…" : "Save details"}</TintedButton>
+      <TintedButton tone={selected ? "accent" : "surface"} className={selected ? "w-full mindmap-steady" : "w-full"} type="submit" aria-disabled={busy || undefined}>{busy ? "Saving…" : "Save details"}</TintedButton>
     </form>
   </li>;
 }

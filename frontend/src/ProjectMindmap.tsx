@@ -8,7 +8,7 @@ import { GLASS_SURFACE } from "./glassTheme";
 import { createIdea, deleteIdea, editIdea, type Idea, type IdeaDetails, type ProjectIdeas } from "./ideasApi";
 import { OPAQUE_GLASS, useReducedTransparency } from "./materialPreference";
 import { AlertIcon, cardHeadingId, MindmapFinishPanel } from "./MindmapFinishPanel";
-import { layoutMindmap, type Box, type MapIdea, type MapNode } from "./mindmapLayout";
+import { fitZoom, layoutMindmap, type Box, type MapIdea, type MapNode } from "./mindmapLayout";
 import { errorMessage, formatEstimate, settleFocus } from "./Projects";
 import { canMoveTo, hasValidParent, indexTasks, MAX_TASK_LEVELS, validParents, type TaskIndex } from "./projectTreeMoves";
 import { MoveToast, UndoBlockedToast, useExpiry, useTreeDrag, useUndoTab } from "./ProjectTree";
@@ -27,8 +27,6 @@ const DRAFT = "new-idea";
 const FIELD_HEIGHT = 66;
 /** The menu that asked for a rename can take the focus once more as it closes. That is not leaving the field. */
 const MENU_CLOSES_MS = 400;
-/** What the zoom control and the saved line take at the bottom of the canvas. */
-const FOOT_HEIGHT = 72;
 const NOT_SAVED = "Idea not saved";
 
 /** Go up each time the page's buttons ask for something here. */
@@ -265,9 +263,34 @@ export function ProjectMindmap({ project, tasks, progress, today, locked, onMove
 
   // ---- The canvas
   const scroller = useRef<HTMLDivElement | null>(null);
-  const { zoom, zoomBy, resetZoom } = useZoom(scroller);
+  const { zoom, zoomBy, zoomTo } = useZoom(scroller);
   const seen = useRef<{ root: Box; compact: boolean } | null>(null);
-  // Starts with the project in the middle, and holds it still when something is added.
+  /** The zoom that was asked for to fit the map, until it is on screen. */
+  const fitting = useRef<number | null>(null);
+  /** Puts the project in the middle. A map that fits is in the middle of the canvas by itself. */
+  function centre(view: HTMLElement) {
+    const { root } = layout;
+    view.scrollLeft = (root.x + root.width / 2) * zoom - view.clientWidth / 2;
+    view.scrollTop = (root.y + root.height / 2) * zoom - view.clientHeight / 2;
+  }
+  /** The idea whose card is in use is always in view. Only the canvas scrolls, never the page. */
+  function showSelected(view: HTMLElement) {
+    const box = finishing && selectedId ? layout.ideas.get(selectedId) : undefined;
+    if (!box || !view.clientWidth) return;
+    const room = 24;
+    view.scrollLeft = Math.min(box.x * zoom - room, Math.max(view.scrollLeft, (box.x + box.width) * zoom + room - view.clientWidth));
+    view.scrollTop = Math.min(box.y * zoom - room, Math.max(view.scrollTop, (box.y + box.height) * zoom + room - view.clientHeight));
+  }
+  // After useZoom has moved the canvas for the new zoom.
+  useLayoutEffect(() => {
+    const view = scroller.current;
+    if (!view || fitting.current !== zoom) return;
+    fitting.current = null;
+    centre(view);
+    showSelected(view);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- Only the zoom that was asked for is waited for.
+  }, [zoom]);
+  // The whole map is fitted when it opens and when the panel comes or goes. After that the zoom is the user's, and the project is held still when something is added.
   useLayoutEffect(() => {
     const view = scroller.current;
     if (!view) return;
@@ -278,18 +301,15 @@ export function ProjectMindmap({ project, tasks, progress, today, locked, onMove
       view.scrollLeft += (root.x - before.root.x) * zoom;
       view.scrollTop += (root.y - before.root.y) * zoom;
     } else {
-      view.scrollLeft = (root.x + root.width / 2) * zoom - view.clientWidth / 2;
-      view.scrollTop = (root.y + root.height / 2) * zoom - view.clientHeight / 2;
+      // Its outer size, because scrollbars go once everything fits.
+      const fit = fitZoom(layout, { width: view.offsetWidth, height: view.offsetHeight });
+      if (fit === zoom) centre(view);
+      else { fitting.current = fit; zoomTo(fit); }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- useZoom moves the canvas when the zoom changes.
   }, [layout, finishing]);
-  // The idea whose card is in use is always in view. Only the canvas scrolls, never the page.
   useLayoutEffect(() => {
-    const [view, box] = [scroller.current, finishing && selectedId ? layout.ideas.get(selectedId) : undefined];
-    if (!view || !box || !view.clientWidth) return;
-    const room = 24;
-    view.scrollLeft = Math.min(box.x * zoom - room, Math.max(view.scrollLeft, (box.x + box.width) * zoom + room - view.clientWidth));
-    view.scrollTop = Math.min(box.y * zoom - room, Math.max(view.scrollTop, (box.y + box.height) * zoom + FOOT_HEIGHT - view.clientHeight));
+    if (scroller.current && fitting.current === null) showSelected(scroller.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- Zooming must not jump back to the idea.
   }, [layout, finishing, selectedId]);
 
@@ -300,7 +320,7 @@ export function ProjectMindmap({ project, tasks, progress, today, locked, onMove
     {count > 0 ? <div className="mindmap-banner">
       <AlertIcon />
       <p>{count === 1 ? "1 idea needs" : `${count} ideas need`} details before Tree or Planner</p>
-      <TintedButton tone="accent" onClick={openFinish}>Finish these first</TintedButton>
+      <TintedButton tone="accent" className="mindmap-steady" onClick={openFinish}>Finish these first</TintedButton>
     </div> : null}
     {ideas?.error ? <div className="mindmap-banner" role="alert">
       <AlertIcon />
@@ -314,7 +334,7 @@ export function ProjectMindmap({ project, tasks, progress, today, locked, onMove
           <div className="mindmap-world" style={{ width: layout.width * zoom, height: layout.height * zoom }}>
             <div className="mindmap-plane" style={{ width: layout.width, height: layout.height, transform: `scale(${zoom})` }}>
               <svg width={layout.width} height={layout.height} aria-hidden="true">{layout.lines.map((line) => <path key={line.id} data-mark={markAt(line.branch)} d={line.path} />)}</svg>
-              <ProjectNode id={nodeId(project.id)} dropId={project.id} title={project.name} progress={progress} box={layout.root} locked={!canMove} dropping={drag?.over === project.id} act={act} />
+              <ProjectNode id={nodeId(project.id)} dropId={project.id} title={project.name} progress={progress} box={layout.root} locked={!canMove} dropping={drag?.over === project.id} refused={drag?.refused === project.id} act={act} />
               <ul aria-label={`Tasks in ${project.name}`}>{items.map((item) => {
                 const node = layout.nodes.get(item.id);
                 return node ? <TaskNode key={item.id} id={nodeId(item.id)} item={item} node={node} movable={canMove} dragged={drag?.id === item.id} dropping={drag?.over === item.id} refused={drag?.refused === item.id} act={act} /> : null;
@@ -332,7 +352,7 @@ export function ProjectMindmap({ project, tasks, progress, today, locked, onMove
         </div>
         <GlassButtonGroup aria-label="Zoom" className={`mindmap-zoom ${GLASS_SURFACE}`}>
           <GlassButtonGroupItem aria-label="Zoom out" title="Zoom out" disabled={zoom <= ZOOM_MIN} onClick={() => zoomBy(-ZOOM_STEP)}><span aria-hidden="true">−</span></GlassButtonGroupItem>
-          <GlassButtonGroupItem aria-label={`Zoom ${Math.round(zoom * 100)}%, go back to 100%`} title="Go back to 100%" onClick={resetZoom}>{Math.round(zoom * 100)}%</GlassButtonGroupItem>
+          <GlassButtonGroupItem aria-label={`Zoom ${Math.round(zoom * 100)}%, go back to 100%`} title="Go back to 100%" onClick={() => zoomTo(1)}>{`${Math.round(zoom * 100)}%`}</GlassButtonGroupItem>
           <GlassButtonGroupItem aria-label="Zoom in" title="Zoom in" disabled={zoom >= ZOOM_MAX} onClick={() => zoomBy(ZOOM_STEP)}><span aria-hidden="true">+</span></GlassButtonGroupItem>
         </GlassButtonGroup>
       </section>
@@ -391,12 +411,12 @@ function AddButton({ label, side, locked, onAdd }: { label: string; side: "left"
   </button>;
 }
 
-const ProjectNode = memo(function ProjectNode({ id, dropId, title, progress, box, locked, dropping, act }: {
-  id: string; dropId: string; title: string; progress: { completed: number; total: number }; box: Box; locked: boolean; dropping: boolean; act: NodeActions;
+const ProjectNode = memo(function ProjectNode({ id, dropId, title, progress, box, locked, dropping, refused, act }: {
+  id: string; dropId: string; title: string; progress: { completed: number; total: number }; box: Box; locked: boolean; dropping: boolean; refused: boolean; act: NodeActions;
 }) {
   const menu = useRowMenu();
   const detail = progress.total ? `${progress.completed} of ${progress.total} done` : "No tasks yet";
-  return <div id={id} className="mindmap-node" data-kind="project" data-drop-id={dropId} data-dropping={dropping || undefined} role="group" aria-label={`${title}, project, ${detail}`} style={placeOf(box)} onContextMenu={menu.onContextMenu}>
+  return <div id={id} className="mindmap-node" data-kind="project" data-drop-id={dropId} data-dropping={dropping || undefined} data-refused={refused || undefined} role="group" aria-label={`${title}, project, ${detail}`} style={placeOf(box)} onContextMenu={menu.onContextMenu}>
     <span className="mindmap-title" title={title}>{title}</span>
     <span className="mindmap-detail">{detail}</span>
     <RowMenu label={`More actions for ${title}`} items={[{ label: "Edit project", onSelect: () => act.edit(dropId) }]} open={menu.open} onOpenChange={menu.setOpen} />
@@ -548,7 +568,7 @@ function useZoom(scroller: { current: HTMLDivElement | null }) {
     view.addEventListener("wheel", onWheel, { passive: false }); // React's own wheel listener cannot prevent.
     return () => view.removeEventListener("wheel", onWheel);
   }, [scroller]);
-  return { zoom, zoomBy: (step: number) => { anchor.current = null; set((current) => current + step); }, resetZoom: () => { anchor.current = null; set(() => 1); } };
+  return { zoom, zoomBy: (step: number) => { anchor.current = null; set((current) => current + step); }, zoomTo: (next: number) => { anchor.current = null; set(() => next); } };
 }
 
 /** Why a task could not be moved. It goes after a while, as the Undo message does, but not while it is pointed at. */

@@ -1,4 +1,4 @@
-import { layoutMindmap, type Box, type MapItem, type MindmapLayout } from "./mindmapLayout";
+import { fitZoom, layoutMindmap, type Box, type MapItem, type MindmapLayout } from "./mindmapLayout";
 
 const item = (id: string, parentId: string | null = null, title = id, detail = "Jan 18 · 1 h"): MapItem => ({ id, parentId, title, detail });
 /** The approved picture's project. */
@@ -84,6 +84,21 @@ test("long titles get up to three lines, and the node grows with them", () => {
   expect(nodes.get("a")!.lines).toBe(1);
   expect(nodes.get("b")!.lines).toBe(3);
   expect(nodes.get("b")!.height).toBe(nodes.get("a")!.height + 40);
+});
+
+test.each([
+  ["a small map stays at its own size", { width: 400, height: 300 }, 1],
+  ["a map that just fits stays at its own size", { width: 1000, height: 600 }, 1],
+  ["a wide map goes by its width", { width: 1250, height: 300 }, 0.8],
+  ["a tall map goes by its height", { width: 500, height: 800 }, 0.75],
+  ["part of a percent is left off, so that the edge is not", { width: 1003, height: 300 }, 0.99],
+  ["a huge map stops at 60%", { width: 9000, height: 9000 }, 0.6],
+])("fitting: %s", (_, map, zoom) => {
+  expect(fitZoom(map, { width: 1000, height: 600 })).toBe(zoom);
+});
+
+test("fitting: a canvas that is not on screen gives 100%", () => {
+  expect(fitZoom({ width: 1250, height: 300 }, { width: 0, height: 0 })).toBe(1);
 });
 
 test("200 tasks are laid out in under 50 ms", () => {

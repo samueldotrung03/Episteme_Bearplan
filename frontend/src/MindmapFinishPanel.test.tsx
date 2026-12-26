@@ -98,6 +98,13 @@ test.each([
   }
 });
 
+test("a refused past date is said in the words of its input", async () => {
+  const { user } = view({ ...bare, top_level: true, deadline: "2020-01-01", estimate_minutes: 30, missing: [] }, { onFinish: async () => { throw Object.assign(new ApiError("The deadline 2020-01-01 is before today (2026-12-25). Choose today or a later date."), { field: "deadline" }); } });
+  await user.click(save());
+  expect((await screen.findByRole("alert")).textContent).toBe("Choose today or a later date.");
+  expect(due()).toHaveAccessibleDescription("Choose today or a later date.");
+});
+
 test("a refusal goes once its input is changed", async () => {
   const { user } = view({ ...bare, top_level: true, deadline: "2027-01-13", estimate_minutes: 30, missing: [] }, { onFinish: async () => { throw Object.assign(new ApiError("Too long."), { field: "estimate_minutes" }); } });
   await user.click(save());

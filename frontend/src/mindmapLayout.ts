@@ -186,6 +186,15 @@ export function layoutMindmap({ title, items, ideas, compact = false }: { title:
   };
 }
 
+/** The zoom that shows a whole map when it opens: never larger than life, and never too small to read. */
+const [FIT_MIN, FIT_MAX] = [0.6, 1];
+export function fitZoom(map: { width: number; height: number }, room: { width: number; height: number }): number {
+  if (room.width <= 0 || room.height <= 0) return FIT_MAX; // Not on screen, so there is nothing to fit it to.
+  // Down to a whole percent, because rounding up would cut the edge off.
+  const whole = Math.floor(Math.min(room.width / map.width, room.height / map.height) * 100) / 100;
+  return Math.min(FIT_MAX, Math.max(FIT_MIN, whole));
+}
+
 const round = (value: number) => Math.round(value * 10) / 10;
 /** Rounded, because movePath does not read the "1e-14" that a sum near zero can leave. */
 const point = (x: number, y: number) => `${round(x)},${round(y)}`;
