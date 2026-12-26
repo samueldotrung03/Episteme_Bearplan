@@ -15,6 +15,7 @@ import { GlassSelect } from "@/components/liquid-glass/glass-select";
 import { Switch } from "@/components/liquid-glass/controls/Switch";
 import { GLASS_HIGHLIGHT } from "./glassTheme";
 import { readGlassMotion, saveGlassMotion, systemReducesMotion, type GlassMotion } from "./motionPreference";
+import { canOpenAtLogin, getOpenAtLogin, setOpenAtLogin, type OpenAtLogin } from "./macWindow";
 import { JobProfile } from "./JobProfile";
 import { guardProfileLeave, isProfileDirty } from "./profileLeave";
 import { Row, Rows, SettingsGroup, Tile, RowText, syncedAt } from "./SettingsRows";
@@ -107,6 +108,37 @@ const APPEARANCE_CHOICES: { value: Appearance; label: string }[] = [
   { value: "dark", label: "Dark" },
 ];
 
+/** Only in the Mac app's window. The system owns this setting and System Settings can change it too, so
+ * it is read again whenever the window regains focus. */
+function OpenAtLoginGroup() {
+  const [state, setState] = useState<OpenAtLogin | null>(null);
+  const latest = useRef(0); // Only the answer to the newest question counts.
+  useEffect(() => {
+    const read = () => {
+      const turn = ++latest.current;
+      void getOpenAtLogin().then((next) => { if (turn === latest.current) setState(next); });
+    };
+    read();
+    window.addEventListener("focus", read);
+    return () => { latest.current++; window.removeEventListener("focus", read); };
+  }, []);
+  const choose = (on: boolean) => {
+    const turn = ++latest.current;
+    setState({ supported: true, on });
+    void setOpenAtLogin(on).then((answer) => {
+      if (turn === latest.current) setState({ supported: true, on: answer.on, reason: answer.ok ? undefined : answer.reason });
+    });
+  };
+  if (!state) return null;
+  return <SettingsGroup footer="At login BearPlans starts without a window. Click its Dock icon to open it.">
+    <div className="set-appearance-motion">
+      <Switch label="Open BearPlans when I log in" checked={state.on} onChange={choose} disabled={!state.supported}
+        theme={resolvedAppearance()} color={accentToken()} />
+    </div>
+    {state.reason ? <p role="status" className="settings-group-footer">{state.reason}</p> : null}
+  </SettingsGroup>;
+}
+
 function AppearancePane({ headingRef }: { headingRef: React.Ref<HTMLHeadingElement> }) {
   const [choice, setChoice] = useState<Appearance>(() => readAppearance());
   useEffect(() => {
@@ -150,6 +182,7 @@ function AppearancePane({ headingRef }: { headingRef: React.Ref<HTMLHeadingEleme
       </div>
       {rewardsVisitOnly ? <p role="status" className="muted">Browser storage is unavailable. This choice lasts for this visit only.</p> : null}
     </SettingsGroup>
+    {canOpenAtLogin() ? <OpenAtLoginGroup /> : null}
   </div>;
 }
 

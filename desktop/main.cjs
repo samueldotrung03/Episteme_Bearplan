@@ -51,6 +51,8 @@ let service = null;       // the launcher we started, while it runs
 let serviceUrl = null;    // where the app is served
 let ownsService = false;  // false when we joined an instance someone else started
 let quitting = false;
+let quietStart = false;   // started by login: no window until someone asks for one
+let failure = null;       // why the service is not running, until the person tries again
 const output = [];
 
 const logFile = () => path.join(app.getPath("logs"), "launcher.log");
@@ -79,6 +81,8 @@ function page(title, detail) {
   return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
 }
 
+const failedPage = () => page("BearPlans couldn’t start", failure);
+
 // The page draws its own bar around the traffic lights when it is told it is in the Mac window.
 // `serviceUrl` stays without the query, because the external-link rule compares against it.
 const appAddress = () => (onMac ? `${serviceUrl}?window=mac` : serviceUrl);
@@ -92,6 +96,7 @@ function browserAddress(url) {
 }
 
 function createWindow() {
+  quietStart = false;
   win = new BrowserWindow({
     width: 1280,
     height: 860,
@@ -121,7 +126,8 @@ function createWindow() {
     }
   });
 
-  void win.loadURL(serviceUrl ? appAddress() : page("Starting BearPlans…", "Getting your plan ready. The first start may take a minute while it sets up."));
+  if (failure) void win.loadURL(failedPage());
+  else void win.loadURL(serviceUrl ? appAddress() : page("Starting BearPlans…", "Getting your plan ready. The first start may take a minute while it sets up."));
 }
 
 function unpin(target) {
@@ -162,23 +168,56 @@ function leaveMini() {
   backToFullScreen = false;
 }
 
-// Only the app's own page in this window, not a frame inside it, may ask, and only with a boolean.
-ipcMain.handle("bearplans:set-mini", async (event, on) => {
-  if (!win || event.sender !== win.webContents || typeof on !== "boolean") return false;
+// Only the app's own page in this window, not a frame inside it, may ask.
+function fromApp(event) {
+  if (!win || event.sender !== win.webContents) return false;
   const frame = event.senderFrame; // null once the frame is gone
   if (!frame || frame !== event.sender.mainFrame) return false;
-  if (!serviceUrl || !frame.url.startsWith(serviceUrl)) return false;
+  return Boolean(serviceUrl) && frame.url.startsWith(serviceUrl);
+}
+
+ipcMain.handle("bearplans:set-mini", async (event, on) => {
+  if (!fromApp(event) || typeof on !== "boolean") return false;
   if (on) await enterMini();
   else leaveMini();
   return on === Boolean(fullBounds);
+});
+
+// A login item is the app that asks for it, so a development run would register plain Electron.
+const canOpenAtLogin = () => onMac && app.isPackaged;
+const ONLY_INSTALLED = "Only in the installed app";
+const NOT_ALLOWED = "This page can’t change that setting.";
+const NEEDS_APPROVAL = "Waiting for your approval in System Settings › General › Login Items";
+const NOT_ACCEPTED = "macOS didn’t accept the change. Check BearPlans in System Settings › General › Login Items.";
+
+function readOpenAtLogin() {
+  const { openAtLogin, status } = app.getLoginItemSettings();
+  // Until it is approved, the item is registered but does not open anything.
+  if (status === "requires-approval") return { on: false, reason: NEEDS_APPROVAL };
+  return { on: openAtLogin === true };
+}
+
+ipcMain.handle("bearplans:get-open-at-login", (event) => {
+  if (!fromApp(event)) return { supported: false, on: false, reason: NOT_ALLOWED };
+  if (!canOpenAtLogin()) return { supported: false, on: false, reason: ONLY_INSTALLED };
+  return { supported: true, ...readOpenAtLogin() };
+});
+
+ipcMain.handle("bearplans:set-open-at-login", (event, on) => {
+  if (!fromApp(event) || typeof on !== "boolean") return { ok: false, on: false, reason: NOT_ALLOWED };
+  if (!canOpenAtLogin()) return { ok: false, on: false, reason: ONLY_INSTALLED };
+  app.setLoginItemSettings({ openAtLogin: on });
+  // The call returns nothing and can fail silently, so report what the system says now.
+  const now = readOpenAtLogin();
+  return now.on === on ? { ok: true, on } : { ok: false, on: now.on, reason: now.reason ?? NOT_ACCEPTED };
 });
 
 function showApp(url, started) {
   if (quitting || serviceUrl) return;
   serviceUrl = url;
   ownsService = started;
-  if (!win) createWindow();
-  else void win.loadURL(appAddress());
+  if (win) void win.loadURL(appAddress());
+  else if (!quietStart) createWindow();
 }
 
 function startService() {
@@ -213,9 +252,10 @@ function startService() {
 
 async function failed(reason) {
   if (quitting) return;
+  failure = reason;
   leaveMini(); // The error page has no Expand button.
   const detail = `${reason}\n\n${output.slice(-12).join("\n")}\n\nFull log: ${logFile()}`;
-  if (win) void win.loadURL(page("BearPlans couldn’t start", reason));
+  if (win) void win.loadURL(failedPage());
   const { response } = await dialog.showMessageBox(win ?? undefined, {
     type: "error",
     message: "BearPlans couldn’t start",
@@ -226,8 +266,10 @@ async function failed(reason) {
   });
   if (quitting) return; // The dialog may settle after the user has already quit.
   if (response === 0) {
+    failure = null;
     if (win) void win.loadURL(page("Starting BearPlans…", "Trying again."));
     startService();
+    if (!win) createWindow(); // Someone clicked, so a quiet start at login is over.
   } else {
     app.quit();
   }
@@ -245,10 +287,11 @@ if (!app.requestSingleInstanceLock()) {
 
   app.whenReady().then(() => {
     fs.mkdirSync(app.getPath("logs"), { recursive: true });
-    fs.appendFileSync(logFile(), `\n--- ${new Date().toISOString()} starting in ${root}\n`);
-    createWindow();
+    quietStart = canOpenAtLogin() && app.getLoginItemSettings().wasOpenedAtLogin === true;
+    fs.appendFileSync(logFile(), `\n--- ${new Date().toISOString()} starting${quietStart ? " at login" : ""} in ${root}\n`);
+    if (!quietStart) createWindow();
     startService();
-    // Dock icon after the window closed: open a new window on the running app.
+    // Dock icon with no window (closed, or started at login): open one on the running app.
     app.on("activate", () => { if (!win) createWindow(); });
   });
 

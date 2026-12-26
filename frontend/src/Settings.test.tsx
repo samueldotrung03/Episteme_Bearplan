@@ -1,8 +1,9 @@
 import { createRef } from "react";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as api from "./api";
+import type { OpenAtLogin, OpenAtLoginChange } from "./macWindow";
 import { emptyProfile } from "./profileForm";
 import { bcoursesStatusLine, googleStatusLine, SettingsScreen } from "./Settings";
 
@@ -51,6 +52,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   restoreDialog();
+  delete window.bearplansShell;
   vi.restoreAllMocks();
 });
 
@@ -239,6 +241,87 @@ describe("Assistant and Data panes", () => {
     await user.click(screen.getByRole("button", { name: "Copy path" }));
     expect(writeText).toHaveBeenCalledWith("~/AppData/Local/BearPlans");
     expect(await screen.findByText("Path copied.")).toBeVisible();
+  });
+});
+
+describe("Open at login", () => {
+  const NAME = "Open BearPlans when I log in";
+  function openAppearance(first: OpenAtLogin, answer: OpenAtLoginChange = { ok: true, on: true }) {
+    const shell = {
+      setMini: vi.fn().mockResolvedValue(true),
+      getOpenAtLogin: vi.fn().mockResolvedValue(first),
+      setOpenAtLogin: vi.fn().mockResolvedValue(answer),
+    };
+    window.bearplansShell = shell;
+    mockProviders();
+    window.history.replaceState(null, "", "#settings/appearance");
+    renderSettings();
+    return shell;
+  }
+
+  it("is not offered in a browser", async () => {
+    mockProviders();
+    window.history.replaceState(null, "", "#settings/appearance");
+    renderSettings();
+    expect(await screen.findByRole("switch", { name: /Hide rewards/ })).toBeVisible();
+    expect(screen.queryByRole("switch", { name: NAME })).toBeNull();
+  });
+
+  it("shows the system's state and follows a change made in System Settings", async () => {
+    const shell = openAppearance({ supported: true, on: true });
+    expect(await screen.findByRole("switch", { name: NAME })).toBeChecked();
+    shell.getOpenAtLogin.mockResolvedValue({ supported: true, on: false });
+    fireEvent.focus(window);
+    await waitFor(() => expect(screen.getByRole("switch", { name: NAME })).not.toBeChecked());
+    expect(shell.setOpenAtLogin).not.toHaveBeenCalled();
+  });
+
+  it("turns on through the shell", async () => {
+    const shell = openAppearance({ supported: true, on: false });
+    const control = await screen.findByRole("switch", { name: NAME });
+    expect(control).not.toBeChecked();
+    await userEvent.setup().click(screen.getByText(NAME));
+    expect(shell.setOpenAtLogin).toHaveBeenCalledExactlyOnceWith(true);
+    await waitFor(() => expect(control).toBeChecked());
+  });
+
+  it("shows why the system refused and stays off", async () => {
+    openAppearance({ supported: true, on: false }, { ok: false, on: false, reason: "macOS didn’t accept the change." });
+    const control = await screen.findByRole("switch", { name: NAME });
+    await userEvent.setup().click(screen.getByText(NAME));
+    expect(await screen.findByText("macOS didn’t accept the change.")).toBeVisible();
+    await waitFor(() => expect(control).not.toBeChecked());
+  });
+
+  it("says that macOS is waiting for approval, and stays off", async () => {
+    const reason = "Waiting for your approval in System Settings › General › Login Items";
+    openAppearance({ supported: true, on: false, reason });
+    const control = await screen.findByRole("switch", { name: NAME });
+    expect(control).not.toBeChecked();
+    expect(control).toBeEnabled();
+    expect(screen.getByText(reason)).toBeVisible();
+  });
+
+  it("keeps the newest choice when two quick changes are answered out of order", async () => {
+    const shell = openAppearance({ supported: true, on: false });
+    const answers: ((answer: OpenAtLoginChange) => void)[] = [];
+    shell.setOpenAtLogin.mockImplementation(() => new Promise<OpenAtLoginChange>((resolve) => { answers.push(resolve); }));
+    const control = await screen.findByRole("switch", { name: NAME });
+    const user = userEvent.setup();
+    await user.click(screen.getByText(NAME));
+    await user.click(screen.getByText(NAME));
+    expect(shell.setOpenAtLogin.mock.calls).toEqual([[true], [false]]);
+    await act(async () => { answers[1]({ ok: false, on: false, reason: "Second answer" }); });
+    expect(screen.getByText("Second answer")).toBeVisible();
+    await act(async () => { answers[0]({ ok: true, on: true }); });
+    expect(control).not.toBeChecked();
+    expect(screen.getByText("Second answer")).toBeVisible();
+  });
+
+  it("cannot be used outside the installed app and says why", async () => {
+    openAppearance({ supported: false, on: false, reason: "Only in the installed app" });
+    expect(await screen.findByRole("switch", { name: NAME })).toBeDisabled();
+    expect(screen.getByText("Only in the installed app")).toBeVisible();
   });
 });
 

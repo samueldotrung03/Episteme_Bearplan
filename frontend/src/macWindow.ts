@@ -3,9 +3,17 @@ const KEY = "bearplans.window";
 declare global {
   interface Window {
     /** Set by the desktop shell's preload script; absent in a browser. */
-    bearplansShell?: { setMini(on: boolean): Promise<boolean> };
+    bearplansShell?: {
+      setMini(on: boolean): Promise<boolean>;
+      // Absent in an app packaged before these existed: the page updates without repackaging it.
+      getOpenAtLogin?(): Promise<OpenAtLogin>;
+      setOpenAtLogin?(on: boolean): Promise<OpenAtLoginChange>;
+    };
   }
 }
+
+export type OpenAtLogin = { supported: boolean; on: boolean; reason?: string };
+export type OpenAtLoginChange = { ok: boolean; on: boolean; reason?: string };
 
 /** The desktop shell opens the app with `?window=mac`. Remember it for this window only (a link or a
  * reload may drop the query) and mark the page, so the top bar makes room for the traffic lights. */
@@ -42,4 +50,18 @@ export async function setMini(on: boolean): Promise<void> {
   if (next) document.documentElement.dataset.mini = "on";
   else delete document.documentElement.dataset.mini;
   listeners.forEach((listener) => listener());
+}
+
+export const canOpenAtLogin = () => window.bearplansShell?.getOpenAtLogin !== undefined && window.bearplansShell.setOpenAtLogin !== undefined;
+
+/** Whether the system opens BearPlans at login, read from the system each time. */
+export async function getOpenAtLogin(): Promise<OpenAtLogin> {
+  const unread = { supported: false, on: false, reason: "BearPlans couldn’t read this setting." };
+  return await window.bearplansShell?.getOpenAtLogin?.().catch(() => unread) ?? unread;
+}
+
+/** Asks the system for the change. `on` in the answer is the state afterwards, whatever was asked. */
+export async function setOpenAtLogin(on: boolean): Promise<OpenAtLoginChange> {
+  const failed = { ok: false, on: !on, reason: "BearPlans couldn’t change this setting." };
+  return await window.bearplansShell?.setOpenAtLogin?.(on).catch(() => failed) ?? failed;
 }
