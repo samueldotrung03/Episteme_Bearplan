@@ -246,11 +246,26 @@ describe("views", () => {
     expect(within(switcher).getByRole("radio", { name: "Planner" })).toBeChecked();
     expect(screen.getByRole("heading", { name: "December 2026" })).toBeInTheDocument();
 
+    // The month and Month or Year outlast a look at the Tree.
+    await user.click(screen.getByRole("button", { name: "Next month" }));
+    await user.click(within(switcher).getByRole("radio", { name: "Tree" }));
+    expect(screen.queryByRole("heading", { name: "January 2027" })).not.toBeInTheDocument();
+    await user.click(within(switcher).getByRole("radio", { name: "Planner" }));
+    expect(screen.getByRole("heading", { name: "January 2027" })).toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: "Year" }));
+    await user.click(within(switcher).getByRole("radio", { name: "Tree" }));
+    await user.click(within(switcher).getByRole("radio", { name: "Planner" }));
+    expect(screen.getByRole("radio", { name: "Year" })).toBeChecked();
+    expect(screen.getByRole("heading", { name: "2027" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add task" })).toBeInTheDocument();
+
     // Every project at once is not one project's Tree or Planner, so the switcher goes.
     await user.click(screen.getByRole("button", { name: "Project shown: Lab" }));
     await user.click(await screen.findByRole("menuitemradio", { name: "All projects" }));
     expect(await screen.findByRole("heading", { name: "All projects" })).toBeInTheDocument();
     expect(screen.queryByRole("radiogroup", { name: "View" })).not.toBeInTheDocument();
+    // New tasks still go to this page's own project, so the button says so.
+    expect(screen.getByRole("button", { name: "Add task to Lab" })).toHaveTextContent("Add task to Lab");
   });
 
   test("the Projects screen gives Planner the open plan's days, and a chip opens the editor", async () => {

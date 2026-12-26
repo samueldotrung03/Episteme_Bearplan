@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { vi } from "vitest";
 import type { Placement, Project, Task } from "./api";
-import { ProjectPlanner, type ProjectPlannerProps } from "./ProjectPlanner";
+import { PLANNER_START, ProjectPlanner, type ProjectPlannerProps } from "./ProjectPlanner";
 
 const at = "2027-01-01T12:00:00Z";
 const essay: Project = { id: "p1", name: "Essay", is_default: true, completed_at: null, starting_view: "planner", created_at: at, updated_at: at, revision: 1 };
@@ -30,8 +30,9 @@ beforeEach(() => { onEditTask.mockClear(); });
 
 function Planner(over: Partial<ProjectPlannerProps>) {
   const [all, setAll] = useState(false);
+  const [shown, setShown] = useState(PLANNER_START);
   return <ProjectPlanner project={essay} tasks={tasks} today="2027-01-11" placements={placements} projects={[essay, lab]}
-    tasksByProject={{ p1: { tasks, progress }, p2: { tasks: [report], progress } }} allProjects={all} onAllProjects={setAll} onEditTask={onEditTask} {...over} />;
+    tasksByProject={{ p1: { tasks, progress }, p2: { tasks: [report], progress } }} allProjects={all} onAllProjects={setAll} shown={shown} onShown={setShown} onEditTask={onEditTask} {...over} />;
 }
 const heading = (name: string) => screen.getByRole("heading", { level: 3, name });
 const press = (user: ReturnType<typeof userEvent.setup>, name: string) => user.click(screen.getByRole("button", { name }));
@@ -116,9 +117,10 @@ test("Year shows twelve months, moves by year, and a month opens in Month", asyn
   const months = screen.getAllByRole("heading", { level: 4 });
   expect(months).toHaveLength(12);
   const january = months[0].closest("li")!;
-  expect(within(january).getByText("2 tasks, 1 parent due")).toBeInTheDocument();
+  expect(within(january).getByText("1 task, 1 parent due")).toBeInTheDocument();
   expect(within(january).getByText("January 12: 1 planned")).toBeInTheDocument();
   expect(within(january).getByText("January 14: 1 due")).toBeInTheDocument();
+  expect(within(january).getByText("January 6: all done")).toBeInTheDocument();
   expect(within(months[1].closest("li")!).getByText("No tasks")).toBeInTheDocument();
 
   await press(user, "Next year");
@@ -129,6 +131,47 @@ test("Year shows twelve months, moves by year, and a month opens in Month", asyn
   expect(heading("March 2027")).toHaveFocus();
   expect(screen.getByRole("radio", { name: "Month" })).toBeChecked();
   expect(screen.getByRole("button", { name: /^Outline/ })).toBeInTheDocument();
+});
+
+test("today says when it has nothing, and no other day does", () => {
+  render(<Planner />);
+  expect(within(day("Monday, January 11")).getByText("Nothing today")).toBeInTheDocument();
+  expect(screen.getAllByText("Nothing today")).toHaveLength(1);
+});
+
+test("a title that may be cut is whole in its tooltip, on the chip and in the legend", () => {
+  render(<Planner />);
+  expect(within(chipIn("Friday, January 15", /^Research/)).getByTitle("Research")).toBeInTheDocument();
+  expect(within(screen.getByRole("list", { name: "Main tasks" })).getByTitle("Research")).toBeInTheDocument();
+});
+
+describe("focus after the editor, when what opened it has gone", () => {
+  const page = (over: Partial<ProjectPlannerProps>, editing: boolean) => <>
+    <Planner {...over} />{editing ? <div role="dialog" aria-label="Editor"><button type="button">Save</button></div> : null}
+  </>;
+
+  test("goes to the month's heading, and not before the editor has closed", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(page({}, false));
+    await user.click(screen.getByRole("button", { name: /^Research/ }));
+    rerender(page({}, true));
+    const save = screen.getByRole("button", { name: "Save" });
+    save.focus();
+    rerender(page({ tasks: [notes, outline] }, true));
+    await Promise.resolve();
+    expect(save).toHaveFocus();
+    rerender(page({ tasks: [notes, outline] }, false));
+    await waitFor(() => expect(heading("January 2027")).toHaveFocus());
+  });
+
+  test("goes there too when the chip had the focus back before it went", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(page({}, false));
+    await user.click(screen.getByRole("button", { name: /^Research/ }));
+    expect(screen.getByRole("button", { name: /^Research/ })).toHaveFocus();
+    rerender(page({ tasks: [notes, outline] }, false));
+    await waitFor(() => expect(heading("January 2027")).toHaveFocus());
+  });
 });
 
 test("a full day offers the rest, in a list that opens a task", async () => {

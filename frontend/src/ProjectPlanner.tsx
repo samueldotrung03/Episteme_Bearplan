@@ -25,9 +25,17 @@ export type ProjectPlannerProps = {
   tasksByProject?: Record<string, ProjectTasks>;
   allProjects?: boolean;
   onAllProjects?: (all: boolean) => void;
+  /** Held by the page, so that a look at another view does not lose it. */
+  shown: PlannerShown;
+  onShown: (shown: PlannerShown) => void;
   onEditTask: (task: Task) => void;
 };
 type Span = "month" | "year";
+/** A null month follows today, also past midnight. */
+export type PlannerShown = { span: Span; month: string | null };
+export const PLANNER_START: PlannerShown = { span: "month", month: null };
+/** Opens a task from the element that should have the focus again afterwards. */
+type EditFrom = (task: Task, opener: HTMLElement | null) => void;
 
 const SPANS = [{ value: "month", label: "Month" }, { value: "year", label: "Year" }] as const;
 /** Chips a day shows before "+N more" takes the last place. */
@@ -49,11 +57,11 @@ const wholeDay = format({ weekday: "long", month: "long", day: "numeric", year: 
 const dayNumber = (day: string) => String(Number(day.slice(8)));
 
 /** A project's due dates and planned days in a calendar, by month or by year, for it alone or with every open project. */
-export function ProjectPlanner({ project, tasks, today, placements = NO_PLACEMENTS, projects, tasksByProject, allProjects = false, onAllProjects, onEditTask }: ProjectPlannerProps) {
-  const [span, setSpan] = useState<Span>("month");
-  // Null follows today, also past midnight.
-  const [chosenMonth, setChosenMonth] = useState<string | null>(null);
+export function ProjectPlanner({ project, tasks, today, placements = NO_PLACEMENTS, projects, tasksByProject, allProjects = false, onAllProjects, shown, onShown, onEditTask }: ProjectPlannerProps) {
+  const { span } = shown;
   const heading = useRef<HTMLHeadingElement>(null);
+  const watchOpener = useFocusWhenGone(heading);
+  const editFrom: EditFrom = (task, opener) => { if (opener) watchOpener(opener); onEditTask(task); };
   const openedMonth = useRef(false);
   // The month's button in the year has gone, so its heading takes the focus.
   useEffect(() => {
@@ -68,11 +76,11 @@ export function ProjectPlanner({ project, tasks, today, placements = NO_PLACEMEN
 
   if (!today) return <section className="panel"><p className="muted">The calendar shows here once your plan is read.</p></section>;
 
-  const month = chosenMonth ?? monthOf(today);
+  const month = shown.month ?? monthOf(today);
   const year = month.slice(0, 4);
   const monthly = span === "month";
   const title = monthly ? monthAndYear(`${month}-01`) : year;
-  const step = (amount: number) => setChosenMonth(addMonths(month, monthly ? amount : amount * 12));
+  const step = (amount: number) => onShown({ span, month: addMonths(month, monthly ? amount : amount * 12) });
   const days = monthly ? monthGrid(month) : [...chips.keys()].filter((day) => day.startsWith(`${year}-`));
   const groups = groupsOn(chips, days, (everyProject?.projects ?? tasks).map((item) => item.id));
   const nothing = ![...chips.keys()].some((day) => day.startsWith(monthly ? `${month}-` : `${year}-`))
@@ -85,23 +93,24 @@ export function ProjectPlanner({ project, tasks, today, placements = NO_PLACEMEN
         <TintedButton tone="surface" className="w-10 !px-0" aria-label={`Previous ${span}`} onClick={() => step(-1)}><Icon path="M7.5 2.5 4 6l3.5 3.5" /></TintedButton>
         <h3 ref={heading} tabIndex={-1} aria-live="polite">{title}</h3>
         <TintedButton tone="surface" className="w-10 !px-0" aria-label={`Next ${span}`} onClick={() => step(1)}><Icon path="M4.5 2.5 8 6 4.5 9.5" /></TintedButton>
-        <TintedButton tone="surface" onClick={() => setChosenMonth(null)}>Today</TintedButton>
+        <TintedButton tone="surface" onClick={() => onShown({ span, month: null })}>Today</TintedButton>
       </div>
       <div className="planner-tools">
         {projects && tasksByProject && onAllProjects ? <ScopeMenu name={project.name} all={allProjects} onChange={onAllProjects} /> : null}
-        <GlassTabs<Span> aria-label="Show" highlightClassName={GLASS_HIGHLIGHT} value={span} onValueChange={setSpan} options={SPANS} />
+        <GlassTabs<Span> aria-label="Show" highlightClassName={GLASS_HIGHLIGHT} value={span} onValueChange={(next) => onShown({ ...shown, span: next })} options={SPANS} />
       </div>
     </div>
     {nothing && !monthly ? <p className="planner-empty">{nothing}</p> : null}
-    {monthly ? <MonthView days={days} month={month} title={title} nothing={nothing} today={today} chips={chips} named={Boolean(everyProject)} onEditTask={onEditTask} />
-      : <YearView year={year} today={today} chips={chips} onOpen={(next) => { openedMonth.current = true; setChosenMonth(next); setSpan("month"); }} />}
+    {monthly ? <MonthView days={days} month={month} title={title} nothing={nothing} today={today} chips={chips} named={Boolean(everyProject)} onEdit={editFrom} />
+      : <YearView year={year} today={today} chips={chips} onOpen={(next) => { openedMonth.current = true; onShown({ span: "month", month: next }); }} />}
     {groups.length ? <div className="planner-legend">
-      <ul aria-label={everyProject ? "Projects" : "Main tasks"}>{groups.map((group) => <li key={group.id}><MarkShape mark={group.mark} /><span>{group.name}</span></li>)}</ul>
+      <ul aria-label={everyProject ? "Projects" : "Main tasks"}>{groups.map((group) => <li key={group.id}><MarkShape mark={group.mark} /><span className="planner-legend-name" title={group.name}>{group.name}</span></li>)}</ul>
       <ul aria-label="Key">
         <li><span className="planner-swatch" data-swatch={monthly ? "due" : "dot"} aria-hidden="true" />Task due</li>
         {monthly ? <li><span className="planner-swatch" data-swatch="planned" aria-hidden="true" />Planned work</li> : null}
         <li>{monthly ? <Flag /> : <span className="planner-swatch" data-swatch="ring" aria-hidden="true" />}Parent task due</li>
-        {monthly ? <li><Check />Done</li> : <>
+        <li><Check />Done</li>
+        {monthly ? null : <>
           <li><span className="planner-swatch" data-swatch="speck" aria-hidden="true" />Planned work only</li>
           <li><span className="planner-today-key" aria-hidden="true">{dayNumber(today)}</span>Today</li>
         </>}
@@ -110,6 +119,27 @@ export function ProjectPlanner({ project, tasks, today, placements = NO_PLACEMEN
     {unread.length ? <p className="planner-note">Tasks not read yet: {unread.map((item) => item.name).join(", ")}</p> : null}
     <p className="planner-note">Planned days come from your open plan. Days planned in weeks you have closed are not shown.</p>
   </div>;
+}
+
+/** Once a task's opener has gone from the page (its date moved, or its day has room for all), the heading takes the focus that would be lost. */
+function useFocusWhenGone(heading: RefObject<HTMLElement | null>) {
+  const stop = useRef<(() => void) | null>(null);
+  useEffect(() => () => stop.current?.(), []);
+  return (opener: HTMLElement) => {
+    stop.current?.();
+    // The save and the editor's closing come in either order, so look again at each change to the page.
+    // While the editor makes the page inert the heading cannot take the focus, and a later change tries again.
+    const observer = new MutationObserver(() => {
+      if (!opener.isConnected && (!document.activeElement || document.activeElement === document.body)) heading.current?.focus();
+    });
+    // Focus on something else on the page means the opener no longer matters.
+    const onFocus = ({ target }: FocusEvent) => {
+      if (target !== opener && target instanceof Element && !target.closest('dialog, [role="dialog"], [role="alertdialog"]')) stop.current?.();
+    };
+    stop.current = () => { observer.disconnect(); document.removeEventListener("focusin", onFocus); stop.current = null; };
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["inert", "open"] });
+    document.addEventListener("focusin", onFocus);
+  };
 }
 
 /** This project, or every open one. */
@@ -127,9 +157,9 @@ function ScopeMenu({ name, all, onChange }: { name: string; all: boolean; onChan
   </GlassMenu>;
 }
 
-/** Seven columns of days; in a narrow space, a list of the month's days that have something. */
-function MonthView({ days, month, title, nothing, today, chips, named, onEditTask }: {
-  days: string[]; month: string; title: string; nothing: string | null; today: string; chips: ChipsByDay; named: boolean; onEditTask: (task: Task) => void;
+/** Seven columns of days; in a narrow space, a list of today and the month's days that have something. */
+function MonthView({ days, month, title, nothing, today, chips, named, onEdit }: {
+  days: string[]; month: string; title: string; nothing: string | null; today: string; chips: ChipsByDay; named: boolean; onEdit: EditFrom;
 }) {
   const [openDay, setOpenDay] = useState<string | null>(null);
   const opener = useRef<HTMLButtonElement | null>(null);
@@ -148,20 +178,20 @@ function MonthView({ days, month, title, nothing, today, chips, named, onEditTas
           <span className="visually-hidden">{spokenDay(day)}{isToday ? ", today" : ""}</span>
         </p>
         {items.length ? <ul>
-          {shown.map((chip) => <li key={chip.id}><Chip chip={chip} named={named} onChoose={() => onEditTask(chip.task)} /></li>)}
+          {shown.map((chip) => <li key={chip.id}><Chip chip={chip} named={named} onChoose={(button) => onEdit(chip.task, button)} /></li>)}
           {more ? <li><button type="button" className="planner-more" aria-haspopup="dialog" onClick={(event) => { opener.current = event.currentTarget; setOpenDay(day); }}>
             +{more} more{" "}<span className="visually-hidden">on {spokenDay(day)}</span></button></li> : null}
-        </ul> : null}
+        </ul> : isToday ? <p className="planner-nothing">Nothing today</p> : null}
       </li>;
     })}</ol>
   </section>
-    <DayDialog day={openDay} chips={chips} named={named} opener={opener} onClose={() => setOpenDay(null)} onEditTask={onEditTask} />
+    <DayDialog day={openDay} chips={chips} named={named} opener={opener} onClose={() => setOpenDay(null)} onEdit={onEdit} />
   </>;
 }
 
 /** Everything on one day. Choosing a task closes this and opens the task. */
-function DayDialog({ day, chips, named, opener, onClose, onEditTask }: {
-  day: string | null; chips: ChipsByDay; named: boolean; opener: RefObject<HTMLButtonElement | null>; onClose: () => void; onEditTask: (task: Task) => void;
+function DayDialog({ day, chips, named, opener, onClose, onEdit }: {
+  day: string | null; chips: ChipsByDay; named: boolean; opener: RefObject<HTMLButtonElement | null>; onClose: () => void; onEdit: EditFrom;
 }) {
   const reduceTransparency = useReducedTransparency();
   // The pane sinks away over a moment; keep the day it showed until it has gone.
@@ -169,14 +199,14 @@ function DayDialog({ day, chips, named, opener, onClose, onEditTask }: {
   if (day) last.current = day;
   const shown = last.current;
   const [chosen, setChosen] = useState<Task | null>(null);
-  const edit = useRef(onEditTask);
-  useEffect(() => { edit.current = onEditTask; });
+  const edit = useRef(onEdit);
+  useEffect(() => { edit.current = onEdit; });
   useEffect(() => { if (day) setChosen(null); }, [day]);
   // The editor gives the focus back to what had it, so that must be on the page and not in this closing pane.
   useEffect(() => {
     if (!chosen) return;
     opener.current?.focus();
-    edit.current(chosen);
+    edit.current(chosen, opener.current);
   }, [chosen, opener]);
   return <GlassDialog open={Boolean(day)} onOpenChange={(next) => { if (!next) onClose(); }}>
     <GlassDialogContent {...(reduceTransparency ? OPAQUE_GLASS : {})} className="project-dialog" finalFocus={chosen ? "none" : () => opener.current}>
@@ -189,15 +219,15 @@ function DayDialog({ day, chips, named, opener, onClose, onEditTask }: {
   </GlassDialog>;
 }
 
-function Chip({ chip: { kind, task, group, minutes }, named, onChoose }: { chip: PlannerChip; named: boolean; onChoose: () => void }) {
+function Chip({ chip: { kind, task, group, minutes }, named, onChoose }: { chip: PlannerChip; named: boolean; onChoose: (button: HTMLButtonElement) => void }) {
   const what = kind === "planned" ? "Planned" : "Due";
   const done = task.completed;
   const detail = kind === "parent" ? `Due · ${task.completed_subtask_count} of ${task.subtask_count} done`
     : done ? `${what}, Done` : minutes ? `${what} · ${formatEstimate(minutes)}` : what;
-  return <button type="button" className="planner-chip" data-kind={kind} data-mark={group.mark} data-done={done || undefined} aria-haspopup="dialog" onClick={onChoose}>
+  return <button type="button" className="planner-chip" data-kind={kind} data-mark={group.mark} data-done={done || undefined} aria-haspopup="dialog" onClick={(event) => onChoose(event.currentTarget)}>
     <span className="planner-chip-marks"><MarkShape mark={group.mark} />{kind === "parent" ? <Flag /> : null}</span>
     <span className="planner-chip-text">
-      <span className="planner-chip-title">{task.title}</span>{" "}
+      <span className="planner-chip-title" title={task.title}>{task.title}</span>{" "}
       <span className="planner-chip-detail">{done ? <Check /> : null}
         {/* One run of text for a screen reader: a hidden ", project" of its own would be read with a space before the comma. */}
         {named ? <><span aria-hidden="true">{detail}</span><span className="visually-hidden">{detail}, {group.name}</span></> : detail}</span>
@@ -214,20 +244,20 @@ function YearView({ year, today, chips, onOpen }: { year: string; today: string;
     return <li key={month} className="panel planner-mini">
       <div className="planner-mini-head">
         <h4><button type="button" onClick={() => onOpen(month)}>{monthName(`${month}-01`)}</button></h4>
-        <span data-busy={summary !== "No tasks" || undefined}>{summary}</span>
+        <span data-busy={(summary !== "No tasks" && summary !== "All done") || undefined}>{summary}</span>
       </div>
       <div className="planner-mini-days" aria-hidden="true">
         {days.slice(0, 7).map((day) => <span key={day} className="planner-mini-weekday">{weekdayLetter(day)}</span>)}
-        {days.map((day) => monthOf(day) === month ? <MiniDay key={day} day={day} isToday={day === today} chip={dayMark(chips.get(day) ?? [])} /> : <span key={day} />)}
+        {days.map((day) => monthOf(day) === month ? <MiniDay key={day} day={day} isToday={day === today} mark={dayMark(chips.get(day) ?? [])} /> : <span key={day} />)}
       </div>
       {busy.length ? <ul className="visually-hidden">{busy.map((day) => <li key={day}>{monthName(day)} {dayNumber(day)}: {daySummary(chips.get(day)!)}</li>)}</ul> : null}
     </li>;
   })}</ol>;
 }
 
-function MiniDay({ day, isToday, chip }: { day: string; isToday: boolean; chip: PlannerChip | null }) {
-  return <span className="planner-mini-day" data-kind={chip?.kind} data-today={isToday || undefined}>
-    {chip ? <MarkShape mark={chip.group.mark} outline={chip.kind === "parent"} /> : null}<span>{dayNumber(day)}</span>
+function MiniDay({ day, isToday, mark }: { day: string; isToday: boolean; mark: PlannerChip | "done" | null }) {
+  return <span className="planner-mini-day" data-kind={mark === "done" ? mark : mark?.kind} data-today={isToday || undefined}>
+    {mark === "done" ? <Check /> : mark ? <MarkShape mark={mark.group.mark} outline={mark.kind === "parent"} /> : null}<span>{dayNumber(day)}</span>
   </span>;
 }
 

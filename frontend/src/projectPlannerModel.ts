@@ -107,30 +107,38 @@ export function fitChips(chips: readonly PlannerChip[], limit: number): { shown:
   return { shown: chips.slice(0, limit - 1), more: chips.length - limit + 1 };
 }
 
-/** The one mark a day carries in the year: a due task before a parent's due date, before planned work. */
-export function dayMark(chips: readonly PlannerChip[]): PlannerChip | null {
-  return chips.reduce<PlannerChip | null>((best, chip) => (!best || KIND_ORDER[chip.kind] < KIND_ORDER[best.kind] ? chip : best), null);
+const unfinished = (chips: readonly PlannerChip[]) => chips.filter((chip) => !chip.task.completed);
+
+/** The one mark a day carries in the year: a due task before a parent's due date, before planned work. "done" when all of it is finished. */
+export function dayMark(chips: readonly PlannerChip[]): PlannerChip | "done" | null {
+  const first = unfinished(chips).reduce<PlannerChip | null>((best, chip) => (!best || KIND_ORDER[chip.kind] < KIND_ORDER[best.kind] ? chip : best), null);
+  return first ?? (chips.length ? "done" : null);
 }
 
 const count = (number: number, one: string, many: string) => `${number} ${number === 1 ? one : many}`;
 
-/** "7 tasks, 3 parents due", "2 planned days" or "No tasks". */
+/** What is still to do: "7 tasks, 3 parents due" or "2 planned days". Otherwise "All done" or "No tasks". */
 export function monthSummary(chips: ChipsByDay, month: string): string {
-  let due = 0, parents = 0, planned = 0;
-  for (const [day, items] of chips) {
+  let due = 0, parents = 0, planned = 0, any = false;
+  for (const [day, all] of chips) {
     if (monthOf(day) !== month) continue;
+    any = true;
+    const items = unfinished(all);
     due += items.filter((chip) => chip.kind === "due").length;
     parents += items.filter((chip) => chip.kind === "parent").length;
     if (items.some((chip) => chip.kind === "planned")) planned += 1;
   }
   const parts = [due ? count(due, "task", "tasks") : "", parents ? count(parents, "parent", "parents") : ""].filter(Boolean);
   if (parts.length) return `${parts.join(", ")} due`;
-  return planned ? count(planned, "planned day", "planned days") : "No tasks";
+  if (planned) return count(planned, "planned day", "planned days");
+  return any ? "All done" : "No tasks";
 }
 
-/** "2 due, 1 planned", for a screen reader. */
+/** What is still to do, "2 due, 1 planned", or "all done", for a screen reader. */
 export function daySummary(chips: readonly PlannerChip[]): string {
-  const planned = chips.filter((chip) => chip.kind === "planned").length;
-  const due = chips.length - planned;
+  const left = unfinished(chips);
+  if (!left.length) return "all done";
+  const planned = left.filter((chip) => chip.kind === "planned").length;
+  const due = left.length - planned;
   return [due ? `${due} due` : "", planned ? `${planned} planned` : ""].filter(Boolean).join(", ");
 }

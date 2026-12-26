@@ -2,7 +2,7 @@ import { useState, type ReactNode, type RefObject } from "react";
 import { GlassTabs } from "@/components/liquid-glass";
 import type { Placement, Project, ProjectView, Task } from "./api";
 import { GLASS_HIGHLIGHT } from "./glassTheme";
-import { ProjectPlanner } from "./ProjectPlanner";
+import { PLANNER_START, ProjectPlanner, type PlannerShown } from "./ProjectPlanner";
 import type { ProjectTasks } from "./Projects";
 import { ProjectTree, type ProjectTreeProps } from "./ProjectTree";
 import { TintedButton } from "./TintedButton";
@@ -16,6 +16,9 @@ export type ProjectViewProps = ProjectTreeProps & {
   /** The view shows every open project, so the page is headed "All projects". */
   allProjects?: boolean;
   onAllProjects?: (all: boolean) => void;
+  /** Planner's month, and Month or Year. */
+  shown: PlannerShown;
+  onShown: (shown: PlannerShown) => void;
 };
 export type ProjectPageView = { id: ProjectView; label: string; render: (props: ProjectViewProps) => ReactNode };
 
@@ -53,6 +56,7 @@ export function ProjectPage({ project, entry, loading, locked, today, hasDraft, 
   // Read once: changing "Opens in" is for the next visit and does not move this one.
   const [viewId, setViewId] = useState<ProjectView>(project.starting_view ?? "tree");
   const [allProjects, setAllProjects] = useState(false);
+  const [plannerShown, setPlannerShown] = useState(PLANNER_START);
   const view = views.find((item) => item.id === viewId) ?? views.find((item) => item.id === "tree") ?? views[0];
 
   return <>
@@ -65,11 +69,11 @@ export function ProjectPage({ project, entry, loading, locked, today, hasDraft, 
         {views.length > 1 && !allProjects ? <GlassTabs aria-label="View" highlightClassName={GLASS_HIGHLIGHT} value={view.id} onValueChange={setViewId}
           options={views.map(({ id, label }) => ({ value: id, label }))} /> : null}
         <TintedButton ref={addTaskRef} tone="ink" aria-haspopup="dialog" disabled={!entry} onClick={(event) => onAddTask(event.currentTarget)}>
-          {hasDraft ? "Continue task draft" : "Add task"}</TintedButton>
+          {hasDraft ? "Continue task draft" : allProjects ? <span className="planner-scope-name" title={project.name}>Add task to {project.name}</span> : "Add task"}</TintedButton>
       </div>
     </div>
     {notices}
-    {entry ? view.render({ project, tasks: entry.tasks, progress: entry.progress, today, locked, loadFailed: !loading, onToggle, onMove, onAddSubtask, onEditTask, onEditProject, onAddTask, placements, projects, tasksByProject, allProjects, onAllProjects: setAllProjects })
+    {entry ? view.render({ project, tasks: entry.tasks, progress: entry.progress, today, locked, loadFailed: !loading, onToggle, onMove, onAddSubtask, onEditTask, onEditProject, onAddTask, placements, projects, tasksByProject, allProjects, onAllProjects: setAllProjects, shown: plannerShown, onShown: setPlannerShown })
       : loading ? <section className="panel"><p className="muted">Loading…</p></section> : null}
   </>;
 }

@@ -139,11 +139,29 @@ describe("what fits and what is counted", () => {
 
   test("a day's mark is its due task, then a parent, then planned work", () => {
     const chips = projectChips(
-      [task("plan"), task("parent", { deadline: day, subtask_count: 1 }), task("done", { deadline: day, completed: true })], [placement("a", "plan", day)]).get(day)!;
-    expect(dayMark(chips)?.task.id).toBe("done");
-    expect(dayMark(chips.filter((chip) => chip.kind !== "due"))?.task.id).toBe("parent");
+      [task("plan"), task("parent", { deadline: day, subtask_count: 1 }), task("due", { deadline: day })], [placement("a", "plan", day)]).get(day)!;
+    expect(dayMark(chips)).toMatchObject({ task: { id: "due" } });
+    expect(dayMark(chips.filter((chip) => chip.kind !== "due"))).toMatchObject({ task: { id: "parent" } });
     expect(dayMark([])).toBeNull();
     expect(daySummary(chips)).toBe("2 due, 1 planned");
+  });
+
+  test("finished work gives way to what is left, and a day of only finished work is done", () => {
+    const chips = projectChips([task("plan"), task("over", { deadline: day, completed: true })], [placement("a", "plan", day), placement("b", "over", day)]).get(day)!;
+    expect(dayMark(chips)).toMatchObject({ task: { id: "plan" } });
+    expect(daySummary(chips)).toBe("1 planned");
+    const finished = chips.filter((chip) => chip.task.completed);
+    expect(dayMark(finished)).toBe("done");
+    expect(daySummary(finished)).toBe("all done");
+  });
+
+  test("a month counts only unfinished work", () => {
+    const chips = projectChips(
+      [task("a", { deadline: "2027-01-05" }), task("b", { deadline: "2027-01-06", completed: true }), task("c", { deadline: "2027-02-05", subtask_count: 1, completed: true })],
+      [placement("x", "b", "2027-02-04")],
+    );
+    expect(monthSummary(chips, "2027-01")).toBe("1 task due");
+    expect(monthSummary(chips, "2027-02")).toBe("All done");
   });
 
   test("a month is summed up in words", () => {
