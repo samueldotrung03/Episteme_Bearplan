@@ -323,24 +323,26 @@ def schedule(items: Sequence[Item], days: Sequence[DayFact], today: date, *, kee
     item's, and once one item finds no room, every later one is left out too. An item longer than
     any day is left out alone.
 
-    spread gives an item the day with the most free time left on or before its deadline (any day
-    in the window when it has none), the earlier one when two have the same, so a week's work is
-    not all put on the first free day. Free time is what classes, timed blocks, planned work, the
-    part of today already gone and the rows placed so far leave.
-    With no such day it falls back to the first day with room. Sharing never costs a deadline:
-    when it would leave out or delay more items than taking the first day does, the first-day plan is returned.
+    spread shares a week's work between the days instead of filling the first free one. An item
+    goes on a day on or before its deadline (any day in the window when it has none), chosen in
+    this order: the day this plan has given the least work so far; a day the item would not more
+    than half fill; the earlier day. With no such day it falls back to the first day with room.
+    Sharing never costs a deadline: the first-day plan is returned instead when sharing would
+    leave out an item that plan places, leave out more items, or put more rows after their deadline.
     """
     if spread:
         shared = _place(items, days, today, keep_order, True)
         packed = _place(items, days, today, keep_order, False)
-        worse = lambda draft: len(draft.left) + sum(row.late for row in draft.rows)  # noqa: E731
-        return shared if worse(shared) <= worse(packed) else packed
+        cost = lambda draft: (len(draft.left), sum(row.late for row in draft.rows))  # noqa: E731
+        out = lambda draft: {left.item.key for left in draft.left}  # noqa: E731
+        return shared if out(shared) <= out(packed) and cost(shared) <= cost(packed) else packed
     return _place(items, days, today, keep_order, False)
 
 
 def _place(items: Sequence[Item], days: Sequence[DayFact], today: date, keep_order: bool, spread: bool) -> Draft:
     room = {fact.day: fact.free_minutes for fact in sorted(days, key=lambda fact: fact.day) if fact.day >= today}
     longest = max((fact.open_minutes for fact in days if fact.day >= today), default=0)
+    given: Counter[date] = Counter()  # Minutes this plan has put on each day.
     if not keep_order:
         items = sorted(items, key=lambda item: (item.deadline or date.max, item.title.casefold(), item.key))
     rows: list[Row] = []
@@ -360,13 +362,15 @@ def _place(items: Sequence[Item], days: Sequence[DayFact], today: date, keep_ord
             continue
         fits = [day for day, free in room.items() if day >= earliest and day not in item.taken and free >= item.minutes]
         in_time = [day for day in fits if item.deadline is None or day <= item.deadline] if spread else []
-        day = min(in_time, key=lambda day: (-room[day], day)) if in_time else fits[0] if fits else None
+        day = (min(in_time, key=lambda day: (given[day], room[day] < 2 * item.minutes, day)) if in_time
+               else fits[0] if fits else None)
         reason = "did_not_fit" if day is None else "over_limit" if len(rows) == GOAL_ROWS else None
         if day is None or reason:
             left.append(Left(item, reason))
             stopped = reason if keep_order else None
             continue
         room[day] -= item.minutes
+        given[day] += item.minutes
         if keep_order:
             earliest = day
         rows.append(Row(item, day, late=item.deadline is not None and day > item.deadline,

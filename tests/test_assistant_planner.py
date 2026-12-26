@@ -649,7 +649,31 @@ def test_spread_gives_way_when_it_would_cost_a_deadline():
     assert not any(row.late for row in plan.rows) and not plan.left
 
 
-def test_spread_goes_by_the_free_time_left_not_by_planned_work_alone():
-    # Wednesday has classes all day and one free hour; nothing is planned on either day.
-    free = [DayFact(WED, 60, 60), DayFact(THU, 480, 480)]
+def test_spread_avoids_a_day_the_item_would_more_than_half_fill():
+    # Today has half an hour left; tomorrow is free.
+    free = [DayFact(WED, 30, 480), DayFact(THU, 480, 480)]
     assert [row.day for row in schedule([item("a", 30, deadline=FRI)], free, TODAY, spread=True).rows] == [THU]
+
+
+def test_spread_does_not_fill_one_very_free_day():
+    free = [DayFact(date(2026, 3, 4 + n), minutes) for n, minutes in enumerate((120, 120, 120, 600, 120, 120, 120))]
+    plan = schedule([item(letter, 90, deadline=date(2026, 3, 10)) for letter in "abcde"], free, TODAY, spread=True)
+    assert len({row.day for row in plan.rows}) == 5
+
+
+def test_spread_starts_early_when_the_days_are_alike():
+    free = [DayFact(date(2026, 3, 4 + n), minutes) for n, minutes in enumerate((450, 450, 450, 480))]
+    assert [row.day for row in schedule([item("a", 60, deadline=date(2026, 3, 7))], free, TODAY, spread=True).rows] == [WED]
+
+
+@pytest.mark.parametrize("tasks, free", [
+    ((("a", 120, 3), ("b", 120, 1), ("c", 240, 1)), (120, 240, 60, 0, 180)),
+    ((("a", 120, 2), ("b", 180, 1), ("c", 240, 1)), (180, 240)),
+    ((("a", 240, 4), ("b", 180, 4), ("c", 30, 2)), (180, 240)),
+])
+def test_spread_never_leaves_out_what_the_first_day_plan_places(tasks, free):
+    items = [item(key, minutes, deadline=date(2026, 3, 4 + due)) for key, minutes, due in tasks]
+    facts = [DayFact(date(2026, 3, 4 + n), minutes) for n, minutes in enumerate(free)]
+    shared, packed = schedule(items, facts, TODAY, spread=True), schedule(items, facts, TODAY)
+    out = lambda draft: {left.item.key for left in draft.left}  # noqa: E731
+    assert out(shared) <= out(packed) and len(shared.left) <= len(packed.left)
