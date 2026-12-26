@@ -30,7 +30,7 @@ def _zone(monkeypatch) -> None:
 
 
 def read(db, *, free=480, end=SUN, **options) -> Facts:
-    return facts(db, TODAY, end=end, free_minutes_on=lambda day: free, **options)
+    return facts(db, TODAY, end=end, free_minutes_on=lambda day, after: free, **options)
 
 
 def item(key="a", minutes=30, deadline=None, **fields) -> Item:
@@ -137,8 +137,22 @@ def test_locked_work_is_taken_off_only_once(db):
         conn.execute("INSERT INTO dayplan_blocks (placement_id, start_minute, end_minute, locked) VALUES (?, 540, 600, 1)",
                      (placement.id,))
     service = dayplan(db)
-    result = facts(db, TODAY, end=THU, free_minutes_on=lambda day: service.free_minutes(day.isoformat()))
+    result = facts(db, TODAY, end=THU, free_minutes_on=lambda day, after: service.free_minutes(day.isoformat(), after))
     assert [fact.free_minutes for fact in result.days] == [480, 420]
+
+
+def test_only_the_rest_of_today_counts(db):
+    service = dayplan(db)
+    asked = []
+
+    def free(day: date, after: int | None) -> int:
+        asked.append((day, after))
+        return service.free_minutes(day.isoformat(), after)
+
+    result = facts(db, TODAY, end=FRI, free_minutes_on=free, now_minute=16 * 60)
+    assert asked == [(WED, 960), (THU, None), (FRI, None)]
+    assert [fact.free_minutes for fact in result.days] == [60, 480, 480]
+    assert placed(schedule([item(minutes=480)], result.days, TODAY)) == [("a", THU, False)]
 
 
 def test_days_of_a_closed_week_have_no_room(db):
@@ -202,6 +216,9 @@ def test_missed_finds_monday_when_the_task_is_also_planned_on_friday(db):
     assert read(db).missed == ()
     [found], left = items_for_missed(result)
     assert (found.key, found.placement_id) == (task.id, monday.id) and left == []
+    assert found.taken == {FRI}  # Not Monday, which is the day to move.
+    assert placed(schedule([found], days(0, 0, 480, 480), TODAY)) == [(task.id, date(2026, 3, 7), False)]
+    assert reasons(schedule([found], days(0, 0, 480), TODAY).left) == [(task.id, "did_not_fit")]
 
 
 def test_missed_day_of_a_closed_week_cannot_be_moved(db):
@@ -217,6 +234,19 @@ def test_missed_day_of_a_closed_week_cannot_be_moved(db):
     assert missed.week_open is False and missed.revision == 0
     [found], left = items_for_missed(result)
     assert found.placement_id is None and left == []
+
+
+@pytest.mark.parametrize("later, still_missed", [(WED, False), (FRI, False), (TUE, True), (None, True)])
+def test_missed_day_of_a_closed_week_is_ignored_once_carried_over(db, later, still_missed):
+    task = create_task(db, "Reading")
+    old = create_placement(db, task.id, LAST_TUE)
+    close(db, LAST_MON)
+    if later:
+        create_placement(db, task.id, later)
+    result = read(db, missed_from=LAST_MON)
+    assert (old.id in {placement.placement_id for placement in result.missed}) is still_missed
+    items, _ = items_for_missed(result)
+    assert [entry.key for entry in items] == ([task.id] if still_missed else [])
 
 
 def test_timed_missed_days_are_left_in_open_and_closed_weeks(db):
@@ -291,6 +321,21 @@ def test_order_is_by_deadline_then_title_unless_kept():
     assert [row.item.key for row in kept.rows] == ["none", "z", "a", "first"]
 
 
+def test_kept_order_never_goes_back_to_an_earlier_day():
+    items = [item("long", 120), item("short", 30), item("medium", 60), item("last", 30)]
+    free = days(60, 150, 90)
+    kept = schedule(items, free, TODAY, keep_order=True)
+    assert placed(kept) == [("long", THU, False), ("short", THU, False), ("medium", FRI, False), ("last", FRI, False)]
+    assert placed(schedule(items, free, TODAY))[0] == ("last", WED, False)  # Otherwise the first day with room is used.
+    draft = schedule([item("long", 120), item("short", 30)], days(60, 120), TODAY, keep_order=True)
+    assert placed(draft) == [("long", THU, False)] and reasons(draft.left) == [("short", "did_not_fit")]
+
+
+def test_a_day_the_task_is_already_planned_on_is_skipped():
+    draft = schedule([item("a", taken=frozenset({WED, THU})), item("b")], days(480, 480, 480), TODAY)
+    assert placed(draft) == [("a", FRI, False), ("b", WED, False)]
+
+
 def test_a_repeated_key_is_placed_once():
     draft = schedule([item(), item()], days(480), TODAY)
     assert len(draft.rows) == 1 and draft.left == ()
@@ -318,6 +363,7 @@ def test_a_sound_draft_has_no_problems():
     ([Row(item(), TUE, False)], "in the past"),
     ([Row(item("a", 40), WED, False), Row(item("b", 40), WED, False)], "60 free minutes, but the plan adds 80"),
     ([Row(item(), FRI, False)], "outside the days"),
+    ([Row(item(taken=frozenset({THU})), THU, False)], "already planned on 2026-03-05"),
     ([Row(item("stranger"), WED, False)], "not one of the saved tasks"),
     ([Row(item(placement_id="stranger"), WED, False)], "not one of the saved ones"),
     ([Row(item(), WED, False), Row(item(), THU, False)], "in the plan 2 times"),
@@ -364,6 +410,15 @@ def test_free_minutes_counts_overlapping_busy_and_protected_time_once(db):
     service = dayplan(db, busy=[(480, 600), (750, 810), (900, 900)])
     assert service.free_minutes(THU.isoformat()) == 480 - 60 - 90
     assert service.free_minutes(FRI.isoformat()) == 480 - 60 - 60
+
+
+def test_free_minutes_after_a_minute_leaves_out_what_is_before_it(db):
+    service = dayplan(db, busy=[(600, 660), (930, 990)])
+    day = WED.isoformat()
+    assert service.free_minutes(day) == service.free_minutes(day, 0) == service.free_minutes(day, 540) == 360
+    assert service.free_minutes(day, 630) == 300  # Inside busy time.
+    assert service.free_minutes(day, 960) == 30
+    assert service.free_minutes(day, 1020) == service.free_minutes(day, 1300) == 0
 
 
 def test_free_minutes_matches_the_day_plan_for_a_coming_day(db):

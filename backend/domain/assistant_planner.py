@@ -60,7 +60,7 @@ class Facts:
     today: date
     days: tuple[DayFact, ...]
     tasks: tuple[TaskFact, ...]  # Open leaf tasks only.
-    missed: tuple[PlacementFact, ...]
+    missed: tuple[PlacementFact, ...]  # Without days of closed weeks whose task is planned again from today on.
     project_id: str | None
     project_name: str | None
     existing_titles: tuple[str, ...]  # Every task title in the project, when one is given.
@@ -78,6 +78,7 @@ class Item:
     deadline_from: str | None
     placement_id: str | None  # Set to move this placement; only ever one in an open week.
     suggested: bool = False
+    taken: frozenset[date] = frozenset()  # Days the task is already planned on, apart from the placement to move.
 
 
 @dataclass(frozen=True)
@@ -127,10 +128,11 @@ def _closed_missed(conn, missed_from: date, today: date) -> list[PlacementFact]:
             for row in rows]
 
 
-def facts(db: Database, today: date, *, end: date, free_minutes_on: Callable[[date], int],
-          project_id: str | None = None, missed_from: date | None = None) -> Facts:
+def facts(db: Database, today: date, *, end: date, free_minutes_on: Callable[[date, int | None], int],
+          project_id: str | None = None, missed_from: date | None = None, now_minute: int | None = None) -> Facts:
     """Everything the planner may rely on, read in one transaction. Free time comes from the caller.
 
+    free_minutes_on gets now_minute for today, so that only the rest of today counts, and None for other days.
     Work planned in any project uses up a day, also when project_id limits the tasks.
     """
     with db.read() as conn:
@@ -177,16 +179,21 @@ def facts(db: Database, today: date, *, end: date, free_minutes_on: Callable[[da
 
     missed: list[PlacementFact] = []
     if missed_from is not None:
-        included = {task.task_id for task in tasks}
+        # Work of a closed week that is planned again from today on was already carried over.
+        not_carried = {task.task_id for task in tasks if not any(p.day >= today for p in task.placements)}
         missed = [p for task in tasks for p in task.placements if missed_from <= p.day < today]
-        missed += [p for p in closed_missed if p.task_id in included]
+        missed += [p for p in closed_missed if p.task_id in not_carried]
         missed.sort(key=lambda p: (p.day, p.placement_id))
+
+    def room(day: date) -> int:
+        if not week_open(day):
+            return 0  # Nothing can be planned in a closed week.
+        return max(0, free_minutes_on(day, now_minute if day == today else None) - used[day])
 
     days = [today + timedelta(days=n) for n in range((end - today).days + 1)]
     return Facts(
         today=today,
-        # Nothing can be planned in a closed week, so its days have no room.
-        days=tuple(DayFact(day, max(0, free_minutes_on(day) - used[day]) if week_open(day) else 0) for day in days),
+        days=tuple(DayFact(day, room(day)) for day in days),
         tasks=tuple(tasks), missed=tuple(missed), project_id=project_id,
         project_name=None if project_id is None else names[project_id],
         existing_titles=() if project_id is None else tuple(task.title for task in every if task.project_id == project_id),
@@ -197,9 +204,10 @@ def facts(db: Database, today: date, *, end: date, free_minutes_on: Callable[[da
 
 
 def _item(task: TaskFact, placement: PlacementFact | None = None) -> Item:
+    moving = placement.placement_id if placement and placement.week_open else None
     return Item(key=task.task_id, title=task.title, minutes=task.minutes, no_estimate=task.estimate_minutes is None,
-                deadline=task.effective_deadline, deadline_from=task.deadline_from,
-                placement_id=placement.placement_id if placement and placement.week_open else None)
+                deadline=task.effective_deadline, deadline_from=task.deadline_from, placement_id=moving,
+                taken=frozenset(p.day for p in task.placements if p.placement_id != moving))
 
 
 def items_for_week(facts: Facts) -> list[Item]:
@@ -238,10 +246,12 @@ def items_for_missed(facts: Facts) -> tuple[list[Item], list[Left]]:
 
 
 def schedule(items: Sequence[Item], days: Sequence[DayFact], today: date, *, keep_order: bool = False) -> Draft:
-    """Give each item the first day with room, the most urgent item first.
+    """Give each item the first day with room that it is not already planned on, the most urgent item first.
 
-    The first day with room is on or before the deadline whenever any such day has room, so
-    a row after its deadline means there was none. A repeated key is placed once.
+    The first such day is on or before the deadline whenever there is one by then, so a row after
+    its deadline means there was none. A repeated key is placed once.
+
+    keep_order keeps the given order, also in time: no item goes on a day before the previous placed item's.
     """
     room = {fact.day: fact.free_minutes for fact in sorted(days, key=lambda fact: fact.day) if fact.day >= today}
     longest = max(room.values(), default=0)
@@ -250,6 +260,7 @@ def schedule(items: Sequence[Item], days: Sequence[DayFact], today: date, *, kee
     rows: list[Row] = []
     left: list[Left] = []
     seen: set[str] = set()
+    earliest = today  # Moves forward only with keep_order.
     for item in items:
         if item.key in seen:
             continue
@@ -257,11 +268,14 @@ def schedule(items: Sequence[Item], days: Sequence[DayFact], today: date, *, kee
         if 0 < longest < item.minutes:
             left.append(Left(item, "longer_than_a_day"))
             continue
-        day = next((day for day, free in room.items() if free >= item.minutes), None)
+        day = next((day for day, free in room.items()
+                    if day >= earliest and day not in item.taken and free >= item.minutes), None)
         if day is None or len(rows) == GOAL_ROWS:
             left.append(Left(item, "did_not_fit"))
             continue
         room[day] -= item.minutes
+        if keep_order:
+            earliest = day
         rows.append(Row(item, day, late=item.deadline is not None and day > item.deadline))
     return Draft(tuple(rows), tuple(left))
 
@@ -293,6 +307,8 @@ def check(draft: Draft, facts: Facts, today: date, *, kinds: frozenset[str], kno
         minutes_on[row.day] += item.minutes
         if row.day < today:
             problems.append(f"“{item.title}” is planned for {row.day.isoformat()}, which is in the past.")
+        if row.day in item.taken:
+            problems.append(f"“{item.title}” is already planned on {row.day.isoformat()}.")
         if item.deadline is not None and row.day > item.deadline and not row.late:
             problems.append(f"“{item.title}” is planned after its deadline {item.deadline.isoformat()} but is not marked late.")
         if not item.key.startswith(NEW_KEY) and item.key not in known_ids:

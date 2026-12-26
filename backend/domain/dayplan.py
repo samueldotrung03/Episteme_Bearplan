@@ -446,10 +446,11 @@ class DayPlanService:
 
     # ----------------------------------------------------------------- free time
 
-    def free_minutes(self, day: str) -> int:
+    def free_minutes(self, day: str, after_minute: int | None = None) -> int:
         """Minutes of the default window left on one day, counted as a draft counts a day other than its own.
 
-        Untimed, unlocked work planned that day is not taken off, and neither is the part of today already gone.
+        Untimed, unlocked work planned that day is not taken off. The part of today already gone is taken off
+        only when `after_minute` is given: then free time before that minute of the day does not count.
         """
         day = _planned_date(day)
         with self.db.read() as conn:
@@ -458,7 +459,8 @@ class DayPlanService:
             fixed = [_fixed_span(p, tasks[p["task_id"]]) for p in _placements(conn) if p["planned_date"] == day]
             busy = [[max(0, lo), min(DAY_MINUTES, hi)] for lo, hi in self._busy(conn, day)]
         spans = [[span[0], span[1]] for span in fixed if span] + [span for span in busy if span[0] < span[1]]
-        return _size(_gaps(spans + prefs["protected"].get(day, []) + _skipped_minutes(day), DEFAULT_START, DEFAULT_END))
+        start = DEFAULT_START if after_minute is None else max(DEFAULT_START, after_minute)
+        return _size(_gaps(spans + prefs["protected"].get(day, []) + _skipped_minutes(day), start, DEFAULT_END))
 
     # ----------------------------------------------------------------- preview
 
