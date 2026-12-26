@@ -525,6 +525,10 @@ def _propose_project(db: Database, timer: TimerService | None, kind: str, args: 
     preview = finish_preview(db, project_id)
     if preview.project.completed_at is not None:
         raise InvalidInput("project_id", f"“{preview.project.name}” is already finished. Nothing needs to change.")
+    if preview.open_ideas:
+        ideas, them = ("1 idea that needs", "it") if preview.open_ideas == 1 else (f"{preview.open_ideas} ideas that need", "them")
+        raise ActionConflict("project_id", f"{preview.project.name} still has {ideas} details. Finish or delete {them} in the "
+                                           "project's Mindmap first, then finish the project.")
     with db.read() as conn:
         countdown = _project_countdown(conn, project_id)
     if countdown is not None and countdown["state"] == "needs_review":

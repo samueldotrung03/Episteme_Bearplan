@@ -18,6 +18,7 @@ from backend.domain.assistant_projects import project_reply
 from backend.domain.assistant_tools import read_tool
 from backend.domain.calendar import application_today
 from backend.domain.errors import InvalidInput
+from backend.domain.ideas import create_idea, delete_idea, list_ideas
 from backend.domain.inbox import create_item
 from backend.domain.projects import create_project, default_project_id, list_projects, rename_project
 from backend.domain.tasks import create_task, get_task, list_tasks, set_task_completion
@@ -305,6 +306,28 @@ def test_a_countdown_that_needs_review_is_explained(db, timer, clock, essay):
     assert reply["kind"] == "blocked" and "Review the interrupted countdown" in reply["answer"]
 
 
+@pytest.mark.parametrize("titles, message", [
+    (["Interview"], "Essay still has 1 idea that needs details. Finish or delete it in the project's Mindmap first, then finish the project."),
+    (["Interview", "Poster"], "Essay still has 2 ideas that need details. Finish or delete them in the project's Mindmap first, then finish the project."),
+])
+def test_a_project_with_ideas_is_explained_instead_of_offered(db, timer, essay, titles, message):
+    for title in titles:
+        create_idea(db, essay.id, title)
+    reply = ask(db, timer, "finish the Essay project")
+    assert reply["kind"] == "blocked" and message in reply["answer"] and not reply["proposals"]
+    assert "Reopen the Essay project" not in prompts(reply)
+
+
+def test_ideas_block_only_their_own_project_and_only_while_they_exist(db, timer, essay):
+    create_idea(db, create_project(db, "Biology").id, "Field trip")
+    unchanged = card(ask(db, timer, "finish the Essay project"), "finish_project")
+    assert unchanged["summary"] == 'Finish project "Essay" and mark its 2 open tasks done'
+    idea = create_idea(db, essay.id, "Interview")
+    assert ask(db, timer, "finish the Essay project")["kind"] == "blocked"
+    delete_idea(db, idea.id)
+    assert card(ask(db, timer, "finish the Essay project"), "finish_project") == unchanged
+
+
 # ------------------------------------------------------------------ two changes in one message
 
 
@@ -357,6 +380,17 @@ def test_a_countdown_started_after_the_card_refuses_the_finish(db, timer, essay)
     with pytest.raises(ActionConflict, match="nothing was changed"):
         save(db, timer, proposal)
     assert rows(db) == before
+
+
+def test_an_idea_added_after_the_card_refuses_the_finish(db, timer, essay):
+    proposal = card(ask(db, timer, "finish the Essay project"), "finish_project")
+    idea = create_idea(db, essay.id, "Interview")
+    before = rows(db)
+    with pytest.raises(ActionConflict) as refused:
+        save(db, timer, proposal)
+    assert refused.value.message == "This project still has 1 idea that needs details. Finish or delete it first."
+    assert rows(db) == before and list_ideas(db, essay.id) == [idea]
+    assert project(db, "Essay").completed_at is None and not task(db, "Research").completed
 
 
 def test_undo_says_the_countdown_was_not_restarted(db, timer, essay):
@@ -575,6 +609,11 @@ def test_api_shapes(db, essay):
     chat = post("chat", {"model": "fixture:local", "prompt": "finish this project", "context": {"project_id": essay.id}})
     proposal = chat.json()["proposals"][0]
     assert chat.status_code == 200 and proposal["kind"] == "finish_project"
+    idea = create_idea(db, essay.id, "Interview")
+    refused = post("actions/apply", {"proposal": proposal, "operation_id": key()})
+    assert refused.status_code == 409 and refused.json()["error"]["code"] == "assistant_action_conflict"
+    assert refused.json()["error"]["message"] == "This project still has 1 idea that needs details. Finish or delete it first."
+    delete_idea(db, idea.id)
     op = key()
     applied = post("actions/apply", {"proposal": proposal, "operation_id": op})
     assert applied.status_code == 200 and applied.json()["completed_tasks"] == 2 and applied.json()["project"]["id"] == essay.id
