@@ -2,9 +2,10 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createRef, useState } from "react";
 import { vi } from "vitest";
-import type { Project, Task } from "./api";
+import type { Planning, Project, Task } from "./api";
 import { ProjectPage, type ProjectPageView } from "./ProjectPage";
 import { ProjectsScreen, type ProjectsScreenProps } from "./Projects";
+import { ProjectTree } from "./ProjectTree";
 import { chooseRowAction } from "./test-rowMenu";
 
 const at = "2026-12-25T12:00:00Z";
@@ -215,8 +216,8 @@ describe("views", () => {
     project={project} entry={{ tasks, progress: { completed: 0, total: 1 } }} loading={false} locked={false} hasDraft={false} views={views}
     onBack={() => {}} onAddTask={() => {}} onToggle={async () => {}} onMove={async () => null} onAddSubtask={() => {}} onEditTask={() => {}} onEditProject={() => {}} />);
 
-  test("with only Tree built there is no switcher, and a Planner project opens in Tree", () => {
-    page(lab);
+  test("with one view there is no switcher, and a project set to another opens in it", () => {
+    page(lab, [{ id: "tree", label: "Tree", render: (props) => <ProjectTree {...props} /> }]);
     expect(screen.queryByRole("radiogroup")).not.toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: "Library search" })).toBeInTheDocument();
   });
@@ -232,5 +233,36 @@ describe("views", () => {
     expect(screen.getByText("Planner here")).toBeInTheDocument();
     await user.click(within(screen.getByRole("radiogroup", { name: "View" })).getByRole("radio", { name: "Tree" }));
     expect(screen.getByText("Tree here")).toBeInTheDocument();
+  });
+
+  test("the page offers Tree and Planner, and a project set to Planner opens there", async () => {
+    const user = userEvent.setup();
+    render(<ProjectPage
+      project={lab} entry={{ tasks: [task("n", "Report", null, { project_id: "p2", deadline: "2026-12-28" })], progress: { completed: 0, total: 1 } }}
+      loading={false} locked={false} today="2026-12-25" hasDraft={false} projects={[essay, lab]} tasksByProject={{ p1: { tasks, progress: { completed: 0, total: 1 } } }}
+      onBack={() => {}} onAddTask={() => {}} onToggle={async () => {}} onMove={async () => null} onAddSubtask={() => {}} onEditTask={() => {}} onEditProject={() => {}} />);
+    const switcher = screen.getByRole("radiogroup", { name: "View" });
+    expect(within(switcher).getAllByRole("radio").map((item) => item.textContent)).toEqual(["Tree", "Planner"]);
+    expect(within(switcher).getByRole("radio", { name: "Planner" })).toBeChecked();
+    expect(screen.getByRole("heading", { name: "December 2026" })).toBeInTheDocument();
+
+    // Every project at once is not one project's Tree or Planner, so the switcher goes.
+    await user.click(screen.getByRole("button", { name: "Project shown: Lab" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "All projects" }));
+    expect(await screen.findByRole("heading", { name: "All projects" })).toBeInTheDocument();
+    expect(screen.queryByRole("radiogroup", { name: "View" })).not.toBeInTheDocument();
+  });
+
+  test("the Projects screen gives Planner the open plan's days, and a chip opens the editor", async () => {
+    const user = userEvent.setup();
+    const plan: Planning = {
+      today: "2026-12-25", timezone: "UTC", week_start: "2026-12-21", week_end: "2026-12-27", tasks: [],
+      placements: [{ id: "x", task_id: "c", planned_date: "2026-12-29", created_at: at, updated_at: at, revision: 1 }],
+    };
+    render(<Screen plan={plan} />);
+    await user.click(openButton("Essay"));
+    await user.click(within(screen.getByRole("radiogroup", { name: "View" })).getByRole("radio", { name: "Planner" }));
+    await user.click(screen.getByRole("button", { name: /^Library search Planned/ }));
+    expect(within(await screen.findByRole("dialog", { name: "Edit subtask" })).getByLabelText("Title")).toHaveValue("Library search");
   });
 });

@@ -1,0 +1,145 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useState } from "react";
+import { vi } from "vitest";
+import type { Placement, Project, Task } from "./api";
+import { ProjectPlanner, type ProjectPlannerProps } from "./ProjectPlanner";
+
+const at = "2027-01-01T12:00:00Z";
+const essay: Project = { id: "p1", name: "Essay", is_default: true, completed_at: null, starting_view: "planner", created_at: at, updated_at: at, revision: 1 };
+const lab: Project = { ...essay, id: "p2", name: "Lab", is_default: false };
+function task(id: string, title: string, over: Partial<Task> = {}): Task {
+  return {
+    id, title, parent_id: null, project_id: "p1", notes: "", deadline: null, estimate_minutes: null, completed: false, completed_at: null,
+    subtask_count: 0, completed_subtask_count: 0, created_at: at, updated_at: at, revision: 1, ...over,
+  };
+}
+const placement = (id: string, task_id: string, planned_date: string): Placement => ({ id, task_id, planned_date, created_at: at, updated_at: at, revision: 1 });
+
+const research = task("a", "Research", { deadline: "2027-01-15", subtask_count: 3, completed_subtask_count: 2 });
+const notes = task("b", "Take notes", { parent_id: "a", deadline: "2027-01-14", estimate_minutes: 120 });
+const search = task("c", "Library search", { parent_id: "a", deadline: "2027-01-06", completed: true });
+const outline = task("d", "Outline", { deadline: "2027-03-02" });
+const tasks = [research, notes, search, outline];
+const placements = [placement("x", "b", "2027-01-12"), placement("y", "z", "2027-01-13")];
+const report = task("z", "Lab report", { project_id: "p2", deadline: "2027-01-20" });
+const progress = { completed: 0, total: 1 };
+
+const onEditTask = vi.fn();
+beforeEach(() => { onEditTask.mockClear(); });
+
+function Planner(over: Partial<ProjectPlannerProps>) {
+  const [all, setAll] = useState(false);
+  return <ProjectPlanner project={essay} tasks={tasks} today="2027-01-11" placements={placements} projects={[essay, lab]}
+    tasksByProject={{ p1: { tasks, progress }, p2: { tasks: [report], progress } }} allProjects={all} onAllProjects={setAll} onEditTask={onEditTask} {...over} />;
+}
+const heading = (name: string) => screen.getByRole("heading", { level: 3, name });
+const press = (user: ReturnType<typeof userEvent.setup>, name: string) => user.click(screen.getByRole("button", { name }));
+/** The day whose spoken date starts so. */
+const day = (spoken: string) => screen.getByText((text) => text === spoken || text === `${spoken}, today`).closest("li")!;
+
+test("opens on today's month, with today marked", () => {
+  render(<Planner />);
+  expect(heading("January 2027")).toBeInTheDocument();
+  expect(day("Monday, January 11")).toHaveAttribute("aria-current", "date");
+  expect(day("Tuesday, January 12")).not.toHaveAttribute("aria-current");
+});
+
+test("previous, next and Today move by month, across the year", async () => {
+  const user = userEvent.setup();
+  render(<Planner />);
+  await press(user, "Previous month");
+  expect(heading("December 2026")).toBeInTheDocument();
+  await press(user, "Next month");
+  await press(user, "Next month");
+  expect(heading("February 2027")).toBeInTheDocument();
+  await press(user, "Today");
+  expect(heading("January 2027")).toBeInTheDocument();
+});
+
+test("due, planned, parent and finished tasks each say what they are", () => {
+  render(<Planner />);
+  expect(within(day("Tuesday, January 12")).getByRole("button", { name: /^Take notes Planned · 2 h$/ })).toBeInTheDocument();
+  expect(within(day("Thursday, January 14")).getByRole("button", { name: /^Take notes Due$/ })).toBeInTheDocument();
+  expect(within(day("Friday, January 15")).getByRole("button", { name: /^Research Due · 2 of 3 done$/ })).toBeInTheDocument();
+  expect(within(day("Wednesday, January 6")).getByRole("button", { name: /^Library search Due, Done$/ })).toBeInTheDocument();
+});
+
+test("a chip opens its task", async () => {
+  const user = userEvent.setup();
+  render(<Planner />);
+  await user.click(screen.getByRole("button", { name: /^Research/ }));
+  expect(onEditTask).toHaveBeenCalledExactlyOnceWith(research);
+});
+
+test("Year shows twelve months, moves by year, and a month opens in Month", async () => {
+  const user = userEvent.setup();
+  render(<Planner />);
+  await user.click(screen.getByRole("radio", { name: "Year" }));
+  expect(heading("2027")).toBeInTheDocument();
+  const months = screen.getAllByRole("heading", { level: 4 });
+  expect(months).toHaveLength(12);
+  const january = months[0].closest("li")!;
+  expect(within(january).getByText("2 tasks, 1 parent due")).toBeInTheDocument();
+  expect(within(january).getByText("January 12: 1 planned")).toBeInTheDocument();
+  expect(within(january).getByText("January 14: 1 due")).toBeInTheDocument();
+  expect(within(months[1].closest("li")!).getByText("No tasks")).toBeInTheDocument();
+
+  await press(user, "Next year");
+  expect(heading("2028")).toBeInTheDocument();
+  expect(screen.getByText("No due dates or planned days in 2028")).toBeInTheDocument();
+  await press(user, "Previous year");
+  await press(user, "March");
+  expect(heading("March 2027")).toHaveFocus();
+  expect(screen.getByRole("radio", { name: "Month" })).toBeChecked();
+  expect(screen.getByRole("button", { name: /^Outline/ })).toBeInTheDocument();
+});
+
+test("a full day offers the rest, in a list that opens a task", async () => {
+  const user = userEvent.setup();
+  const many = ["One", "Two", "Three", "Four", "Five"].map((title) => task(title, title, { deadline: "2027-01-20" }));
+  render(<Planner tasks={many} placements={[]} />);
+  const cell = day("Wednesday, January 20");
+  expect(within(cell).getByRole("button", { name: /^Two/ })).toBeInTheDocument();
+  expect(within(cell).queryByRole("button", { name: /^Three/ })).not.toBeInTheDocument();
+  await user.click(within(cell).getByRole("button", { name: "+3 more on Wednesday, January 20" }));
+  const dialog = await screen.findByRole("dialog", { name: "Wednesday, January 20, 2027" });
+  expect(within(within(dialog).getByRole("list", { name: "Tasks" })).getAllByRole("button")).toHaveLength(5);
+  await user.click(within(dialog).getByRole("button", { name: /^Four/ }));
+  await waitFor(() => expect(onEditTask).toHaveBeenCalledExactlyOnceWith(many[3]));
+});
+
+test("three tasks on a day all show", () => {
+  render(<Planner tasks={["One", "Two", "Three"].map((title) => task(title, title, { deadline: "2027-01-20" }))} placements={[]} />);
+  expect(within(day("Wednesday, January 20")).getAllByRole("button")).toHaveLength(3);
+});
+
+test("All projects shows every project's tasks, names them in the legend, and still opens each task", async () => {
+  const user = userEvent.setup();
+  render(<Planner />);
+  expect(within(screen.getByRole("list", { name: "Main tasks" })).getByText("Research")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /^Lab report/ })).not.toBeInTheDocument();
+  await press(user, "Project shown: Essay");
+  await user.click(await screen.findByRole("menuitemradio", { name: "All projects" }));
+  const legend = await screen.findByRole("list", { name: "Projects" });
+  expect(within(legend).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Essay", "Lab"]);
+  await user.click(screen.getByRole("button", { name: /^Lab report Due.*Lab$/ }));
+  expect(onEditTask).toHaveBeenCalledExactlyOnceWith(report);
+});
+
+test("a project whose tasks are missing is named, not left out in silence", () => {
+  render(<Planner allProjects tasksByProject={{ p1: { tasks, progress } }} />);
+  expect(screen.getByText("Tasks not read yet: Lab")).toBeInTheDocument();
+});
+
+test("an empty month says so, and the limit on planned days is stated", () => {
+  render(<Planner tasks={[]} placements={[]} />);
+  expect(screen.getByText("No due dates or planned days in January 2027")).toBeInTheDocument();
+  expect(screen.getByText(/Days planned in weeks you have closed are not shown/)).toBeInTheDocument();
+  expect(screen.queryByRole("list", { name: "Main tasks" })).not.toBeInTheDocument();
+});
+
+test("without the service's date there is no calendar to guess at", () => {
+  render(<Planner today={undefined} />);
+  expect(screen.getByText("The calendar shows here once your plan is read.")).toBeInTheDocument();
+});

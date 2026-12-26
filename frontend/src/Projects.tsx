@@ -273,6 +273,9 @@ export function ProjectsScreen(props: ProjectsScreenProps) {
       loading={!loadError}
       locked={locked}
       today={plan?.today}
+      placements={plan?.placements}
+      projects={openProjects}
+      tasksByProject={tasksByProject}
       hasDraft={props.draftProjects.includes(openProject.id)}
       notices={props.notices}
       addTaskRef={props.addTaskRef}

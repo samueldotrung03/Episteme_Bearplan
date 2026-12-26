@@ -2,7 +2,7 @@ import type { Placement, Project, Task } from "./api";
 import { addDays } from "./WeeklyPlanner";
 
 /** Main tasks, or projects, take these in turn. The first three are the Tree's. Green stays with the forest's trees. */
-export const PLANNER_MARKS = ["circle", "square", "diamond", "hexagon", "cross", "house", "shield", "tag", "octagon"] as const;
+export const PLANNER_MARKS = ["circle", "square", "diamond", "hexagon", "cross", "house", "shield", "tag", "pointer"] as const;
 export type PlannerMark = (typeof PLANNER_MARKS)[number];
 export const markAt = (index: number): PlannerMark => PLANNER_MARKS[index % PLANNER_MARKS.length];
 
