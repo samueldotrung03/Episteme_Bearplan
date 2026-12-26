@@ -127,5 +127,30 @@ test("a parent that can no longer hold it counts as not chosen", async () => {
   expect(screen.getByText("Needs a level")).toBeInTheDocument();
   await user.click(save());
   expect(onFinish).not.toHaveBeenCalled();
-  expect(onSave).toHaveBeenCalledWith(expect.anything(), { top_level: false, parent_id: null });
+  expect(onSave).not.toHaveBeenCalled();
+  expect(level()).toHaveFocus();
+});
+
+test("saving a due date leaves a level that can no longer be offered as it was", async () => {
+  const { user, onSave } = view({ ...bare, parent_id: "done", missing: ["deadline", "estimate"] });
+  await user.type(due(), "2027-01-13");
+  await user.click(save());
+  expect(onSave).toHaveBeenCalledWith(expect.anything(), { deadline: "2027-01-13" });
+});
+
+test.each([
+  ["a half-typed date", due, "Enter a date."],
+  ["a number that cannot be read", time, "Enter minutes as a number."],
+])("%s is an error on its input and does not clear the saved value", async (_what, input, message) => {
+  const { user, onSave, onFinish } = view({ ...bare, deadline: "2027-01-13", estimate_minutes: 30, missing: ["level"] });
+  await user.clear(input());
+  // jsdom never reports unreadable text; a browser gives an empty value and this.
+  Object.defineProperty(input(), "validity", { configurable: true, value: { badInput: true } });
+  await user.click(save());
+  expect(screen.getByRole("alert")).toHaveTextContent(message);
+  expect(input()).toHaveAttribute("aria-invalid", "true");
+  expect(input()).toHaveAccessibleDescription(message);
+  expect(input()).toHaveFocus();
+  expect(onSave).not.toHaveBeenCalled();
+  expect(onFinish).not.toHaveBeenCalled();
 });

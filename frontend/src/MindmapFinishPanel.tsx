@@ -57,8 +57,12 @@ export function MindmapFinishPanel({ ideas, index, today, open, selectedId, onSe
 }
 
 const savedLevel = (idea: Idea) => (idea.top_level ? MAIN_TASK : idea.parent_id ? underTask(idea.parent_id) : null);
-const levelDetails = (level: string | null): IdeaDetails =>
-  level === MAIN_TASK ? { top_level: true } : level ? { parent_id: level.slice(underTask("").length) } : { top_level: false, parent_id: null };
+const levelDetails = (level: string): IdeaDetails => (level === MAIN_TASK ? { top_level: true } : { parent_id: level.slice(underTask("").length) });
+/** What to say about text that the browser cannot read as a value. It reports such an input as empty. */
+const UNREADABLE = [
+  { detail: "deadline", input: "input[type=date]", message: "Enter a date." },
+  { detail: "estimate", input: "input[type=number]", message: "Enter minutes as a number." },
+] as const;
 
 function IdeaCard({ idea, levels, today, selected, onSelect, onSave, onFinish }: {
   idea: Idea; levels: { value: string; label: string }[]; today?: string; selected: boolean; onSelect: () => void;
@@ -99,10 +103,18 @@ function IdeaCard({ idea, levels, today, selected, onSelect, onSave, onFinish }:
   async function save(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
+    for (const { detail, input, message } of UNREADABLE) {
+      const field = form.current?.querySelector<HTMLInputElement>(input);
+      if (!field?.validity.badInput) continue;
+      setError({ on: detail, message });
+      field.focus();
+      return;
+    }
     const minutes = estimate.trim() === "" ? null : Number(estimate);
     const complete = level !== null && deadline !== "" && minutes !== null;
     const edits: IdeaDetails = {
-      ...(level === savedLevel(idea) ? {} : levelDetails(level)),
+      // A saved level that can no longer be offered shows as not chosen, but nobody cleared it.
+      ...(level === null || level === savedLevel(idea) ? {} : levelDetails(level)),
       ...((deadline || null) === idea.deadline ? {} : { deadline: deadline || null }),
       ...(minutes === idea.estimate_minutes ? {} : { estimate_minutes: minutes }),
     };
