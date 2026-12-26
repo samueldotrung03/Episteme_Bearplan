@@ -813,21 +813,31 @@ def _kept_rows(card: Card, rows: object) -> list[dict[str, Any]]:
 
 def _planned_day(row: dict[str, Any]) -> str | None:
     """The day a row plans work on, from what would be saved rather than from what the card displays."""
-    field = {"assign_task_date": "date", "create_task": "planned_date"}.get(row["kind"])
-    return row["arguments"].get(field) if field else None
+    field = {"assign_task_date": "date", "create_task": "planned_date"}[row["kind"]]  # exactly CARD_KINDS
+    return row["arguments"].get(field)
+
+
+def _saved_receipt(db: Database, key: str) -> dict[str, Any]:
+    """The receipt of a card that left memory. Its rows are gone, so they cannot be compared with the request."""
+    with db.read() as conn:
+        prior = conn.execute("SELECT * FROM assistant_actions WHERE operation_id = ?", (key,)).fetchone()
+    if prior is None:
+        raise InvalidInput("card", "This plan is no longer open. Ask again; nothing was changed.")
+    if prior["kind"] != LIST_KIND:
+        raise ActionConflict("operation_id", "This request ID was already used for a different change. Nothing else was changed.")
+    return _replay(prior, prior["fingerprint"])
 
 
 def apply_card(db: Database, timer: TimerService | None, store: CardStore, card_id: str, rows: object, operation_id: object, *,
                today: date, recheck: Callable[[Card, list[dict[str, Any]]], list[str]] | None = None) -> dict[str, Any]:
     """Save the ticked rows of a goal card once, as one list with one Undo; a retried key returns the original result."""
     key = _key(operation_id)
-    closed = InvalidInput("card", "This plan is no longer open. Ask again; nothing was changed.")
     card = store.get(card_id)
     if card is None:
-        raise closed
+        return _saved_receipt(db, key)
     with card.lock:  # Two presses at once: the second waits, then sees that the card was applied.
         if store.get(card_id) is None:
-            raise closed
+            return _saved_receipt(db, key)
         if card.operation_id not in (None, key):
             raise ActionConflict("card", "This plan was already saved. Nothing else was changed.")
         kept = _kept_rows(card, rows)

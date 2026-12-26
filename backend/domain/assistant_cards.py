@@ -16,6 +16,7 @@ from uuid import uuid4
 
 CARD_MINUTES = 30  # a card older than this is refused
 MAX_CARDS = 100  # the oldest cards make room for new ones
+CARD_KINDS = frozenset({"assign_task_date", "create_task"})  # all a goal card may hold
 
 
 @dataclass
@@ -31,12 +32,15 @@ class Card:
 
 
 class CardStore:
-    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
+    def __init__(self, clock: Callable[[], float] = time.time) -> None:  # monotonic time stops while a Mac sleeps
         self._clock = clock
         self._lock = threading.Lock()
         self._cards: dict[str, Card] = {}
 
     def put(self, rows: list[dict], *, kinds: frozenset[str], today: date, notes: dict) -> str:
+        other = (set(kinds) | {row.get("kind") for row in rows}) - CARD_KINDS
+        if other:
+            raise ValueError(f"A goal card cannot hold these kinds: {sorted(map(str, other))}")
         card = Card(str(uuid4()), deepcopy(rows), frozenset(kinds), today, deepcopy(notes), self._clock())
         with self._lock:
             kept = [item for item in self._cards.values() if not self._expired(item)]
@@ -48,12 +52,18 @@ class CardStore:
             card = self._cards.get(card_id)
             return None if card is None or self._expired(card) else card
 
-    def discard(self, card_id: str) -> None:
-        """Cancel an open card. An applied card stays, so a retried Apply still gets its receipt."""
-        with self._lock:
-            card = self._cards.get(card_id)
-            if card is not None and card.operation_id is None:
-                del self._cards[card_id]
+    def discard(self, card_id: str) -> bool:
+        """Cancel an open card; True if it was open. An applied card stays, so a retried Apply still gets its receipt."""
+        card = self.get(card_id)
+        if card is None:
+            return False
+        # Wait for a running Apply before deciding. Apply also takes the card's lock first, then the store's.
+        with card.lock, self._lock:
+            if card.operation_id is not None or self._cards.get(card_id) is not card:
+                return False
+            del self._cards[card_id]
+            return True
 
     def _expired(self, card: Card) -> bool:
-        return card.operation_id is None and self._clock() - card.created > CARD_MINUTES * 60
+        # A clock that went backwards cannot tell the card's age, so the card counts as expired.
+        return card.operation_id is None and not 0 <= self._clock() - card.created <= CARD_MINUTES * 60

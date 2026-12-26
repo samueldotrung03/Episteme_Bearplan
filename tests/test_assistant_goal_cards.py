@@ -1,14 +1,16 @@
 """Goal cards: the ticked rows are saved once, together, with one receipt and one Undo."""
 from __future__ import annotations
 
+import time
 from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as StillWaiting
 from datetime import date, timedelta
 
 import pytest
 from pydantic import ValidationError
 
-from backend.domain.assistant_actions import GOAL_ROWS, ActionConflict, apply_card, propose_action, propose_list, undo_action
-from backend.domain.assistant_cards import CARD_MINUTES, MAX_CARDS, CardStore
+from backend.domain.assistant_actions import GOAL_ROWS, ActionConflict, apply_action, apply_card, propose_action, propose_list, undo_action
+from backend.domain.assistant_cards import CARD_KINDS, CARD_MINUTES, MAX_CARDS, CardStore
 from backend.domain.errors import InvalidInput
 from backend.domain.planning import create_placement, list_placements
 from backend.domain.tasks import create_task, list_tasks, update_task
@@ -17,7 +19,7 @@ from tests.test_assistant import rows
 from tests.test_assistant_actions import key
 
 TODAY = date(2026, 12, 25)
-KINDS = frozenset({"assign_task_date", "create_task"})
+KINDS = CARD_KINDS
 
 
 @pytest.fixture
@@ -99,21 +101,57 @@ def test_ticked_rows_must_be_rows_of_the_card(db, store, ticked):
 def test_unknown_and_cancelled_cards_are_refused(db, store):
     refused(db, store, key(), [0], "no longer open")
     card = put(store, [new(db, "Only")])
-    store.discard(card)
+    assert store.discard(card) is True
     refused(db, store, card, [0], "no longer open")
+    assert store.discard(card) is False and store.discard(key()) is False
 
 
 def test_a_card_is_used_once_and_a_retry_gets_the_same_receipt(db, store):
     card, operation = put(store, [new(db, "Outline"), new(db, "Draft")]), key()
     receipt = press(db, store, card, [0, 1], operation)
     refused(db, store, card, [0, 1], "already saved", error=ActionConflict)
-    store.discard(card)  # Closing a saved card must not lose its receipt.
+    assert store.discard(card) is False  # Closing a saved card must not lose its receipt.
     before = rows(db)
     # The reply was lost and midnight passed: the retry still says what was saved.
     late = press(db, store, card, [0, 1], operation, today=TODAY + timedelta(days=3), recheck=lambda *_: ["Never asked."])
     assert late == {**receipt, "replayed": True} and rows(db) == before
     refused(db, store, card, [0], "different change", operation, error=ActionConflict)
     assert len(list_tasks(db)) == 2
+
+
+def test_a_retry_gets_its_receipt_after_the_card_left_memory(db, store):
+    card, operation = put(store, [new(db, "Outline"), new(db, "Draft")]), key()
+    receipt = press(db, store, card, [0, 1], operation)
+    for _ in range(MAX_CARDS):
+        put(store, [])
+    assert store.get(card) is None
+    before = rows(db)
+    assert press(db, store, card, [0, 1], operation) == {**receipt, "replayed": True}
+    assert rows(db) == before and len(list_tasks(db)) == 2
+    refused(db, store, card, [0, 1], "no longer open")
+
+
+def test_a_missing_card_does_not_return_another_kind_of_receipt(db, store):
+    operation = key()
+    apply_action(db, None, {name: value for name, value in new(db, "Outline").items() if name in ("kind", "arguments", "expected")}, operation)
+    refused(db, store, key(), [0], "different change", operation, error=ActionConflict)
+
+
+def test_cancelling_during_an_apply_waits_and_keeps_the_saved_card(db, store):
+    card, operation, cancels = put(store, [new(db, "Outline")]), key(), []
+    with ThreadPoolExecutor(1) as pool:
+
+        def recheck(*_):  # Runs while Apply holds the card's lock.
+            cancels.append(pool.submit(store.discard, card))
+            with pytest.raises(StillWaiting):
+                cancels[0].result(timeout=0.2)
+            return []
+
+        receipt = press(db, store, card, [0], operation, recheck=recheck)
+        assert cancels[0].result(timeout=5) is False
+    assert store.get(card) is not None
+    assert press(db, store, card, [0], operation) == {**receipt, "replayed": True}
+    assert [task.title for task in list_tasks(db)] == ["Outline"]
 
 
 def test_two_presses_at_once_save_once(db, store):
@@ -156,11 +194,15 @@ def test_recheck_sees_the_kept_rows_and_can_refuse(db, store):
 
 
 def test_a_kind_outside_the_card_is_refused(db, store):
-    task = create_task(db, "Essay")
-    finish = propose_action(db, None, "complete_task", {"task_id": task.id})
-    refused(db, store, put(store, [finish]), [0], "cannot hold that kind")
-    start = {**finish, "kind": "start_timer", "arguments": {"task_id": task.id, "duration_minutes": 25}}
-    refused(db, store, put(store, [start], kinds=KINDS | {"start_timer"}), [0], "their own card")
+    refused(db, store, put(store, [new(db, "Outline")], kinds=frozenset({"assign_task_date"})), [0], "cannot hold that kind")
+
+
+def test_the_store_refuses_kinds_a_goal_card_cannot_hold(db, store):
+    finish = propose_action(db, None, "complete_task", {"task_id": create_task(db, "Essay").id})
+    with pytest.raises(ValueError, match="complete_task"):
+        put(store, [new(db, "Outline"), finish])
+    with pytest.raises(ValueError, match="complete_task"):
+        put(store, [new(db, "Outline")], kinds=KINDS | {"complete_task"})
 
 
 def test_twenty_rows_are_the_most(db, store):
@@ -178,6 +220,16 @@ def test_an_old_card_is_refused_but_a_saved_one_still_replays(db):
     now[0] += 1
     refused(db, store, waiting, [0], "no longer open")
     assert press(db, store, saved, [0], operation)["replayed"]
+
+
+def test_the_card_clock_is_wall_time_and_going_backwards_expires_a_card(db):
+    now = [1_000_000.0]
+    store = CardStore(clock=lambda: now[0])
+    card = put(store, [new(db, "Outline")])
+    now[0] -= 1
+    refused(db, store, card, [0], "no longer open")
+    assert store.discard(card) is False
+    assert CardStore()._clock is time.time
 
 
 def test_the_store_keeps_a_limited_number_of_its_own_copies():
@@ -216,7 +268,7 @@ def test_the_route_applies_replays_and_undoes(db, client, monkeypatch):
     assert client.post(url, json=body).json() == {**done.json(), "replayed": True}
     again = client.post(url, json={**body, "operation_id": key()})
     assert again.status_code == 409 and again.json()["error"]["code"] == "assistant_action_conflict"
-    unknown = client.post(f"/api/assistant/cards/{key()}/apply", json=body)
+    unknown = client.post(f"/api/assistant/cards/{key()}/apply", json={**body, "operation_id": key()})
     assert unknown.status_code == 422 and unknown.json()["error"]["field"] == "card"
     assert client.post(url, json={**body, "extra": 1}).status_code == 422
     undone = client.post(f"/api/assistant/actions/{operation}/undo", json={"undo_operation_id": key()})
