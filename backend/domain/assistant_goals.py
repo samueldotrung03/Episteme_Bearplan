@@ -23,7 +23,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from backend.domain import calendar
 from backend.domain.action_library import declines
-from backend.domain.assistant_actions import GOAL_ROWS, propose_action, propose_list
+from backend.domain.assistant_actions import GOAL_ROWS, RowProblem, propose_action, propose_list
 from backend.domain.assistant_cards import Card, CardStore
 from backend.domain.assistant_planner import (
     DEFAULT_MINUTES, NEW_KEY, DayFact, Draft, Facts, Item, Left, Row, _same_title, check, facts, items_for_missed,
@@ -469,7 +469,8 @@ def recheck(db: Database, dayplan: DayPlanService, card: Card, kept_rows: list[d
             needed[day] += args.get("estimate_minutes") or DEFAULT_MINUTES
             if (args.get("project_id"), _same_title(args["title"])) in titles:
                 name = next(project.name for project in list_projects(db) if project.id == args["project_id"])
-                problems.append(f"{_quoted(args['title'])} already exists in {_one_line(name)}. Ask again.")
+                problems.append(RowProblem(f"{_quoted(args['title'])} already exists in {_one_line(name)}. "
+                                           "Untick it, then save the rows you still want; nothing was changed."))
             continue
         task = tasks.get(args["task_id"])
         if task is None:

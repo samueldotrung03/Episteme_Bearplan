@@ -87,7 +87,11 @@ export function AssistantPlanCard({ card, today, state, update, onChanged }: {
       onChanged?.();
     } catch (caught) {
       const error = failureText(caught);
-      if (caught instanceof ApiError && (caught.status === 409 || caught.status === 422)) {
+      if (caught instanceof ApiError && caught.status === 409 && caught.field === "row") {
+        // One row can no longer be saved. The service checks this before saving anything, so an earlier
+        // unsure try was not saved either: the rows open again and the next Apply is a new request.
+        update((current) => ({ ...current, phase: "ready", uncertain: false, error, sent: undefined }));
+      } else if (caught instanceof ApiError && (caught.status === 409 || caught.status === 422)) {
         update((current) => ({ ...current, phase: "closed", error }));
       } else {
         const unsure = Boolean(uncertain || isUncertainFailure(caught));

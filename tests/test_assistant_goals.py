@@ -686,8 +686,22 @@ def test_recheck_refuses_a_new_task_whose_title_now_exists(db, service, store, b
     other = create_project(db, "History")
     create_task(db, "Write an outline", project_id=other.id)  # Another project does not matter.
     create_task(db, "read the BRIEF", project_id=biology.id)
-    refused(service, store, reply, r"“Read the brief” already exists in Biology\. Ask again\.$")
+    with pytest.raises(ActionConflict) as caught:
+        press(service, store, reply)
+    assert caught.value.field == "row"  # The page keeps the card open for this one.
+    assert caught.value.message == "“Read the brief” already exists in Biology. Untick it, then save the rows you still want; nothing was changed."
     assert len(press(service, store, reply, ticked=[1, 2])["changes"]) == 2
+
+
+def test_a_problem_with_the_whole_plan_comes_before_a_row_that_can_be_unticked(db, service, store, biology):
+    reply = split(service, GOOD, project=biology.id)
+    create_task(db, "read the BRIEF", project_id=biology.id)
+    day = min(row["day"] for row in reply["card"]["rows"])
+    full = create_task(db, "Full day", estimate_minutes=480)
+    create_placement(db, full.id, date.fromisoformat(day))
+    with pytest.raises(ActionConflict, match="no longer has room") as caught:
+        press(service, store, reply)
+    assert caught.value.field == "card"
 
 
 def test_time_spent_reading_the_card_does_not_use_up_today(db, service, store, clock):

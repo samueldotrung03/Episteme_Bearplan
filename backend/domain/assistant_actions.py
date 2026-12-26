@@ -57,6 +57,10 @@ class ActionConflict(InvalidInput):
     """The reviewed proposal or applied action no longer matches saved records."""
 
 
+class RowProblem(str):
+    """Why one row of a goal card can no longer be saved; leaving that row out lets the rest be saved."""
+
+
 class Arguments(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
@@ -852,7 +856,9 @@ def apply_card(db: Database, timer: TimerService | None, store: CardStore, card_
                 raise ActionConflict("rows", "This plan has a day that has already passed. Ask again; nothing was changed.")
             problems = recheck(card, kept) if recheck is not None else []
             if problems:
-                raise ActionConflict("card", problems[0])
+                # A problem with the whole plan comes first: unticking a row would not help.
+                first = next((problem for problem in problems if not isinstance(problem, RowProblem)), problems[0])
+                raise ActionConflict("row" if isinstance(first, RowProblem) else "card", first)
         changes = [{name: row[name] for name in ("kind", "arguments", "expected")} for row in kept]
         proposal = Proposal(kind=LIST_KIND, arguments={"changes": changes}, expected=Expected())
         receipt = _apply_list(db, timer, key, proposal, limit=GOAL_ROWS, kinds=card.kinds)

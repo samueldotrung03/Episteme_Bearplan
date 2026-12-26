@@ -200,6 +200,37 @@ test.each([[409, "Your plan changed. Ask again."], [422, "This plan is no longer
   expect(changed).not.toHaveBeenCalled();
 });
 
+test("a refusal about one row keeps the plan open, and the rest saves with a new request", async () => {
+  const message = "“Read the brief” already exists in Biology. Untick it, then save the rows you still want; nothing was changed.";
+  const { user, sent, changed } = show(card, () => json({ error: { code: "assistant_action_conflict", field: "row", message } }, 409), saved);
+  await user.click(applyButton());
+  expect(await screen.findByRole("alert")).toHaveTextContent(message);
+  expect(changed).not.toHaveBeenCalled();
+  const boxes = screen.getAllByRole("checkbox");
+  for (const item of boxes) expect(item).toBeEnabled();
+  await user.click(boxes[0]);
+  await user.click(applyButton());
+  await screen.findByRole("button", { name: "Undo" });
+  const body = (at: number) => sent[at].body as { rows: number[]; operation_id: string };
+  expect(body(1).rows).toHaveLength(body(0).rows.length - 1);
+  expect(body(1).operation_id).not.toBe(body(0).operation_id);
+});
+
+test("a refusal about one row after a lost first try opens the rows again", async () => {
+  const row = () => json({ error: { code: "assistant_action_conflict", field: "row", message: "“A” already exists in Biology." } }, 409);
+  const { user, sent } = show(card, () => Promise.reject(new TypeError("lost")), row, saved);
+  await user.click(applyButton());
+  await waitFor(() => expect(applyButton()).toHaveFocus());
+  await user.click(applyButton());
+  expect(await screen.findByRole("alert")).toHaveTextContent("already exists in Biology");
+  const boxes = screen.getAllByRole("checkbox");
+  for (const item of boxes) expect(item).toBeEnabled();
+  await user.click(boxes[0]);
+  await user.click(applyButton());
+  await screen.findByRole("button", { name: "Undo" });
+  expect(sent[2].body.operation_id).not.toBe(sent[0].body.operation_id);
+});
+
 test("a failed Undo can be tried again with the same request", async () => {
   const { user, sent } = show(card, saved, () => Promise.reject(new TypeError("lost")), undone);
   await user.click(applyButton());
