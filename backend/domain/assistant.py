@@ -39,6 +39,8 @@ from backend.domain.assistant_memory import MAX_RECENT, about, acts_on_it, answe
 from backend.domain.assistant_answers import Direct, answer as direct_answer, correct_topic, study_answer, study_request
 from backend.domain.assistant_actions import MAX_LISTED, PROJECT_KINDS, TASK_KINDS, propose_action, propose_list
 from backend.domain.assistant_changes import corrected, day_removal, is_requested, split_changes
+from backend.domain.assistant_cards import CardStore
+from backend.domain.assistant_goals import Goals, GoalState, Step
 from backend.domain.assistant_inbox import inbox_reply
 from backend.domain.assistant_pages import Focus, Found
 from backend.domain.assistant_projects import ProjectDraft, corrected_project, project_reply, project_words
@@ -47,6 +49,7 @@ from backend.domain.assistant_study import study_reply
 from backend.domain.assistant_track import track_answer
 from backend.domain.assistant_understanding import MAX_HISTORY, Exchange, candidates, earlier, finished_timed, router_context, say, suggestions, understand
 from backend.domain.calendar import application_today
+from backend.domain.dayplan import DayPlanService
 from backend.domain.errors import InvalidInput
 from backend.domain.projects import list_projects
 from backend.domain.request_words import _normal, is_cancel, is_neither, is_pronoun, stated_time
@@ -124,6 +127,8 @@ INTENTS = ("question", "create_task", "update_task", "assign_task_date", "comple
 HELP = """Here is what I can do. Every change waits for you to choose Apply.
 • Tasks: “Add TASK due Friday in PROJECT”, “Rename TASK to NEW TITLE”, “Mark TASK complete”
 • Plan: “Plan TASK on Tuesday at 3pm”, “Move TASK to Friday”, “Take TASK off today”, “Carry over last week's unfinished work”
+• Whole week: “Plan my week around my deadlines”
+• After missed days: “I missed two days. Fix my plan”
 • Timer: “Start TASK for 45 minutes”, “Pause”, “Resume”, “Finish the countdown”
 • Projects: “Create a project called NAME”, “Finish the NAME project”, “Which projects have I finished?”
 • Inbox: “What's in my inbox?”, “Save NOTE to my inbox”, “Make 1 a task due Friday”, “Bring 1 back Monday”, “Dismiss 1”
@@ -221,8 +226,11 @@ def _calendar_words(today: date) -> str:
 
 
 class AssistantService:
-    def __init__(self, db: Database, provider: Provider, timer: TimerService | None = None):
-        self.db, self.provider, self.timer = db, provider, timer
+    def __init__(self, db: Database, provider: Provider, timer: TimerService | None = None, *,
+                 cards: CardStore | None = None, dayplan: DayPlanService | None = None):
+        self.db, self.provider, self.timer, self.dayplan = db, provider, timer, dayplan
+        # Goals need the Day plan for free time and the store that the card route applies from.
+        self._goals = Goals(db, dayplan, cards) if dayplan is not None and cards is not None else None
         self._busy = False
 
     async def status(self) -> dict:
@@ -233,14 +241,15 @@ class AssistantService:
     async def ask(self, model: str, prompt: str, context: dict | None = None, *,
                   pending: dict | None = None, choice: dict | None = None, recent: list[str] | None = None,
                   focus: dict | None = None, tracking: str | None = None, history: list[dict] | None = None,
-                  draft: dict | None = None) -> dict:
+                  draft: dict | None = None, goal: dict | None = None) -> dict:
         # All entry points are async on the service loop; assignment precedes await.
         if self._busy:
             raise AssistantError("assistant_busy", "Another assistant request is running. Cancel it or try again shortly.", 409)
         self._busy = True
         try:
             async with asyncio.timeout(REQUEST_SECONDS):
-                found = await self._pipeline(model, prompt, context or {}, pending, choice, recent, focus, tracking, history, draft)
+                found = await self._pipeline(model, prompt, context or {}, pending, choice, recent, focus, tracking, history, draft,
+                                             goal_raw=goal, whole=True)
                 if pending is None and choice is None and (found["route"]["intent"] == "multiple" or found["answer"] == CANNOT["together"]):
                     return await self._several(model, prompt, recent, found)
                 return found
@@ -251,7 +260,8 @@ class AssistantService:
 
     async def _pipeline(self, model: str, prompt: str, context: dict, pending_raw: dict | None, choice_raw: dict | None,
                         recent_raw: list[str] | None = None, focus_raw: dict | None = None, tracking: str | None = None,
-                        history_raw: list[dict] | None = None, draft_raw: dict | None = None, new_title: str | None = None) -> dict:
+                        history_raw: list[dict] | None = None, draft_raw: dict | None = None, new_title: str | None = None,
+                        goal_raw: dict | None = None, whole: bool = False) -> dict:
         started = time.monotonic()
         try:
             pending = Pending.model_validate(pending_raw) if pending_raw is not None else None
@@ -260,6 +270,7 @@ class AssistantService:
             open_card = draft_raw if pending is None and choice is None else None
             project_draft = ProjectDraft.model_validate(open_card) if open_card is not None and "kind" in open_card else None
             draft = Pending.model_validate(open_card) if open_card is not None and project_draft is None else None
+            goal = GoalState.model_validate(goal_raw or {})
         except ValidationError:
             raise AssistantError("assistant_pending", "That earlier request can no longer be continued. Start over with the full request.", 422) from None
 
@@ -284,6 +295,19 @@ class AssistantService:
                     "model": model, "elapsed_seconds": round(time.monotonic() - started, 3), "read_only": True,
                     "rounds": 0, "recent": now_about, "focus": None, "suggestions": [], "draft": None, "replaces": False, **extra, "route": {"intent": intent or kind, "agents": agents}}
 
+        def goal_reply(step: Step) -> dict:
+            return reply(step.answer, "answer", ["goals"], intent=step.kind, **step.extra)
+
+        # Only a whole message can be a goal, never one part of a list (`whole`), and never while something else is open.
+        goals = self._goals if whole else None
+        if goals is not None and any(item is not None for item in (pending, choice, draft, project_draft, new_title)):
+            goals.forget()
+            goals = None
+        if goals is not None:
+            # Before every other reader: a button's label and "never mind" are about the open question or card.
+            step = await asyncio.to_thread(goals.resume, goal, prompt, _today())
+            if step is not None:
+                return goal_reply(step)
         if new_title is not None:
             # One item of "add buy milk, call dentist and pay rent": code already read it, so no model is needed.
             return await self._gate(Pending(intent="create_task", slots=Slots(title=new_title)), reply, ["action_library", "gate"])
@@ -317,6 +341,10 @@ class AssistantService:
         if early is not None:
             # "Thanks" and "help" do not change what "it" or a number means.
             return early if early["proposals"] or focus is None else {**early, "focus": focus.model_dump()}
+        if goals is not None and page is None:
+            step = await asyncio.to_thread(goals.start, goal, prompt, _today())
+            if step is not None:
+                return goal_reply(step)
         keep = {"clarification": {"questions": [], "choices": None, "pending": pending.model_dump()}} if pending else {}
         if pending is not None:
             page = await asyncio.to_thread(project_reply, self.db, self.timer, prompt, known, selected)

@@ -241,9 +241,9 @@ def create_app(
     app.state.timer = countdown
     app.state.shop = ShopService(db, config)
     app.state.study = StudyService(db)
-    app.state.assistant = AssistantService(db, model_provider, countdown)
-    app.state.assistant_cards = CardStore()
     app.state.dayplan = DayPlanService(db, busy_windows, academic_needs)
+    app.state.assistant_cards = CardStore()
+    app.state.assistant = AssistantService(db, model_provider, countdown, cards=app.state.assistant_cards, dayplan=app.state.dayplan)
     app.state.bcourses_client = bcourses_client  # None: the real client, token from the secrets file
     app.state.bcourses_token_checker = None  # None: check a pasted token with one read-only bCourses request
     app.state.google_auth = auth

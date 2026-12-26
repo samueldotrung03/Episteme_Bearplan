@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from backend.domain.assistant import AssistantError, _today
 from backend.domain.assistant_actions import apply_action, apply_card, undo_action
+from backend.domain.assistant_goals import recheck
 from backend.domain.assistant_memory import MAX_RECENT
 from backend.domain.assistant_understanding import MAX_HISTORY, Exchange
 
@@ -35,7 +36,7 @@ class ChatRequest(BaseModel):
     tracking: str | None = Field(default=None, max_length=100)
     # The details of the change card that is still open, so "actually Sunday" can replace it. Checked again.
     draft: dict | None = None
-    # A goal run's answer, or the goal card that is open. Accepted but not used yet.
+    # The answer to a goal question ({"run", "answer"}), or the goal card that is open ({"card"}).
     goal: dict | None = None
     # The last questions and replies of this chat, so a follow-up makes sense. Used for this reply only.
     history: list[Exchange] | None = Field(default=None, max_length=MAX_HISTORY)
@@ -52,7 +53,7 @@ async def chat(body: ChatRequest, request: Request) -> dict:
         raise AssistantError("assistant_prompt", "Enter a question.", 422)
     work = asyncio.create_task(request.app.state.assistant.ask(
         body.model, body.prompt.strip(), body.context.model_dump(), pending=body.pending, choice=body.choice, recent=body.recent,
-        focus=body.focus, tracking=body.tracking, draft=body.draft,
+        focus=body.focus, tracking=body.tracking, draft=body.draft, goal=body.goal,
         history=[item.model_dump() for item in body.history] if body.history else None))
     try:
         while not work.done():
@@ -92,8 +93,9 @@ def apply(body: ApplyRequest, request: Request) -> dict:
 
 @router.post("/cards/{card_id}/apply")
 def apply_goal_card(card_id: str, body: ApplyCardRequest, request: Request) -> dict:
-    state = request.app.state
-    return apply_card(state.db, state.timer, state.assistant_cards, card_id, body.rows, body.operation_id, today=_today())
+    state, today = request.app.state, _today()
+    return apply_card(state.db, state.timer, state.assistant_cards, card_id, body.rows, body.operation_id, today=today,
+                      recheck=lambda card, kept: recheck(state.db, state.assistant.dayplan, card, kept, today))
 
 
 @router.post("/actions/{operation_id}/undo")
