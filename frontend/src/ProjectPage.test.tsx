@@ -530,6 +530,43 @@ describe("a project with ideas that need details", () => {
     expect(view(name)).toHaveFocus();
   });
 
+  test("ideas that cannot be read take the focus to the heading once, and never from Try again", async () => {
+    const user = userEvent.setup();
+    const heading = createRef<HTMLHeadingElement>();
+    const page = (error: Error | null) => <ProjectPage
+      project={essay} entry={{ tasks, progress: { completed: 0, total: 1 } }} loading={false} locked={false} hasDraft={false} ideasFirst headingRef={heading}
+      ideas={{ list: [], loading: false, error, retry: () => {}, change: () => {} }} onFinishIdea={async () => {}}
+      onBack={() => {}} onAddTask={() => {}} onToggle={async () => {}} onMove={async () => null} onAddSubtask={() => {}} onEditTask={() => {}} onEditProject={() => {}} />;
+    // Longer than a move of the focus goes on looking for it.
+    const settled = () => act(() => new Promise<void>((resolve) => { setTimeout(resolve, 400); }));
+    const { rerender } = render(page(new Error("Not now.")));
+    await waitFor(() => expect(heading.current).toHaveFocus());
+    await settled();
+    const again = screen.getByRole("button", { name: "Try again" });
+    await user.click(again);
+    rerender(page(new Error("Still not.")));
+    await settled();
+    expect(again).toHaveFocus();
+    const zoom = screen.getByRole("button", { name: "Zoom in" });
+    await user.click(zoom);
+    rerender(page(new Error("And again.")));
+    await settled();
+    expect(zoom).toHaveFocus();
+  });
+
+  test("the switcher and Add task are the last of the page's buttons in every view, so that Add idea does not move them", async () => {
+    const user = userEvent.setup();
+    render(<Screen />);
+    await openPage(user, "Essay");
+    for (const name of ["Tree", "Planner", "Mindmap"]) {
+      await user.click(view(name));
+      const addTask = screen.getByRole("button", { name: "Add task" });
+      expect(addTask.nextElementSibling).toBeNull();
+      expect(addTask.previousElementSibling).toContainElement(view(name));
+    }
+    expect(screen.getByRole("button", { name: "Add idea" })).toBeInTheDocument();
+  });
+
   test("leaving an empty new idea goes back to Add idea, unless something else took the focus", async () => {
     const user = userEvent.setup();
     render(<Screen />);

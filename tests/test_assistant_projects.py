@@ -307,8 +307,8 @@ def test_a_countdown_that_needs_review_is_explained(db, timer, clock, essay):
 
 
 @pytest.mark.parametrize("titles, message", [
-    (["Interview"], "Essay still has 1 idea that needs details. Finish or delete it in the project's Mindmap first, then finish the project."),
-    (["Interview", "Poster"], "Essay still has 2 ideas that need details. Finish or delete them in the project's Mindmap first, then finish the project."),
+    (["Interview"], "“Essay” still has 1 idea that needs details. Finish or delete it in the project's Mindmap first, then finish the project."),
+    (["Interview", "Poster"], "“Essay” still has 2 ideas that need details. Finish or delete them in the project's Mindmap first, then finish the project."),
 ])
 def test_a_project_with_ideas_is_explained_instead_of_offered(db, timer, essay, titles, message):
     for title in titles:

@@ -45,7 +45,7 @@ const MAX_LINES = 3;
 /** Wider than most letters of the two text sizes, so that text is given room rather than cut. */
 const TITLE_CHAR = 8.2;
 const DETAIL_CHAR = 7.4;
-/** In the compact form a third-level node hangs under its parent, this far in. */
+/** A third-level node hangs under its parent, this far in. */
 const INDENT = 36;
 const IDEA_WIDTH = 230;
 const IDEA_GAP = 40;
@@ -76,17 +76,17 @@ function sizeOf(item: MapItem, level: number): Pick<Box, "width" | "height" | "l
 type Branch = { item: MapItem; level: number; size: ReturnType<typeof sizeOf>; children: Branch[]; block: number; childrenBlock: number };
 
 /**
- * The project in the middle, main tasks to its right and left, their subtasks further out, and ideas in rows underneath.
- * `compact` hangs third-level tasks under their parent instead of beside it, for when the side panel takes width.
+ * The project in the middle, main tasks to its right and left, their subtasks further out with the third level hanging under them,
+ * and ideas in rows underneath. It knows nothing of the canvas, so that nothing changes place when the canvas does.
  */
-export function layoutMindmap({ title, items, ideas, compact = false }: { title: string; items: readonly MapItem[]; ideas: readonly MapIdea[]; compact?: boolean }): MindmapLayout {
+export function layoutMindmap({ title, items, ideas }: { title: string; items: readonly MapItem[]; ideas: readonly MapIdea[] }): MindmapLayout {
   const under = new Map<string | null, MapItem[]>();
   for (const item of items) {
     const siblings = under.get(item.parentId);
     if (siblings) siblings.push(item);
     else under.set(item.parentId, [item]);
   }
-  const hangs = (level: number) => compact && level >= 3;
+  const hangs = (level: number) => level >= 3;
 
   function build(item: MapItem, level: number): Branch {
     const size = sizeOf(item, level);
@@ -97,11 +97,11 @@ export function layoutMindmap({ title, items, ideas, compact = false }: { title:
     return { item, level, size, children, block, childrenBlock };
   }
 
-  // Each main task goes to the side with less on it, so the sides never differ by more than one main task's height.
+  // Right and left in turn, by the order of the tasks alone: what is under a main task must not send another one across.
   const sides = { right: { branches: [] as { branch: Branch; index: number }[], height: 0 }, left: { branches: [] as { branch: Branch; index: number }[], height: 0 } };
   (under.get(null) ?? []).forEach((item, index) => {
     const branch = build(item, 1);
-    const side = sides.left.height < sides.right.height ? sides.left : sides.right;
+    const side = index % 2 ? sides.left : sides.right;
     side.height += branch.block + (side.branches.length ? ROW_GAP[1] : 0);
     side.branches.push({ branch, index });
   });
@@ -116,15 +116,15 @@ export function layoutMindmap({ title, items, ideas, compact = false }: { title:
     const { branches, height } = sides[side];
     const away = side === "right" ? 1 : -1;
     // How wide each column is, then where it starts, counted outwards from the middle.
-    const widths: number[] = [];
+    const widths = [0, 0, 0];
     const measure = ({ level, size, children }: Branch) => {
       const column = hangs(level) ? 2 : level;
-      widths[column] = Math.max(widths[column] ?? 0, size.width + (hangs(level) ? INDENT * (level - 2) : 0));
+      widths[column] = Math.max(widths[column], size.width + (hangs(level) ? INDENT * (level - 2) : 0));
       children.forEach(measure);
     };
     branches.forEach(({ branch }) => measure(branch));
-    const starts = [0, ROOT_WIDTH / 2 + COLUMN_GAP];
-    for (let column = 2; column < widths.length; column += 1) starts[column] = starts[column - 1] + widths[column - 1] + COLUMN_GAP;
+    const first = ROOT_WIDTH / 2 + COLUMN_GAP;
+    const starts = [0, first, first + widths[1] + COLUMN_GAP];
 
     const place = ({ item, level, size, children, block, childrenBlock }: Branch, top: number, index: number, parent: Box) => {
       const start = hangs(level) ? starts[2] + INDENT * (level - 2) : starts[level];

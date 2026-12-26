@@ -26,9 +26,9 @@ const boxes = (layout: MindmapLayout): Box[] => [layout.root, ...layout.nodes.va
 const overlapping = (all: Box[]) => all.flatMap((a, at) => all.slice(at + 1).filter((b) =>
   a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height));
 
-test.each([["beside", false], ["compact", true]])("no two nodes overlap, and all are inside the drawing (%s)", (_, compact) => {
+test("no two nodes overlap, and all are inside the drawing", () => {
   for (const items of [[], essay, many(200)]) {
-    const layout = layoutMindmap({ title: "History seminar essay", items, ideas, compact });
+    const layout = layoutMindmap({ title: "History seminar essay", items, ideas });
     expect(layout.nodes.size).toBe(items.length);
     expect(overlapping(boxes(layout))).toEqual([]);
     for (const box of boxes(layout)) {
@@ -53,20 +53,33 @@ test("the example goes where the picture has it: Research and Submit right, Draf
   expect(lines).toHaveLength(essay.length);
 });
 
-test("the sides differ by no more than one main task's height", () => {
-  const { nodes } = layoutMindmap({ title: "Essay", items: many(200), ideas: [] });
-  const span = (all: Box[]) => Math.max(...all.map((box) => box.y + box.height)) - Math.min(...all.map((box) => box.y));
-  const side = (name: string) => [...nodes.values()].filter((node) => node.side === name);
-  const branchHeights = [...new Set([...nodes.values()].map((node) => node.branch))].map((branch) => span([...nodes.values()].filter((node) => node.branch === branch)));
-  expect(side("left").length).toBeGreaterThan(0);
-  expect(Math.abs(span(side("left")) - span(side("right")))).toBeLessThanOrEqual(Math.max(...branchHeights) + 40);
+/** Where each task's box is from the project's, whatever the drawing around them measures. */
+const fromProject = ({ root, nodes }: MindmapLayout) => [...nodes].map(([id, { x, y, side }]) => [id, side, Math.round(x - root.x), Math.round(y - root.y)]);
+/** The main tasks of each side, from the top down. */
+const order = ({ nodes }: MindmapLayout) => ["right", "left"].map((side) =>
+  [...nodes].filter(([, node]) => node.level === 1 && node.side === side).sort(([, a], [, b]) => a.y - b.y).map(([id]) => id));
+
+test("adding or removing an idea moves no task box", () => {
+  for (const items of [essay, [item("only")], many(200)]) {
+    const layout = (count: number) => fromProject(layoutMindmap({ title: "Essay", items, ideas: Array.from({ length: count }, (_, at) => ({ id: `i${at}`, title: "An idea" })) }));
+    for (const count of [1, 2, 3, 9]) expect(layout(count)).toEqual(layout(0));
+  }
 });
 
-test("compact hangs the third level under its parent and takes less width", () => {
-  const wide = layoutMindmap({ title: "Essay", items: essay, ideas: [] });
-  const compact = layoutMindmap({ title: "Essay", items: essay, ideas: [], compact: true });
-  expect(compact.width).toBeLessThan(wide.width);
-  const [parent, child] = [compact.nodes.get("sources")!, compact.nodes.get("library")!];
+test("main tasks keep their side and order whatever is added under one of them, or after them", () => {
+  const before = order(layoutMindmap({ title: "Essay", items: essay, ideas }));
+  expect(before).toEqual([["research", "submit"], ["draft"]]);
+  // An idea that is finished becomes one of these.
+  for (const parent of ["research", "sources", "draft", "submit"]) {
+    const more = Array.from({ length: 6 }, (_, at) => item(`new${at}`, parent));
+    expect(order(layoutMindmap({ title: "Essay", items: [...essay, ...more], ideas }))).toEqual(before);
+  }
+  expect(order(layoutMindmap({ title: "Essay", items: [...essay, item("new")], ideas }))).toEqual([["research", "submit"], ["draft", "new"]]);
+});
+
+test("the third level hangs under its parent", () => {
+  const { nodes } = layoutMindmap({ title: "Essay", items: essay, ideas: [] });
+  const [parent, child] = [nodes.get("sources")!, nodes.get("library")!];
   expect(child.x).toBe(parent.x + 36);
   expect(child.y).toBeGreaterThanOrEqual(parent.y + parent.height);
 });

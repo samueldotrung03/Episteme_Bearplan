@@ -403,11 +403,69 @@ describe("Finish these first", () => {
       await save(user, archives.title);
       await user.click(screen.getByRole("button", { name: "Add idea" }));
       await user.type(await screen.findByRole("textbox", { name: "Idea" }), "Visit the museum{Enter}");
-      await waitFor(() => expect(ideaNode("Visit the museum")).toBeInTheDocument());
+      // The new idea has the focus, on the map: that is somewhere else than in the card that goes.
+      await waitFor(() => expect(ideaNode("Visit the museum")).toHaveFocus());
       await act(async () => { answer.resolve(); });
       expect(screen.getByText("Compare two archives is now a task")).toBeInTheDocument();
-      await waitFor(() => expect(heading("Visit the museum")).toHaveFocus());
+      expect(heading("Visit the museum")).toBeInTheDocument();
+      await settled();
+      expect(ideaNode("Visit the museum")).toHaveFocus();
       expect(onIdeasDone).not.toHaveBeenCalled();
+    });
+
+    /** Longer than a move of the focus goes on looking for it. */
+    const settled = () => act(() => new Promise<void>((resolve) => { setTimeout(resolve, 400); }));
+
+    test("someone who has left the card keeps their place when its idea is finished", async () => {
+      const user = userEvent.setup();
+      const answer = deferred();
+      view({ ideas: [{ ...archives, ...ready }, { ...friend, ...ready }], onFinishIdea: vi.fn(() => answer.promise) });
+      await user.click(screen.getByRole("button", { name: "Finish these first" }));
+      await save(user, archives.title);
+      const zoom = screen.getByRole("button", { name: "Zoom in" });
+      await user.click(zoom);
+      expect(zoom).toHaveFocus();
+      await act(async () => { answer.resolve(); });
+      expect(within(panel()).queryByRole("heading", { name: archives.title })).not.toBeInTheDocument();
+      await settled();
+      expect(zoom).toHaveFocus();
+    });
+
+    test.each([
+      { from: "the card", leave: () => {} },
+      { from: "nothing", leave: () => (document.activeElement as HTMLElement).blur() },
+      { from: "its box on the map", leave: () => ideaNode(archives.title).focus() },
+    ])("the focus goes from $from to the next card", async ({ leave }) => {
+      const user = userEvent.setup();
+      const answer = deferred();
+      view({ ideas: [{ ...archives, ...ready }, { ...friend, ...ready }], onFinishIdea: vi.fn(() => answer.promise) });
+      await user.click(screen.getByRole("button", { name: "Finish these first" }));
+      await save(user, archives.title);
+      await settled();
+      act(leave);
+      await act(async () => { answer.resolve(); });
+      await waitFor(() => expect(heading(friend.title)).toHaveFocus());
+    });
+
+    test.each([{ stays: true }, { stays: false }])("an open new-idea field takes the focus after the last finish only if it was in the card (elsewhere: $stays)", async ({ stays }) => {
+      const user = userEvent.setup();
+      const answer = deferred();
+      view({ ideas: [{ ...archives, ...ready }], onFinishIdea: vi.fn(() => answer.promise) });
+      await user.click(screen.getByRole("button", { name: "Finish these first" }));
+      await user.click(screen.getByRole("button", { name: "Add idea" }));
+      const field = await screen.findByRole("textbox", { name: "Idea" });
+      // A title that could not be saved keeps its field when it is left.
+      refusal = "Could not save the idea.";
+      await user.type(field, "Visit{Enter}");
+      await screen.findByRole("alert");
+      await save(user, archives.title);
+      await settled();
+      const zoom = screen.getByRole("button", { name: "Zoom in" });
+      if (stays) await user.click(zoom);
+      await act(async () => { answer.resolve(); });
+      expect(screen.getByText("Compare two archives is now a task")).toBeInTheDocument();
+      await settled();
+      expect(stays ? zoom : field).toHaveFocus();
     });
 
     test("an idea being written during the last finish keeps its field and the focus", async () => {
@@ -463,6 +521,24 @@ describe("moving a task", () => {
     expect(node(/^Research,/)).not.toHaveAttribute("data-dragged");
     await drop(/^Draft,/);
     expect(onMove).not.toHaveBeenCalled();
+  });
+
+  test("the card that follows the pointer stays inside the window", () => {
+    const width = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(300);
+    const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(60);
+    try {
+      view();
+      const at = () => document.querySelector<HTMLElement>(".mindmap-drag-card")!.style.translate;
+      pointer("pointerdown", node(/^Draft,/), 0);
+      pointer("pointermove", node(/^Research,/), 100, 50);
+      expect(at()).toBe("112px 62px");
+      // Over the same box, so nothing is rendered again.
+      pointer("pointermove", node(/^Research,/), window.innerWidth - 5, window.innerHeight - 5);
+      expect(at()).toBe(`${window.innerWidth - 312}px ${window.innerHeight - 72}px`);
+      pointer("pointermove", node(/^Library search,/), window.innerWidth - 5, 50);
+      expect(at()).toBe(`${window.innerWidth - 312}px 62px`);
+      fireEvent.keyDown(window, { key: "Escape" });
+    } finally { width.mockRestore(); height.mockRestore(); }
   });
 
   test("Escape and a small movement move nothing", async () => {
@@ -597,6 +673,34 @@ test("the map is fitted when it opens and when the panel comes or goes, and othe
     await user.click(within(panel()).getByRole("button", { name: "Close" }));
     expect(reading()).toHaveTextContent("60%");
   } finally { width.mockRestore(); height.mockRestore(); }
+});
+
+test.each([300, 800, 1200])("opening the panel moves no box on a canvas %i wide", async (size) => {
+  const width = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(size);
+  const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(600);
+  try {
+    const user = userEvent.setup();
+    view({ ideas: [archives, friend] });
+    const places = () => [...document.querySelectorAll<HTMLElement>(".mindmap-node")].map(({ id, style }) => [id, style.left, style.top]);
+    const before = places();
+    width.mockReturnValue(size - 200);
+    await user.click(screen.getByRole("button", { name: "Finish these first" }));
+    expect(panel()).toBeInTheDocument();
+    expect(places()).toEqual(before);
+  } finally { width.mockRestore(); height.mockRestore(); }
+});
+
+test("a map too large for the canvas opens with the project in the middle", () => {
+  const spies = (["offsetWidth", "offsetHeight", "clientWidth", "clientHeight"] as const).map((name) =>
+    vi.spyOn(name.startsWith("offset") ? HTMLElement.prototype : Element.prototype, name as "clientWidth", "get").mockReturnValue(200));
+  try {
+    view();
+    expect(screen.getByRole("button", { name: /go back to 100%$/ })).toHaveTextContent("60%");
+    const [map, { style }] = [node("Map"), node(/^History essay,/)];
+    const middle = (start: string, size: string) => (parseFloat(start) + parseFloat(size) / 2) * 0.6 - 100;
+    expect(map.scrollLeft).toBeCloseTo(middle(style.left, style.width), 0);
+    expect(map.scrollTop).toBeCloseTo(middle(style.top, style.height), 0);
+  } finally { spies.forEach((spy) => spy.mockRestore()); }
 });
 
 test("dragging the background moves the canvas", () => {

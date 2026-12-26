@@ -100,7 +100,7 @@ export function ProjectMindmap({ project, tasks, progress, today, locked, onMove
     ...list.map(({ id, title }) => (renaming.includes(id) ? { id, title: "", height: FIELD_HEIGHT } : { id, title })),
     ...(draft === null ? [] : [{ id: DRAFT, title: "", height: FIELD_HEIGHT }]),
   ], [list, renaming, draft]);
-  const layout = useMemo(() => layoutMindmap({ title: project.name, items, ideas: mapIdeas, compact: finishing }), [project.name, items, mapIdeas, finishing]);
+  const layout = useMemo(() => layoutMindmap({ title: project.name, items, ideas: mapIdeas }), [project.name, items, mapIdeas]);
 
   // ---- Ideas
   const draftSaving = useRef(false);
@@ -202,6 +202,13 @@ export function ProjectMindmap({ project, tasks, progress, today, locked, onMove
     if (!next) setPanelOpen(false);
     return next;
   }
+  /** The focus is on nothing, or on what goes from the page with this idea. Anywhere else, someone has gone on to something else and keeps their place. */
+  function focusGoesWith(idea: Idea, last: boolean): boolean {
+    const active = document.activeElement;
+    if (!active || active === document.body) return true;
+    if (last && active.closest(".mindmap-side, .mindmap-count")) return true;
+    return [document.getElementById(cardHeadingId(idea.id))?.closest("li"), document.getElementById(nodeId(idea.id))].some((part) => part?.contains(active));
+  }
   async function remove(idea: Idea) {
     await deleteIdea(idea.id);
     const next = leave(idea);
@@ -220,9 +227,10 @@ export function ProjectMindmap({ project, tasks, progress, today, locked, onMove
     const writing = document.getElementById(nodeId(DRAFT));
     const done = !next && !writing;
     setNotice(done ? `${idea.title} is now a task. Tree and Planner are open` : `${idea.title} is now a task`);
+    if (done) { onIdeasDone?.(); return; } // The page looks at the focus itself, once the card is gone.
+    if (!focusGoesWith(idea, !next)) return;
     if (next) goToCard(next.id);
-    else if (done) onIdeasDone?.();
-    else if (!writing?.contains(document.activeElement)) settleFocus(() => find(DRAFT, "input"));
+    else settleFocus(() => find(DRAFT, "input"));
   }
 
   // ---- Moving a task
@@ -254,6 +262,17 @@ export function ProjectMindmap({ project, tasks, progress, today, locked, onMove
     const task = index.byId.get(id);
     if (task) void move(task, over === project.id ? null : over);
   }, ".mindmap-map");
+  const dragCard = useRef<HTMLDivElement | null>(null);
+  const holdCard = (card: HTMLDivElement | null) => { dragCard.current = card; cardRef(card); };
+  const draggedId = drag?.id;
+  useLayoutEffect(() => { keepInWindow(dragCard.current); }); // Every render: its words, and so its size, change with the box under it.
+  useEffect(() => {
+    if (!draggedId) return;
+    const onMove = () => keepInWindow(dragCard.current);
+    const types = ["pointermove", "pointerover"]; // After useTreeDrag's own listeners, which put the card at the pointer.
+    for (const type of types) window.addEventListener(type, onMove);
+    return () => { for (const type of types) window.removeEventListener(type, onMove); };
+  }, [draggedId]);
 
   // The nodes are memoised, so what they call must stay the same function while the tasks and state change.
   const latest = useRef<NodeActions | null>(null);
@@ -285,10 +304,10 @@ export function ProjectMindmap({ project, tasks, progress, today, locked, onMove
   // ---- The canvas
   const scroller = useRef<HTMLDivElement | null>(null);
   const { zoom, zoomBy, zoomTo } = useZoom(scroller);
-  const seen = useRef<{ root: Box; compact: boolean } | null>(null);
+  const seen = useRef<{ root: Box; panel: boolean } | null>(null);
   /** The zoom that was asked for to fit the map, until it is on screen. */
   const fitting = useRef<number | null>(null);
-  /** Puts the project in the middle. A map that fits is in the middle of the canvas by itself. */
+  /** Puts the project in the middle, to start from there when the map is larger than the canvas. A map that fits is in the middle by itself. */
   function centre(view: HTMLElement) {
     const { root } = layout;
     view.scrollLeft = (root.x + root.width / 2) * zoom - view.clientWidth / 2;
@@ -300,7 +319,7 @@ export function ProjectMindmap({ project, tasks, progress, today, locked, onMove
     if (!box || !view.clientWidth) return;
     const room = 24;
     view.scrollLeft = Math.min(box.x * zoom - room, Math.max(view.scrollLeft, (box.x + box.width) * zoom + room - view.clientWidth));
-    view.scrollTop = Math.min(box.y * zoom - room, Math.max(view.scrollTop, (box.y + box.height) * zoom + room - view.clientHeight));
+    view.scrollTop = Math.min(box.y * zoom - room, Math.max(view.scrollTop, (box.y + box.height) * zoom + room - (view.clientHeight - footOf(view))));
   }
   // After useZoom has moved the canvas for the new zoom.
   useLayoutEffect(() => {
@@ -317,13 +336,13 @@ export function ProjectMindmap({ project, tasks, progress, today, locked, onMove
     if (!view) return;
     const { root } = layout;
     const before = seen.current;
-    seen.current = { root, compact: finishing };
-    if (before && before.compact === finishing) {
+    seen.current = { root, panel: finishing };
+    if (before && before.panel === finishing) {
       view.scrollLeft += (root.x - before.root.x) * zoom;
       view.scrollTop += (root.y - before.root.y) * zoom;
     } else {
       // Its outer size, because scrollbars go once everything fits.
-      const fit = fitZoom(layout, { width: view.offsetWidth, height: view.offsetHeight });
+      const fit = fitZoom(layout, { width: view.offsetWidth, height: view.offsetHeight - footOf(view) });
       if (fit === zoom) centre(view);
       else { fitting.current = fit; zoomTo(fit); }
     }
@@ -338,7 +357,7 @@ export function ProjectMindmap({ project, tasks, progress, today, locked, onMove
   const dragged = drag ? index.byId.get(drag.id) : undefined;
   const dropWords = !drag ? null : drag.over === project.id ? "Make main task" : drag.over ? `Make subtask of ${index.byId.get(drag.over)?.title ?? ""}` : drag.refused ? "Can’t move here" : null;
   return <div className="project-mindmap" data-finishing={finishing || undefined}>
-    {count > 0 ? <div className="mindmap-banner">
+    {count > 0 ? <div className="mindmap-banner mindmap-count">
       <AlertIcon />
       <p>{count === 1 ? "1 idea needs" : `${count} ideas need`} details before Tree or Planner</p>
       <TintedButton tone="accent" className="mindmap-steady" onClick={openFinish}>Finish these first</TintedButton>
@@ -389,7 +408,7 @@ export function ProjectMindmap({ project, tasks, progress, today, locked, onMove
       onChoose={(task, parentId) => { setChoosing(null); void move(task, parentId); }} />
     <DeleteDialog idea={deleting} onClose={() => setDeleting(null)} onDelete={remove} finalFocus={menuButton} />
     {/* In the body, because the frosted panel would otherwise hold a fixed element inside itself. */}
-    {dragged ? createPortal(<div ref={cardRef} className="tree-drag-card mindmap-drag-card" aria-hidden="true"><span>{dragged.title}</span>{dropWords ? <span className="mindmap-drop-words">{dropWords}</span> : null}</div>, document.body) : null}
+    {dragged ? createPortal(<div ref={holdCard} className="tree-drag-card mindmap-drag-card" aria-hidden="true"><span>{dragged.title}</span>{dropWords ? <span className="mindmap-drop-words">{dropWords}</span> : null}</div>, document.body) : null}
   </div>;
 }
 
@@ -534,6 +553,18 @@ function IdeaField({ initial, onSave, onCancel }: { initial: string; onSave: (ti
       <button type="button" className="button-tertiary" onClick={() => { input.current?.focus(); void save(); }}>Try again</button>
     </div> : null}
   </>;
+}
+
+/** The room under the map for the zoom control and the saved line: atelier-mindmap.css. */
+const footOf = (view: HTMLElement) => parseFloat(getComputedStyle(view).paddingBottom) || 0;
+
+/** Moves the card that follows the pointer back inside the window. The margin also covers its corners, as it is a little turned. */
+function keepInWindow(card: HTMLElement | null) {
+  if (!card) return;
+  const margin = 12;
+  const [x = 0, y = 0] = card.style.translate.split(" ").map(parseFloat);
+  const inside = (at: number, size: number, room: number) => Math.max(margin, Math.min(at, room - size - margin));
+  card.style.translate = `${inside(x, card.offsetWidth, window.innerWidth)}px ${inside(y, card.offsetHeight, window.innerHeight)}px`;
 }
 
 /** Drags the canvas by its background. A finger scrolls it already. */

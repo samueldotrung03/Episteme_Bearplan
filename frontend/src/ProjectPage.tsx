@@ -107,13 +107,18 @@ export function ProjectPage({ project, entry, loading, locked, today, hasDraft, 
   }, [waiting]);
   /** The panel is still to be opened: the ideas have not been read yet. */
   const panelDue = useRef(ideasFirst);
+  /** The heading had the focus because the ideas could not be read. Once is enough: after that the focus is the user's. */
+  const headed = useRef(false);
   const readyIdeas = entry && ideas && !ideas.loading ? ideas.list.length : 0;
   useEffect(() => {
     if (!panelDue.current) return;
     if (readyIdeas > 0) {
       panelDue.current = false;
       setRequests((current) => ({ ...current, finish: current.finish + 1 }));
-    } else if (ideasError) settleFocus(() => headingRef?.current ?? null); // Trying again still opens it.
+    } else if (ideasError && !headed.current) { // Trying again still opens it.
+      headed.current = true;
+      settleFocus(() => (document.activeElement?.closest(".mindmap-banner") ? null : headingRef?.current ?? null));
+    }
   }, [readyIdeas, ideasError, headingRef]);
   const retryIdeas = () => { retried.current = true; ideas?.retry(); };
 
@@ -123,13 +128,17 @@ export function ProjectPage({ project, entry, loading, locked, today, hasDraft, 
   }
 
   return <>
-    {/* The page is wider for a map: atelier-mindmap.css. */}
-    <div className="screen-head projects-head project-page-head" data-wide={view.id === "mindmap" || undefined}>
+    <div className="screen-head projects-head project-page-head">
       <div>
         <button type="button" className="project-back" onClick={onBack}><span className="visually-hidden">Back to </span>Projects</button>
         <h2 ref={headingRef} id="projects-heading" className="projects-title" tabIndex={-1}>{allProjects ? "All projects" : project.name}</h2>
       </div>
       <div className="head-controls">
+        {/* First, so that the switcher and Add task stay where they are when it comes and goes. */}
+        {view.id === "mindmap" ? <TintedButton ref={addIdeaRef} tone="ink" disabled={!entry || !ideas || ideas.loading || Boolean(ideas.error)} onClick={() => {
+          panelDue.current = false; // A first idea of their own should not open the panel.
+          setRequests((current) => ({ ...current, add: current.add + 1 }));
+        }}>Add idea</TintedButton> : null}
         {views.length > 1 && !allProjects ? <div ref={switcher} className="view-switcher" onKeyDownCapture={(event) => { byArrow.current = event.key.startsWith("Arrow"); }} onKeyUpCapture={() => { byArrow.current = false; }} onPointerDownCapture={() => { byArrow.current = false; }}>
           <GlassTabs aria-label="View" highlightClassName={GLASS_HIGHLIGHT} value={view.id} onValueChange={choose}
             options={views.map(({ id, label }) => ({ value: id, label, icon: waiting && id !== "mindmap" ? <LockIcon /> : undefined }))} />
@@ -137,10 +146,6 @@ export function ProjectPage({ project, entry, loading, locked, today, hasDraft, 
         </div> : null}
         <TintedButton ref={addRef} tone={view.id === "mindmap" ? "surface" : "ink"} aria-haspopup="dialog" disabled={!entry} onClick={(event) => onAddTask(event.currentTarget)}>
           {allProjects ? <span className="planner-scope-name" title={project.name}>{hasDraft ? "Continue task draft for" : "Add task to"} {project.name}</span> : hasDraft ? "Continue task draft" : "Add task"}</TintedButton>
-        {view.id === "mindmap" ? <TintedButton ref={addIdeaRef} tone="ink" disabled={!entry || !ideas || ideas.loading || Boolean(ideas.error)} onClick={() => {
-          panelDue.current = false; // A first idea of their own should not open the panel.
-          setRequests((current) => ({ ...current, add: current.add + 1 }));
-        }}>Add idea</TintedButton> : null}
       </div>
     </div>
     {notices}
