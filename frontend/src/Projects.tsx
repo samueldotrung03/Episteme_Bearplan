@@ -24,6 +24,7 @@ import {
   type TaskEdit,
 } from "./api";
 import { createProjectWithView, editProject } from "./projectViewsApi";
+import { useClosedWeeks } from "./closedWeeksApi";
 import { finishIdea, useProjectIdeas } from "./ideasApi";
 import { ProjectPage } from "./ProjectPage";
 import { PlanCheckbox } from "./Today";
@@ -143,6 +144,7 @@ export function ProjectsScreen(props: ProjectsScreenProps) {
   const [ideasFirst, setIdeasFirst] = useState(false);
   const openTriggers = useRef(new Map<string, HTMLButtonElement>());
   const ideas = useProjectIdeas(openId);
+  const closedWeeks = useClosedWeeks(plan?.closed_weeks?.length);
   const [editingProject, setEditingProject] = useState(false);
   const focusSavedProject = useRef(false);
   const addProjectTrigger = props.addProjectRef;
@@ -289,6 +291,7 @@ export function ProjectsScreen(props: ProjectsScreenProps) {
       locked={locked}
       today={plan?.today}
       placements={plan?.placements}
+      closedWeeks={closedWeeks}
       projects={openProjects}
       tasksByProject={tasksByProject}
       hasDraft={props.draftProjects.includes(openProject.id)}

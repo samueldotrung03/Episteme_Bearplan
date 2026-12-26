@@ -100,6 +100,7 @@
 .planner-when > h3:focus-visible { outline: 2px solid var(--focus-ring, var(--focus)); outline-offset: 2px; border-radius: var(--radius-sm); }
 .planner-scope { max-width: 100%; background-color: var(--color-surface-raised); }
 .planner-scope svg { width: 12px; height: 12px; }
+.planner-closed { display: inline-flex; align-items: center; min-height: 40px; }
 .planner-scope-name { max-width: min(260px, 60vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* A mark's shape and colour go together; no two shapes look alike without the colour */
@@ -138,6 +139,10 @@
 :root .planner-chip[data-done][data-kind="due"] { background: var(--quiet, light-dark(rgb(27 26 23 / 0.075), rgb(255 255 255 / 0.09))); }
 :root .planner-chip[data-done][data-kind="planned"] { border-color: var(--color-line-strong); }
 :root .planner-chip[data-kind]:hover { box-shadow: 0 0 0 1px var(--mark); }
+/* A closed week's day is a record and not a button: a dashed outline, quiet text and a lock. */
+:root .planner-chip[data-kind="closed"] { position: relative; border: 1px dashed color-mix(in srgb, var(--color-ink-muted) 70%, transparent); background: none; color: var(--color-ink-muted); cursor: default; }
+:root .planner-chip[data-kind="closed"]:hover { box-shadow: none; }
+.planner-chip[data-kind="closed"] .planner-chip-title { font-weight: 500; }
 .planner-chip:focus-visible, .planner-more:focus-visible { outline: 2px solid var(--focus-ring, var(--focus)); outline-offset: 1px; }
 /* The mark is level with the title; a parent's flag is under it, so the text keeps its width. */
 .planner-chip-marks { display: grid; flex: none; justify-items: center; gap: 5px; padding-top: 4px; }
@@ -194,6 +199,7 @@
 .planner-swatch:is([data-swatch="dot"], [data-swatch="speck"]) { background: var(--color-ink-muted); }
 .planner-swatch[data-swatch="speck"] { width: 6px; height: 6px; border: 0; border-radius: 50%; }
 .project-planner .planner-note { color: var(--color-ink-muted); font-size: 0.8125rem; text-align: center; }
+.planner-failed { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--space-2) var(--space-3); }
 
 /* Wide: the month fills the window down to its foot, and its rows share the height that is left.
    171px is what is above the calendar (162px) and 8px under it, with 1px to spare; -48px takes back the page's own space at its foot. */
@@ -206,7 +212,7 @@
 
 /* Columns of days: a due or planned chip gives its padding to the name, which has two lines */
 @container (min-width: 721px) {
-  :root .planner-day .planner-chip:is([data-kind="due"], [data-kind="planned"]) { gap: 5px; padding-inline: 5px 3px; }
+  :root .planner-day .planner-chip:is([data-kind="due"], [data-kind="planned"], [data-kind="closed"]) { gap: 5px; padding-inline: 5px 3px; }
 }
 
 /* Six weeks: "+N more" beside the date, so that every row stays low */

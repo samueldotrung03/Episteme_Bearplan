@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { useState, type ReactElement } from "react";
 import { vi } from "vitest";
 import type { Placement, Project, Task } from "./api";
+import { useClosedWeeks, type ClosedPlacement } from "./closedWeeksApi";
 import { PLANNER_START, ProjectPlanner, type ProjectPlannerProps } from "./ProjectPlanner";
 
 const at = "2027-01-01T12:00:00Z";
@@ -31,8 +32,9 @@ beforeEach(() => { onEditTask.mockClear(); });
 function Planner(over: Partial<ProjectPlannerProps>) {
   const [all, setAll] = useState(false);
   const [shown, setShown] = useState(PLANNER_START);
+  const closedWeeks = useClosedWeeks(1);
   return <ProjectPlanner project={essay} tasks={tasks} today="2027-01-11" placements={placements} projects={[essay, lab]}
-    tasksByProject={{ p1: { tasks, progress }, p2: { tasks: [report], progress } }} allProjects={all} onAllProjects={setAll} shown={shown} onShown={setShown} onEditTask={onEditTask} {...over} />;
+    tasksByProject={{ p1: { tasks, progress }, p2: { tasks: [report], progress } }} allProjects={all} onAllProjects={setAll} shown={shown} onShown={setShown} closedWeeks={closedWeeks} onEditTask={onEditTask} {...over} />;
 }
 const heading = (name: string) => screen.getByRole("heading", { level: 3, name });
 const press = (user: ReturnType<typeof userEvent.setup>, name: string) => user.click(screen.getByRole("button", { name }));
@@ -285,14 +287,113 @@ test("a project whose tasks are missing is named, not left out in silence", () =
   expect(screen.getByText("Tasks not read yet: Lab")).toBeInTheDocument();
 });
 
-test("an empty month says so, and the limit on planned days is stated", () => {
+test("an empty month says so, and where planned days come from is stated", () => {
   render(<Planner tasks={[]} placements={[]} />);
   expect(screen.getByText("No due dates or planned days in January 2027")).toBeInTheDocument();
-  expect(screen.getByText(/Days planned in weeks you have closed are not shown/)).toBeInTheDocument();
+  expect(screen.getByText("Planned days come from your open plan. Turn on Closed weeks to see days from weeks you have closed.")).toBeInTheDocument();
   expect(screen.queryByRole("list", { name: "Main tasks" })).not.toBeInTheDocument();
 });
 
 test("without the service's date there is no calendar to guess at", () => {
   render(<Planner today={undefined} />);
   expect(screen.getByText("The calendar shows here once your plan is read.")).toBeInTheDocument();
+});
+
+describe("closed weeks", () => {
+  const recorded = (task_id: string, title: string, date: string, over: Partial<ClosedPlacement> = {}): ClosedPlacement =>
+    ({ task_id, title, date, project_id: "p1", project_name: "Essay", done: false, ...over });
+  const all = [
+    recorded("b", "Take first notes", "2027-01-05"),
+    recorded("gone", "Dropped step", "2027-01-05", { done: true }),
+    recorded("z", "Lab setup", "2027-01-05", { project_id: "p2", project_name: "Lab" }),
+    recorded("d", "Outline ideas", "2026-12-09"),
+  ];
+  const answer = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+  /** Answers as the service does: what is in the range. */
+  const serve = (placements = all) => vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    const range = new URL(String(input), "http://x").searchParams;
+    return answer({ placements: placements.filter(({ date }) => date >= range.get("from")! && date <= range.get("to")!) });
+  });
+  const asked = (fetched: ReturnType<typeof serve>) => fetched.mock.calls.map(([input]) => String(input));
+  // jsdom has no pointer capture, which the switch itself needs, so the tests press its label.
+  const closedSwitch = () => screen.getByRole("switch", { name: "Closed weeks" });
+
+  test("are off at first, and nothing is asked for", async () => {
+    const fetched = serve();
+    const user = userEvent.setup();
+    render(<Planner />);
+    expect(closedSwitch()).not.toBeChecked();
+    await press(user, "Previous month");
+    expect(fetched).not.toHaveBeenCalled();
+  });
+
+  test("once on, the month's closed days show as records that open nothing, and the note says so", async () => {
+    const fetched = serve();
+    const user = userEvent.setup();
+    render(<Planner />);
+    await user.click(screen.getByText("Closed weeks"));
+    expect(await screen.findByText("Take first notes, planned Tuesday, January 5, closed week")).toBeInTheDocument();
+    expect(screen.getByText("Dropped step, planned Tuesday, January 5, closed week, done")).toBeInTheDocument();
+    expect(screen.queryByText(/^Lab setup/)).not.toBeInTheDocument();
+    expect(within(day("Tuesday, January 5")).queryByRole("button")).not.toBeInTheDocument();
+    expect(within(day("Tuesday, January 5")).getByText("Closed")).toBeInTheDocument();
+    expect(within(screen.getByRole("list", { name: "Key" })).getByText("Closed week")).toBeInTheDocument();
+    expect(screen.getByText("Days from closed weeks are shown as they were recorded.")).toBeInTheDocument();
+    expect(asked(fetched)).toEqual(["/api/weeks/closed/placements?from=2026-12-28&to=2027-01-31"]);
+    await user.click(screen.getByText("Closed weeks"));
+    expect(screen.queryByText(/closed week$/)).not.toBeInTheDocument();
+  });
+
+  test("another month or the year is read when it is shown, and one already read is not read again", async () => {
+    const fetched = serve();
+    const user = userEvent.setup();
+    render(<Planner />);
+    await user.click(screen.getByText("Closed weeks"));
+    await screen.findByText(/^Take first notes, planned/);
+    await press(user, "Previous month");
+    expect(await screen.findByText("Outline ideas, planned Wednesday, December 9, closed week")).toBeInTheDocument();
+    await press(user, "Next month");
+    expect(screen.getByText(/^Take first notes, planned/)).toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: "Year" }));
+    expect(await screen.findByText("January 5: 2 closed")).toBeInTheDocument();
+    expect(closedSwitch()).toBeChecked();
+    expect(asked(fetched).map((url) => url.split("?")[1])).toEqual(["from=2026-12-28&to=2027-01-31", "from=2026-11-30&to=2027-01-03", "from=2027-01-01&to=2027-12-31"]);
+  });
+
+  test("All projects shows every project's closed days and names the project", async () => {
+    serve();
+    const user = userEvent.setup();
+    render(<Planner allProjects />);
+    await user.click(screen.getByText("Closed weeks"));
+    expect(await screen.findByText("Take first notes, planned Tuesday, January 5, closed week, Essay")).toBeInTheDocument();
+    expect(screen.getByText("Lab setup, planned Tuesday, January 5, closed week, Lab")).toBeInTheDocument();
+  });
+
+  test("“+N more” counts them and the day's list has them, after the open plan's", async () => {
+    serve([recorded("c1", "First record", "2027-01-20"), recorded("c2", "Second record", "2027-01-20")]);
+    const user = userEvent.setup();
+    render(<Planner tasks={["One", "Two"].map((title) => task(title, title, { deadline: "2027-01-20" }))} placements={[]} />);
+    await user.click(screen.getByText("Closed weeks"));
+    await user.click(await screen.findByRole("button", { name: "+2 more on Wednesday, January 20" }));
+    const dialog = await screen.findByRole("dialog", { name: "Wednesday, January 20, 2027" });
+    const items = within(within(dialog).getByRole("list", { name: "Tasks" })).getAllByRole("listitem");
+    expect(items).toHaveLength(4);
+    expect(items[2]).toHaveTextContent(/^First record, planned Wednesday, January 20, closed week/);
+    expect(items[3]).toHaveTextContent(/^Second record/);
+  });
+
+  test("a failed read says so and leaves the switch on; Try again reads them, and the focus goes to the switch", async () => {
+    const fetched = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(answer({}, 500));
+    const user = userEvent.setup();
+    render(<Planner />);
+    await user.click(screen.getByText("Closed weeks"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Closed weeks could not be read.");
+    expect(closedSwitch()).toBeChecked();
+    fetched.mockResolvedValueOnce(answer({ placements: all.slice(0, 1) }));
+    await press(user, "Try again");
+    expect(await screen.findByText(/^Take first notes, planned/)).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+    expect(closedSwitch()).toHaveFocus();
+  });
 });

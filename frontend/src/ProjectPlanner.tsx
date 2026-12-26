@@ -1,13 +1,16 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { GlassTabs } from "@/components/liquid-glass";
+import { Switch } from "@/components/liquid-glass/controls/Switch";
 import { GlassDialog, GlassDialogContent, GlassDialogTitle } from "@/components/liquid-glass/glass-dialog";
 import { GlassMenu, GlassMenuContent, GlassMenuRadioGroup, GlassMenuRadioItem, GlassMenuTrigger } from "@/components/liquid-glass/glass-menu";
 import type { Placement, Project, Task } from "./api";
+import { useResolvedAppearance } from "./appearance";
+import { useClosedDays, type ClosedDays, type ClosedWeeks } from "./closedWeeksApi";
 import { GLASS_HIGHLIGHT } from "./glassTheme";
 import { OPAQUE_GLASS, useReducedTransparency } from "./materialPreference";
 import {
-  addMonths, allProjectChips, chipLimit, dayMark, daySummary, fitChips, groupsOn, monthGrid, monthOf, monthsOfYear, monthSummary, projectChips, weeksIn,
-  type ChipsByDay, type PlannerChip, type PlannerMark,
+  addMonths, allClosedChips, allProjectChips, chipLimit, dayMark, daySummary, fitChips, groupsOn, monthGrid, monthOf, monthsOfYear, monthSummary, projectChips,
+  projectClosedChips, shownRange, unfinished, weeksIn, withClosed, type ClosedChip, type DayChip, type DayChips, type PlannerChip, type PlannerMark,
 } from "./projectPlannerModel";
 import { formatEstimate, type ProjectTasks } from "./Projects";
 import { DIALOG_CANCEL } from "./TaskCaptureForm";
@@ -28,6 +31,8 @@ export type ProjectPlannerProps = {
   /** Held by the page, so that a look at another view does not lose it. */
   shown: PlannerShown;
   onShown: (shown: PlannerShown) => void;
+  /** Whether closed weeks' days show too. Without it there is no such choice. */
+  closedWeeks?: ClosedWeeks;
   onEditTask: (task: Task) => void;
 };
 type Span = "month" | "year";
@@ -71,7 +76,7 @@ const wholeDay = format({ weekday: "long", month: "long", day: "numeric", year: 
 const dayNumber = (day: string) => String(Number(day.slice(8)));
 
 /** A project's due dates and planned days in a calendar, by month or by year, for it alone or with every open project. */
-export function ProjectPlanner({ project, tasks, today, placements = NO_PLACEMENTS, projects, tasksByProject, allProjects = false, onAllProjects, shown, onShown, onEditTask }: ProjectPlannerProps) {
+export function ProjectPlanner({ project, tasks, today, placements = NO_PLACEMENTS, projects, tasksByProject, allProjects = false, onAllProjects, shown, onShown, closedWeeks, onEditTask }: ProjectPlannerProps) {
   const { span } = shown;
   const heading = useRef<HTMLHeadingElement>(null);
   const watchOpener = useFocusAfterEditor(heading);
@@ -85,8 +90,13 @@ export function ProjectPlanner({ project, tasks, today, placements = NO_PLACEMEN
   }, [span]);
 
   const everyProject = allProjects && projects && tasksByProject ? { projects, tasksByProject } : null;
-  const chips = useMemo(() => allProjects && projects && tasksByProject
+  const openChips = useMemo(() => allProjects && projects && tasksByProject
     ? allProjectChips(projects, tasksByProject, placements) : projectChips(tasks, placements), [allProjects, projects, tasksByProject, tasks, placements]);
+  const closedDays = useClosedDays(closedWeeks, today ? shownRange(span, shown.month ?? monthOf(today)) : null);
+  const recorded = closedDays.placements;
+  const closedChips = useMemo(() => allProjects && projects && tasksByProject
+    ? allClosedChips(recorded, projects) : projectClosedChips(recorded, project.id, tasks), [allProjects, projects, tasksByProject, recorded, project.id, tasks]);
+  const chips = useMemo(() => withClosed(openChips, closedChips), [openChips, closedChips]);
   const fullName = useMemo(() => fullNames(allProjects && tasksByProject ? Object.values(tasksByProject).flatMap((entry) => entry.tasks) : tasks), [allProjects, tasksByProject, tasks]);
 
   if (!today) return <section className="panel"><p className="muted">The calendar shows here once your plan is read.</p></section>;
@@ -100,6 +110,7 @@ export function ProjectPlanner({ project, tasks, today, placements = NO_PLACEMEN
   const groups = groupsOn(chips, days, (everyProject?.projects ?? tasks).map((item) => item.id));
   const nothing = ![...chips.keys()].some((day) => day.startsWith(monthly ? `${month}-` : `${year}-`))
     ? `No due dates or planned days in ${title}` : null;
+  const anyClosed = days.some((day) => chips.get(day)?.some((chip) => chip.kind === "closed"));
   const unread = everyProject?.projects.filter((item) => !everyProject.tasksByProject[item.id]) ?? [];
 
   return <div className="project-planner">
@@ -112,19 +123,21 @@ export function ProjectPlanner({ project, tasks, today, placements = NO_PLACEMEN
       </div>
       <div className="planner-tools">
         {projects && tasksByProject && onAllProjects ? <ScopeMenu name={project.name} all={allProjects} onChange={onAllProjects} /> : null}
+        {closedWeeks ? <ClosedSwitch closed={closedWeeks} retrying={closedDays.retrying} failed={closedDays.failed} /> : null}
         <GlassTabs<Span> aria-label="Show" highlightClassName={GLASS_HIGHLIGHT} value={span} onValueChange={(next) => onShown({ ...shown, span: next })} options={SPANS} />
       </div>
     </div>
     {nothing && !monthly ? <p className="planner-empty">{nothing}</p> : null}
     {monthly ? <MonthView days={days} month={month} title={title} nothing={nothing} today={today} chips={chips} named={Boolean(everyProject)} fullName={fullName} onEdit={editFrom} />
       : <YearView year={year} today={today} chips={chips} onOpen={(next) => { openedMonth.current = true; onShown({ span: "month", month: next }); }} />}
-    {groups.length ? <div className="planner-legend">
-      <ul role="list" aria-label={everyProject ? "Projects" : "Main tasks"}>{groups.map((group) => <li key={group.id}><MarkShape mark={group.mark} /><span className="planner-legend-name" title={group.name}>{group.name}</span></li>)}</ul>
+    {groups.length || anyClosed ? <div className="planner-legend">
+      {groups.length ? <ul role="list" aria-label={everyProject ? "Projects" : "Main tasks"}>{groups.map((group) => <li key={group.id}><MarkShape mark={group.mark} /><span className="planner-legend-name" title={group.name}>{group.name}</span></li>)}</ul> : null}
       <ul role="list" aria-label="Key">
         <li><span className="planner-swatch" data-swatch={monthly ? "due" : "dot"} aria-hidden="true" />Task due</li>
         {monthly ? <li><span className="planner-swatch" data-swatch="planned" aria-hidden="true" />Planned work</li> : null}
         <li>{monthly ? <Flag /> : <span className="planner-swatch" data-swatch="ring" aria-hidden="true" />}Parent task due</li>
         <li><Check />Done</li>
+        {anyClosed ? <li><Lock />Closed week</li> : null}
         {monthly ? null : <>
           <li><span className="planner-swatch" data-swatch="speck" aria-hidden="true" />Planned work only</li>
           <li><span className="planner-today-key" aria-hidden="true">{dayNumber(today)}</span>Today</li>
@@ -132,8 +145,35 @@ export function ProjectPlanner({ project, tasks, today, placements = NO_PLACEMEN
       </ul>
     </div> : null}
     {unread.length ? <p className="planner-note">Tasks not read yet: {unread.map((item) => item.name).join(", ")}</p> : null}
-    <p className="planner-note">Planned days come from your open plan. Days planned in weeks you have closed are not shown.</p>
+    <PlannedNote closed={closedWeeks} days={closedDays} />
   </div>;
+}
+
+/** The kit draws the switch's track in WebGL, which cannot read a CSS variable: hand it the token's current value. */
+const accentToken = () => getComputedStyle(document.documentElement).getPropertyValue("--color-accent").trim() || "#1f4fb8";
+
+function ClosedSwitch({ closed, retrying, failed }: { closed: ClosedWeeks; retrying: boolean; failed: boolean }) {
+  const theme = useResolvedAppearance();
+  const place = useRef<HTMLDivElement>(null);
+  const retried = useRef(false);
+  // "Try again" goes once the days are read. If it had the focus, this takes it, and not someone's new place.
+  useLayoutEffect(() => {
+    if (retried.current && !failed && (!document.activeElement || document.activeElement === document.body)) {
+      place.current?.querySelector<HTMLElement>("[role=switch]")?.focus({ preventScroll: true });
+    }
+    retried.current = retrying;
+  }, [retrying, failed]);
+  return <div ref={place} className="planner-closed"><Switch label="Closed weeks" size="sm" checked={closed.on} onChange={closed.onChange} theme={theme} color={accentToken()} /></div>;
+}
+
+/** Where the planned days come from, or that the closed weeks' could not be read. */
+function PlannedNote({ closed, days }: { closed: ClosedWeeks | undefined; days: ClosedDays }) {
+  if (days.failed) return <div className="planner-note planner-failed">
+    <p role="alert">{days.retrying ? "Reading closed weeks…" : "Closed weeks could not be read."}</p>
+    <TintedButton tone="surface" aria-disabled={days.retrying || undefined} onClick={() => { if (!days.retrying) days.retry(); }}>Try again</TintedButton>
+  </div>;
+  return <p className="planner-note">{closed?.on ? "Days from closed weeks are shown as they were recorded."
+    : `Planned days come from your open plan.${closed ? " Turn on Closed weeks to see days from weeks you have closed." : ""}`}</p>;
 }
 
 const DIALOG = 'dialog, [role="dialog"], [role="alertdialog"]';
@@ -200,7 +240,7 @@ function ScopeMenu({ name, all, onChange }: { name: string; all: boolean; onChan
 
 /** Seven columns of days; in a narrow space, a list of today and the month's days that have something. */
 function MonthView({ days, month, title, nothing, today, chips, named, fullName, onEdit }: {
-  days: string[]; month: string; title: string; nothing: string | null; today: string; chips: ChipsByDay; named: boolean; fullName: FullName; onEdit: EditFrom;
+  days: string[]; month: string; title: string; nothing: string | null; today: string; chips: DayChips; named: boolean; fullName: FullName; onEdit: EditFrom;
 }) {
   const [openDay, setOpenDay] = useState<string | null>(null);
   const opener = useRef<HTMLButtonElement | null>(null);
@@ -220,7 +260,7 @@ function MonthView({ days, month, title, nothing, today, chips, named, fullName,
           <span className="visually-hidden">{spokenDay(day)}{isToday ? ", today" : ""}</span>
         </p>
         {items.length ? <ul>
-          {shown.map((chip) => <li key={chip.id}><Chip chip={chip} named={named} fullName={fullName} onChoose={(button) => onEdit(chip.task, button)} /></li>)}
+          {shown.map((chip) => <li key={chip.id}><AnyChip chip={chip} named={named} fullName={fullName} onChoose={onEdit} /></li>)}
           {more ? <li><button type="button" className="planner-more" aria-haspopup="dialog" onClick={(event) => { opener.current = event.currentTarget; setOpenDay(day); }}>
             +{more} more{" "}<span className="visually-hidden">on {spokenDay(day)}</span></button></li> : null}
         </ul> : isToday ? <p className="planner-nothing">Nothing today</p> : null}
@@ -233,7 +273,7 @@ function MonthView({ days, month, title, nothing, today, chips, named, fullName,
 
 /** Everything on one day. Choosing a task closes this and opens the task. */
 function DayDialog({ day, chips, named, fullName, opener, onClose, onEdit }: {
-  day: string | null; chips: ChipsByDay; named: boolean; fullName: FullName; opener: RefObject<HTMLButtonElement | null>; onClose: () => void; onEdit: EditFrom;
+  day: string | null; chips: DayChips; named: boolean; fullName: FullName; opener: RefObject<HTMLButtonElement | null>; onClose: () => void; onEdit: EditFrom;
 }) {
   const reduceTransparency = useReducedTransparency();
   // The pane sinks away over a moment; keep the day it showed until it has gone.
@@ -254,11 +294,28 @@ function DayDialog({ day, chips, named, fullName, opener, onClose, onEdit }: {
     <GlassDialogContent {...(reduceTransparency ? OPAQUE_GLASS : {})} className="project-dialog" finalFocus={chosen ? "none" : () => opener.current}>
       <GlassDialogTitle>{shown ? wholeDay(shown) : ""}</GlassDialogTitle>
       {shown ? <div className="project-dialog-body planner-day-list">
-        <ul aria-label="Tasks">{(chips.get(shown) ?? []).map((chip) => <li key={chip.id}><Chip chip={chip} named={named} fullName={fullName} onChoose={() => { onClose(); setChosen(chip.task); }} /></li>)}</ul>
+        <ul aria-label="Tasks">{(chips.get(shown) ?? []).map((chip) => <li key={chip.id}><AnyChip chip={chip} named={named} fullName={fullName} onChoose={(task) => { onClose(); setChosen(task); }} /></li>)}</ul>
         <TintedButton tone="surface" className={DIALOG_CANCEL} type="button" onClick={onClose}>Close</TintedButton>
       </div> : null}
     </GlassDialogContent>
   </GlassDialog>;
+}
+
+function AnyChip({ chip, named, fullName, onChoose }: { chip: DayChip; named: boolean; fullName: FullName; onChoose: EditFrom }) {
+  return chip.kind === "closed" ? <ClosedDay chip={chip} named={named} />
+    : <Chip chip={chip} named={named} fullName={fullName} onChoose={(button) => onChoose(chip.task, button)} />;
+}
+
+/** A closed week cannot be changed, so its day is not a button. */
+function ClosedDay({ chip: { title, date, done, projectName, group }, named }: { chip: ClosedChip; named: boolean }) {
+  return <div className="planner-chip" title={named ? `${title}, ${projectName}` : title} data-kind="closed" data-mark={group?.mark}>
+    <span className="visually-hidden">{title}, planned {spokenDay(date)}, closed week{done ? ", done" : ""}{named ? `, ${projectName}` : ""}</span>
+    {group ? <span className="planner-chip-marks" aria-hidden="true"><MarkShape mark={group.mark} outline /></span> : null}
+    <span className="planner-chip-text" aria-hidden="true">
+      <span className="planner-chip-title">{title}</span>
+      <span className="planner-chip-detail"><Lock />{done ? "Closed, Done" : "Closed"}</span>
+    </span>
+  </div>;
 }
 
 function Chip({ chip: { kind, task, group, minutes }, named, fullName, onChoose }: { chip: PlannerChip; named: boolean; fullName: FullName; onChoose: (button: HTMLButtonElement) => void }) {
@@ -278,7 +335,7 @@ function Chip({ chip: { kind, task, group, minutes }, named, fullName, onChoose 
 }
 
 /** Twelve small months. Each is a button that opens it. */
-function YearView({ year, today, chips, onOpen }: { year: string; today: string; chips: ChipsByDay; onOpen: (month: string) => void }) {
+function YearView({ year, today, chips, onOpen }: { year: string; today: string; chips: DayChips; onOpen: (month: string) => void }) {
   return <ol className="planner-year" aria-label={year}>{monthsOfYear(year).map((month) => {
     const days = monthGrid(month);
     const busy = days.filter((day) => monthOf(day) === month && chips.has(day));
@@ -286,7 +343,7 @@ function YearView({ year, today, chips, onOpen }: { year: string; today: string;
     return <li key={month} className="panel planner-mini">
       <div className="planner-mini-head">
         <h4><button type="button" onClick={() => onOpen(month)}>{monthName(`${month}-01`)}</button></h4>
-        <span data-busy={(summary !== "No tasks" && summary !== "All done") || undefined}>{summary}</span>
+        <span data-busy={busy.some((day) => unfinished(chips.get(day)!).length) || undefined}>{summary}</span>
       </div>
       <div className="planner-mini-days" aria-hidden="true">
         {days.slice(0, 7).map((day) => <span key={day} className="planner-mini-weekday">{weekdayLetter(day)}</span>)}
@@ -297,9 +354,9 @@ function YearView({ year, today, chips, onOpen }: { year: string; today: string;
   })}</ol>;
 }
 
-function MiniDay({ day, isToday, mark }: { day: string; isToday: boolean; mark: PlannerChip | "done" | null }) {
-  return <span className="planner-mini-day" data-kind={mark === "done" ? mark : mark?.kind} data-today={isToday || undefined}>
-    {mark === "done" ? <Check /> : mark ? <MarkShape mark={mark.group.mark} outline={mark.kind === "parent"} /> : null}<span>{dayNumber(day)}</span>
+function MiniDay({ day, isToday, mark }: { day: string; isToday: boolean; mark: PlannerChip | "done" | "closed" | null }) {
+  return <span className="planner-mini-day" data-kind={typeof mark === "string" ? mark : mark?.kind} data-today={isToday || undefined}>
+    {mark === "done" ? <Check /> : mark === "closed" ? <Lock /> : mark ? <MarkShape mark={mark.group.mark} outline={mark.kind === "parent"} /> : null}<span>{dayNumber(day)}</span>
   </span>;
 }
 
@@ -323,6 +380,7 @@ function MarkShape({ mark, outline = false }: { mark: PlannerMark; outline?: boo
 const Icon = ({ path, weight = 1.7 }: { path: string; weight?: number }): ReactNode => <svg className="planner-icon" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor"
   strokeWidth={weight} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={path} /></svg>;
 const Check = () => <Icon path="m2.5 6.3 2.4 2.4 4.7-5.2" weight={2} />;
+const Lock = () => <Icon path="M2.75 5.5h6.5v4.75h-6.5zM4.25 5.5V3.75a1.75 1.75 0 0 1 3.5 0V5.5" weight={1.4} />;
 const Flag = () => <svg className="planner-flag" width="12" height="13" viewBox="0 0 12 13" aria-hidden="true">
   <path d="M2 1v11.5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" /><path d="M2.5 1.5h8l-2 2.7 2 2.8h-8z" fill="currentColor" />
 </svg>;

@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { GlassTabs } from "@/components/liquid-glass";
 import type { Placement, Project, ProjectView, Task } from "./api";
+import type { ClosedWeeks } from "./closedWeeksApi";
 import { GLASS_HIGHLIGHT } from "./glassTheme";
 import { PLANNER_START, ProjectPlanner, type PlannerShown } from "./ProjectPlanner";
 import { AlertIcon } from "./MindmapFinishPanel";
@@ -21,6 +22,8 @@ export type ProjectViewProps = ProjectTreeProps & {
   /** Planner's month, and Month or Year. */
   shown: PlannerShown;
   onShown: (shown: PlannerShown) => void;
+  /** Whether Planner shows closed weeks' days too. */
+  closedWeeks?: ClosedWeeks;
 } & Pick<ProjectMindmapProps, "ideas" | "onFinishIdea" | "requests" | "onIdeasDone" | "onIdeaLeft">;
 export type ProjectPageView = { id: ProjectView; label: string; render: (props: ProjectViewProps) => ReactNode };
 
@@ -33,7 +36,7 @@ const VIEWS: readonly ProjectPageView[] = [
 const LockIcon = () => <svg width="12" height="13" viewBox="0 0 12 13" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><rect x="1.5" y="5.5" width="9" height="6.5" rx="1.5" /><path d="M3.5 5.5V4a2.5 2.5 0 0 1 5 0v1.5" /></svg>;
 
 /** One project on a page of its own, in the view it is set to open in. */
-export function ProjectPage({ project, entry, loading, locked, today, hasDraft, notices, addTaskRef, headingRef, views = VIEWS, placements, projects, tasksByProject, onBack, onAddTask, onToggle, onMove, onAddSubtask, onEditTask, onEditProject, ideas, onFinishIdea, ideasFirst = false }: {
+export function ProjectPage({ project, entry, loading, locked, today, hasDraft, notices, addTaskRef, headingRef, views = VIEWS, placements, projects, tasksByProject, closedWeeks, onBack, onAddTask, onToggle, onMove, onAddSubtask, onEditTask, onEditProject, ideas, onFinishIdea, ideasFirst = false }: {
   project: Project;
   entry: ProjectTasks | undefined;
   /** False once reading the tasks has failed. */
@@ -49,6 +52,8 @@ export function ProjectPage({ project, entry, loading, locked, today, hasDraft, 
   placements?: Placement[];
   projects?: Project[];
   tasksByProject?: Record<string, ProjectTasks>;
+  /** Held above this page, which starts afresh for each project. */
+  closedWeeks?: ClosedWeeks;
   onBack: () => void;
   onAddTask: (opener: HTMLElement | null) => void;
   onToggle: (task: Task, complete: boolean) => Promise<void>;
@@ -156,7 +161,7 @@ export function ProjectPage({ project, entry, loading, locked, today, hasDraft, 
       <TintedButton tone="surface" onClick={retryIdeas}>Try again</TintedButton>
     </div> : null}
     {/* Until the ideas are read, it is not known which view opens. */}
-    {entry && !ideas?.loading ? view.render({ project, tasks: entry.tasks, progress: entry.progress, today, locked, loadFailed: !loading, onToggle, onMove, onAddSubtask, onEditTask, onEditProject, onAddTask, placements, projects, tasksByProject, allProjects, onAllProjects: setAllProjects, shown: plannerShown, onShown: setPlannerShown,
+    {entry && !ideas?.loading ? view.render({ project, tasks: entry.tasks, progress: entry.progress, today, locked, loadFailed: !loading, onToggle, onMove, onAddSubtask, onEditTask, onEditProject, onAddTask, placements, projects, tasksByProject, allProjects, onAllProjects: setAllProjects, shown: plannerShown, onShown: setPlannerShown, closedWeeks,
       ideas: ideas && { ...ideas, retry: retryIdeas }, onFinishIdea, requests, onIdeaLeft: () => settleFocus(() => addIdeaRef.current), onIdeasDone: () => { ideasDone.current = true; } })
       : loading ? <section className="panel"><p className="muted">Loading…</p></section> : null}
   </>;

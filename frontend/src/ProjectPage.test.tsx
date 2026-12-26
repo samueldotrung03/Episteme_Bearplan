@@ -383,6 +383,31 @@ describe("views", () => {
     await user.click(screen.getByRole("button", { name: /^Library search Planned/ }));
     expect(within(await screen.findByRole("dialog", { name: "Edit subtask" })).getByLabelText("Title")).toHaveValue("Library search");
   });
+
+  test("Closed weeks stays on through another view, another project and the list, and starts off", async () => {
+    vi.mocked(fetch).mockImplementation(async (input, init) => isIdeasRead(input, init) ? ideasAnswer()
+      : new Response(JSON.stringify({ placements: [{ task_id: "n", date: "2026-12-16", title: "Old report", project_id: "p2", project_name: "Lab", done: false }] }), { status: 200 }));
+    const user = userEvent.setup();
+    const plan: Planning = { today: "2026-12-25", timezone: "UTC", week_start: "2026-12-21", week_end: "2026-12-27", tasks: [], placements: [] };
+    render(<Screen plan={plan} />);
+    // jsdom has no pointer capture, which the switch itself needs, so the tests press its label.
+    const closedSwitch = () => screen.getByRole("switch", { name: "Closed weeks" });
+    const view = (name: string) => within(screen.getByRole("radiogroup", { name: "View" })).getByRole("radio", { name });
+    await openPage(user, "Essay");
+    await user.click(view("Planner"));
+    expect(closedSwitch()).not.toBeChecked();
+    await user.click(screen.getByText("Closed weeks"));
+    await user.click(view("Tree"));
+    await user.click(view("Planner"));
+    expect(closedSwitch()).toBeChecked();
+    expect(screen.queryByText(/^Old report/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Projects$/ }));
+    await openPage(user, "Lab");
+    expect(closedSwitch()).toBeChecked();
+    expect(await screen.findByText("Old report, planned Wednesday, December 16, closed week")).toBeInTheDocument();
+    // The month was read once, for every project.
+    expect(vi.mocked(fetch).mock.calls.filter(([input]) => String(input).includes("/closed/placements"))).toHaveLength(1);
+  });
 });
 
 describe("a project with ideas that need details", () => {

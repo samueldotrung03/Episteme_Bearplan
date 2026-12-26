@@ -1,6 +1,7 @@
 import type { Placement, Project, Task } from "./api";
+import type { ClosedPlacement } from "./closedWeeksApi";
 import {
-  addMonths, allProjectChips, chipLimit, dayMark, daySummary, fitChips, groupsOn, markAt, monthGrid, monthsOfYear, monthSummary, PLANNER_MARKS, projectChips, weeksIn,
+  addMonths, allClosedChips, allProjectChips, chipLimit, dayMark, daySummary, fitChips, groupsOn, markAt, monthGrid, monthsOfYear, monthSummary, PLANNER_MARKS, projectChips, projectClosedChips, shownRange, weeksIn, withClosed,
 } from "./projectPlannerModel";
 
 const at = "2027-01-01T12:00:00Z";
@@ -179,5 +180,50 @@ describe("what fits and what is counted", () => {
     expect(monthSummary(chips, "2027-02")).toBe("1 task due");
     expect(monthSummary(chips, "2027-03")).toBe("1 planned day");
     expect(monthSummary(chips, "2027-04")).toBe("No tasks");
+  });
+});
+
+describe("closed weeks", () => {
+  const day = "2027-01-06";
+  const recorded = (task_id: string, over: Partial<ClosedPlacement> = {}): ClosedPlacement =>
+    ({ task_id, date: day, title: `${task_id} then`, project_id: "p1", project_name: "Essay then", done: false, ...over });
+
+  test("a month is asked for with its neighbours' days, and a year whole", () => {
+    expect(shownRange("month", "2027-01")).toEqual({ from: "2026-12-28", to: "2027-01-31" });
+    expect(shownRange("year", "2027-01")).toEqual({ from: "2027-01-01", to: "2027-12-31" });
+  });
+
+  test("a day lists due, then planned, then closed days in the order they were recorded, even after finished work", () => {
+    const open = projectChips(
+      [task("over", { deadline: day, completed: true }), task("plan"), task("due", { deadline: day })], [placement("a", "plan", day)]);
+    const days = withClosed(open, projectClosedChips([recorded("z"), recorded("a", { done: true })], "p1", []));
+    expect(days.get(day)!.map((chip) => chip.id)).toEqual(["due-due", "planned-a", "due-over", `closed-z-${day}`, `closed-a-${day}`]);
+    expect(open.get(day)).toHaveLength(3);
+  });
+
+  test("one project has only what was recorded for it, in the words recorded, with its main task's mark while the task is still there", () => {
+    const tasks = [task("other"), task("main"), task("sub", { parent_id: "main", title: "sub now" })];
+    const chips = projectClosedChips([recorded("sub"), recorded("removed"), recorded("main", { project_id: "p2" })], "p1", tasks);
+    expect(chips.map((chip) => [chip.title, chip.group?.id, chip.group?.mark])).toEqual([["sub then", "main", "square"], ["removed then", undefined, undefined]]);
+  });
+
+  test("all projects have everything recorded, and a finished or removed project has no mark", () => {
+    const chips = allClosedChips([recorded("a", { project_id: "old" }), recorded("b", { project_id: "p2" }), recorded("c", { project_id: "gone" })],
+      [project("p1"), project("old", { completed_at: at }), project("p2")]);
+    expect(chips.map((chip) => chip.group?.mark)).toEqual([undefined, "square", undefined]);
+    expect(groupsOn(withClosed(new Map(), chips), [day], ["p1", "p2"]).map((group) => group.id)).toEqual(["p2"]);
+  });
+
+  test("a closed day is never work to do", () => {
+    const closed = projectClosedChips([recorded("a"), recorded("b", { date: "2027-01-07" })], "p1", []);
+    const only = withClosed(new Map(), closed);
+    expect(dayMark(only.get(day)!)).toBe("closed");
+    expect(daySummary(only.get(day)!)).toBe("1 closed");
+    expect(monthSummary(only, "2027-01")).toBe("2 closed days");
+    const mixed = withClosed(projectChips([task("over", { deadline: day, completed: true }), task("due", { deadline: "2027-01-07" })], []), closed);
+    expect(dayMark(mixed.get(day)!)).toBe("done");
+    expect(daySummary(mixed.get(day)!)).toBe("all done, 1 closed");
+    expect(daySummary(mixed.get("2027-01-07")!)).toBe("1 due, 1 closed");
+    expect(monthSummary(mixed, "2027-01")).toBe("1 task due");
   });
 });
