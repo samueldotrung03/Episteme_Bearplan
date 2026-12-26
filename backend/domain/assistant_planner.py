@@ -323,9 +323,10 @@ def schedule(items: Sequence[Item], days: Sequence[DayFact], today: date, *, kee
     item's, and once one item finds no room, every later one is left out too. An item longer than
     any day is left out alone.
 
-    spread gives an item the least busy day with room on or before its deadline (any day in the
-    window when it has none), the earlier one when two are equally busy, so a week's work is not
-    all put on the first free day. Busy counts the work already planned and the rows placed so far.
+    spread gives an item the day with the most free time left on or before its deadline (any day
+    in the window when it has none), the earlier one when two have the same, so a week's work is
+    not all put on the first free day. Free time is what classes, timed blocks, planned work, the
+    part of today already gone and the rows placed so far leave.
     With no such day it falls back to the first day with room. Sharing never costs a deadline:
     when it would leave out or delay more items than taking the first day does, the first-day plan is returned.
     """
@@ -338,7 +339,6 @@ def schedule(items: Sequence[Item], days: Sequence[DayFact], today: date, *, kee
 
 
 def _place(items: Sequence[Item], days: Sequence[DayFact], today: date, keep_order: bool, spread: bool) -> Draft:
-    opened = {fact.day: fact.open_minutes for fact in days}
     room = {fact.day: fact.free_minutes for fact in sorted(days, key=lambda fact: fact.day) if fact.day >= today}
     longest = max((fact.open_minutes for fact in days if fact.day >= today), default=0)
     if not keep_order:
@@ -360,7 +360,7 @@ def _place(items: Sequence[Item], days: Sequence[DayFact], today: date, keep_ord
             continue
         fits = [day for day, free in room.items() if day >= earliest and day not in item.taken and free >= item.minutes]
         in_time = [day for day in fits if item.deadline is None or day <= item.deadline] if spread else []
-        day = min(in_time, key=lambda day: (opened[day] - room[day], day)) if in_time else fits[0] if fits else None
+        day = min(in_time, key=lambda day: (-room[day], day)) if in_time else fits[0] if fits else None
         reason = "did_not_fit" if day is None else "over_limit" if len(rows) == GOAL_ROWS else None
         if day is None or reason:
             left.append(Left(item, reason))

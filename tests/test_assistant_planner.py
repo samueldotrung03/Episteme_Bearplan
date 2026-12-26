@@ -647,3 +647,9 @@ def test_spread_gives_way_when_it_would_cost_a_deadline():
     free = [DayFact(WED, 480), DayFact(THU, 480), DayFact(FRI, 480)]
     plan = schedule(items, free, TODAY, spread=True)
     assert not any(row.late for row in plan.rows) and not plan.left
+
+
+def test_spread_goes_by_the_free_time_left_not_by_planned_work_alone():
+    # Wednesday has classes all day and one free hour; nothing is planned on either day.
+    free = [DayFact(WED, 60, 60), DayFact(THU, 480, 480)]
+    assert [row.day for row in schedule([item("a", 30, deadline=FRI)], free, TODAY, spread=True).rows] == [THU]
