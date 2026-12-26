@@ -10,10 +10,12 @@ from __future__ import annotations
 
 import asyncio
 import re
+import unicodedata
 from collections import Counter
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
+from difflib import SequenceMatcher
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
@@ -54,6 +56,7 @@ REQUEST_LENGTH = 500
 DRAFT_TOKENS = 900
 # The first call may take the provider's own 60 seconds. This keeps both inside one 120-second request.
 REPAIR_SECONDS = 40
+CLOSE_NAME = 0.8  # How alike a typed project name must be to one that is spelled differently.
 PROJECT_QUESTION = "Which project should I break into tasks?"
 UNUSABLE = "The local model could not suggest usable tasks for this project. Try again, or choose another model. Nothing was changed."
 UNDO_NOTE = "Undo puts every row back, unless one of them is changed afterwards."
@@ -159,15 +162,33 @@ def _span_days(said: str, today: date) -> tuple[date, ...] | None:
     return None
 
 
+def _is_picture(char: str) -> bool:
+    """An emoji or another pictograph, or a character that only joins or styles one."""
+    return unicodedata.category(char) in ("So", "Sk") or char in "\ufe0f\u200d\u20e3"
+
+
+def _readings(message: str) -> list[str]:
+    """The message without emoji and punctuation at its ends, then also without the emoji inside it.
+
+    The first keeps the emoji of a project's name.
+    """
+    around = "".join({char for char in message if char.isspace() or _is_picture(char)})
+    inner = message.lstrip(around).rstrip(around + ".…!?,;:~*-–—")
+    return list(dict.fromkeys((_normal(inner), _normal("".join(" " if _is_picture(char) else char for char in inner)))))
+
+
 def parse_days(text: str, today: date) -> tuple[date, ...] | None:
     """The missed days a whole reply names, all before today; None when it is not such a reply."""
-    found = _ANSWER.fullmatch(_normal(text))
+    found = next(filter(None, map(_ANSWER.fullmatch, _readings(text))), None)
     return _span_days(found["span"], today) if found else None
 
 
 def recognise(message: str, today: date) -> Goal | None:
     """The goal a whole message states. Anything more, such as a task's name or where to move it, is not a goal."""
-    said = _normal(message)
+    return next(filter(None, (_recognised(message, said, today) for said in _readings(message))), None)
+
+
+def _recognised(message: str, said: str, today: date) -> Goal | None:
     if _WEEK_GOAL.fullmatch(said):
         return Goal("plan_week")
     for pattern in _MISSED_GOALS:
@@ -256,7 +277,7 @@ def _project_facts(db: Database, dayplan: DayPlanService, goal: Goal, today: dat
 
 def _project_work(db: Database, dayplan: DayPlanService, goal: Goal, today: date, minute: int | None, items: list[Item]) -> _Work:
     found = _project_facts(db, dayplan, goal, today, minute)
-    return _Work(found, items, [], f"Tasks for {found.project_name}", UNUSABLE, NEW_ROW_KIND, keep_order=True,
+    return _Work(found, items, [], f"Tasks for {_one_line(found.project_name)}", UNUSABLE, NEW_ROW_KIND, keep_order=True,
                  window=f"by {_weekday(found.days[-1].day)}")
 
 
@@ -281,19 +302,28 @@ def _new_task(db: Database, row: Row, project_id: str) -> dict[str, Any]:
     return propose_action(db, None, NEW_ROW_KIND, raw)
 
 
+def _one_line(text: str) -> str:
+    """Saved text for an answer or a note. A line break in a title must not look like a line of the assistant's."""
+    return re.sub(r"[\s\x00-\x1f\x7f-\x9f]+", " ", text).strip()
+
+
+def _quoted(title: str) -> str:
+    return f"“{_one_line(title)}”"
+
+
 def _late_note(row: Row) -> str:
-    source = f", from “{row.item.deadline_from}”" if row.item.deadline_from else ""
-    return f"“{row.item.title}” is due {_weekday(row.item.deadline)}{source}, but the first day with room is {_weekday(row.day)}."
+    source = f", from {_quoted(row.item.deadline_from)}" if row.item.deadline_from else ""
+    return f"{_quoted(row.item.title)} is due {_weekday(row.item.deadline)}{source}, but the first day with room is {_weekday(row.day)}."
 
 
 def _left_note(entry: Left, day_of: dict[str, date]) -> str:
     day = day_of.get(entry.item.placement_id or "")
     stays = f"stays on {_weekday(day)}" if day else "stays on its old day"
     if entry.reason == "fixed_time":
-        return f"“{entry.item.title}” has a fixed start time or is locked, so it {stays}."
+        return f"{_quoted(entry.item.title)} has a fixed start time or is locked, so it {stays}."
     if entry.reason == "second_missed_day":
-        return f"“{entry.item.title}” was missed more than once. This other missed day {stays}."
-    return f"“{entry.item.title}” takes {entry.item.minutes} minutes, longer than the free time in any one day."
+        return f"{_quoted(entry.item.title)} was missed more than once. This other missed day {stays}."
+    return f"{_quoted(entry.item.title)} takes {entry.item.minutes} minutes, longer than the free time in any one day."
 
 
 def _bullets(lines: list[str]) -> str:
@@ -302,23 +332,39 @@ def _bullets(lines: list[str]) -> str:
 
 @dataclass(frozen=True)
 class Step:
-    """What the assistant says next, and the reply keys that go with it."""
+    """What the assistant says next, and the reply keys that go with it.
+
+    A step is worked out in another thread, which goes on when the request is stopped. So nothing
+    is kept there: the last four fields say what Goals.finish must keep and close.
+    """
 
     kind: str
     answer: str
     extra: dict[str, Any] = field(default_factory=dict)
     drafting: Drafting | None = None  # Set while a model must still suggest the tasks; Goals.finish does that.
+    new_card: NewCard | None = None  # The card to store. Its id is added to extra["card"].
+    question: Goal | None = None  # The goal the question in this step is about.
+    old_run: str | None = None  # The question this step answers or replaces.
+    old_card: str | None = None  # The open card, closed only when this step has a new one.
 
 
 @dataclass(frozen=True)
 class Drafting:
     goal: Goal
     run_id: str
-    open_card: str | None = None  # The card this goal replaces, closed only once the model has answered.
 
 
-def _run(db: Database, dayplan: DayPlanService, store: CardStore, goal: Goal, today: date, run_id: str,
+@dataclass(frozen=True)
+class NewCard:
+    rows: list[dict[str, Any]]
+    kinds: frozenset[str]
+    today: date
+    notes: dict[str, Any]
+
+
+def _run(db: Database, dayplan: DayPlanService, goal: Goal, today: date, run_id: str,
          suggested: list[Item] | None = None, google: bool = False) -> Step:
+    """The goal's card, or the answer when there is none. Only reads."""
     minute = _minute_now(today)
     work = (_WORK[goal.kind](db, dayplan, goal, today, minute) if suggested is None
             else _project_work(db, dayplan, goal, today, minute, suggested))
@@ -329,27 +375,30 @@ def _run(db: Database, dayplan: DayPlanService, store: CardStore, goal: Goal, to
     ids = frozenset(day_of) | {task.task_id for task in known.tasks}
     problems = check(draft, known, today, kinds=kinds, known_ids=ids)
     if problems:
-        return Step(goal.kind, f"The plan could not be built: {problems[0]} Nothing was changed.")
+        return Step(goal.kind, f"The plan could not be built: {_one_line(problems[0])} Nothing was changed.")
 
     ready: list[tuple[Row, dict[str, Any]]] = []
-    left = [_left_note(entry, day_of) for entry in (*work.left, *draft.left) if entry.reason != "did_not_fit"]
+    left = [_left_note(entry, day_of) for entry in (*work.left, *draft.left)
+            if entry.reason not in ("did_not_fit", "over_limit")]
     for row in draft.rows:
         try:
             ready.append((row, _proposal(db, row) if suggested is None else _new_task(db, row, goal.project_id)))
         except InvalidInput as exc:
-            left.append(f"“{row.item.title}” could not be prepared: {exc.message}")
-    did_not_fit = [f"“{entry.item.title}”" + (f", due {_weekday(entry.item.deadline)}" if entry.item.deadline else "")
+            left.append(f"{_quoted(row.item.title)} could not be prepared: {_one_line(exc.message)}")
+    more = [_one_line(entry.item.title) for entry in draft.left if entry.reason == "over_limit"]
+    did_not_fit = [_quoted(entry.item.title) + (f", due {_weekday(entry.item.deadline)}" if entry.item.deadline else "")
                    for entry in draft.left if entry.reason == "did_not_fit"]
     if not ready:
         if not did_not_fit and not left:
             return Step(goal.kind, work.nothing)
         return Step(goal.kind, "No work could be given a new day. Nothing was changed."
-                    + _bullets([f"{line}: no free time {work.window}." for line in did_not_fit] + left))
+                    + _bullets([f"{line}: no free time {work.window}." for line in did_not_fit] + left)
+                    + (f"\nNot tried: {len(more)} more." if more else ""))
     try:
         propose_list(db, [{name: made[name] for name in ("kind", "arguments", "expected")} for _, made in ready],
                      limit=GOAL_ROWS, kinds=kinds)
     except InvalidInput as exc:
-        return Step(goal.kind, f"The plan could not be built: {exc.message}")
+        return Step(goal.kind, f"The plan could not be built: {_one_line(exc.message)}")
 
     names = {task.task_id: task.project_name for task in known.tasks}
     rows, shown = [], []
@@ -357,20 +406,23 @@ def _run(db: Database, dayplan: DayPlanService, store: CardStore, goal: Goal, to
         moved_from = day_of[row.item.placement_id].isoformat() if row.item.placement_id else None
         meta = {"day": row.day.isoformat(), "suggested": row.item.suggested, "no_estimate": row.item.no_estimate,
                 "late": row.late, "moved_from": moved_from}
-        rows.append({**{name: made[name] for name in ("kind", "arguments", "expected", "summary")}, "meta": meta})
-        shown.append({"index": index, "summary": made["summary"], **meta, "project_name": names.get(row.item.key, known.project_name)})
-    notes = {"late": [_late_note(row) for row, _ in ready if row.late], "did_not_fit": did_not_fit, "left": left,
+        summary = _one_line(made["summary"])
+        rows.append({**{name: made[name] for name in ("kind", "arguments", "expected")}, "summary": summary, "meta": meta})
+        shown.append({"index": index, "summary": summary, **meta, "project_name": names.get(row.item.key, known.project_name)})
+    notes = {"late": [_late_note(row) for row, _ in ready if row.late], "did_not_fit": did_not_fit, "more": more, "left": left,
              "google": google, "undo": UNDO_NOTE}
-    # The minute stays with the stored card: time spent reading the plan must not use up today's room.
-    card_id = store.put(rows, kinds=kinds, today=today, notes={**notes, "from_minute": minute})
     what = "change" if suggested is None else "suggested task"
     answer = (f"Ready to review: {len(rows)} {what}{'s' if len(rows) != 1 else ''}"
-              f"{'' if suggested is None else f' for {known.project_name}'}. Nothing has changed yet.")
+              f"{'' if suggested is None else f' for {_one_line(known.project_name)}'}. Nothing has changed yet.")
     if any(row.item.placement_id for row, _ in ready):
         answer += " Moving a task takes it off the day you missed."
+    if more:
+        answer += f"\nNot shown: {len(more)} more. Apply this plan, then ask again."
+    # The minute stays with the stored card: time spent reading the plan must not use up today's room.
     return Step(goal.kind, answer, {
         "goal": {"run": run_id, "kind": goal.kind},
-        "card": {"id": card_id, "kind": "goal_card", "title": work.title, "rows": shown, "notes": notes, "undoable": True}})
+        "card": {"kind": "goal_card", "title": work.title, "rows": shown, "notes": notes, "undoable": True}},
+        new_card=NewCard(rows, kinds, today, {**notes, "from_minute": minute}))
 
 
 def recheck(db: Database, dayplan: DayPlanService, card: Card, kept_rows: list[dict[str, Any]], today: date) -> list[str]:
@@ -393,8 +445,10 @@ def recheck(db: Database, dayplan: DayPlanService, card: Card, kept_rows: list[d
             problems.append(f"This is no longer an open task: {row['summary']}. {again}")
             continue
         needed[day] += task.minutes
+        if task.parked:  # Such work is never planned, so this was done after the card was made.
+            problems.append(f"{_quoted(task.title)} was parked or snoozed. {again}")
         if any(placement.day == day and placement.placement_id != args.get("placement_id") for placement in task.placements):
-            problems.append(f"“{task.title}” is already planned on {_weekday(day)}. {again}")
+            problems.append(f"{_quoted(task.title)} is already planned on {_weekday(day)}. {again}")
     free = {fact.day: fact.free_minutes for fact in known.days}
     problems += [f"{_weekday(day)} no longer has room for this plan. {again}"
                  for day, minutes in sorted(needed.items()) if minutes > free.get(day, 0)]
@@ -521,107 +575,137 @@ async def _suggest(provider: Provider, model: str, goal: Goal, known: Facts, tod
 
 
 class GoalState(BaseModel):
-    """What the page sends back: the answer to a goal question, or the goal card that is open."""
+    """What the page sends back: the goal question that is open, its answer when a button was pressed, and the open goal card."""
 
     run: str | None = Field(default=None, max_length=100)
     answer: str | None = Field(default=None, max_length=200)
     card: str | None = Field(default=None, max_length=100)
 
 
+def _is_close(said: str, name: str) -> bool:
+    """A slip in spelling. Numbers must be the same: "Math 53" is not a slip for "Math 54"."""
+    return (re.findall(r"\d+", said) == re.findall(r"\d+", name)
+            and SequenceMatcher(None, said, name).ratio() >= CLOSE_NAME)
+
+
+@dataclass(frozen=True)
+class _Run:
+    goal: Goal
+    open_card: str | None  # The card that was open when the question was asked. The answer's card replaces it.
+
+
 class Goals:
-    """Open goal questions, in memory only. One assistant request runs at a time, so there is no lock."""
+    """Open goal questions, in memory only.
+
+    One assistant request runs at a time, and only code on the event loop changes the questions and
+    the cards, so there is no lock here. The other threads only read.
+    """
 
     def __init__(self, db: Database, dayplan: DayPlanService, store: CardStore,
                  google_connected: Callable[[], bool] | None = None) -> None:
         self._db, self._dayplan, self._store = db, dayplan, store
         self._google_connected = google_connected or (lambda: False)
-        self._runs: dict[str, Goal] = {}  # run id -> the goal its question is about
-        self._last: str | None = None  # The question just asked. A typed answer comes without its run id.
+        self._runs: dict[str, _Run] = {}  # run id -> the goal its question is about
 
-    def forget(self) -> None:
-        """The message is about something else, so a typed answer is no longer expected."""
-        if self._last is not None:
-            self._runs.pop(self._last, None)
-            self._last = None
-
-    def resume(self, state: GoalState, message: str, today: date) -> Step | None:
+    async def resume(self, state: GoalState, message: str, today: date) -> Step | None:
         """Continue an open question or cancel an open card. None when the message does neither."""
-        if state.run is not None:
+        run = self._runs.get(state.run) if state.run is not None else None
+        answered: Goal | None = None
+        if state.run is not None and state.answer is not None:
             # A pressed button: its answer counts, and the message is only its label.
-            if self._last == state.run:
-                self._last = None
-            goal = self._runs.pop(state.run, None)
-            if goal is None:
+            if run is None:
                 return Step("catch_up", "That question is no longer open. Send your request again; nothing was changed.")
-            answered = (replace(goal, project_id=state.answer or "") if goal.kind == "break_down"
-                        else replace(goal, days=parse_days(state.answer or "", today)))
-            return self._begin(answered, today)
-        asked = self._runs.get(self._last) if self._last is not None else None
-        self.forget()
-        if asked is not None and asked.kind == "break_down":
-            named = [project for project in without_finished_namesakes(list_projects(self._db))
-                     if _normal(message) and _key(project.name) in (_key(message), _project_key(message))]
-            if len(named) == 1:
-                return self._begin(replace(asked, project_id=named[0].id), today)
-        elif asked is not None:
-            days = parse_days(message, today)
-            if days is not None:
-                return self._begin(replace(asked, days=days), today)
+            answered = (replace(run.goal, project_id=state.answer) if run.goal.kind == "break_down"
+                        else replace(run.goal, days=parse_days(state.answer, today)))
+        elif run is not None:
+            answered = await asyncio.to_thread(self._typed_answer, run.goal, message, today)
+        if answered is not None:
+            return self._following(await asyncio.to_thread(self._begin, answered, today), state)
         if state.card is not None and (is_cancel(message) or declines(message)):
-            if self._close(state.card):
+            if self._store.discard(state.card):
                 return Step("goal_card", CANCELLED, {"replaces": True})
-            return Step("goal_card", "That plan was already saved. Use its Undo to take it back.")
+            if self._store.get(state.card) is not None:
+                return Step("goal_card", "That plan was already saved. Use its Undo to take it back.")
+            # No such card is open, so the words are about something else, such as a running countdown.
         return None
 
-    def start(self, state: GoalState, message: str, today: date, selected: str | None = None) -> Step | None:
-        """A new goal, which also replaces an open card. None when the message is not a goal.
+    async def start(self, state: GoalState, message: str, today: date, selected: str | None = None) -> Step | None:
+        """A new goal. None when the message is not one.
 
         selected is the project open in the app, which "this project" means.
         """
-        goal = recognise(message, today)
-        step = self._begin(goal, today, selected) if goal is not None else None
-        if step is None:
-            return None
-        if step.drafting is not None:
-            return replace(step, drafting=replace(step.drafting, open_card=state.card))
-        replaces = state.card is not None and self._close(state.card)
-        return replace(step, extra={**step.extra, "replaces": replaces})
+        def begin() -> Step | None:
+            goal = recognise(message, today)
+            return self._begin(goal, today, selected) if goal is not None else None
+
+        return self._following(await asyncio.to_thread(begin), state)
 
     async def finish(self, step: Step, provider: Provider, model: str, today: date) -> Step:
-        """Let the model suggest the tasks when the step waits for them. An error of the provider changes nothing."""
+        """Let the model suggest the tasks when the step waits for them, then keep the step's card or question.
+
+        Keeping comes after the last await, so a request that fails or is stopped changes nothing.
+        """
         work = step.drafting
-        if work is None:
+        if work is not None:
+            await provider.check_model(model)
+            known = await asyncio.to_thread(_project_facts, self._db, self._dayplan, work.goal, today, _minute_now(today))
+            items = await _suggest(provider, model, work.goal, known, today)
+            done = Step(work.goal.kind, UNUSABLE) if items is None else await asyncio.to_thread(
+                lambda: _run(self._db, self._dayplan, work.goal, today, work.run_id, items, self._google_connected()))
+            step = replace(done, old_run=step.old_run, old_card=step.old_card)
+        return self._keep(step)
+
+    def _following(self, step: Step | None, state: GoalState) -> Step | None:
+        """The step with the question and the card that it takes the place of."""
+        if step is None:
+            return None
+        run = self._runs.get(state.run) if state.run is not None else None
+        return replace(step, old_run=state.run, old_card=state.card or (run.open_card if run is not None else None))
+
+    def _keep(self, step: Step) -> Step:
+        if step.old_run is not None:
+            self._runs.pop(step.old_run, None)
+        if step.question is not None:
+            self._runs[step.extra["goal"]["run"]] = _Run(step.question, step.old_card)
+            while len(self._runs) > MAX_RUNS:
+                del self._runs[next(iter(self._runs))]
+        if step.new_card is None:
             return step
-        await provider.check_model(model)
-        known = await asyncio.to_thread(_project_facts, self._db, self._dayplan, work.goal, today, _minute_now(today))
-        items = await _suggest(provider, model, work.goal, known, today)
-        done = Step(work.goal.kind, UNUSABLE) if items is None else await asyncio.to_thread(
-            lambda: _run(self._db, self._dayplan, self._store, work.goal, today, work.run_id, items, self._google_connected()))
-        replaces = work.open_card is not None and await asyncio.to_thread(self._close, work.open_card)
-        return replace(done, extra={**done.extra, "replaces": replaces})
+        new = step.new_card
+        card_id = self._store.put(new.rows, kinds=new.kinds, today=new.today, notes=new.notes)
+        replaces = step.old_card is not None and self._close(step.old_card)
+        return replace(step, extra={**step.extra, "card": {"id": card_id, **step.extra["card"]}, "replaces": replaces})
 
     def _close(self, card_id: str) -> bool:
-        """Discard an open card; False only when it was already saved."""
-        if self._store.discard(card_id):
-            return True
-        card = self._store.get(card_id)
-        return card is None or card.operation_id is None
+        """Discard a card that a new one replaces; False only when it was already saved."""
+        return self._store.discard(card_id) or self._store.get(card_id) is None
+
+    def _typed_answer(self, goal: Goal, message: str, today: date) -> Goal | None:
+        """The goal with the answer a typed message gives to its question. None when the message is about something else."""
+        if goal.kind != "break_down":
+            days = parse_days(message, today)
+            return None if days is None else replace(goal, days=days)
+        said = {key for words in _readings(message) if words for key in (_key(words), _project_key(words))}
+        if not said or is_cancel(message) or declines(message):
+            return None
+        projects = without_finished_namesakes(list_projects(self._db))
+        named = ([project for project in projects if _key(project.name) in said]
+                 or [project for project in projects if any(_is_close(words, _key(project.name)) for words in said)])
+        return replace(goal, project_id=named[0].id) if len(named) == 1 else None
 
     def _begin(self, goal: Goal, today: date, selected: str | None = None) -> Step | None:
         """The goal's card or question. None when its words turn out not to name a project."""
         if goal.kind == "break_down":
             return self._begin_project(goal, today, selected)
         if goal.kind != "catch_up" or goal.days is not None:
-            return _run(self._db, self._dayplan, self._store, goal, today, str(uuid4()))
-        return self._ask(goal, "days", DAYS_QUESTION, DAYS_CHOICES)
+            return _run(self._db, self._dayplan, goal, today, str(uuid4()))
+        # "This week so far" is no answer on the first day of the week.
+        return self._ask(goal, "days", DAYS_QUESTION, [choice for choice in DAYS_CHOICES if parse_days(choice[1], today)])
 
     def _ask(self, goal: Goal, asks: str, question: str, choices: Iterable[tuple[str, str]]) -> Step:
-        run_id = str(uuid4())
-        self._runs = dict([*self._runs.items(), (run_id, goal)][-MAX_RUNS:])
-        self._last = run_id
         return Step(goal.kind, question, {
-            "goal": {"run": run_id, "kind": goal.kind, "asks": asks},
-            "choices": [{"label": label, "goal_answer": answer} for label, answer in choices]})
+            "goal": {"run": str(uuid4()), "kind": goal.kind, "asks": asks},
+            "choices": [{"label": label, "goal_answer": answer} for label, answer in choices]}, question=goal)
 
     def _begin_project(self, goal: Goal, today: date, selected: str | None) -> Step | None:
         projects = list_projects(self._db)
@@ -638,7 +722,7 @@ class Goals:
             return Step(goal.kind, "There is no day left to plan on before that date. Nothing was changed.")
         unfinished = [project for project in found if project.completed_at is None]
         if found and not unfinished:
-            return Step(goal.kind, f"“{found[0].name}” is finished, so it takes no new tasks. "
+            return Step(goal.kind, f"{_quoted(found[0].name)} is finished, so it takes no new tasks. "
                                    "Reopen the project in Projects › History first. Nothing was changed.")
         if certain and len(unfinished) == 1:
             return Step(goal.kind, "", drafting=Drafting(replace(goal, project_id=unfinished[0].id), str(uuid4())))

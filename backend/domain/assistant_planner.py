@@ -98,7 +98,7 @@ class Row:
 @dataclass(frozen=True)
 class Left:
     item: Item
-    reason: str  # "did_not_fit" | "fixed_time" | "longer_than_a_day" | "second_missed_day"
+    reason: str  # "did_not_fit" | "over_limit" | "fixed_time" | "longer_than_a_day" | "second_missed_day"
 
 
 @dataclass(frozen=True)
@@ -260,7 +260,8 @@ def schedule(items: Sequence[Item], days: Sequence[DayFact], today: date, *, kee
     """Give each item the first day with room that it is not already planned on, the most urgent item first.
 
     The first such day is on or before the deadline whenever there is one by then, so a row after
-    its deadline means there was none. A repeated key is placed once.
+    its deadline means there was none. A repeated key is placed once. Once there are GOAL_ROWS
+    rows, an item that still has a day with room is left as "over_limit".
 
     keep_order keeps the given order, also in time: no item goes on a day before the previous
     item's, and once one item is left out, so is every later one.
@@ -278,15 +279,18 @@ def schedule(items: Sequence[Item], days: Sequence[DayFact], today: date, *, kee
             continue
         seen.add(item.key)
         if keep_order and left:
-            left.append(Left(item, "did_not_fit"))
+            left.append(Left(item, "over_limit" if left[-1].reason == "over_limit" else "did_not_fit"))
             continue
         if 0 < longest < item.minutes:
             left.append(Left(item, "longer_than_a_day"))
             continue
         day = next((day for day, free in room.items()
                     if day >= earliest and day not in item.taken and free >= item.minutes), None)
-        if day is None or len(rows) == GOAL_ROWS:
+        if day is None:
             left.append(Left(item, "did_not_fit"))
+            continue
+        if len(rows) == GOAL_ROWS:
+            left.append(Left(item, "over_limit"))
             continue
         room[day] -= item.minutes
         if keep_order:

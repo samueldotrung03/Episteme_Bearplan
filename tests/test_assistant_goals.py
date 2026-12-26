@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 import asyncio
+import threading
 from datetime import UTC, date, datetime
 
 import pytest
 from fastapi.testclient import TestClient
 
+import backend.domain.assistant as assistant
 import backend.domain.calendar as calendar
 from backend.app import create_app
 from backend.domain import assistant_goals as module
@@ -22,7 +24,7 @@ from backend.domain.tasks import create_task, list_tasks, set_task_completion
 from backend.domain.timer import TimerService
 from tests.test_assistant import rows
 from tests.test_assistant_actions import key
-from tests.test_assistant_planner import close
+from tests.test_assistant_planner import close, preferences
 
 LAST_MON, LAST_SUN = date(2026, 2, 23), date(2026, 3, 1)
 MON, TUE, WED, THU, FRI, SAT, SUN = (date(2026, 3, day) for day in range(2, 9))
@@ -115,7 +117,7 @@ def by_title(reply, *titles):
 
 @pytest.mark.parametrize("message", [
     WEEK, "plan my week", "Can you organize my week please?", "Sort out my week by due dates", "Plan my deadlines this week",
-    "Schedule my week around my deadlines", "Make me a plan for my week"])
+    "Schedule my week around my deadlines", "Make me a plan for my week", "plan my week 🙏", "🙏🏽 Plan my week…", "Plan my week ❤️ please", "plan my week -"])
 def test_a_week_goal(message):
     assert recognise(message, TODAY) == Goal("plan_week")
 
@@ -124,7 +126,7 @@ def test_a_week_goal(message):
     (MISSED, (MON, TUE)), ("I’ve missed 2 days", (MON, TUE)), ("I missed yesterday, redo my plan", (TUE,)),
     ("I skipped the weekend. Help me catch up", (date(2026, 2, 28), LAST_SUN)), ("I lost Monday and Tuesday", (MON, TUE)),
     ("I missed Thursday", (date(2026, 2, 26),)), ("Fix my plan, I missed three days", (LAST_SUN, MON, TUE)),
-    ("Fix my plan", None), ("I fell behind. Can you replan my plan?", None), ("I missed a few days. Fix my schedule", None),
+    ("Fix my plan", None), ("I missed yesterday 😢 fix my plan!! 🙏", (TUE,)), ("I fell behind. Can you replan my plan?", None), ("I missed a few days. Fix my schedule", None),
     ("I missed 90 days", None)])
 def test_a_catch_up_goal(message, days):
     assert recognise(message, TODAY) == Goal("catch_up", days)
@@ -183,7 +185,7 @@ def test_a_week_plan_respects_deadlines_and_free_time(db, service, store):
     assert all(row["moved_from"] is None and row["suggested"] is False for row in card["rows"])
     assert len(card["notes"]["late"]) == 1 and "“Report” is due Mon, Mar 2" in card["notes"]["late"][0]
     assert card["notes"]["did_not_fit"] == card["notes"]["left"] == [] and card["notes"]["google"] is False
-    assert set(card["notes"]) == {"late", "did_not_fit", "left", "google", "undo"}
+    assert set(card["notes"]) == {"late", "did_not_fit", "more", "left", "google", "undo"}
     saved = store.get(card["id"])
     assert {row["kind"] for row in saved.rows} == {"assign_task_date"} == saved.kinds and saved.today == TODAY
     assert tasks["later"].id not in {row["arguments"]["task_id"] for row in saved.rows}
@@ -215,10 +217,31 @@ def test_work_longer_than_a_day_is_named_without_a_card(db, service):
 
 
 def test_at_most_twenty_rows_and_the_rest_is_named(db, service):
-    for number in range(GOAL_ROWS + 2):
+    for number in range(GOAL_ROWS + 6):
         create_task(db, f"Task {number:02}", deadline=FRI, estimate_minutes=5)
+    reply = ask(service, WEEK)
+    card = reply["card"]
+    assert len(card["rows"]) == GOAL_ROWS and card["notes"]["did_not_fit"] == []
+    assert card["notes"]["more"] == [f"Task {number}" for number in range(20, 26)]
+    assert reply["answer"].endswith("\nNot shown: 6 more. Apply this plan, then ask again.")
+
+
+def test_a_line_break_in_a_title_cannot_look_like_a_line_of_the_answer(db, service, store):
+    fake = "Essay\n• fake\x07\u2028row"
+    parent = create_task(db, fake, deadline=MON)
+    create_task(db, "Draft\n• fake", parent_id=parent.id)
+    create_task(db, "Marathon\n• fake", deadline=FRI, estimate_minutes=600)
     card = ask(service, WEEK)["card"]
-    assert len(card["rows"]) == GOAL_ROWS and len(card["notes"]["did_not_fit"]) == 2
+    assert "Draft • fake" in card["rows"][0]["summary"]
+    assert "“Draft • fake”" in card["notes"]["late"][0] and "from “Essay • fake row”" in card["notes"]["late"][0]
+    assert card["notes"]["left"][0].startswith("“Marathon • fake” takes")
+    texts = [row["summary"] for row in (*card["rows"], *store.get(card["id"]).rows)] + card["notes"]["late"] + card["notes"]["left"]
+    assert all(text.isprintable() for text in texts)
+    for task in list_tasks(db):
+        if task.title.startswith("Draft"):
+            set_task_completion(db, task.id, True)
+    answer = ask(service, WEEK)["answer"]  # Only the marathon is left, and it is named in the answer.
+    assert answer.count("\n") == 1 and "• “Marathon • fake” takes" in answer
 
 
 def test_only_the_rest_of_today_is_used(db, service, clock):
@@ -325,17 +348,38 @@ def test_a_button_answer_continues_the_run_from_its_answer_and_not_the_label(db,
     assert "no longer open" in ask(service, "The last 2 days", goal=state)["answer"]
 
 
-def test_a_typed_answer_continues_the_last_question(db, service):
-    create_placement(db, create_task(db, "Reading").id, MON)
+def test_a_typed_answer_continues_the_question_the_page_names(db, service):
+    create_placement(db, create_task(db, "Reading").id, TUE)
+    state = {"run": question(service)["goal"]["run"]}
+    assert len(ask(service, "yesterday 🙏", goal=state)["card"]["rows"]) == 1
+    not_a_goal(service, "yesterday", goal=state)  # The question was answered.
+
+
+def test_a_day_alone_continues_nothing_when_the_page_names_no_question(db, service):
+    create_placement(db, create_task(db, "Reading").id, TUE)
     question(service)
-    assert len(ask(service, "the last two days")["card"]["rows"]) == 1
+    not_a_goal(service, "yesterday")
 
 
-def test_another_message_drops_the_question(db, service):
-    asked = question(service)
-    not_a_goal(service, "Which books should I read?")
-    not_a_goal(service, "the last two days")
-    assert "no longer open" in ask(service, "Yesterday", goal={"run": asked["goal"]["run"], "answer": "yesterday"})["answer"]
+@pytest.mark.parametrize("named", [True, False])
+def test_another_message_leaves_the_question_open(db, service, named):
+    create_placement(db, create_task(db, "Reading").id, TUE)
+    run = question(service)["goal"]["run"]
+    not_a_goal(service, "Which books should I read?", **({"goal": {"run": run}} if named else {}))
+    assert len(ask(service, "Yesterday", goal={"run": run, "answer": "yesterday"})["card"]["rows"]) == 1
+
+
+def test_a_new_goal_takes_the_place_of_the_question(db, service):
+    create_task(db, "Essay", deadline=FRI)
+    run = question(service)["goal"]["run"]
+    assert "card" in ask(service, WEEK, goal={"run": run})
+    assert "no longer open" in ask(service, "Yesterday", goal={"run": run, "answer": "yesterday"})["answer"]
+
+
+def test_this_week_so_far_is_not_offered_on_the_first_day_of_the_week(service, clock, monkeypatch):
+    clock["at"] = datetime(2026, 3, 2, 16, tzinfo=UTC)
+    monkeypatch.setattr(assistant, "_today", lambda: MON)
+    assert [choice["label"] for choice in question(service)["choices"]] == ["Yesterday", "The last 2 days", "The last 3 days"]
 
 
 def test_an_unclear_button_answer_asks_again(service):
@@ -346,10 +390,47 @@ def test_an_unclear_button_answer_asks_again(service):
 
 def test_open_questions_are_limited(service):
     first = question(service)["goal"]["run"]
-    service._goals._last = None  # As if the first question belonged to another chat.
-    for _ in range(module.MAX_RUNS + 5):
-        service._goals._begin(Goal("catch_up"), TODAY)
-    assert len(service._goals._runs) == module.MAX_RUNS and first not in service._goals._runs
+    for _ in range(80):
+        last = question(service)["goal"]["run"]
+    assert len(service._goals._runs) == module.MAX_RUNS
+    assert first not in service._goals._runs and last in service._goals._runs
+
+
+# --------------------------------------------------------------------------- a request that is stopped
+
+
+@pytest.mark.parametrize("ending", ["timeout", "cancel"])
+def test_a_stopped_request_stores_nothing(db, service, store, monkeypatch, ending):
+    create_placement(db, create_task(db, "Reading").id, TUE)
+    create_task(db, "Essay", deadline=FRI)
+    old = ask(service, WEEK)["card"]["id"]
+    run = question(service)["goal"]["run"]
+    real, started, release, ended = module._run, threading.Event(), threading.Event(), []
+
+    def slow(*args):
+        started.set()
+        release.wait(10)
+        ended.append(real(*args))
+        return ended[-1]
+
+    monkeypatch.setattr(module, "_run", slow)
+    if ending == "timeout":
+        monkeypatch.setattr(assistant, "REQUEST_SECONDS", 1)
+
+    async def stopped():
+        state = {"run": run, "answer": "yesterday", "card": old}
+        work = asyncio.create_task(service.ask("fixture:local", "Yesterday", {}, goal=state))
+        try:
+            assert await asyncio.to_thread(started.wait, 10)
+            if ending == "cancel":
+                work.cancel()
+            with pytest.raises(AssistantError if ending == "timeout" else asyncio.CancelledError):
+                await work
+        finally:
+            release.set()
+
+    asyncio.run(stopped())  # Waits for the other thread as well.
+    assert ended[0].new_card is not None and list(store._cards) == [old] and list(service._goals._runs) == [run]
 
 
 # --------------------------------------------------------------------------- an open card
@@ -362,6 +443,19 @@ def test_cancel_discards_the_open_card(db, service, store):
     assert reply["answer"] == "OK, cancelled. Nothing was changed." and reply["replaces"] is True
     with pytest.raises(InvalidInput, match="no longer open"):
         press(service, store, made)
+
+
+@pytest.mark.parametrize("card", ["unknown", "cancelled"])
+def test_stop_without_an_open_card_is_about_the_countdown(db, store, card):
+    timer = TimerService(db)
+    service = AssistantService(db, NoModel(), timer, cards=store, dayplan=DayPlanService(db))
+    task = create_task(db, "Essay", deadline=FRI)
+    if card == "cancelled":
+        card = ask(service, WEEK)["card"]["id"]
+        ask(service, "never mind", goal={"card": card})
+    assert ask(service, "stop", goal={"card": card})["answer"] == "Nothing is waiting."
+    timer.start(task.id, 30, key())
+    not_a_goal(service, "stop", goal={"card": card})
 
 
 def test_cancel_after_apply_does_not_claim_that_nothing_changed(db, service, store):
@@ -378,12 +472,19 @@ def test_a_new_goal_replaces_the_open_card(db, service, store):
     first = ask(service, WEEK)
     second = ask(service, WEEK, goal={"card": first["card"]["id"]})
     assert second["replaces"] is True and store.get(first["card"]["id"]) is None and store.get(second["card"]["id"]) is not None
-    third = question_with_card(service, second)
-    assert third["replaces"] is True and store.get(second["card"]["id"]) is None
 
 
-def question_with_card(service, reply):
-    return ask(service, "Fix my plan", goal={"card": reply["card"]["id"]})
+def test_a_goal_without_a_card_of_its_own_keeps_the_open_one(db, service, store):
+    create_task(db, "Essay", deadline=FRI)
+    card = ask(service, WEEK)["card"]["id"]
+    nothing = ask(service, MISSED, goal={"card": card})
+    assert "card" not in nothing and nothing["replaces"] is False and store.get(card) is not None
+    asked = ask(service, "Fix my plan", goal={"card": card})
+    assert asked["goal"]["asks"] == "days" and asked["replaces"] is False and store.get(card) is not None
+    # The card made from the answer replaces it, also when the page names only the question.
+    create_placement(db, create_task(db, "Reading").id, TUE)
+    answered = ask(service, "Yesterday", goal={"run": asked["goal"]["run"], "answer": "yesterday"})
+    assert answered["replaces"] is True and store.get(card) is None and store.get(answered["card"]["id"]) is not None
 
 
 def test_another_message_leaves_the_card_open(db, service, store):
@@ -430,6 +531,14 @@ def test_recheck_refuses_a_finished_task_and_a_day_it_is_already_planned_on(db, 
     second = ask(service, WEEK)
     set_task_completion(db, essay.id, True)
     refused(service, store, second, "no longer an open task")
+
+
+@pytest.mark.parametrize("state", ["parked", "snoozed"])
+def test_recheck_refuses_a_task_that_was_parked_or_snoozed(db, service, store, state):
+    task = create_task(db, "Essay\n• fake", deadline=FRI)
+    reply = ask(service, WEEK)
+    preferences(db, **({"parked": [task.id]} if state == "parked" else {"snoozed": {task.id: FRI.isoformat()}}))
+    refused(service, store, reply, "“Essay • fake” was parked or snoozed. Ask again; nothing was changed.")
 
 
 def test_time_spent_reading_the_card_does_not_use_up_today(db, service, store, clock):
@@ -524,7 +633,7 @@ def test_not_a_project_goal(message):
 @pytest.mark.parametrize("message", ["Break Essay into steps", "Turn my notes into tasks", "Make tasks for Friday"])
 def test_words_that_name_no_project_do_not_start_a_goal(db, service, biology, message):
     create_task(db, "Essay")
-    assert service._goals.start(GoalState(), message, TODAY, biology.id) is None
+    assert asyncio.run(service._goals.start(GoalState(), message, TODAY, biology.id)) is None
 
 
 def test_the_selected_project_gets_a_card_of_suggested_tasks(db, service, store, biology):
@@ -560,10 +669,25 @@ def test_without_a_project_the_question_offers_them_and_the_answer_continues(db,
     assert "no longer open" in split(service, message="Biology", goal=state)["answer"]
 
 
-def test_a_typed_project_name_answers_the_question(db, service, store, biology):
-    split(service)
-    reply = split(service, GOOD, message="the Biology project")
+@pytest.mark.parametrize("message", ["the Biology project", "biology 🙏", "Biolgy"])
+def test_a_typed_project_name_answers_the_question(db, service, store, biology, message):
+    state = {"run": split(service)["goal"]["run"]}
+    reply = split(service, GOOD, message=message, goal=state)
     assert {args["project_id"] for args in new_tasks(store, reply)} == {biology.id}
+
+
+def test_a_typed_message_that_names_no_project_leaves_the_question_open(db, service, store):
+    course = create_project(db, "Math 54")
+    state = {"run": split(service)["goal"]["run"]}
+    for message in ("Math 53", "Which books should I read?"):
+        not_a_goal(service, message, goal=state)
+    assert "card" in split(service, GOOD, message="Math 54", goal={**state, "answer": course.id})
+
+
+def test_a_project_name_may_hold_an_emoji(db, service, store):
+    art = create_project(db, "Art 🎨")
+    reply = split(service, GOOD, message="Break Art 🎨 into tasks 🙏")
+    assert {args["project_id"] for args in new_tasks(store, reply)} == {art.id}
 
 
 def test_a_project_that_is_gone_is_asked_about_again(service, biology):
@@ -688,6 +812,23 @@ def test_a_day_that_has_passed_needs_no_model(service, biology):
 
 def test_the_card_says_when_google_gets_the_tasks_too(db, store, biology):
     service = AssistantService(db, NoModel(), None, cards=store, dayplan=DayPlanService(db), google_connected=lambda: True)
+    assert split(service, GOOD, project=biology.id)["card"]["notes"]["google"] is True
+
+
+def test_the_app_asks_google_for_each_plan(db, biology):
+    class Auth:
+        on = False
+
+        def connected(self):
+            return self.on
+
+        def remember_account(self, *_):
+            pytest.fail("A plan must not change the Google account")
+
+    auth = Auth()
+    service = create_app(db, assistant_provider=NoModel(), google_auth=auth).state.assistant
+    assert split(service, GOOD, project=biology.id)["card"]["notes"]["google"] is False
+    auth.on = True
     assert split(service, GOOD, project=biology.id)["card"]["notes"]["google"] is True
 
 

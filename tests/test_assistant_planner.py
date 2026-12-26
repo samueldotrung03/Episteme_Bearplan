@@ -357,7 +357,14 @@ def test_work_that_only_existing_plans_keep_out_did_not_fit(db):
 def test_at_most_twenty_rows():
     draft = schedule([item(f"{n:02}") for n in range(23)], days(*[480] * 5), TODAY)
     assert len(draft.rows) == GOAL_ROWS == 20
-    assert reasons(draft.left) == [(key, "did_not_fit") for key in ("20", "21", "22")]
+    assert reasons(draft.left) == [(key, "over_limit") for key in ("20", "21", "22")]
+
+
+def test_work_without_room_did_not_fit_even_when_the_rows_are_used_up():
+    items = [item(f"{n:02}", 10) for n in range(GOAL_ROWS)] + [item("long", 60), item("short", 10)]
+    assert reasons(schedule(items, days(215, 30), TODAY).left) == [("long", "did_not_fit"), ("short", "over_limit")]
+    kept = schedule([item(f"{n:02}", 10) for n in range(GOAL_ROWS + 2)], days(480), TODAY, keep_order=True)
+    assert reasons(kept.left) == [("20", "over_limit"), ("21", "over_limit")]
 
 
 def test_order_is_by_deadline_then_title_unless_kept():

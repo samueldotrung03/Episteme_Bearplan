@@ -304,11 +304,10 @@ class AssistantService:
         # Only a whole message can be a goal, never one part of a list (`whole`), and never while something else is open.
         goals = self._goals if whole else None
         if goals is not None and any(item is not None for item in (pending, choice, draft, project_draft, new_title)):
-            goals.forget()
             goals = None
         if goals is not None:
             # Before every other reader: a button's label and "never mind" are about the open question or card.
-            step = await asyncio.to_thread(goals.resume, goal, prompt, _today())
+            step = await goals.resume(goal, prompt, _today())
             if step is not None:
                 return await goal_reply(goals, step)
         if new_title is not None:
@@ -345,7 +344,7 @@ class AssistantService:
             # "Thanks" and "help" do not change what "it" or a number means.
             return early if early["proposals"] or focus is None else {**early, "focus": focus.model_dump()}
         if goals is not None and page is None:
-            step = await asyncio.to_thread(goals.start, goal, prompt, _today(), selected)
+            step = await goals.start(goal, prompt, _today(), selected)
             if step is not None:
                 return await goal_reply(goals, step)
         keep = {"clarification": {"questions": [], "choices": None, "pending": pending.model_dump()}} if pending else {}
