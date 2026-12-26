@@ -131,7 +131,7 @@ export interface AssistantGoalChoice { label: string; goal_answer: string }
 export interface AssistantGoalRow {
   /** The row's place in the saved card; Apply sends these. */
   index: number;
-  summary: string; day: string; project_name?: string | null;
+  summary: string; title?: string; minutes?: number; day: string; project_name?: string | null;
   /** The Assistant wrote this title. */
   suggested: boolean;
   no_estimate: boolean; late: boolean; moved_from: string | null;

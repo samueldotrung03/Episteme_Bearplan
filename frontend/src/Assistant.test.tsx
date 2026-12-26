@@ -1196,6 +1196,7 @@ describe("goals", () => {
     expect(await card.findByRole("button", { name: "Undo" })).toBeVisible();
     expect(changed).toHaveBeenCalledTimes(1);
     expect(screen.queryByText(/Nothing has changed yet/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Ready to review/)).not.toBeInTheDocument();
     await say("thanks");
     expect(sent[2]).not.toHaveProperty("goal");
   });

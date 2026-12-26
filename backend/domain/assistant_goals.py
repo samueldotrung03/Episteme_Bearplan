@@ -408,7 +408,7 @@ def _run(db: Database, dayplan: DayPlanService, goal: Goal, today: date, run_id:
                 "late": row.late, "moved_from": moved_from}
         summary = _one_line(made["summary"])
         rows.append({**{name: made[name] for name in ("kind", "arguments", "expected")}, "summary": summary, "meta": meta})
-        shown.append({"index": index, "summary": summary, **meta, "project_name": names.get(row.item.key, known.project_name)})
+        shown.append({"index": index, "summary": summary, "title": _one_line(row.item.title), "minutes": row.item.minutes, **meta, "project_name": names.get(row.item.key, known.project_name)})
     notes = {"late": [_late_note(row) for row, _ in ready if row.late], "did_not_fit": did_not_fit, "more": more, "left": left,
              "google": google, "undo": UNDO_NOTE}
     what = "change" if suggested is None else "suggested task"

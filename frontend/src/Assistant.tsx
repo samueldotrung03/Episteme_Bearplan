@@ -791,8 +791,8 @@ function Reply({ reply, turnId, last, open, busy, cards, updateCard, plan, updat
   const projectCard = reply.proposals?.some((p) => PROJECT_CARDS.includes(p.kind));
   const goalCard = reply.card?.kind === "goal_card" ? reply.card : null;
   const { goal } = reply;
-  // Once the plan was sent, "Nothing has changed yet" may no longer be true.
-  const answer = goalCard && !isPlanOpen(plan) ? reply.answer.replace("Nothing has changed yet.", "").trim()
+  // Once the plan was sent or closed, "Ready to review" and "Nothing has changed yet" may no longer be true.
+  const answer = goalCard && !isPlanOpen(plan) ? reply.answer.replace(/^Ready to review:[^.\n]*\.\s*/, "").replace("Nothing has changed yet.", "").trim()
     : projectCard ? besideCard(reply.answer, reply.proposals!) : typedAction && !partial ? "" : reply.answer;
   const [lead, body] = reply.kind !== "clarify" || goal ? splitAnswer(answer) : [null, null];
   const questions = reply.clarification?.questions ?? [];

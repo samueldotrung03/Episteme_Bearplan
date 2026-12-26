@@ -46,7 +46,7 @@ function byDay(rows: AssistantGoalRow[]): [string, AssistantGoalRow[]][] {
 function marks(row: AssistantGoalRow): string[] {
   return [
     row.suggested ? "Suggested" : "",
-    row.no_estimate ? "No estimate, counted as 30 min" : "",
+    row.no_estimate ? "No estimate, counted as 30 min" : row.minutes ? `${row.minutes} min` : "",
     row.late ? "Already late" : "",
     row.moved_from ? `Moved from ${dayText(shortDay, row.moved_from)}` : "",
   ].filter(Boolean);
@@ -150,7 +150,7 @@ export function AssistantPlanCard({ card, state, update, onChanged }: {
                 update((current) => current.sent ? current : { ...current, left: keep ? current.left.filter((index) => index !== row.index) : [...current.left, row.index] });
               }} />
             <span className="ask-plan-text">
-              <span id={`${id}-row-${row.index}`}>{row.summary}</span>
+              <span id={`${id}-row-${row.index}`}>{row.title || row.summary}</span>
               {about ? <span id={`${id}-about-${row.index}`} className="ask-plan-about">
                 {row.project_name ? <span>{row.project_name}</span> : null}
                 {/* The space keeps the words apart for screen readers; the flex row draws none. */}
