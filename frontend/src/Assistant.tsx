@@ -301,6 +301,12 @@ function openPlan(chat: Chat | null, plans: Record<string, PlanCardState>): { tu
   return turn && card && isPlanOpen(plans[turn.id] ?? PLAN_READY) ? { turnId: turn.id, card: card.id } : null;
 }
 
+/** The goal whose question is the last reply, so a typed message can answer it. */
+function askedGoal(chat: Chat | null): { run: string } | null {
+  const reply = currentTurns(chat).at(-1)?.reply;
+  return reply?.goal?.asks && reply.choices?.length ? { run: reply.goal.run } : null;
+}
+
 /** The one task an applied card changed. Week and countdown controls name none, so "it" keeps its meaning. */
 function appliedTask(proposal: AssistantProposal, result: AssistantActionResult): string | undefined {
   if (proposal.kind === "create_task" || proposal.kind === "inbox_task") return result.task?.id;
@@ -514,7 +520,7 @@ export function Assistant({ visible, projectId, date, trackingTaskId, onChanged,
     const history = chatHistory(active);
     const draft = carried || options.choice ? null : openDraft(active, cards);
     const plan = carried || options.choice || options.goal ? null : openPlan(active, plans);
-    const goal = options.goal ?? (plan ? { card: plan.card } : null);
+    const goal = options.goal ?? (plan ? { card: plan.card } : options.fromComposer ? askedGoal(active) : null);
     const earlier = active?.turns.filter((item) => item.reply?.proposals?.length).at(-1);
     if (active) setChats((list) => list.map((chat) => chat.id === chatId ? { ...chat, turns: [...chat.turns, turn] } : chat));
     else {
@@ -789,7 +795,7 @@ function Reply({ reply, turnId, last, open, busy, cards, updateCard, plan, updat
   const questions = reply.clarification?.questions ?? [];
   const sources = usefulSources(reply.sources);
   const suggestions = last ? reply.suggestions ?? [] : [];
-  const isAnswer = !goal && (!reply.kind || reply.kind === "answer");
+  const isAnswer = !goal && !goalCard && (!reply.kind || reply.kind === "answer");
   const meta = <p className="ask-meta">{reply.model} · {reply.elapsed_seconds} s · {reply.proposals?.length || goalCard ? "Action cards" : "Read only"}{reply.route ? ` · ${reply.route.agents.join(" → ")}` : ""}</p>;
   return <div className="ask-reply">
     {lead || body ? <div className="ask-answer">

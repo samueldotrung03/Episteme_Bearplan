@@ -84,6 +84,32 @@ test("a plan without notes shows none", () => {
   expect(screen.queryByText(/Google/)).not.toBeInTheDocument();
 });
 
+test("tasks cut off by the row limit are listed last, with what to do about them", () => {
+  show({ ...card, notes: { ...card.notes, more: ["Read chapter 4", "Email Ana"] } });
+  const list = screen.getByRole("list", { name: "Not shown" });
+  expect(within(list).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Read chapter 4", "Email Ana"]);
+  expect(screen.getByText("2 more. Apply this plan, then ask again.")).toBeVisible();
+  expect(screen.getAllByRole("list").at(-1)).toBe(list);
+});
+
+test("nothing is said about cut-off tasks when there are none", () => {
+  show({ ...card, notes: { ...card.notes, more: [] } });
+  expect(screen.queryByText("Not shown")).not.toBeInTheDocument();
+});
+
+test("titles and notes are plain text, inside the classes that wrap long words", () => {
+  const long = `<b>${"x".repeat(200)}</b>`;
+  show({ ...card, title: long, rows: [row(0, long, today)], notes: { left: [long], more: [long], undo: long } });
+  expect(screen.getByRole("heading", { level: 3, name: long })).toBeVisible();
+  expect(screen.getByRole("article").querySelector("b")).toBeNull();
+  expect(box(long).closest("label")!.querySelector(".ask-plan-text")).toHaveTextContent(long);
+  for (const name of ["Left as it is", "Not shown"]) {
+    const list = screen.getByRole("list", { name });
+    expect(list).toHaveTextContent(long);
+    expect(list.closest(".ask-plan-note")).not.toBeNull();
+  }
+});
+
 test("Apply counts and sends only the ticked rows, then Undo reverses them", async () => {
   const { user, sent, changed } = show(card, saved, undone);
   expect(applyButton()).toHaveTextContent("Apply 3 changes");

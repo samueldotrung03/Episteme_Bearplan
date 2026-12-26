@@ -130,6 +130,7 @@ export function AssistantPlanCard({ card, state, update, onChanged }: {
     { title: "Did not fit", items: card.notes.did_not_fit },
     { title: "Left as it is", items: card.notes.left },
   ].filter((list) => list.items?.length);
+  const more = card.notes.more ?? [];
 
   return <article ref={article} tabIndex={-1} className={`ask-proposal is-${replaced ? "replaced" : phase}`} aria-label={`Proposed plan: ${card.title}`}>
     <div className="ask-proposal-row">
@@ -166,6 +167,11 @@ export function AssistantPlanCard({ card, state, update, onChanged }: {
     </div>)}
     {card.notes.google ? <p className="ask-proposal-meta">New tasks are also sent to Google.</p> : null}
     {card.notes.undo ? <p className="ask-proposal-meta">{card.notes.undo}</p> : null}
+    {more.length ? <div className="ask-plan-note">
+      <h4 id={`${id}-more`}>Not shown</h4>
+      <p className="ask-proposal-meta">{more.length} more. Apply this plan, then ask again.</p>
+      <ul aria-labelledby={`${id}-more`}>{more.map((item, index) => <li key={index}>{item}</li>)}</ul>
+    </div> : null}
     {state.error && !replaced ? <p role="alert" className="error-line ask-proposal-error">{state.error}</p> : null}
     <div className="ask-plan-foot">
       <p ref={outcome} tabIndex={-1} className="ask-proposal-meta" role="status">{line}</p>

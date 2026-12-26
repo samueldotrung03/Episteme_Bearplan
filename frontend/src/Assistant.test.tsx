@@ -1165,7 +1165,8 @@ describe("goals", () => {
   const goal = { run: "run1", kind: "plan_week" };
   const planCard = (id: string, title: string) => ({ id, kind: "goal_card", title, undoable: true, notes: { late: [], did_not_fit: [], left: [], google: false, undo: "" },
     rows: [{ index: 0, summary: "Plan Essay", day: "2026-12-26", suggested: false, no_estimate: false, late: false, moved_from: null, project_name: "History" }] });
-  const planned = { ...base, kind: "proposal", goal, card: planCard("c1", "First plan"), answer: "Ready to review: 1 change. Nothing has changed yet." };
+  const asking = { ...base, kind: "answer", goal: { ...goal, asks: "project" }, answer: "Which project?", choices: [{ label: "History", goal_answer: "p1" }, { label: "Biology", goal_answer: "p2" }] };
+  const planned = { ...base, kind: "answer", goal, card: planCard("c1", "First plan"), answer: "Ready to review: 1 change. Nothing has changed yet." };
 
   /** Answers every request after the status check in order and keeps each body. */
   const open = async (...answers: ((body: any) => object)[]) => {
@@ -1201,7 +1202,7 @@ describe("goals", () => {
 
   test("a goal question's choice sends the goal's answer", async () => {
     const { user, sent, say } = await open(
-      () => ({ ...base, kind: "clarify", goal: { ...goal, asks: "project" }, answer: "Which project?", choices: [{ label: "History", goal_answer: "p1" }, { label: "Biology", goal_answer: "p2" }] }),
+      () => asking,
       () => planned);
     await say("break it down");
     expect(screen.getByText("Which project?")).toBeVisible();
@@ -1210,6 +1211,16 @@ describe("goals", () => {
     expect(sent[0]).not.toHaveProperty("goal");
     expect(sent[1].goal).toEqual({ run: "run1", answer: "p2" });
     expect(screen.queryByRole("group", { name: "Answers" })).not.toBeInTheDocument();
+  });
+
+  test("a typed message after a goal question names the goal without an answer; after another reply it does not", async () => {
+    const { sent, say } = await open(() => asking, () => base, () => base);
+    await say("break it down");
+    await say("the biology one");
+    expect(sent[1].prompt).toBe("the biology one");
+    expect(sent[1].goal).toEqual({ run: "run1" });
+    await say("thanks");
+    expect(sent[2]).not.toHaveProperty("goal");
   });
 
   test("the next message carries the open plan, and a new plan closes it", async () => {

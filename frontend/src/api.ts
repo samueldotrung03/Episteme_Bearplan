@@ -138,7 +138,7 @@ export interface AssistantGoalRow {
 }
 export interface AssistantGoalCard {
   id: string; kind: "goal_card"; title: string; rows: AssistantGoalRow[]; undoable: boolean;
-  notes: { late?: string[]; did_not_fit?: string[]; left?: string[]; /** New tasks also go to Google. */ google?: boolean; undo?: string | null };
+  notes: { late?: string[]; did_not_fit?: string[]; left?: string[]; /** Tasks cut off by the row limit. */ more?: string[]; /** New tasks also go to Google. */ google?: boolean; undo?: string | null };
 }
 export interface AssistantSuggestion { label: string; prompt: string }
 /** One row of a `change_list` proposal (arguments.changes). */
@@ -149,8 +149,8 @@ export interface AssistantFocus { area: string; ids: string[] }
 export interface AssistantTurn { pending?: Record<string, unknown> | null; choice?: { slot: string; value: string } | null; recent?: string[];
   focus?: AssistantFocus | null; /** The task picked on Track, which only the page knows. */ tracking?: string | null;
   history?: AssistantExchange[]; draft?: Record<string, unknown> | null;
-  /** The answer to a goal's question, or the plan that is still open. */
-  goal?: { run: string; answer: string } | { card: string } | null }
+  /** The answer to a goal's question (a typed one has no `answer`; the prompt holds it), or the plan that is still open. */
+  goal?: { run: string; answer?: string } | { card: string } | null }
 export interface AssistantActionResult { operation_id: string; kind: string; summary: string; applied_at: string; undoable: boolean; replayed: boolean; task?: { id: string; title?: string }; focus?: AssistantFocus;
   /** What a `change_list` saved, in order. */
   changes?: { kind: string; summary: string; task?: { id: string; title?: string } }[];
