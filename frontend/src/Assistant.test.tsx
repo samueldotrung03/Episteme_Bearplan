@@ -1159,3 +1159,67 @@ test("a project card hides the usual reply but keeps anything more it says", asy
   expect(screen.getByText(/Not included: “sing”/)).toBeVisible();
   expect(screen.queryByText(/Ready to apply|Review it/)).not.toBeInTheDocument();
 });
+
+describe("goals", () => {
+  const base = { ...reply, sources: [], recent: [], proposals: [] };
+  const goal = { run: "run1", kind: "plan_week" };
+  const planCard = (id: string, title: string) => ({ id, kind: "goal_card", title, undoable: true, notes: { late: [], did_not_fit: [], left: [], google: false, undo: "" },
+    rows: [{ index: 0, summary: "Plan Essay", day: "2026-12-26", suggested: false, no_estimate: false, late: false, moved_from: null, project_name: "History" }] });
+  const planned = { ...base, kind: "proposal", goal, card: planCard("c1", "First plan"), answer: "Ready to review: 1 change. Nothing has changed yet." };
+
+  /** Answers every request after the status check in order and keeps each body. */
+  const open = async (...answers: ((body: any) => object)[]) => {
+    const sent: any[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      if (String(input).endsWith("/status")) return json(status);
+      sent.push(JSON.parse(String(init?.body)));
+      return json(answers[sent.length - 1](sent.at(-1)));
+    });
+    const changed = vi.fn();
+    const user = userEvent.setup();
+    render(<Assistant visible projectId={null} onChanged={changed} />);
+    await screen.findByRole("option", { name: "qwen3:4b" });
+    const say = async (text: string) => { await user.type(screen.getByRole("textbox", { name: "Question" }), `${text}{Enter}`); await screen.findByRole("button", { name: "Ask" }); };
+    return { user, sent, changed, say };
+  };
+  const saved = (body: any) => ({ operation_id: body.operation_id, kind: "change_list", summary: "Saved", applied_at: "x", undoable: true, replayed: false });
+
+  test("a goal card reply shows the plan; once applied, the next message no longer carries it", async () => {
+    const { user, sent, changed, say } = await open(() => planned, saved, () => base);
+    await say("plan my week");
+    const card = within(screen.getByRole("article", { name: "Proposed plan: First plan" }));
+    expect(card.getByRole("checkbox", { name: "Plan Essay" })).toBeChecked();
+    expect(screen.getByText(/Nothing has changed yet/)).toBeVisible();
+    expect(screen.queryByText("Sources · none matched")).not.toBeInTheDocument();
+    await user.click(card.getByRole("button", { name: "Apply 1 change" }));
+    expect(await card.findByRole("button", { name: "Undo" })).toBeVisible();
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/Nothing has changed yet/)).not.toBeInTheDocument();
+    await say("thanks");
+    expect(sent[2]).not.toHaveProperty("goal");
+  });
+
+  test("a goal question's choice sends the goal's answer", async () => {
+    const { user, sent, say } = await open(
+      () => ({ ...base, kind: "clarify", goal: { ...goal, asks: "project" }, answer: "Which project?", choices: [{ label: "History", goal_answer: "p1" }, { label: "Biology", goal_answer: "p2" }] }),
+      () => planned);
+    await say("break it down");
+    expect(screen.getByText("Which project?")).toBeVisible();
+    await user.click(within(screen.getByRole("group", { name: "Answers" })).getByRole("button", { name: "Biology" }));
+    expect(await screen.findByRole("article", { name: "Proposed plan: First plan" })).toBeVisible();
+    expect(sent[0]).not.toHaveProperty("goal");
+    expect(sent[1].goal).toEqual({ run: "run1", answer: "p2" });
+    expect(screen.queryByRole("group", { name: "Answers" })).not.toBeInTheDocument();
+  });
+
+  test("the next message carries the open plan, and a new plan closes it", async () => {
+    const { sent, say } = await open(() => planned, () => ({ ...planned, card: planCard("c2", "Second plan") }));
+    await say("plan my week");
+    await say("leave Friday free");
+    expect(sent[1].goal).toEqual({ card: "c1" });
+    const first = within(screen.getByRole("article", { name: "Proposed plan: First plan" }));
+    expect(first.getByRole("status")).toHaveTextContent("Closed by your next message. Nothing was changed.");
+    expect(first.queryByRole("button")).not.toBeInTheDocument();
+    expect(within(screen.getByRole("article", { name: "Proposed plan: Second plan" })).getByRole("button", { name: "Apply 1 change" })).toBeEnabled();
+  });
+});
