@@ -86,14 +86,15 @@ export function ProjectPage({ project, entry, loading, locked, today, hasDraft, 
   const ownAddRef = useRef<HTMLButtonElement | null>(null);
   const addRef = addTaskRef ?? ownAddRef;
   const addIdeaRef = useRef<HTMLButtonElement | null>(null);
-  /** "Try again" was pressed, and goes once the ideas have been read. */
+  /** "Try again" was pressed. Stays set until the ideas have been read: an earlier press can still fail after a later one. */
   const retried = useRef(false);
   const ideasError = ideas?.error;
-  useEffect(() => {
-    if (!retried.current) return;
+  // In the same step that removes the button: left on nothing even for a moment, the focus is sent to the heading by the page's opening.
+  useLayoutEffect(() => {
+    if (ideasError || !retried.current) return;
     retried.current = false;
-    if (ideasError || (document.activeElement && document.activeElement !== document.body)) return;
-    settleFocus(() => switcher.current?.querySelector<HTMLElement>("[role=radio][aria-checked=true]") ?? headingRef?.current ?? null);
+    if (document.activeElement && document.activeElement !== document.body) return;
+    (switcher.current?.querySelector<HTMLElement>("[role=radio][aria-checked=true]") ?? headingRef?.current)?.focus();
   }, [ideasError, headingRef]);
   /** The panel is still to be opened: the ideas have not been read yet. */
   const panelDue = useRef(ideasFirst);

@@ -396,6 +396,49 @@ describe("a project with ideas that need details", () => {
     expect(view(name)).toBeChecked();
   });
 
+  test.each([
+    { name: "Tree", found: [], when: "after a tick", wait: () => Promise.resolve() },
+    { name: "Tree", found: [], when: "after a task", wait: () => new Promise<void>((resolve) => { setTimeout(resolve, 0); }) },
+    { name: "Mindmap", found: [idea], when: "after a tick", wait: () => Promise.resolve() },
+    { name: "Mindmap", found: [idea], when: "after a task", wait: () => new Promise<void>((resolve) => { setTimeout(resolve, 0); }) },
+  ])("a retry answered $when moves the focus once, to $name, as its button goes", async ({ name, found, wait }) => {
+    const user = userEvent.setup();
+    readFails = true;
+    render(<Screen />);
+    await openPage(user, "Essay");
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Essay" })).toHaveFocus());
+    let answer: (response: Response) => void = () => {};
+    vi.mocked(fetch).mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+    const again = screen.getByRole("button", { name: "Try again" });
+    await user.click(again);
+    // The page stays as it is while the ideas are read.
+    expect(again).toHaveFocus();
+    expect(screen.queryByText("Loading…")).not.toBeInTheDocument();
+
+    const focused: EventTarget[] = [];
+    const onFocus = (event: FocusEvent) => { if (event.target) focused.push(event.target); };
+    let whenGone: Element | null = null;
+    const watch = new MutationObserver(() => { if (!again.isConnected) whenGone ??= document.activeElement; });
+    document.addEventListener("focusin", onFocus);
+    watch.observe(document.body, { childList: true, subtree: true });
+    try {
+      readFails = false;
+      served = found;
+      await wait();
+      answer(ideasAnswer());
+      await waitFor(() => expect(again).not.toBeInTheDocument());
+      // Longer than opening the page goes on looking for lost focus.
+      await new Promise((resolve) => { setTimeout(resolve, 400); });
+    } finally {
+      watch.disconnect();
+      document.removeEventListener("focusin", onFocus);
+    }
+    expect(view(name)).toBeChecked();
+    expect(whenGone).toBe(view(name));
+    expect(focused).toEqual([view(name)]);
+    expect(view(name)).toHaveFocus();
+  });
+
   test("leaving an empty new idea goes back to Add idea, unless something else took the focus", async () => {
     const user = userEvent.setup();
     render(<Screen />);
