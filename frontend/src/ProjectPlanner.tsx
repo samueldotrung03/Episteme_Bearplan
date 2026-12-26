@@ -6,7 +6,7 @@ import type { Placement, Project, Task } from "./api";
 import { GLASS_HIGHLIGHT } from "./glassTheme";
 import { OPAQUE_GLASS, useReducedTransparency } from "./materialPreference";
 import {
-  addMonths, allProjectChips, dayMark, daySummary, fitChips, groupsOn, monthGrid, monthOf, monthsOfYear, monthSummary, projectChips,
+  addMonths, allProjectChips, chipLimit, dayMark, daySummary, fitChips, groupsOn, monthGrid, monthOf, monthsOfYear, monthSummary, projectChips, weeksIn,
   type ChipsByDay, type PlannerChip, type PlannerMark,
 } from "./projectPlannerModel";
 import { formatEstimate, type ProjectTasks } from "./Projects";
@@ -38,8 +38,6 @@ export const PLANNER_START: PlannerShown = { span: "month", month: null };
 type EditFrom = (task: Task, opener: HTMLElement | null) => void;
 
 const SPANS = [{ value: "month", label: "Month" }, { value: "year", label: "Year" }] as const;
-/** Chips a day shows before "+N more" takes the last place. */
-const DAY_CHIPS = 3;
 const NO_PLACEMENTS: Placement[] = [];
 
 const format = (options: Intl.DateTimeFormatOptions) => {
@@ -60,7 +58,7 @@ const dayNumber = (day: string) => String(Number(day.slice(8)));
 export function ProjectPlanner({ project, tasks, today, placements = NO_PLACEMENTS, projects, tasksByProject, allProjects = false, onAllProjects, shown, onShown, onEditTask }: ProjectPlannerProps) {
   const { span } = shown;
   const heading = useRef<HTMLHeadingElement>(null);
-  const watchOpener = useFocusWhenGone(heading);
+  const watchOpener = useFocusAfterEditor(heading);
   const editFrom: EditFrom = (task, opener) => { if (opener) watchOpener(opener); onEditTask(task); };
   const openedMonth = useRef(false);
   // The month's button in the year has gone, so its heading takes the focus.
@@ -104,8 +102,8 @@ export function ProjectPlanner({ project, tasks, today, placements = NO_PLACEMEN
     {monthly ? <MonthView days={days} month={month} title={title} nothing={nothing} today={today} chips={chips} named={Boolean(everyProject)} onEdit={editFrom} />
       : <YearView year={year} today={today} chips={chips} onOpen={(next) => { openedMonth.current = true; onShown({ span: "month", month: next }); }} />}
     {groups.length ? <div className="planner-legend">
-      <ul aria-label={everyProject ? "Projects" : "Main tasks"}>{groups.map((group) => <li key={group.id}><MarkShape mark={group.mark} /><span className="planner-legend-name" title={group.name}>{group.name}</span></li>)}</ul>
-      <ul aria-label="Key">
+      <ul role="list" aria-label={everyProject ? "Projects" : "Main tasks"}>{groups.map((group) => <li key={group.id}><MarkShape mark={group.mark} /><span className="planner-legend-name" title={group.name}>{group.name}</span></li>)}</ul>
+      <ul role="list" aria-label="Key">
         <li><span className="planner-swatch" data-swatch={monthly ? "due" : "dot"} aria-hidden="true" />Task due</li>
         {monthly ? <li><span className="planner-swatch" data-swatch="planned" aria-hidden="true" />Planned work</li> : null}
         <li>{monthly ? <Flag /> : <span className="planner-swatch" data-swatch="ring" aria-hidden="true" />}Parent task due</li>
@@ -121,24 +119,50 @@ export function ProjectPlanner({ project, tasks, today, placements = NO_PLACEMEN
   </div>;
 }
 
-/** Once a task's opener has gone from the page (its date moved, or its day has room for all), the heading takes the focus that would be lost. */
-function useFocusWhenGone(heading: RefObject<HTMLElement | null>) {
+const DIALOG = 'dialog, [role="dialog"], [role="alertdialog"]';
+const isClosed = (dialog: Element) => !dialog.isConnected || (dialog instanceof HTMLDialogElement && !dialog.open);
+
+/** After the editor, the focus goes to what opened it, or to the heading once that has gone (its date moved, or its day has room for all). */
+function useFocusAfterEditor(heading: RefObject<HTMLElement | null>) {
   const stop = useRef<(() => void) | null>(null);
   useEffect(() => () => stop.current?.(), []);
   return (opener: HTMLElement) => {
     stop.current?.();
-    // The save and the editor's closing come in either order, so look again at each change to the page.
-    // While the editor makes the page inert the heading cannot take the focus, and a later change tries again.
-    const observer = new MutationObserver(() => {
-      if (!opener.isConnected && (!document.activeElement || document.activeElement === document.body)) heading.current?.focus();
-    });
-    // Focus on something else on the page means the opener no longer matters.
-    const onFocus = ({ target }: FocusEvent) => {
-      if (target !== opener && target instanceof Element && !target.closest('dialog, [role="dialog"], [role="alertdialog"]')) stop.current?.();
+    /** Every dialog the focus has been in since: the editor, and any it opened. */
+    const dialogs = new Set<Element>();
+    const onPlanner = (target: EventTarget | null) => target instanceof Node && Boolean(heading.current?.closest(".project-planner")?.contains(target));
+    const allClosed = () => [...dialogs].every(isClosed);
+    // The save, the editor's closing and the dialog kit's own choice of focus come in any order, so look again at each.
+    // While the editor makes the page inert nothing here can take the focus, and a later change tries again.
+    const settle = () => {
+      const target = opener.isConnected ? opener : heading.current;
+      const active = document.activeElement;
+      if (!target || active === target || active?.closest(`${DIALOG}, input, textarea, select, [contenteditable]`)) return;
+      const lost = !opener.isConnected && (!active || active === document.body);
+      // Focus back on the calendar also means that the editor is closing.
+      if (lost || (dialogs.size && (allClosed() || onPlanner(active)))) target.focus({ preventScroll: true });
     };
-    stop.current = () => { observer.disconnect(); document.removeEventListener("focusin", onFocus); stop.current = null; };
+    const onFocus = ({ target }: FocusEvent) => {
+      const dialog = target instanceof Element ? target.closest(DIALOG) : null;
+      if (dialog) dialogs.add(dialog); else settle();
+    };
+    // Once the user acts on the page, where the focus goes is theirs. With the editor open, a press outside it may be on its backdrop or a list of its own.
+    const onUser = ({ target }: Event) => {
+      if (target instanceof Element && target.closest(DIALOG)) return;
+      if (allClosed() || onPlanner(target)) stop.current?.();
+    };
+    const observer = new MutationObserver(settle);
+    stop.current = () => {
+      observer.disconnect();
+      document.removeEventListener("focusin", onFocus);
+      document.removeEventListener("pointerdown", onUser, true);
+      document.removeEventListener("keydown", onUser, true);
+      stop.current = null;
+    };
     observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["inert", "open"] });
     document.addEventListener("focusin", onFocus);
+    document.addEventListener("pointerdown", onUser, true);
+    document.addEventListener("keydown", onUser, true);
   };
 }
 
@@ -163,12 +187,13 @@ function MonthView({ days, month, title, nothing, today, chips, named, onEdit }:
 }) {
   const [openDay, setOpenDay] = useState<string | null>(null);
   const opener = useRef<HTMLButtonElement | null>(null);
+  const weeks = weeksIn(days);
   return <><section className="panel planner-month" aria-label={title}>
     <div className="planner-weekdays" aria-hidden="true">{days.slice(0, 7).map((day) => <span key={day}>{weekday(day)}</span>)}</div>
     {nothing ? <p className="planner-empty">{nothing}</p> : null}
-    <ol className="planner-days">{days.map((day, index) => {
+    <ol className="planner-days" data-weeks={weeks}>{days.map((day, index) => {
       const items = chips.get(day) ?? [];
-      const { shown, more } = fitChips(items, DAY_CHIPS);
+      const { shown, more } = fitChips(items, chipLimit(weeks));
       const outside = monthOf(day) !== month;
       const isToday = day === today;
       return <li key={day} className="planner-day" data-outside={outside || undefined} data-empty={!items.length || undefined} aria-current={isToday ? "date" : undefined}>

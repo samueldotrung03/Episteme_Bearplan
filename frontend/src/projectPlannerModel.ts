@@ -101,10 +101,16 @@ export function groupsOn(chips: ChipsByDay, days: readonly string[], order: read
   return [...found.values()].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
 }
 
-/** Up to `limit` chips show whole. With more, one place goes to "+N more". */
+/** Whole weeks in a month's grid: four, five or six. */
+export const weeksIn = (days: readonly string[]) => days.length / 7;
+/** Places in a day. A six-week month has low rows, with room for one chip and "+N more" beside the date. */
+export const chipLimit = (weeks: number) => (weeks > 5 ? 1 : 3);
+
+/** Up to `limit` chips show whole. With more, one place goes to "+N more", but at least one chip always shows. */
 export function fitChips(chips: readonly PlannerChip[], limit: number): { shown: readonly PlannerChip[]; more: number } {
   if (chips.length <= limit) return { shown: chips, more: 0 };
-  return { shown: chips.slice(0, limit - 1), more: chips.length - limit + 1 };
+  const shown = chips.slice(0, Math.max(1, limit - 1));
+  return { shown, more: chips.length - shown.length };
 }
 
 const unfinished = (chips: readonly PlannerChip[]) => chips.filter((chip) => !chip.task.completed);

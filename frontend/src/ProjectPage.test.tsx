@@ -268,6 +268,18 @@ describe("views", () => {
     expect(screen.getByRole("button", { name: "Add task to Lab" })).toHaveTextContent("Add task to Lab");
   });
 
+  test("in All projects an unfinished draft's button names its project", async () => {
+    const user = userEvent.setup();
+    render(<ProjectPage
+      project={lab} entry={{ tasks: [], progress: { completed: 0, total: 0 } }} loading={false} locked={false} today="2026-12-25" hasDraft
+      projects={[essay, lab]} tasksByProject={{ p1: { tasks, progress: { completed: 0, total: 1 } } }}
+      onBack={() => {}} onAddTask={() => {}} onToggle={async () => {}} onMove={async () => null} onAddSubtask={() => {}} onEditTask={() => {}} onEditProject={() => {}} />);
+    expect(screen.getByRole("button", { name: "Continue task draft" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Project shown: Lab" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "All projects" }));
+    expect(await screen.findByRole("button", { name: "Continue task draft for Lab" })).toBeInTheDocument();
+  });
+
   test("the Projects screen gives Planner the open plan's days, and a chip opens the editor", async () => {
     const user = userEvent.setup();
     const plan: Planning = {

@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useState } from "react";
+import { useState, type ReactElement } from "react";
 import { vi } from "vitest";
 import type { Placement, Project, Task } from "./api";
 import { PLANNER_START, ProjectPlanner, type ProjectPlannerProps } from "./ProjectPlanner";
@@ -172,6 +172,76 @@ describe("focus after the editor, when what opened it has gone", () => {
     rerender(page({ tasks: [notes, outline] }, false));
     await waitFor(() => expect(heading("January 2027")).toHaveFocus());
   });
+
+  /** Opens the stand-in editor from a button, saves these tasks and closes it. */
+  async function editFrom(user: ReturnType<typeof userEvent.setup>, opener: HTMLElement, before: Partial<ProjectPlannerProps>, after: Partial<ProjectPlannerProps>, rerender: (ui: ReactElement) => void) {
+    await user.click(opener);
+    rerender(page(before, true));
+    screen.getByRole("button", { name: "Save" }).focus();
+    rerender(page(after, true));
+    rerender(page(after, false));
+  }
+
+  test("goes to the heading also when the dialog gave the focus to a neighbouring chip", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(page({}, false));
+    await editFrom(user, screen.getByRole("button", { name: /^Research/ }), {}, { tasks: [notes, outline] }, rerender);
+    chipIn("Thursday, January 14", /^Take notes/).focus();
+    await waitFor(() => expect(heading("January 2027")).toHaveFocus());
+  });
+
+  test("goes back to a chip that is still there, and to the heading if a late save then moves it", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(page({}, false));
+    await editFrom(user, screen.getByRole("button", { name: /^Research/ }), {}, {}, rerender);
+    chipIn("Thursday, January 14", /^Take notes/).focus();
+    await waitFor(() => expect(screen.getByRole("button", { name: /^Research/ })).toHaveFocus());
+    rerender(page({ tasks: [notes, outline] }, false));
+    await waitFor(() => expect(heading("January 2027")).toHaveFocus());
+  });
+
+  test("stays where the user has since put it", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(page({}, false));
+    await editFrom(user, screen.getByRole("button", { name: /^Research/ }), {}, {}, rerender);
+    await press(user, "Today");
+    rerender(page({ tasks: [notes, outline] }, false));
+    await Promise.resolve();
+    expect(screen.getByRole("button", { name: "Today" })).toHaveFocus();
+  });
+
+  test.each([
+    { left: 4, where: "the day's “+N more” button while it is there" },
+    { left: 3, where: "the heading once the day has room for all" },
+  ])("from the “+N more” list it goes to $where", async ({ left }) => {
+    const user = userEvent.setup();
+    const many = ["One", "Two", "Three", "Four", "Five"].map((title) => task(title, title, { deadline: "2027-01-20" }));
+    const before = { tasks: many, placements: [] };
+    const after = { tasks: many.slice(0, left), placements: [] };
+    const { rerender } = render(page(before, false));
+    await user.click(screen.getByRole("button", { name: "+3 more on Wednesday, January 20" }));
+    const list = await screen.findByRole("dialog", { name: "Wednesday, January 20, 2027" });
+    await user.click(within(list).getByRole("button", { name: /^Five/ }));
+    await waitFor(() => expect(onEditTask).toHaveBeenCalledOnce());
+    // The list has let go of the page once the page's own buttons can be reached.
+    await waitFor(() => expect(chipIn("Wednesday, January 20", /^One/)).toBeInTheDocument());
+    rerender(page(before, true));
+    screen.getByRole("button", { name: "Save" }).focus();
+    rerender(page(after, true));
+    rerender(page(after, false));
+    chipIn("Wednesday, January 20", /^One/).focus();
+    await waitFor(() => expect(left === 4 ? screen.getByRole("button", { name: "+2 more on Wednesday, January 20" }) : heading("January 2027")).toHaveFocus());
+  });
+});
+
+test("a six-week month says so to the layout, and its days show one chip before “+N more”", () => {
+  const may = ["One", "Two", "Three"].map((title) => task(title, title, { deadline: "2027-05-14" }));
+  render(<Planner today="2027-05-03" tasks={may} placements={[]} />);
+  const cell = day("Friday, May 14");
+  expect(cell.closest("ol")).toHaveAttribute("data-weeks", "6");
+  expect(within(cell).getAllByRole("button")).toHaveLength(2);
+  expect(within(cell).getByRole("button", { name: /^One/ })).toBeInTheDocument();
+  expect(within(cell).getByRole("button", { name: "+2 more on Friday, May 14" })).toBeInTheDocument();
 });
 
 test("a full day offers the rest, in a list that opens a task", async () => {

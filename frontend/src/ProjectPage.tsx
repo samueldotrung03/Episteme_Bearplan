@@ -69,7 +69,7 @@ export function ProjectPage({ project, entry, loading, locked, today, hasDraft, 
         {views.length > 1 && !allProjects ? <GlassTabs aria-label="View" highlightClassName={GLASS_HIGHLIGHT} value={view.id} onValueChange={setViewId}
           options={views.map(({ id, label }) => ({ value: id, label }))} /> : null}
         <TintedButton ref={addTaskRef} tone="ink" aria-haspopup="dialog" disabled={!entry} onClick={(event) => onAddTask(event.currentTarget)}>
-          {hasDraft ? "Continue task draft" : allProjects ? <span className="planner-scope-name" title={project.name}>Add task to {project.name}</span> : "Add task"}</TintedButton>
+          {allProjects ? <span className="planner-scope-name" title={project.name}>{hasDraft ? "Continue task draft for" : "Add task to"} {project.name}</span> : hasDraft ? "Continue task draft" : "Add task"}</TintedButton>
       </div>
     </div>
     {notices}

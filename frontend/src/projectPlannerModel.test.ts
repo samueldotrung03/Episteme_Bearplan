@@ -1,6 +1,6 @@
 import type { Placement, Project, Task } from "./api";
 import {
-  addMonths, allProjectChips, dayMark, daySummary, fitChips, groupsOn, markAt, monthGrid, monthsOfYear, monthSummary, PLANNER_MARKS, projectChips,
+  addMonths, allProjectChips, chipLimit, dayMark, daySummary, fitChips, groupsOn, markAt, monthGrid, monthsOfYear, monthSummary, PLANNER_MARKS, projectChips, weeksIn,
 } from "./projectPlannerModel";
 
 const at = "2027-01-01T12:00:00Z";
@@ -135,6 +135,12 @@ describe("what fits and what is counted", () => {
   test("as many as fit show whole; one more gives a place to the rest", () => {
     expect(fitChips(four.slice(0, 3), 3)).toMatchObject({ more: 0, shown: { length: 3 } });
     expect(fitChips(four, 3)).toMatchObject({ more: 2, shown: { length: 2 } });
+  });
+
+  test("a six-week month has fewer places in a day, and one chip still shows before the rest", () => {
+    expect(["2027-02", "2027-01", "2027-05"].map((month) => chipLimit(weeksIn(monthGrid(month))))).toEqual([3, 3, 1]);
+    expect(fitChips(four.slice(0, 1), 1)).toMatchObject({ more: 0, shown: { length: 1 } });
+    expect(fitChips(four, 1)).toMatchObject({ more: 3, shown: { length: 1 } });
   });
 
   test("a day's mark is its due task, then a parent, then planned work", () => {
