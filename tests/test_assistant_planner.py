@@ -677,3 +677,11 @@ def test_spread_never_leaves_out_what_the_first_day_plan_places(tasks, free):
     shared, packed = schedule(items, facts, TODAY, spread=True), schedule(items, facts, TODAY)
     out = lambda draft: {left.item.key for left in draft.left}  # noqa: E731
     assert out(shared) <= out(packed) and len(shared.left) <= len(packed.left)
+
+
+def test_spread_never_has_more_late_rows_than_the_first_day_plan():
+    tasks = (("a", 120, 1), ("b", 30, 4), ("c", 240, -1), ("d", 240, 1), ("e", 180, 1))
+    items = [item(key, minutes, deadline=date(2026, 3, 4 + due)) for key, minutes, due in tasks]
+    facts = [DayFact(date(2026, 3, 4 + n), minutes) for n, minutes in enumerate((480, 180, 120, 180))]
+    late = lambda draft: sum(row.late for row in draft.rows)  # noqa: E731
+    assert late(schedule(items, facts, TODAY, spread=True)) <= late(schedule(items, facts, TODAY))

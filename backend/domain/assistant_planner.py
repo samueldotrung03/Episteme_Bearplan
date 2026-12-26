@@ -328,14 +328,14 @@ def schedule(items: Sequence[Item], days: Sequence[DayFact], today: date, *, kee
     this order: the day this plan has given the least work so far; a day the item would not more
     than half fill; the earlier day. With no such day it falls back to the first day with room.
     Sharing never costs a deadline: the first-day plan is returned instead when sharing would
-    leave out an item that plan places, leave out more items, or put more rows after their deadline.
+    leave out an item that plan places or put more rows after their deadline.
     """
     if spread:
         shared = _place(items, days, today, keep_order, True)
         packed = _place(items, days, today, keep_order, False)
-        cost = lambda draft: (len(draft.left), sum(row.late for row in draft.rows))  # noqa: E731
+        late = lambda draft: sum(row.late for row in draft.rows)  # noqa: E731
         out = lambda draft: {left.item.key for left in draft.left}  # noqa: E731
-        return shared if out(shared) <= out(packed) and cost(shared) <= cost(packed) else packed
+        return shared if out(shared) <= out(packed) and late(shared) <= late(packed) else packed
     return _place(items, days, today, keep_order, False)
 
 
