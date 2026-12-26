@@ -9,7 +9,8 @@ const vm = require("node:vm");
 const tick = () => new Promise(setImmediate);
 const READY = "  open:   http://127.0.0.1:8765/  (Ctrl+C to stop)\n";
 
-async function boot({ pendingDialog = false, platform = "linux" } = {}) {
+// `login` stands in for the system's login item: `accepts` false is macOS refusing without an error.
+async function boot({ pendingDialog = false, platform = "linux", packaged = false, login = {} } = {}) {
   const source = fs.readFileSync(path.join(__dirname, "main.cjs"), "utf8");
   const app = new EventEmitter();
   const urls = [], dialogs = [], launchers = [], windows = [], signals = [], timers = [], options = [], opened = [];
@@ -52,6 +53,15 @@ async function boot({ pendingDialog = false, platform = "linux" } = {}) {
   app.setName = () => {};
   app.whenReady = () => Promise.resolve();
   app.getPath = () => "/disposable";
+  app.isPackaged = packaged;
+  const loginItem = { openAtLogin: false, wasOpenedAtLogin: false, status: "not-registered", accepts: true, calls: [], ...login };
+  app.getLoginItemSettings = () => ({ openAtLogin: loginItem.openAtLogin, wasOpenedAtLogin: loginItem.wasOpenedAtLogin, status: loginItem.status });
+  app.setLoginItemSettings = (settings) => {
+    loginItem.calls.push({ ...settings });
+    if (!loginItem.accepts) return;
+    loginItem.openAtLogin = settings.openAtLogin;
+    loginItem.status = settings.openAtLogin ? "enabled" : "not-registered";
+  };
   app.quit = () => {
     const event = { prevented: false, preventDefault() { this.prevented = true; } };
     app.emit("before-quit", event);
@@ -90,6 +100,9 @@ async function boot({ pendingDialog = false, platform = "linux" } = {}) {
   return {
     launcher: launchers[0], app, urls, dialogs, launchers, windows, signals, timers, options, opened,
     setMini: (on, sender = windows.at(-1).webContents, senderFrame = sender.mainFrame) => ipc.get("bearplans:set-mini")({ sender, senderFrame }, on),
+    loginItem,
+    // The spread gives the answer this realm's prototype, which deepEqual compares.
+    ask: async (channel, value, sender = windows.at(-1).webContents, senderFrame = sender.mainFrame) => ({ ...await ipc.get(channel)({ sender, senderFrame }, value) }),
     resolveDialog: (response) => resolveDialog({ response }),
     get quitCompleted() { return quitCompleted; },
   };
@@ -419,6 +432,106 @@ test("the preload forwards only booleans", async () => {
   assert.equal(await shell.setMini(true), true);
   assert.equal(await shell.setMini(false), true);
   assert.deepEqual(sent, [["bearplans:set-mini", true], ["bearplans:set-mini", false]]);
+  sent.length = 0;
+  for (const value of ["true", 1, undefined, null, {}]) assert.equal((await shell.setOpenAtLogin(value)).ok, false);
+  assert.deepEqual(sent, []);
+  await shell.setOpenAtLogin(true);
+  await shell.getOpenAtLogin("ignored");
+  assert.deepEqual(sent, [["bearplans:set-open-at-login", true], ["bearplans:get-open-at-login"]]);
+});
+
+const GET_LOGIN = "bearplans:get-open-at-login";
+const SET_LOGIN = "bearplans:set-open-at-login";
+const INSTALLED = { platform: "darwin", packaged: true };
+
+test("open at login is off at first, and turning it on and off changes the login item", async () => {
+  const state = await boot(INSTALLED);
+  state.launcher.stdout.write(READY);
+  assert.deepEqual(await state.ask(GET_LOGIN), { supported: true, on: false });
+  assert.deepEqual(state.loginItem.calls, []); // Starting and reading register nothing.
+  assert.deepEqual(await state.ask(SET_LOGIN, true), { ok: true, on: true });
+  assert.deepEqual(await state.ask(GET_LOGIN), { supported: true, on: true });
+  assert.deepEqual(await state.ask(SET_LOGIN, false), { ok: true, on: false });
+  assert.deepEqual(state.loginItem.calls, [{ openAtLogin: true }, { openAtLogin: false }]);
+});
+
+test("open at login refuses other senders, other pages and values that are not booleans", async () => {
+  const state = await boot(INSTALLED);
+  const contents = state.windows[0].webContents;
+  assert.equal((await state.ask(SET_LOGIN, true)).ok, false); // The start page, before the service is ready.
+  state.launcher.stdout.write(READY);
+  const address = { url: "http://127.0.0.1:8765/" };
+  for (const [sender, frame] of [[{ mainFrame: address }, undefined], [contents, address], [contents, null]]) {
+    assert.equal((await state.ask(SET_LOGIN, true, sender, frame)).ok, false);
+    assert.equal((await state.ask(GET_LOGIN, undefined, sender, frame)).supported, false);
+  }
+  for (const value of ["true", 1, undefined, null, {}]) assert.equal((await state.ask(SET_LOGIN, value)).ok, false);
+  contents.url = "https://example.com/";
+  assert.equal((await state.ask(SET_LOGIN, true)).ok, false);
+  assert.deepEqual(state.loginItem.calls, []);
+});
+
+test("open at login is only for the installed app", async () => {
+  const state = await boot({ platform: "darwin", login: { wasOpenedAtLogin: true } });
+  assert.equal(state.windows.length, 1);
+  state.launcher.stdout.write(READY);
+  assert.deepEqual(await state.ask(GET_LOGIN), { supported: false, on: false, reason: "Only in the installed app" });
+  assert.deepEqual(await state.ask(SET_LOGIN, true), { ok: false, on: false, reason: "Only in the installed app" });
+  assert.deepEqual(state.loginItem.calls, []);
+});
+
+test("a login item the system refuses or holds for approval is reported as off, with the reason", async () => {
+  const refused = await boot({ ...INSTALLED, login: { accepts: false } });
+  refused.launcher.stdout.write(READY);
+  const answer = await refused.ask(SET_LOGIN, true);
+  assert.deepEqual([answer.ok, answer.on], [false, false]);
+  assert.match(answer.reason, /didn’t accept/);
+
+  const waiting = await boot({ ...INSTALLED, login: { accepts: false, status: "requires-approval" } });
+  waiting.launcher.stdout.write(READY);
+  assert.match((await waiting.ask(SET_LOGIN, true)).reason, /approval/);
+  assert.match((await waiting.ask(GET_LOGIN)).reason, /approval/);
+});
+
+test("a start at login runs the service without a window until the Dock icon is clicked", async () => {
+  const state = await boot({ ...INSTALLED, login: { openAtLogin: true, wasOpenedAtLogin: true } });
+  assert.equal(state.launchers.length, 1);
+  assert.equal(state.windows.length, 0);
+  state.launcher.stdout.write(READY);
+  assert.equal(state.windows.length, 0);
+  state.app.emit("activate");
+  assert.equal(state.windows.length, 1);
+  assert.deepEqual(state.urls, ["http://127.0.0.1:8765/?window=mac"]);
+});
+
+test("a Dock click before the service is ready shows the start page, then the app", async () => {
+  const state = await boot({ ...INSTALLED, login: { openAtLogin: true, wasOpenedAtLogin: true } });
+  state.app.emit("activate");
+  assert.match(state.urls[0], /^data:text\/html/);
+  state.launcher.stdout.write(READY);
+  assert.equal(state.windows.length, 1);
+  assert.equal(state.urls.at(-1), "http://127.0.0.1:8765/?window=mac");
+});
+
+test("a start by the user opens the window even when BearPlans is a login item", async () => {
+  const state = await boot({ ...INSTALLED, login: { openAtLogin: true } });
+  assert.equal(state.windows.length, 1);
+});
+
+test("closing the window, mini or not, is never turned into hiding it", async () => {
+  for (const mini of [false, true]) {
+    const state = await boot(INSTALLED);
+    state.launcher.stdout.write(READY);
+    if (mini) await state.setMini(true);
+    let prevented = false;
+    state.windows[0].emit("close", { preventDefault() { prevented = true; } });
+    state.windows[0].emit("closed");
+    state.app.emit("window-all-closed");
+    await tick();
+    assert.equal(prevented, false);
+    assert.equal(state.windows.length, 1); // Nothing opens another one.
+    assert.equal(state.quitCompleted, 0);
+  }
 });
 
 test("a service that stops while mini shows its error at full size", async () => {
