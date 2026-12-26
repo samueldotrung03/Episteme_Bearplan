@@ -11,12 +11,12 @@ const tick = () => new Promise(setImmediate);
 const READY = "  open:   http://127.0.0.1:8765/  (Ctrl+C to stop)\n";
 
 // `login` stands in for the system's login item: `accepts` false is macOS refusing without an error.
-// `due` is what the service hands out. `deliver` is always replaced, so no test shows a real notification.
+// `due` is what the service hands out. `delivers` is the system's answer, or a function giving it. `deliver` is always replaced, so no test shows a real notification.
 async function boot({ pendingDialog = false, platform = "linux", packaged = false, login = {}, due = [], delivers = true } = {}) {
   const source = fs.readFileSync(path.join(__dirname, "main.cjs"), "utf8");
   const app = new EventEmitter();
   const urls = [], dialogs = [], launchers = [], windows = [], signals = [], timers = [], options = [], opened = [];
-  const ipc = new Map(), powerMonitor = new EventEmitter(), collected = [], delivered = [];
+  const ipc = new Map(), powerMonitor = new EventEmitter(), collected = [], delivered = [], logged = [];
   let resolveDialog;
   let quitCompleted = 0;
   class Window extends EventEmitter {
@@ -80,7 +80,7 @@ async function boot({ pendingDialog = false, platform = "linux", packaged = fals
     return launcher;
   };
   vm.runInNewContext(source, {
-    __dirname, URL, process: { env: process.env, platform },
+    __dirname, URL, AbortController, process: { env: process.env, platform },
     setTimeout(callback, delay) { const timer = { callback, delay, unref() {} }; timers.push(timer); return timer; },
     clearTimeout(timer) { timer.cleared = true; },
     fetch: async (url, init) => { collected.push({ url, init }); return { ok: true, status: 200, json: async () => ({ notifications: due }) }; },
@@ -96,14 +96,14 @@ async function boot({ pendingDialog = false, platform = "linux", packaged = fals
             : Promise.resolve({ response: 1 });
         },
       } },
-      "node:fs": { readFileSync() { throw new Error("no config"); }, appendFile() {}, mkdirSync() {}, appendFileSync() {} },
+      "node:fs": { readFileSync() { throw new Error("no config"); }, appendFile(_, text) { logged.push(text); }, mkdirSync() {}, appendFileSync(_, text) { logged.push(text); } },
       "node:child_process": { spawn },
-      "./notify.cjs": { ...notify, deliver: async (note) => { delivered.push({ ...note }); return delivers; } },
+      "./notify.cjs": { ...notify, deliver: async (note) => { delivered.push({ ...note }); return typeof delivers === "function" ? delivers() : delivers; } },
     })[name] || require(name),
   });
   await tick();
   return {
-    launcher: launchers[0], app, urls, dialogs, launchers, windows, signals, timers, options, opened, powerMonitor, collected, delivered,
+    launcher: launchers[0], app, urls, dialogs, launchers, windows, signals, timers, options, opened, powerMonitor, collected, delivered, logged,
     setMini: (on, sender = windows.at(-1).webContents, senderFrame = sender.mainFrame) => ipc.get("bearplans:set-mini")({ sender, senderFrame }, on),
     loginItem,
     // The spread gives the answer this realm's prototype, which deepEqual compares.
@@ -647,6 +647,62 @@ test("quitting stops the reminders", async () => {
   assert.equal(state.timers[0].cleared, true);
 });
 
+const JOINED = "BearPlans is already running for /tmp/example at http://127.0.0.1:8765/ with this build.\n";
+const notes = (count) => Array.from({ length: count }, (_, index) => ({ id: `n${index + 1}`, title: "Private", body: "Private" }));
+
+test("quitting between two notifications shows the few that are left, then quits", async () => {
+  const state = await boot({ platform: "darwin", due: notes(3) });
+  state.launcher.stdout.write(JOINED);
+  await tick();
+  assert.equal(state.delivered.length, 1);
+  state.app.quit();
+  assert.equal(state.quitCompleted, 0);
+  await tick();
+  assert.deepEqual(state.delivered.map((note) => note.id), ["n1", "n2", "n3"]);
+  assert.equal(state.quitCompleted, 1);
+  assert.equal(state.timers.find((timer) => timer.delay === 2000).cleared, true);
+});
+
+test("quitting with many notifications left logs only their number and quits", async () => {
+  const state = await boot({ platform: "darwin", due: notes(6) });
+  state.launcher.stdout.write(JOINED);
+  await tick();
+  state.app.quit();
+  await tick();
+  assert.equal(state.delivered.length, 1);
+  assert.equal(state.quitCompleted, 1);
+  assert.equal(state.logged.at(-1), "Collected but not shown: 5. BearPlans quit.\n");
+});
+
+test("a notification that hangs holds up quitting for two seconds at most", async () => {
+  const state = await boot({ platform: "darwin", due: notes(1), delivers: () => new Promise(() => {}) });
+  state.launcher.stdout.write(JOINED);
+  await tick();
+  state.app.quit();
+  state.app.quit(); // Asking again neither skips the wait nor starts a second one.
+  await tick();
+  assert.equal(state.quitCompleted, 0);
+  const limits = state.timers.filter((timer) => timer.delay === 2000);
+  assert.equal(limits.length, 1);
+  limits[0].callback();
+  assert.equal(state.quitCompleted, 1);
+  assert.equal(state.logged.at(-1), "Quit before every notification was shown.\n");
+});
+
+test("an owned service gets its one SIGTERM at once while the last notifications are shown", async () => {
+  const state = await boot({ platform: "darwin", due: notes(2) });
+  state.launcher.stdout.write(READY);
+  await tick();
+  state.app.quit();
+  assert.deepEqual(state.signals, ["SIGTERM"]);
+  await tick();
+  assert.equal(state.delivered.length, 2);
+  assert.equal(state.quitCompleted, 0); // The service has not stopped yet.
+  await close(state.launcher);
+  assert.equal(state.quitCompleted, 1);
+  assert.deepEqual(state.signals, ["SIGTERM"]);
+});
+
 test("a service that fails stops the reminders, and Try Again starts them once", async () => {
   const state = await boot({ platform: "darwin", pendingDialog: true });
   state.launcher.stdout.write(READY);
@@ -667,6 +723,24 @@ test("the test notification shows the fixed sample, whatever the page sends", as
   state.launcher.stdout.write(READY);
   assert.deepEqual(await state.ask(TEST_NOTIFICATION, { title: "Other", body: "Other" }), { ok: true });
   assert.deepEqual(state.delivered, [{ title: "BearPlans", body: "This is how a reminder will look." }]);
+});
+
+test("a second test notification is refused while one is sent and for three seconds after", async () => {
+  let finish;
+  const state = await boot({ platform: "darwin", delivers: () => new Promise((resolve) => { finish = resolve; }) });
+  state.launcher.stdout.write(READY);
+  const refused = { ok: false, reason: "Wait a moment and try again." };
+  const first = state.ask(TEST_NOTIFICATION);
+  assert.deepEqual(await state.ask(TEST_NOTIFICATION), refused);
+  finish(true);
+  assert.deepEqual(await first, { ok: true });
+  assert.deepEqual(await state.ask(TEST_NOTIFICATION), refused);
+  assert.equal(state.delivered.length, 1);
+  state.timers.find((timer) => timer.delay === 3000).callback();
+  const next = state.ask(TEST_NOTIFICATION);
+  finish(true);
+  assert.deepEqual(await next, { ok: true });
+  assert.equal(state.delivered.length, 2);
 });
 
 test("the test notification refuses other senders and other pages", async () => {

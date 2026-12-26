@@ -208,10 +208,11 @@ function NotificationsGroup() {
   };
 
   const sendTest = async () => {
+    if (sending) return;
     setSending(true);
     setSent("");
     const answer = await testNotification();
-    setSent(answer.ok ? "Sent. It appears under Script Editor’s name." : answer.reason ?? "The notification wasn’t shown.");
+    setSent(answer.ok ? "Sent. It appears under Script Editor’s name. If you don’t see it, check System Settings › Notifications › Script Editor." : answer.reason ?? "The notification wasn’t shown.");
     setSending(false);
   };
 
@@ -236,7 +237,8 @@ function NotificationsGroup() {
     </div> : <p className="settings-group-footer">Checking…</p>}
     {notice ? <p role="status" className="settings-group-footer">{notice}</p> : null}
     {mac ? <div className="settings-actions">
-      <SettingsButton tone="surface" disabled={sending} onClick={() => void sendTest()}>Send a test notification</SettingsButton>
+      {/* Not `disabled`, which would drop the keyboard focus. */}
+      <SettingsButton tone="surface" aria-disabled={sending} onClick={() => void sendTest()}>Send a test notification</SettingsButton>
     </div> : null}
     {sent ? <p role="status" className="settings-group-footer">{sent}</p> : null}
   </SettingsGroup>;

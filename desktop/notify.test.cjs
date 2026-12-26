@@ -64,7 +64,7 @@ test("a failed delivery resolves false and logs the cause without the texts", as
 const answer = (body, status = 200) => ({ ok: status === 200, status, json: async () => body });
 const NOTES = ["one", "two", "three"].map((id) => ({ id, kind: "due", title: id, body: `Body ${id}`, task_ids: [], open: "today" }));
 
-function collecting({ fetch, deliver: show = async () => true }) {
+function collecting({ fetch, deliver: show = async () => true, quit, wait = async () => {} }) {
   const steps = [], lines = [], requests = [];
   return {
     steps, lines, requests,
@@ -73,7 +73,8 @@ function collecting({ fetch, deliver: show = async () => true }) {
       fetch: async (...args) => { requests.push(args); return fetch(...args); },
       deliver: async (note) => { steps.push(note.id); return show(note); },
       log: (line) => lines.push(line),
-      wait: async () => { steps.push("gap"); },
+      quit,
+      wait: () => { steps.push("gap"); return wait(); },
     }),
   };
 }
@@ -85,6 +86,7 @@ test("collect posts with the app's own origin and shows the items in order with 
   const [url, init] = requests[0];
   assert.equal(url, "http://127.0.0.1:8765/api/notifications/collect");
   assert.equal(init.method, "POST");
+  assert.equal(init.redirect, "error");
   assert.equal(init.headers.Origin, "http://127.0.0.1:8765");
   assert.ok(init.signal instanceof AbortSignal);
   assert.deepEqual(steps, ["one", "gap", "two", "gap", "three"]);
@@ -92,18 +94,63 @@ test("collect posts with the app's own origin and shows the items in order with 
 });
 
 test("a failed request or a bad answer is logged once and shows nothing", async () => {
+  const lost = Object.assign(new Error("Private title"), { name: "TimeoutError" });
   const answers = [
-    async () => { throw new Error("connection refused"); },
-    async () => answer({ notifications: NOTES }, 403),
-    async () => answer({}),
-    async () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError("not JSON"); } }),
+    [async () => { throw new TypeError("Private title"); }, "request failed (TypeError)"],
+    [async () => ({ ok: true, status: 200, json: async () => { throw lost; } }), "request failed (TimeoutError)"],
+    [async () => answer({ notifications: NOTES }, 403), "status 403"],
+    [async () => answer({}), "answer had no list"],
+    [async () => answer(null), "answer had no list"],
   ];
-  for (const fetch of answers) {
+  for (const [fetch, reason] of answers) {
     const { done, steps, lines } = collecting({ fetch });
     assert.equal(await done, 0);
     assert.deepEqual(steps, []);
-    assert.equal(lines.length, 1);
+    assert.deepEqual(lines, [`Notifications not collected: ${reason}.`]);
   }
+});
+
+test("an answer that is not JSON is logged without any of its text", async () => {
+  const { done, lines } = collecting({ fetch: async () => new Response("Private title") });
+  assert.equal(await done, 0);
+  assert.deepEqual(lines, ["Notifications not collected: answer was not JSON (SyntaxError)."]);
+});
+
+const many = (count) => Array.from({ length: count }, (_, index) => ({ id: `n${index + 1}`, title: "Private", body: "Private" }));
+
+test("at most 12 are shown from one answer, and the log says how many were left out", async () => {
+  for (const [count, expected] of [[12, []], [15, ["Collected but not shown: 3. At most 12 are shown at a time."]]]) {
+    const { done, steps, lines } = collecting({ fetch: async () => answer({ notifications: many(count) }) });
+    assert.equal(await done, 12);
+    assert.deepEqual(steps.filter((step) => step !== "gap"), many(12).map((note) => note.id));
+    assert.deepEqual(lines, expected);
+  }
+});
+
+// Quits during the first gap, which never ends by itself.
+async function quitInGap(count) {
+  const quit = new AbortController();
+  const state = collecting({
+    fetch: async () => answer({ notifications: many(count) }), quit: quit.signal, wait: () => new Promise(() => {}),
+  });
+  await tick();
+  assert.deepEqual(state.steps, ["n1", "gap"]);
+  quit.abort();
+  return { ...state, shown: await state.done };
+}
+
+test("quitting in a gap shows up to three remaining items at once", async () => {
+  const { shown, steps, lines } = await quitInGap(4);
+  assert.equal(shown, 4);
+  assert.deepEqual(steps, ["n1", "gap", "n2", "n3", "n4"]);
+  assert.deepEqual(lines, []);
+});
+
+test("quitting with more than three left shows none of them and logs only their number", async () => {
+  const { shown, steps, lines } = await quitInGap(5);
+  assert.equal(shown, 1);
+  assert.deepEqual(steps, ["n1", "gap"]);
+  assert.deepEqual(lines, ["Collected but not shown: 4. BearPlans quit."]);
 });
 
 test("an item that cannot be shown is logged, not retried, and does not stop the next", async () => {

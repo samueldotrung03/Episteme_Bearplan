@@ -63,7 +63,7 @@ rebuilds `frontend/dist` itself.
 - **Security:** the window runs sandboxed with context isolation and no Node in
   the page. `preload.cjs` gives the page four calls: switch the mini timer on or
   off, read or change open at login, and show a fixed sample notification.
-- **Signing:** the app is unsigned and is meant for this Mac only.
+- **Signing:** the app is only ad-hoc signed and is meant for this Mac only.
 
 ## Notifications
 
@@ -72,9 +72,14 @@ The service decides what is due and hands each notification out once. The shell
 Appearance › Notifications has the choices and a test button. An app packaged before
 this existed shows none: run `npm run package` again.
 
-- **When it asks:** when the service is ready, when the Mac wakes, is unlocked or is
-  used again after a pause, and at 05:01. The service has nothing before 05:00 local
-  time. There is no polling, and at most one request a minute unless the date changed.
+- **When it asks:** when the service is ready, when the Mac wakes or is unlocked, when
+  you switch back to your user account, and at 05:01. The service has nothing before
+  05:00 local time. A Mac left awake and unlocked gets the morning summary at 05:01
+  from the timer, not when you first use it. There is no polling, and at most one
+  request a minute unless the date changed.
+- **How many:** one a second, and at most 12 for each request. If you quit while some
+  are left, up to 3 are shown at once; if more are left, none of them are shown.
+  Quitting waits at most 2 s for this. `launcher.log` has the number left out.
 - **How they are shown:** with `osascript` (`display notification`), because macOS
   refuses Electron's `Notification` from an app that is only ad-hoc signed. So they
   appear under Script Editor's name, and clicking one does not open BearPlans. To

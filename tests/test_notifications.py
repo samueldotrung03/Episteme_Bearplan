@@ -260,10 +260,17 @@ def test_control_characters_never_reach_a_notification(db: Database) -> None:
 @pytest.mark.parametrize(("text", "expected"), [
     ("a\x00b\nc\u202e d", "a b c d"), ("  a\u2028\u2029\t b\u200b ", "a b"),
     ("\x00\n\u202e\u200b", "Untitled task"), ("", "Untitled task"),
+    ("\u200d \u200d", "Untitled task"), ("a\u202eb\u202c", "a b"),
 ])
 def test_user_text_becomes_one_plain_line(text: str, expected: str) -> None:
     # Called directly: creating a task already refuses a title with nothing visible in it.
     assert notifications._plain(text, "Untitled task") == expected
+
+
+def test_a_joined_emoji_in_a_title_survives(due_only: Database) -> None:
+    family = "\U0001f468\u200d\U0001f469\u200d\U0001f467"  # Man, woman and girl, joined into one emoji.
+    create_task(due_only, f"Call {family}\u202e", deadline=TODAY)
+    assert titles(collect(due_only, FIVE)) == [f"Due today: Call {family}"]
 
 
 def test_a_group_of_long_titles_keeps_its_count_in_view(due_only: Database) -> None:

@@ -437,7 +437,24 @@ describe("Notifications", () => {
     expect(await screen.findByText("Reminders are shown by the Mac app while it is running. They appear under Script Editor’s name.")).toBeVisible();
     await user.click(screen.getByRole("button", { name: TEST }));
     expect(shell?.testNotification).toHaveBeenCalledTimes(1);
-    expect(await screen.findByText("Sent. It appears under Script Editor’s name.")).toBeVisible();
+    expect(await screen.findByText("Sent. It appears under Script Editor’s name. If you don’t see it, check System Settings › Notifications › Script Editor.")).toBeVisible();
+  });
+
+  it("keeps the focus on the test button while it sends, and sends once", async () => {
+    const { shell, user } = openNotifications({ ok: true });
+    let finish: (answer: TestNotification) => void = () => {};
+    shell?.testNotification.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    const button = await screen.findByRole("button", { name: TEST });
+    act(() => button.focus());
+    await user.keyboard("{Enter}");
+    expect(button).not.toHaveAttribute("disabled"); // A browser takes the focus from a disabled button; jsdom does not.
+    expect(button).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(shell?.testNotification).toHaveBeenCalledTimes(1);
+    await act(async () => { finish({ ok: true }); });
+    expect(button).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(shell?.testNotification).toHaveBeenCalledTimes(2);
   });
 
   it("says why a test notification was not shown", async () => {

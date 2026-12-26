@@ -188,8 +188,15 @@ def _task_title(task: Task, limit: int = TITLE_LIMIT) -> str:
     return _plain(task.title, "Untitled task", limit)
 
 
+ZERO_WIDTH_JOINER = "\u200d"  # Holds together emoji such as a family, so it stays.
+
+
 def _plain(text: str, fallback: str, limit: int = TITLE_LIMIT) -> str:
-    """User text as one short line, without control, bidirectional or zero-width characters."""
-    spaced = "".join(" " if unicodedata.category(char) in ("Cc", "Cf", "Zl", "Zp") else char for char in text)
-    line = " ".join(spaced.split()) or fallback
+    """User text as one short line, without control, bidirectional or other invisible characters."""
+    spaced = "".join(
+        " " if char != ZERO_WIDTH_JOINER and unicodedata.category(char) in ("Cc", "Cf", "Zl", "Zp") else char
+        for char in text)
+    line = " ".join(spaced.split())
+    if not line.strip(ZERO_WIDTH_JOINER + " "):
+        line = fallback
     return line if len(line) <= limit else line[:limit - 1].rstrip() + "…"
