@@ -38,7 +38,7 @@ from backend.domain.rewards import RewardConfig, ShopConflict, ShopService
 from backend.domain.streaks import StreakDataError
 from backend.domain.study import StudyConflict, StudyNotFound, StudyService
 from backend.domain.timer import Clock, TimerConflict, TimerService
-from backend.routes import academic, ai, assistant, bcourses, chain, connections, corrections, dayplan, extension, forest, google, inbox, intake, mail, planning, profile, projects, shop, statistics, streaks, study, tasks, timer, weeks
+from backend.routes import academic, ai, assistant, bcourses, chain, connections, corrections, dayplan, extension, forest, google, inbox, intake, mail, notifications, planning, profile, projects, shop, statistics, streaks, study, tasks, timer, weeks
 from backend.storage.db import Database, StorageError
 
 LOCAL_HOSTNAMES = frozenset({"127.0.0.1", "localhost", "[::1]"})
@@ -447,6 +447,7 @@ def create_app(
     app.include_router(study.router)
     app.include_router(inbox.router)
     app.include_router(mail.router)
+    app.include_router(notifications.router)
     app.include_router(academic.router)
     app.include_router(dayplan.router)
     app.include_router(intake.router)
