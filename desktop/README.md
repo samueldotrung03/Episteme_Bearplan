@@ -43,6 +43,13 @@ rebuilds `frontend/dist` itself.
   convention), and clicking the Dock icon opens it again. Cmd+Q stops the service
   gracefully with SIGTERM through `launch.py`. If the service hasn't stopped after
   20 s, it is left running rather than force-killed.
+- **Open at login:** Settings › Appearance has "Open BearPlans when I log in", off by
+  default and only usable in the packaged app. A start at login runs the service
+  without a window; click the Dock icon to open one. macOS lists the login item in
+  System Settings › General › Login Items and may ask for approval there. Electron's
+  documentation says login items work reliably only in a signed and notarized app, so
+  the switch shows what macOS reports after each change. An app packaged before this
+  existed has no switch: run `npm run package` again.
 - **Mini timer:** Mini window on Track shrinks the window to a small countdown that
   stays on top, on every desktop but not over another app's full-screen space.
   Expand restores the previous size. Closing the window, reloading it or a service error also returns it to full size.
@@ -54,5 +61,20 @@ rebuilds `frontend/dist` itself.
   `BEARPLANS_ROOT` overrides the checkout path. For a test run on throwaway data:
   `open -n --env BEARPLANS_DATA_DIR=/tmp/bp-test out/BearPlans-darwin-arm64/BearPlans.app`.
 - **Security:** the window runs sandboxed with context isolation and no Node in
-  the page. `preload.cjs` gives the page one call, to switch the mini timer on or off.
+  the page. `preload.cjs` gives the page three calls: switch the mini timer on or
+  off, and read or change open at login.
 - **Signing:** the app is unsigned and is meant for this Mac only.
+
+## Measure idle use
+
+From the checkout:
+
+```sh
+python3 tools/measure_idle.py                  # finds the running app
+python3 tools/measure_idle.py --pid 1234 --seconds 120 --json
+```
+
+It prints the average memory and CPU of the shell, its pages, its helpers and the
+Python service. With the window closed, Pages should show 0 processes. Wait a minute
+after closing the window, because macOS averages CPU over up to the last minute.
+Memory that processes share is counted in each of them, so the total is an upper bound.
