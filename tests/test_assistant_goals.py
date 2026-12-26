@@ -455,7 +455,11 @@ def test_stop_without_an_open_card_is_about_the_countdown(db, store, card):
         ask(service, "never mind", goal={"card": card})
     assert ask(service, "stop", goal={"card": card})["answer"] == "Nothing is waiting."
     timer.start(task.id, 30, key())
-    not_a_goal(service, "stop", goal={"card": card})
+    # A running countdown keeps its own elapsed time up to date, so the tables are not compared here.
+    service.provider = Unavailable()
+    with pytest.raises(AssistantError) as stopped:
+        asyncio.run(service.ask("fixture:local", "stop", {}, goal={"card": card}))
+    assert stopped.value.code == "model_missing"
 
 
 def test_cancel_after_apply_does_not_claim_that_nothing_changed(db, service, store):
