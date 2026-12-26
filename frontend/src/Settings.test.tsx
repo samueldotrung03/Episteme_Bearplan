@@ -3,7 +3,8 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as api from "./api";
-import type { OpenAtLogin, OpenAtLoginChange } from "./macWindow";
+import type { OpenAtLogin, OpenAtLoginChange, TestNotification } from "./macWindow";
+import * as notifications from "./notificationsApi";
 import { emptyProfile } from "./profileForm";
 import { bcoursesStatusLine, googleStatusLine, SettingsScreen } from "./Settings";
 
@@ -33,6 +34,8 @@ const courses: api.BCoursesState = {
   assignments: [],
 };
 
+const preferences: notifications.NotificationPreferences = { morning_summary: true, due_reminders: "same_day", revision: 3 };
+
 let restoreDialog: () => void = () => {};
 beforeEach(() => {
   const prototype = HTMLDialogElement.prototype;
@@ -61,6 +64,7 @@ function mockProviders(over: { connections?: api.ConnectionsState; google?: api.
   vi.spyOn(api, "getGoogle").mockResolvedValue(over.google ?? working);
   vi.spyOn(api, "getGoogleCalendars").mockResolvedValue([calendar("1", true), calendar("2", true), calendar("3", false)]);
   vi.spyOn(api, "getBCourses").mockResolvedValue(over.bcourses ?? courses);
+  vi.spyOn(notifications, "getNotificationPreferences").mockResolvedValue(preferences);
 }
 
 function renderSettings() {
@@ -322,6 +326,178 @@ describe("Open at login", () => {
     openAppearance({ supported: false, on: false, reason: "Only in the installed app" });
     expect(await screen.findByRole("switch", { name: NAME })).toBeDisabled();
     expect(screen.getByText("Only in the installed app")).toBeVisible();
+  });
+});
+
+describe("Notifications", () => {
+  const SUMMARY = /Morning summary/;
+  const DUE = "Due-date reminders";
+  const TEST = "Send a test notification";
+  function openNotifications(answer?: TestNotification) {
+    const shell = answer && { setMini: vi.fn().mockResolvedValue(true), testNotification: vi.fn().mockResolvedValue(answer) };
+    if (shell) window.bearplansShell = shell;
+    mockProviders();
+    const save = vi.spyOn(notifications, "setNotificationPreferences")
+      .mockImplementation(async (change, revision) => ({ ...preferences, ...change, revision: revision + 1 }));
+    window.history.replaceState(null, "", "#settings/appearance");
+    renderSettings();
+    return { shell, save, user: userEvent.setup() };
+  }
+  const chooseDue = async (user: ReturnType<typeof userEvent.setup>, name: string) => {
+    await user.click(screen.getByRole("combobox", { name: DUE }));
+    await user.click(await screen.findByRole("option", { name, hidden: true }));
+  };
+
+  it("shows and saves the choices in a browser, without the test button", async () => {
+    const { save, user } = openNotifications();
+    expect(await screen.findByRole("switch", { name: SUMMARY })).toBeChecked();
+    expect(screen.getByRole("combobox", { name: DUE })).toHaveTextContent("On the day");
+    expect(screen.getByText("Reminders are shown by the BearPlans Mac app.")).toBeVisible();
+    expect(screen.queryByRole("button", { name: TEST })).toBeNull();
+    await user.click(screen.getByText("Morning summary"));
+    expect(save).toHaveBeenCalledExactlyOnceWith({ morning_summary: false }, 3);
+    await waitFor(() => expect(screen.getByRole("switch", { name: SUMMARY })).toBeEnabled());
+    expect(screen.getByRole("switch", { name: SUMMARY })).not.toBeChecked();
+  });
+
+  it("saves each choice with the revision of the last answer", async () => {
+    const { save, user } = openNotifications();
+    await screen.findByRole("switch", { name: SUMMARY });
+    await chooseDue(user, "Both");
+    expect(save).toHaveBeenLastCalledWith({ due_reminders: "both" }, 3);
+    await waitFor(() => expect(screen.getByRole("combobox", { name: DUE })).toBeEnabled());
+    expect(screen.getByRole("combobox", { name: DUE })).toHaveTextContent("Both");
+    await user.click(screen.getByText("Morning summary"));
+    expect(save).toHaveBeenLastCalledWith({ morning_summary: false }, 4);
+  });
+
+  it("cannot be changed again while a change is saving", async () => {
+    const { save, user } = openNotifications();
+    let finish: (next: notifications.NotificationPreferences) => void = () => {};
+    save.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    const control = await screen.findByRole("switch", { name: SUMMARY });
+    await user.click(screen.getByText("Morning summary"));
+    expect(control).toBeDisabled();
+    expect(control).not.toBeChecked(); // The choice shows at once.
+    expect(screen.getByRole("combobox", { name: DUE })).toBeDisabled();
+    await act(async () => { finish({ ...preferences, morning_summary: false, revision: 4 }); });
+    expect(control).toBeEnabled();
+    expect(control).not.toBeChecked();
+  });
+
+  it("gives the focus back to the control that was disabled while it saved", async () => {
+    const { save, user } = openNotifications();
+    let finish: (next: notifications.NotificationPreferences) => void = () => {};
+    save.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    const control = await screen.findByRole("switch", { name: SUMMARY });
+    await user.click(screen.getByText("Morning summary"));
+    act(() => { (document.activeElement as HTMLElement | null)?.blur(); }); // What a browser does to a disabled control.
+    await act(async () => { finish({ ...preferences, morning_summary: false, revision: 4 }); });
+    expect(control).toHaveFocus();
+  });
+
+  it("reads the latest after a change made elsewhere, and says so", async () => {
+    const { save, user } = openNotifications();
+    await screen.findByRole("switch", { name: SUMMARY });
+    save.mockRejectedValueOnce(new api.ApiError("Stale.", "revision", 409, "notifications_conflict"));
+    vi.mocked(notifications.getNotificationPreferences).mockResolvedValue({ morning_summary: true, due_reminders: "day_before", revision: 7 });
+    await user.click(screen.getByText("Morning summary"));
+    expect(await screen.findByText("Changed elsewhere. Showing the latest.")).toBeVisible();
+    await waitFor(() => expect(screen.getByRole("switch", { name: SUMMARY })).toBeEnabled());
+    expect(screen.getByRole("switch", { name: SUMMARY })).toBeChecked();
+    expect(screen.getByRole("combobox", { name: DUE })).toHaveTextContent("The day before");
+    await user.click(screen.getByText("Morning summary"));
+    expect(save).toHaveBeenLastCalledWith({ morning_summary: false }, 7);
+    await waitFor(() => expect(screen.queryByText("Changed elsewhere. Showing the latest.")).toBeNull());
+  });
+
+  it("goes back to the saved choice when a change fails, and says why", async () => {
+    const { save, user } = openNotifications();
+    await screen.findByRole("switch", { name: SUMMARY });
+    save.mockRejectedValueOnce(new api.ApiError("Cannot reach the BearPlans service."));
+    await user.click(screen.getByText("Morning summary"));
+    expect(await screen.findByText("Cannot reach the BearPlans service.")).toBeVisible();
+    await waitFor(() => expect(screen.getByRole("switch", { name: SUMMARY })).toBeChecked());
+  });
+
+  it("offers a retry when the choices cannot be read", async () => {
+    mockProviders();
+    vi.mocked(notifications.getNotificationPreferences).mockRejectedValueOnce(new api.ApiError("Service unavailable."));
+    window.history.replaceState(null, "", "#settings/appearance");
+    renderSettings();
+    expect(await screen.findByText(/Could not read the notification settings. Service unavailable./)).toBeVisible();
+    expect(screen.queryByRole("switch", { name: SUMMARY })).toBeNull();
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Retry" }));
+    expect(await screen.findByRole("switch", { name: SUMMARY })).toBeChecked();
+    expect(screen.queryByText(/Could not read the notification settings/)).toBeNull();
+  });
+
+  it("keeps the focus on Retry while it reads, then moves it to the first choice", async () => {
+    mockProviders();
+    const read = vi.mocked(notifications.getNotificationPreferences).mockRejectedValueOnce(new api.ApiError("Service unavailable."));
+    window.history.replaceState(null, "", "#settings/appearance");
+    renderSettings();
+    const user = userEvent.setup();
+    const button = await screen.findByRole("button", { name: "Retry" });
+    let finish: (next: notifications.NotificationPreferences) => void = () => {};
+    read.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    const before = read.mock.calls.length;
+    act(() => button.focus());
+    await user.keyboard("{Enter}");
+    expect(button).toHaveTextContent("Checking…");
+    expect(button).not.toHaveAttribute("disabled"); // A browser takes the focus from a disabled button; jsdom does not.
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(button).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(read).toHaveBeenCalledTimes(before + 1);
+    await act(async () => { finish(preferences); });
+    expect(await screen.findByRole("switch", { name: SUMMARY })).toHaveFocus();
+  });
+
+  it("keeps the focus on Retry when the choices still cannot be read", async () => {
+    mockProviders();
+    vi.mocked(notifications.getNotificationPreferences).mockRejectedValue(new api.ApiError("Service unavailable."));
+    window.history.replaceState(null, "", "#settings/appearance");
+    renderSettings();
+    const button = await screen.findByRole("button", { name: "Retry" });
+    act(() => button.focus());
+    await userEvent.setup().keyboard("{Enter}");
+    await waitFor(() => expect(button).toHaveTextContent("Retry"));
+    expect(button).toHaveFocus();
+  });
+
+  it("sends a test notification from the Mac app", async () => {
+    const { shell, user } = openNotifications({ ok: true });
+    expect(await screen.findByText("Reminders are shown by the Mac app while it is running. They appear under Script Editor’s name.")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: TEST }));
+    expect(shell?.testNotification).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText("Sent. It appears under Script Editor’s name. If you don’t see it, check System Settings › Notifications › Script Editor.")).toBeVisible();
+  });
+
+  it("keeps the focus on the test button while it sends, and sends once", async () => {
+    const { shell, user } = openNotifications({ ok: true });
+    let finish: (answer: TestNotification) => void = () => {};
+    shell?.testNotification.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    const button = await screen.findByRole("button", { name: TEST });
+    act(() => button.focus());
+    await user.keyboard("{Enter}");
+    expect(button).not.toHaveAttribute("disabled"); // A browser takes the focus from a disabled button; jsdom does not.
+    expect(button).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(shell?.testNotification).toHaveBeenCalledTimes(1);
+    await act(async () => { finish({ ok: true }); });
+    expect(button).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(shell?.testNotification).toHaveBeenCalledTimes(2);
+  });
+
+  it("says why a test notification was not shown", async () => {
+    const { user } = openNotifications({ ok: false, reason: "macOS didn’t accept the notification." });
+    await user.click(await screen.findByRole("button", { name: TEST }));
+    const result = await screen.findByText("macOS didn’t accept the notification.");
+    expect(result).toBeVisible();
+    expect(result).toHaveAttribute("role", "status");
+    expect(result.parentElement).toContainElement(screen.getByRole("button", { name: TEST })); // Beside its button, not with the footer.
   });
 });
 

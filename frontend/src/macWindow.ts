@@ -8,12 +8,14 @@ declare global {
       // Absent in an app packaged before these existed: the page updates without repackaging it.
       getOpenAtLogin?(): Promise<OpenAtLogin>;
       setOpenAtLogin?(on: boolean): Promise<OpenAtLoginChange>;
+      testNotification?(): Promise<TestNotification>;
     };
   }
 }
 
 export type OpenAtLogin = { supported: boolean; on: boolean; reason?: string };
 export type OpenAtLoginChange = { ok: boolean; on: boolean; reason?: string };
+export type TestNotification = { ok: boolean; reason?: string };
 
 /** The desktop shell opens the app with `?window=mac`. Remember it for this window only (a link or a
  * reload may drop the query) and mark the page, so the top bar makes room for the traffic lights. */
@@ -64,4 +66,13 @@ export async function getOpenAtLogin(): Promise<OpenAtLogin> {
 export async function setOpenAtLogin(on: boolean): Promise<OpenAtLoginChange> {
   const failed = { ok: false, on: !on, reason: "BearPlans couldn’t change this setting." };
   return await window.bearplansShell?.setOpenAtLogin?.(on).catch(() => failed) ?? failed;
+}
+
+/** Whether this page is in a Mac app that shows notifications. */
+export const canNotify = () => window.bearplansShell?.testNotification !== undefined;
+
+/** Asks the shell to show its sample notification now. */
+export async function testNotification(): Promise<TestNotification> {
+  const failed = { ok: false, reason: "BearPlans couldn’t send a notification." };
+  return await window.bearplansShell?.testNotification?.().catch(() => failed) ?? failed;
 }

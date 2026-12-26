@@ -116,6 +116,12 @@ section.bcourses:not([hidden]) { max-width: none; }
   display: none;
 }
 
+/* Appearance's switch groups have no cards, so 12px does not set a heading apart from the footer
+   above it. This brings the space to the 24px (--space-6) between groups. */
+.settings-group:has(> .set-appearance-motion) + .settings-group:has(> .settings-group-label) {
+  margin-top: var(--space-3);
+}
+
 .settings-shell .settings-group-label {
   margin: 0;
   color: var(--color-ink-muted);
@@ -371,6 +377,41 @@ section.bcourses:not([hidden]) { max-width: none; }
 
 .settings-actions > .settings-group-footer {
   flex: 1 1 100%;
+}
+
+/* What a button just did, beside it; under it when there is no room. */
+.settings-shell .settings-action-result {
+  flex: 1 1 16rem;
+  margin: 0;
+  max-width: 44ch;
+  min-width: 0;
+  color: var(--color-ink);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.settings-group button[aria-disabled="true"] {
+  cursor: not-allowed;
+}
+
+/* A kit select as a row: label left, select right, as wide as the footer text. It wraps under the label. */
+.settings-shell .settings-select-row {
+  flex-flow: row wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  width: 100%;
+  max-width: 68ch;
+  font-size: 0.8125rem;
+}
+
+.settings-shell .settings-select-row > :first-child {
+  flex: 1 1 auto;
+  font-size: 0.8125rem;
+}
+
+.settings-shell .settings-select-row > [data-glass-host] {
+  flex: 0 1 16rem;
+  min-width: 0;
 }
 
 /* ---------- Icons (Atelier library, Figma 3:65 / 119:1438 / 3:78 / 3:96 / 3:108 / 3:6) ---------- */

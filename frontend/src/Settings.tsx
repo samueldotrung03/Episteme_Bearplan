@@ -15,7 +15,11 @@ import { GlassSelect } from "@/components/liquid-glass/glass-select";
 import { Switch } from "@/components/liquid-glass/controls/Switch";
 import { GLASS_HIGHLIGHT } from "./glassTheme";
 import { readGlassMotion, saveGlassMotion, systemReducesMotion, type GlassMotion } from "./motionPreference";
-import { canOpenAtLogin, getOpenAtLogin, setOpenAtLogin, type OpenAtLogin } from "./macWindow";
+import { canNotify, canOpenAtLogin, getOpenAtLogin, setOpenAtLogin, testNotification, type OpenAtLogin } from "./macWindow";
+import {
+  getNotificationPreferences, NOTIFICATIONS_CONFLICT, setNotificationPreferences,
+  type DueReminders, type NotificationChange, type NotificationPreferences,
+} from "./notificationsApi";
 import { JobProfile } from "./JobProfile";
 import { guardProfileLeave, isProfileDirty } from "./profileLeave";
 import { Row, Rows, SettingsGroup, Tile, RowText, syncedAt } from "./SettingsRows";
@@ -139,6 +143,124 @@ function OpenAtLoginGroup() {
   </SettingsGroup>;
 }
 
+const DUE_CHOICES: { value: DueReminders; label: string }[] = [
+  { value: "off", label: "Off" },
+  { value: "same_day", label: "On the day" },
+  { value: "day_before", label: "The day before" },
+  { value: "both", label: "Both" },
+];
+
+/** The choices are saved by the service, so a browser can change them too; only the Mac app shows the notifications. */
+function NotificationsGroup() {
+  const [saved, setSaved] = useState<NotificationPreferences | null>(null);
+  const [readError, setReadError] = useState("");
+  const [reading, setReading] = useState(true);
+  const [attempt, setAttempt] = useState(0);
+  const [pending, setPending] = useState<NotificationChange | null>(null); // Shown at once, while it saves.
+  const [notice, setNotice] = useState("");
+  const [sending, setSending] = useState(false);
+  const [sent, setSent] = useState("");
+  const changedRow = useRef<HTMLDivElement | null>(null);
+  const summaryRow = useRef<HTMLDivElement>(null);
+  const dueRow = useRef<HTMLDivElement>(null);
+  const retried = useRef(false);
+  const mac = canNotify();
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setReading(true);
+    getNotificationPreferences(controller.signal).then((next) => {
+      if (!controller.signal.aborted) { setSaved(next); setReadError(""); }
+    }, (error) => {
+      if (!controller.signal.aborted) setReadError(errorText(error, "Try again in a moment."));
+    }).finally(() => { if (!controller.signal.aborted) setReading(false); });
+    return () => controller.abort();
+  }, [attempt]);
+
+  const retry = () => {
+    if (reading) return;
+    retried.current = true;
+    setAttempt((value) => value + 1);
+  };
+
+  // A successful retry removes the Retry button, and the focus with it. Move on to the first choice.
+  useEffect(() => {
+    if (!saved || !retried.current) return;
+    retried.current = false;
+    if (document.activeElement === document.body) {
+      summaryRow.current?.querySelector<HTMLElement>("[role=switch]")?.focus({ preventScroll: true });
+    }
+  }, [saved]);
+
+  // The kit's switch and select only offer `disabled`. The browser drops the focus of a control that is disabled while it saves. Give it back.
+  useEffect(() => {
+    if (pending || !changedRow.current) return;
+    if (document.activeElement === document.body) {
+      changedRow.current.querySelector<HTMLElement>("[role=switch], [role=combobox]")?.focus({ preventScroll: true });
+    }
+    changedRow.current = null;
+  }, [pending]);
+
+  const save = async (change: NotificationChange, row: HTMLDivElement | null) => {
+    if (!saved || pending) return;
+    changedRow.current = row;
+    setPending(change);
+    setNotice("");
+    try {
+      setSaved(await setNotificationPreferences(change, saved.revision));
+    } catch (error) {
+      if (error instanceof ApiError && error.code === NOTIFICATIONS_CONFLICT) {
+        try {
+          setSaved(await getNotificationPreferences());
+          setNotice("Changed elsewhere. Showing the latest.");
+        } catch (again) {
+          setSaved(null); // What is saved is unknown now, so offer to read it again.
+          setReadError(errorText(again, "Try again in a moment."));
+        }
+      } else setNotice(errorText(error, "Could not save this setting."));
+    } finally {
+      setPending(null);
+    }
+  };
+
+  const sendTest = async () => {
+    if (sending) return;
+    setSending(true);
+    setSent("");
+    const answer = await testNotification();
+    setSent(answer.ok ? "Sent. It appears under Script Editor’s name. If you don’t see it, check System Settings › Notifications › Script Editor." : answer.reason ?? "The notification wasn’t shown.");
+    setSending(false);
+  };
+
+  const shown = saved && { ...saved, ...pending };
+  return <SettingsGroup label="Notifications" footer={mac
+    ? "Reminders are shown by the Mac app while it is running. They appear under Script Editor’s name."
+    : "Reminders are shown by the BearPlans Mac app."}>
+    {shown ? <>
+      <div className="set-appearance-motion" ref={summaryRow}>
+        <Switch label="Morning summary" description="Once a day, when your Mac wakes or is unlocked after 5:00"
+          checked={shown.morning_summary} disabled={pending !== null}
+          onChange={(on) => void save({ morning_summary: on }, summaryRow.current)}
+          theme={resolvedAppearance()} color={accentToken()} />
+      </div>
+      <div className="set-appearance-motion" ref={dueRow}>
+        <GlassSelect label="Due-date reminders" className="settings-select-row" options={DUE_CHOICES} value={shown.due_reminders} disabled={pending !== null}
+          onValueChange={(next) => { if (next && next !== shown.due_reminders) void save({ due_reminders: next as DueReminders }, dueRow.current); }} />
+      </div>
+    </> : readError ? <div className="settings-feedback">
+      <p role="alert" className="error settings-callout">Could not read the notification settings. {readError}</p>
+      {/* Not `disabled`, which would drop the keyboard focus. */}
+      <SettingsButton tone="surface" aria-disabled={reading} onClick={retry}>{reading ? "Checking…" : "Retry"}</SettingsButton>
+    </div> : <p className="settings-group-footer">Checking…</p>}
+    {notice ? <p role="status" className="settings-group-footer">{notice}</p> : null}
+    {mac ? <div className="settings-actions">
+      {/* Not `disabled`, which would drop the keyboard focus. */}
+      <SettingsButton tone="surface" aria-disabled={sending} onClick={() => void sendTest()}>Send a test notification</SettingsButton>
+      {sent ? <p role="status" className="settings-action-result">{sent}</p> : null}
+    </div> : null}
+  </SettingsGroup>;
+}
+
 function AppearancePane({ headingRef }: { headingRef: React.Ref<HTMLHeadingElement> }) {
   const [choice, setChoice] = useState<Appearance>(() => readAppearance());
   useEffect(() => {
@@ -183,6 +305,7 @@ function AppearancePane({ headingRef }: { headingRef: React.Ref<HTMLHeadingEleme
       {rewardsVisitOnly ? <p role="status" className="muted">Browser storage is unavailable. This choice lasts for this visit only.</p> : null}
     </SettingsGroup>
     {canOpenAtLogin() ? <OpenAtLoginGroup /> : null}
+    <NotificationsGroup />
   </div>;
 }
 
