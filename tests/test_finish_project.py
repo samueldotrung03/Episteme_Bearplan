@@ -406,7 +406,7 @@ def test_api_finish_and_reopen(db, clock):
     preview = client.get(f"{url}/finish-preview")
     assert preview.status_code == 200
     body = preview.json()
-    assert set(body) == {"project", "open_tasks", "countdown", "completed", "total", "preview_token"}
+    assert set(body) == {"project", "open_tasks", "countdown", "completed", "total", "open_ideas", "preview_token"}
     assert set(body["open_tasks"][0]) == {"id", "title", "parent_title"} and body["project"]["completed_at"] is None
 
     assert error(client.post(f"{url}/finish", json={"preview_token": "stale"})) == (409, "project_conflict")

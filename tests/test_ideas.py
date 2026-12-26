@@ -18,7 +18,7 @@ from backend.domain.errors import InvalidInput
 from backend.domain.ideas import MAX_IDEAS_PER_PROJECT, create_idea, finish_idea, list_ideas, update_idea
 from backend.domain.planning import create_placement
 from backend.domain.projects import Project, _set_finished_tx, create_project
-from backend.domain.tasks import Task, create_task, get_task, list_tasks
+from backend.domain.tasks import Task, create_task, get_task, list_tasks, remove_subtask
 from backend.domain.timer import TimerService
 from backend.storage.db import Database
 from backend.storage.migrations import Migration, MigrationError, current_version, load_migrations, migrate
@@ -389,6 +389,61 @@ def test_a_finished_project_takes_no_ideas_or_tasks_but_keeps_its_own(client: Te
     assert ideas(client, project) == [saved] and list_tasks(db) == []
     assert patch(client, idea, title="Renamed")["title"] == "Renamed"
     assert client.delete(f"/api/ideas/{idea['id']}").status_code == 204
+
+
+@pytest.mark.parametrize(("count", "message"), [
+    (1, "This project still has 1 idea that needs details. Finish or delete it first."),
+    (2, "This project still has 2 ideas that need details. Finish or delete them first."),
+])
+def test_a_project_with_ideas_cannot_be_finished(client: TestClient, db: Database, project: Project, count: int, message: str) -> None:
+    task = create_task(db, "Essay", project_id=project.id)
+    url = f"/api/projects/{project.id}"
+    assert client.get(f"{url}/finish-preview").json()["open_ideas"] == 0
+    kept = [create_idea(db, project.id, f"Idea {number}") for number in range(count)]
+    # Another project's ideas do not count.
+    create_idea(db, create_project(db, "History").id, "Elsewhere")
+    preview = client.get(f"{url}/finish-preview").json()
+    assert preview["open_ideas"] == count
+
+    refused = client.post(f"{url}/finish", json={"preview_token": preview["preview_token"]})
+    assert refused.status_code == 409
+    assert refused.json()["error"]["code"] == "project_conflict" and refused.json()["error"]["message"] == message
+    assert list_ideas(db, project.id) == kept and get_task(db, task.id) == task
+    [unchanged] = [item for item in client.get("/api/projects").json()["projects"] if item["id"] == project.id]
+    assert unchanged["completed_at"] is None and unchanged["revision"] == project.revision
+
+    for item in kept:
+        assert client.delete(f"/api/ideas/{item.id}").status_code == 204
+    token = client.get(f"{url}/finish-preview").json()["preview_token"]
+    assert client.post(f"{url}/finish", json={"preview_token": token}).status_code == 200
+
+
+def test_an_idea_added_after_the_preview_refuses_the_finish(client: TestClient, db: Database, project: Project) -> None:
+    url = f"/api/projects/{project.id}"
+    token = client.get(f"{url}/finish-preview").json()["preview_token"]
+    create_idea(db, project.id, "Late")
+    refused = client.post(f"{url}/finish", json={"preview_token": token})
+    assert refused.status_code == 409 and "1 idea that needs details" in refused.json()["error"]["message"]
+
+
+def test_undoing_a_new_task_is_refused_while_an_idea_is_to_go_under_it(client: TestClient, db: Database, project: Project, idea: dict) -> None:
+    timer = TimerService(db, FakeClock())
+    operation_id = str(uuid4())
+    proposal = propose_action(db, timer, "create_task", {"title": "Essay", "project_id": project.id})
+    task_id = apply_action(db, timer, proposal, operation_id)["task"]["id"]
+    chosen = patch(client, idea, parent_id=task_id)
+    with pytest.raises(InvalidInput, match="an idea in the Mindmap is set to go under it"):
+        undo_action(db, operation_id, str(uuid4()))
+    assert ideas(client, project) == [chosen] and get_task(db, task_id).title == "Essay"
+
+
+def test_removing_a_subtask_on_purpose_clears_the_place_of_an_idea(client: TestClient, db: Database, project: Project, idea: dict) -> None:
+    parent = create_task(db, "Essay", project_id=project.id)
+    child = create_task(db, "Draft", project_id=project.id, parent_id=parent.id)
+    patch(client, idea, parent_id=child.id)
+    remove_subtask(db, child.id)
+    [kept] = ideas(client, project)
+    assert kept["parent_id"] is None and "level" in kept["missing"]
 
 
 def test_deleting_a_project_removes_its_ideas(db: Database, project: Project) -> None:
