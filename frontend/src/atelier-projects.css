@@ -110,7 +110,7 @@
 .project-dialog .project-form .form-actions { flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .project-dialog .project-form .form-actions .project-remove { margin-right: auto; color: var(--color-danger, #b3261e); }
 .project-dialog .project-form .confirm-removal { margin-top: 14px; padding: 12px; border-radius: 14px; background: linear-gradient(light-dark(rgb(27 26 23 / 0.05), rgb(255 255 255 / 0.06)), light-dark(rgb(27 26 23 / 0.05), rgb(255 255 255 / 0.06))); }
-.project-dialog .project-form .confirm-removal p { margin: 0 0 10px; font-size: 0.875rem; }
+.project-dialog .project-form .confirm-removal p { margin: 0 0 10px; font-size: 0.875rem; overflow-wrap: anywhere; }
 .project-dialog .project-form .recovered { margin: 0 0 12px; font-size: 0.8125rem; color: var(--color-ink-muted); }
 .project-dialog .project-form .task-form-hint { margin: 0 0 12px; }
 
@@ -246,5 +246,5 @@
 .finish-project > p { margin: 0; overflow-wrap: anywhere; font-size: 0.875rem; line-height: 1.5; }
 /* Side by side, or the main action on top when its words need the room. Never narrower than its words:
    without the min-width the 44 px touch minimum lets a button shrink instead of wrapping the row. */
-:root .project-dialog .project-form.finish-project .form-actions { display: flex; flex-wrap: wrap-reverse; margin-inline: 0; }
+:root .project-dialog .project-form.finish-project .form-actions { display: flex; flex-wrap: wrap-reverse; }
 :root .project-dialog .project-form.finish-project .form-actions > button:not(.text-link) { flex: 1 1 calc(50% - 5px); width: auto; min-width: fit-content; }
