@@ -1,8 +1,9 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { createRef, useState } from "react";
 import { vi } from "vitest";
 import type { Planning, Project, Task } from "./api";
+import type { Idea } from "./ideasApi";
 import { ProjectPage, type ProjectPageView } from "./ProjectPage";
 import { ProjectsScreen, type ProjectsScreenProps } from "./Projects";
 import { ProjectTree } from "./ProjectTree";
@@ -25,9 +26,19 @@ const tasks = [
 ];
 
 const sent: { url: string; method: string; body: unknown }[] = [];
+const idea: Idea = {
+  id: "i", title: "Compare two archives", project_id: "p1", top_level: true, parent_id: null, deadline: "2027-01-13", estimate_minutes: null,
+  missing: ["estimate"], created_at: at, updated_at: at,
+};
+/** The ideas the service has. Reading them is part of opening a page, so it is not in `sent`. */
+let served: Idea[] = [];
+const isIdeasRead = (input: unknown, init?: RequestInit) => String(input).endsWith("/ideas") && !init?.method;
+const ideasAnswer = () => new Response(JSON.stringify({ ideas: served }), { status: 200 });
 beforeEach(() => {
   sent.length = 0;
+  served = [];
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    if (isIdeasRead(input, init)) return ideasAnswer();
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
     sent.push({ url: String(input), method: init?.method ?? "GET", body });
     const base = String(input).endsWith("/p2") ? lab : init?.method === "POST" ? { ...essay, id: "p3", is_default: false } : essay;
@@ -50,12 +61,17 @@ function Screen(over: Partial<ProjectsScreenProps>) {
   />;
 }
 const openButton = (name: string) => screen.getByRole("button", { name: new RegExp(`^Open\\s?“${name}”$`) });
+/** Opens a project's page and waits for its view, which shows once its ideas are read. */
+async function openPage(user: UserEvent, name: string) {
+  await user.click(openButton(name));
+  await waitFor(() => expect(screen.queryByText("Loading…")).not.toBeInTheDocument());
+}
 const renameButton = (name: string) => screen.getByRole("button", { name: new RegExp(`^Rename\\s?“${name}”$`) });
 
 test("a project opens on its own page, and Back returns to its Open button", async () => {
   const user = userEvent.setup();
   render(<Screen />);
-  await user.click(openButton("Lab"));
+  await openPage(user, "Lab");
   expect(screen.getByRole("heading", { name: "Lab" })).toBeInTheDocument();
   expect(screen.queryByRole("heading", { name: "Essay" })).not.toBeInTheDocument();
   await waitFor(() => expect(screen.getByRole("heading", { name: "Lab" })).toHaveFocus());
@@ -67,7 +83,7 @@ test("a project opens on its own page, and Back returns to its Open button", asy
 test("Add task on the page uses the shared task dialog", async () => {
   const user = userEvent.setup();
   render(<Screen />);
-  await user.click(openButton("Essay"));
+  await openPage(user, "Essay");
   await user.click(screen.getByRole("button", { name: "Add task" }));
   expect(onAddTask).toHaveBeenCalledWith(expect.any(HTMLElement));
 });
@@ -75,7 +91,7 @@ test("Add task on the page uses the shared task dialog", async () => {
 test("a tree row's Edit opens the task editor, which will not remove a subtask that has subtasks", async () => {
   const user = userEvent.setup();
   render(<Screen />);
-  await user.click(openButton("Essay"));
+  await openPage(user, "Essay");
   await chooseRowAction(user, "Find sources", "Edit");
   const editor = await screen.findByRole("dialog", { name: "Edit subtask" });
   expect(within(editor).getByLabelText("Title")).toHaveValue("Find sources");
@@ -86,7 +102,7 @@ test("a tree row's Edit opens the task editor, which will not remove a subtask t
 test("ticking a task on the page sends its completion", async () => {
   const user = userEvent.setup();
   render(<Screen />);
-  await user.click(openButton("Essay"));
+  await openPage(user, "Essay");
   await user.click(screen.getByRole("checkbox", { name: "Library search" }));
   await waitFor(() => expect(sent).toContainEqual({ url: "/api/tasks/c/completion", method: "PUT", body: { complete: true } }));
 });
@@ -94,11 +110,12 @@ test("ticking a task on the page sends its completion", async () => {
 test("a move on the page is sent to the server, and Undo sends the previous parent", async () => {
   const user = userEvent.setup();
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    if (isIdeasRead(input, init)) return ideasAnswer();
     sent.push({ url: String(input), method: init?.method ?? "GET", body: JSON.parse(String(init?.body)) });
     return new Response(JSON.stringify({ task: tasks[2], previous_parent_id: "b" }), { status: 200 });
   });
   render(<Screen />);
-  await user.click(openButton("Essay"));
+  await openPage(user, "Essay");
   await chooseRowAction(user, "Library search", "Make main task");
   await user.click(await screen.findByRole("button", { name: "Undo" }));
   await waitFor(() => expect(sent).toEqual([
@@ -110,7 +127,7 @@ test("a move on the page is sent to the server, and Undo sends the previous pare
 test("a tree row's Add subtask opens the subtask form", async () => {
   const user = userEvent.setup();
   render(<Screen />);
-  await user.click(openButton("Essay"));
+  await openPage(user, "Essay");
   await chooseRowAction(user, "Find sources", "Add subtask");
   expect(await screen.findByRole("dialog", { name: "New subtask" })).toHaveTextContent("A subtask of Find sources.");
 });
@@ -155,7 +172,7 @@ test("only what changed is sent, and saving without a change just closes", async
   expect(sent).toEqual([{ url: "/api/projects/p2", method: "PATCH", body: { name: "Lab 2" } }]);
 
   sent.length = 0;
-  await user.click(openButton("Essay"));
+  await openPage(user, "Essay");
   await chooseRowAction(user, "Essay", "Edit project");
   const dialog = await screen.findByRole("dialog", { name: "Edit project" });
   await user.click(within(dialog).getByRole("radio", { name: "Mindmap" }));
@@ -168,7 +185,7 @@ test("a rename being typed survives a visit to another project", async () => {
   render(<Screen />);
   await user.click(renameButton("Lab"));
   await user.type(screen.getByLabelText("Rename “Lab”"), " report");
-  await user.click(openButton("Essay"));
+  await openPage(user, "Essay");
   await user.click(screen.getByRole("button", { name: /Projects$/ }));
   expect(screen.getByLabelText("Rename “Lab”")).toHaveValue("Lab report");
 });
@@ -188,7 +205,7 @@ test("a kept rename does not undo a rename made elsewhere", async () => {
 test("the page edits the project's name and Opens in in one dialog and one request", async () => {
   const user = userEvent.setup();
   render(<Screen />);
-  await user.click(openButton("Essay"));
+  await openPage(user, "Essay");
   await chooseRowAction(user, "Essay", "Edit project");
   const dialog = await screen.findByRole("dialog", { name: "Edit project" });
   await user.type(within(dialog).getByLabelText("Project name"), " two");
@@ -235,14 +252,14 @@ describe("views", () => {
     expect(screen.getByText("Tree here")).toBeInTheDocument();
   });
 
-  test("the page offers Tree and Planner, and a project set to Planner opens there", async () => {
+  test("the page offers Tree, Planner and Mindmap, and a project set to Planner opens there", async () => {
     const user = userEvent.setup();
     render(<ProjectPage
       project={lab} entry={{ tasks: [task("n", "Report", null, { project_id: "p2", deadline: "2026-12-28" })], progress: { completed: 0, total: 1 } }}
       loading={false} locked={false} today="2026-12-25" hasDraft={false} projects={[essay, lab]} tasksByProject={{ p1: { tasks, progress: { completed: 0, total: 1 } } }}
       onBack={() => {}} onAddTask={() => {}} onToggle={async () => {}} onMove={async () => null} onAddSubtask={() => {}} onEditTask={() => {}} onEditProject={() => {}} />);
     const switcher = screen.getByRole("radiogroup", { name: "View" });
-    expect(within(switcher).getAllByRole("radio").map((item) => item.textContent)).toEqual(["Tree", "Planner"]);
+    expect(within(switcher).getAllByRole("radio").map((item) => item.textContent)).toEqual(["Tree", "Planner", "Mindmap"]);
     expect(within(switcher).getByRole("radio", { name: "Planner" })).toBeChecked();
     expect(screen.getByRole("heading", { name: "December 2026" })).toBeInTheDocument();
 
@@ -287,9 +304,62 @@ describe("views", () => {
       placements: [{ id: "x", task_id: "c", planned_date: "2026-12-29", created_at: at, updated_at: at, revision: 1 }],
     };
     render(<Screen plan={plan} />);
-    await user.click(openButton("Essay"));
+    await openPage(user, "Essay");
     await user.click(within(screen.getByRole("radiogroup", { name: "View" })).getByRole("radio", { name: "Planner" }));
     await user.click(screen.getByRole("button", { name: /^Library search Planned/ }));
     expect(within(await screen.findByRole("dialog", { name: "Edit subtask" })).getByLabelText("Title")).toHaveValue("Library search");
+  });
+});
+
+describe("a project with ideas that need details", () => {
+  const view = (name: string) => within(screen.getByRole("radiogroup", { name: "View" })).getByRole("radio", { name });
+
+  test("opens in Mindmap whatever its starting view is, with Tree and Planner locked", async () => {
+    const user = userEvent.setup();
+    served = [idea];
+    render(<Screen />);
+    await openPage(user, "Essay");
+    expect(view("Mindmap")).toBeChecked();
+    expect(screen.getByRole("region", { name: "Mindmap of Essay" })).toBeInTheDocument();
+    for (const name of ["Tree", "Planner"]) {
+      expect(view(name)).toHaveAttribute("aria-disabled", "true");
+      expect(view(name)).toHaveAccessibleDescription("Opens when every idea has its details");
+    }
+    expect(view("Mindmap")).not.toHaveAttribute("aria-disabled");
+    // Pressing a locked view opens the side panel instead.
+    await user.click(view("Tree"));
+    expect(await screen.findByRole("complementary", { name: "Finish these first" })).toBeInTheDocument();
+    expect(view("Mindmap")).toBeChecked();
+    // The rest of the app stays open.
+    await user.click(screen.getByRole("button", { name: /Projects$/ }));
+    expect(screen.getByRole("heading", { name: "Projects" })).toBeInTheDocument();
+  });
+
+  test("finishing the last idea sends its details, unlocks the views and goes to the Tree switch", async () => {
+    const user = userEvent.setup();
+    served = [idea];
+    render(<Screen />);
+    await openPage(user, "Essay");
+    await user.click(screen.getByRole("button", { name: "Finish these first" }));
+    await user.type(screen.getByLabelText(/^Time estimate/), "60");
+    await user.click(screen.getByRole("button", { name: "Save details" }));
+    await waitFor(() => expect(view("Tree")).toHaveFocus());
+    expect(sent).toEqual([{ url: "/api/ideas/i/finish", method: "POST", body: { top_level: true, deadline: "2027-01-13", estimate_minutes: 60 } }]);
+    expect(view("Tree")).not.toHaveAttribute("aria-disabled");
+    expect(view("Mindmap")).toBeChecked();
+    await user.click(view("Tree"));
+    expect(screen.getByRole("checkbox", { name: "Library search" })).toBeInTheDocument();
+  });
+
+  test("without ideas nothing is locked, and Mindmap offers Add idea in place of Add task", async () => {
+    const user = userEvent.setup();
+    render(<Screen />);
+    await openPage(user, "Essay");
+    expect(view("Tree")).toBeChecked();
+    expect(view("Planner")).not.toHaveAttribute("aria-disabled");
+    await user.click(view("Mindmap"));
+    expect(screen.queryByRole("button", { name: "Add task" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Add idea" }));
+    expect(await screen.findByRole("textbox", { name: "Idea" })).toBeInTheDocument();
   });
 });

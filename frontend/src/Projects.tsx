@@ -22,6 +22,7 @@ import {
   type TaskEdit,
 } from "./api";
 import { createProjectWithView, editProject } from "./projectViewsApi";
+import { finishIdea, useProjectIdeas } from "./ideasApi";
 import { ProjectPage } from "./ProjectPage";
 import { PlanCheckbox } from "./Today";
 import { PlanSummary, shortDate, TaskPlanning } from "./WeeklyPlanner";
@@ -137,6 +138,7 @@ export function ProjectsScreen(props: ProjectsScreenProps) {
   /** The project shown on its own page, in place of the list. */
   const [openId, setOpenId] = useState<string | null>(null);
   const openTriggers = useRef(new Map<string, HTMLButtonElement>());
+  const ideas = useProjectIdeas(openId);
   const [editingProject, setEditingProject] = useState(false);
   const focusSavedProject = useRef(false);
   const addProjectTrigger = props.addProjectRef;
@@ -287,6 +289,8 @@ export function ProjectsScreen(props: ProjectsScreenProps) {
       onAddSubtask={(parent) => setEditor({ kind: "subtask", parentId: parent.id })}
       onEditTask={(task) => setEditor({ kind: "edit", id: task.id })}
       onEditProject={() => setEditingProject(true)}
+      ideas={ideas}
+      onFinishIdea={(idea, details) => onRun(() => finishIdea(idea.id, details), "")}
     /> : <>
     <div className="screen-head projects-head">
       <div>

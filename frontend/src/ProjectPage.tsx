@@ -1,9 +1,10 @@
-import { useState, type ReactNode, type RefObject } from "react";
+import { useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { GlassTabs } from "@/components/liquid-glass";
 import type { Placement, Project, ProjectView, Task } from "./api";
 import { GLASS_HIGHLIGHT } from "./glassTheme";
 import { PLANNER_START, ProjectPlanner, type PlannerShown } from "./ProjectPlanner";
-import type { ProjectTasks } from "./Projects";
+import { NO_REQUESTS, ProjectMindmap, type ProjectMindmapProps } from "./ProjectMindmap";
+import { settleFocus, type ProjectTasks } from "./Projects";
 import { ProjectTree, type ProjectTreeProps } from "./ProjectTree";
 import { TintedButton } from "./TintedButton";
 
@@ -19,17 +20,19 @@ export type ProjectViewProps = ProjectTreeProps & {
   /** Planner's month, and Month or Year. */
   shown: PlannerShown;
   onShown: (shown: PlannerShown) => void;
-};
+} & Pick<ProjectMindmapProps, "ideas" | "onFinishIdea" | "requests" | "onIdeasDone">;
 export type ProjectPageView = { id: ProjectView; label: string; render: (props: ProjectViewProps) => ReactNode };
 
 /** The views built so far. The switcher appears once there are two. */
 const VIEWS: readonly ProjectPageView[] = [
   { id: "tree", label: "Tree", render: (props) => <ProjectTree {...props} /> },
   { id: "planner", label: "Planner", render: (props) => <ProjectPlanner {...props} /> },
+  { id: "mindmap", label: "Mindmap", render: (props) => <ProjectMindmap {...props} /> },
 ];
+const LockIcon = () => <svg width="12" height="13" viewBox="0 0 12 13" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><rect x="1.5" y="5.5" width="9" height="6.5" rx="1.5" /><path d="M3.5 5.5V4a2.5 2.5 0 0 1 5 0v1.5" /></svg>;
 
 /** One project on a page of its own, in the view it is set to open in. */
-export function ProjectPage({ project, entry, loading, locked, today, hasDraft, notices, addTaskRef, headingRef, views = VIEWS, placements, projects, tasksByProject, onBack, onAddTask, onToggle, onMove, onAddSubtask, onEditTask, onEditProject }: {
+export function ProjectPage({ project, entry, loading, locked, today, hasDraft, notices, addTaskRef, headingRef, views = VIEWS, placements, projects, tasksByProject, onBack, onAddTask, onToggle, onMove, onAddSubtask, onEditTask, onEditProject, ideas, onFinishIdea }: {
   project: Project;
   entry: ProjectTasks | undefined;
   /** False once reading the tasks has failed. */
@@ -52,12 +55,35 @@ export function ProjectPage({ project, entry, loading, locked, today, hasDraft, 
   onAddSubtask: (parent: Task) => void;
   onEditTask: (task: Task) => void;
   onEditProject: () => void;
+  ideas?: ProjectMindmapProps["ideas"];
+  onFinishIdea?: ProjectMindmapProps["onFinishIdea"];
 }) {
   // Read once: changing "Opens in" is for the next visit and does not move this one.
   const [viewId, setViewId] = useState<ProjectView>(project.starting_view ?? "tree");
   const [allProjects, setAllProjects] = useState(false);
   const [plannerShown, setPlannerShown] = useState(PLANNER_START);
+  const [requests, setRequests] = useState(NO_REQUESTS);
+  // Ideas are not tasks yet, so Tree and Planner would leave them out: they wait until every idea has its details.
+  const waiting = Boolean(ideas?.list.length) && views.some((item) => item.id === "mindmap");
+  if (waiting && viewId !== "mindmap") setViewId("mindmap");
   const view = views.find((item) => item.id === viewId) ?? views.find((item) => item.id === "tree") ?? views[0];
+
+  const switcher = useRef<HTMLDivElement | null>(null);
+  const lockReason = useId();
+  /** The arrow keys choose as they move, and moving to a locked view should only say why it is locked. */
+  const byArrow = useRef(false);
+  // The kit's tabs take no "disabled" for one choice.
+  useLayoutEffect(() => {
+    switcher.current?.querySelectorAll("[role=radio]").forEach((radio, place) => {
+      const locked = waiting && views[place]?.id !== "mindmap";
+      if (locked) { radio.setAttribute("aria-disabled", "true"); radio.setAttribute("aria-describedby", lockReason); }
+      else if (radio.getAttribute("aria-describedby") === lockReason) { radio.removeAttribute("aria-disabled"); radio.removeAttribute("aria-describedby"); }
+    });
+  });
+  function choose(next: ProjectView) {
+    if (!waiting || next === "mindmap") setViewId(next);
+    else if (!byArrow.current) setRequests((current) => ({ ...current, finish: current.finish + 1 }));
+  }
 
   return <>
     <div className="screen-head projects-head project-page-head">
@@ -66,14 +92,20 @@ export function ProjectPage({ project, entry, loading, locked, today, hasDraft, 
         <h2 ref={headingRef} id="projects-heading" className="projects-title" tabIndex={-1}>{allProjects ? "All projects" : project.name}</h2>
       </div>
       <div className="head-controls">
-        {views.length > 1 && !allProjects ? <GlassTabs aria-label="View" highlightClassName={GLASS_HIGHLIGHT} value={view.id} onValueChange={setViewId}
-          options={views.map(({ id, label }) => ({ value: id, label }))} /> : null}
-        <TintedButton ref={addTaskRef} tone="ink" aria-haspopup="dialog" disabled={!entry} onClick={(event) => onAddTask(event.currentTarget)}>
-          {allProjects ? <span className="planner-scope-name" title={project.name}>{hasDraft ? "Continue task draft for" : "Add task to"} {project.name}</span> : hasDraft ? "Continue task draft" : "Add task"}</TintedButton>
+        {views.length > 1 && !allProjects ? <div ref={switcher} className="view-switcher" onKeyDownCapture={(event) => { byArrow.current = event.key.startsWith("Arrow"); }} onKeyUpCapture={() => { byArrow.current = false; }} onPointerDownCapture={() => { byArrow.current = false; }}>
+          <GlassTabs aria-label="View" highlightClassName={GLASS_HIGHLIGHT} value={view.id} onValueChange={choose}
+            options={views.map(({ id, label }) => ({ value: id, label, icon: waiting && id !== "mindmap" ? <LockIcon /> : undefined }))} />
+          {waiting ? <span id={lockReason} role="tooltip" className="view-lock-reason">Opens when every idea has its details</span> : null}
+        </div> : null}
+        {view.id === "mindmap" ? <TintedButton ref={addTaskRef} tone="ink" disabled={!entry || !ideas || ideas.loading || Boolean(ideas.error)} onClick={() => setRequests((current) => ({ ...current, add: current.add + 1 }))}>Add idea</TintedButton>
+        : <TintedButton ref={addTaskRef} tone="ink" aria-haspopup="dialog" disabled={!entry} onClick={(event) => onAddTask(event.currentTarget)}>
+          {allProjects ? <span className="planner-scope-name" title={project.name}>{hasDraft ? "Continue task draft for" : "Add task to"} {project.name}</span> : hasDraft ? "Continue task draft" : "Add task"}</TintedButton>}
       </div>
     </div>
     {notices}
-    {entry ? view.render({ project, tasks: entry.tasks, progress: entry.progress, today, locked, loadFailed: !loading, onToggle, onMove, onAddSubtask, onEditTask, onEditProject, onAddTask, placements, projects, tasksByProject, allProjects, onAllProjects: setAllProjects, shown: plannerShown, onShown: setPlannerShown })
+    {/* Until the ideas are read, it is not known which view opens. */}
+    {entry && !ideas?.loading ? view.render({ project, tasks: entry.tasks, progress: entry.progress, today, locked, loadFailed: !loading, onToggle, onMove, onAddSubtask, onEditTask, onEditProject, onAddTask, placements, projects, tasksByProject, allProjects, onAllProjects: setAllProjects, shown: plannerShown, onShown: setPlannerShown,
+      ideas, onFinishIdea, requests, onIdeasDone: () => settleFocus(() => switcher.current?.querySelector<HTMLElement>("[role=radio]") ?? null) })
       : loading ? <section className="panel"><p className="muted">Loading…</p></section> : null}
   </>;
 }
