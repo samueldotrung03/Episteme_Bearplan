@@ -18,7 +18,7 @@ from pydantic import BaseModel
 from backend.domain.errors import InvalidInput
 from backend.domain.planning import (
     ClosedWeek, ClosedWeekSummary, HistoricalTask, Placement, WeekConflict,
-    _append_position, _list_placements, _planned_date, _require_open_week, application_today, week_bounds,
+    _append_position, _date, _list_placements, _planned_date, _require_open_week, application_today, week_bounds,
 )
 from backend.domain.tasks import Task, _list_tasks
 from backend.storage.db import Database, utc_now
@@ -70,6 +70,23 @@ class CarryoverResult(BaseModel):
     placements: list[Placement]
 
 
+class ClosedPlacement(BaseModel):
+    """One planned day of a closed week, in the words of its snapshot."""
+    task_id: str
+    date: date
+    title: str
+    project_id: str
+    project_name: str
+    done: bool
+
+
+class ClosedPlacements(BaseModel):
+    placements: list[ClosedPlacement]
+
+
+CLOSED_RANGE_MONTHS = 13
+
+
 def _json(value: object) -> str:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
@@ -92,6 +109,38 @@ def _closed_week_summaries(conn: sqlite3.Connection) -> list[ClosedWeekSummary]:
             closed_at=snapshot.closed_at, completed=snapshot.completed, total=snapshot.total,
         ))
     return summaries
+
+
+def _closed_range(start: object, end: object) -> tuple[date, date]:
+    first, last = _date(start, "from"), _date(end, "to")
+    if last < first:
+        raise InvalidInput("to", "The last day must not be before the first day.")
+    whole_months = (last.year - first.year) * 12 + last.month - first.month - (last.day < first.day)
+    if whole_months >= CLOSED_RANGE_MONTHS:
+        raise InvalidInput("to", f"Ask for at most {CLOSED_RANGE_MONTHS} months at a time.")
+    return first, last
+
+
+def list_closed_placements(db: Database, start: str | date, end: str | date) -> ClosedPlacements:
+    """The closed weeks' planned days in a range, by day and then in the day's own order."""
+    first, last = _closed_range(start, end)
+    with db.read() as conn:
+        weeks = [ClosedWeek.model_validate_json(row["snapshot_json"]) for row in conn.execute(
+            "SELECT snapshot_json FROM closed_weeks WHERE week_start <= ? AND week_end >= ? ORDER BY week_start",
+            (last.isoformat(), first.isoformat()),
+        )]
+    found = []
+    for week in weeks:
+        tasks = {task.id: task for task in week.tasks}
+        # A stable sort, so days saved before ordering keep their saved order.
+        for placement in sorted(week.placements, key=lambda item: item.planned_date):
+            if first <= placement.planned_date <= last:
+                task = tasks[placement.task_id]
+                found.append(ClosedPlacement(
+                    task_id=task.id, date=placement.planned_date, title=task.title,
+                    project_id=task.project_id, project_name=task.project_name, done=task.completed,
+                ))
+    return ClosedPlacements(placements=found)
 
 
 def _snapshot(conn: sqlite3.Connection, week: str | date) -> ClosedWeek:
