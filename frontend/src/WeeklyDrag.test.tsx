@@ -279,6 +279,20 @@ test("Alt+arrows in an open card menu do not reorder the task", async () => {
   expect(fetch).not.toHaveBeenCalled();
 });
 
+test("Alt+arrows on the button of an open card menu do not reorder the task", async () => {
+  Element.prototype.scrollIntoView = vi.fn();
+  const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(json({ id: "p1" }));
+  const other: Task = { ...task, id: "other", title: "Write notes" };
+  setup([source, { ...source, id: "p2", task_id: "other" }], { tasks: [task, other] });
+  const more = screen.getByRole("button", { name: /^More actions for Read chapter/ });
+  await userEvent.setup().click(more);
+  await screen.findByRole("menuitem", { name: "Move later" });
+  // Focus is still on the button for a moment after the menu opens; the key must not reach the card then.
+  await act(async () => { fireEvent.keyDown(more, { key: "ArrowDown", altKey: true }); });
+  expect(more).toHaveAttribute("aria-expanded", "true");
+  expect(fetch).not.toHaveBeenCalled();
+});
+
 test("Move or remove takes focus when it opens, and gives it back to the card's menu button on Close", async () => {
   const user = userEvent.setup();
   setup();

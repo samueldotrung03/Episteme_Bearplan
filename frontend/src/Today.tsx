@@ -121,7 +121,8 @@ export function onNeighborReorderKey(event: ReactKeyboardEvent<HTMLElement>, ord
   if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
   if (reorderField(event.target)) return;
   // The row's open menu is drawn elsewhere on the page, but its keys still reach the row through React.
-  if (event.target instanceof Element && event.target.closest("[role='menu']")) return;
+  // Focus stays on the "…" button for a moment after its menu opens, so an open menu's button counts as the menu.
+  if (event.target instanceof Element && event.target.closest("[role='menu'], [aria-haspopup='menu'][aria-expanded='true']")) return;
   event.preventDefault();
   event.stopPropagation();
   if (event.key === "ArrowUp") {
