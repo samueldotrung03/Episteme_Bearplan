@@ -24,6 +24,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import shutil
 import statistics
 import sys
 import tempfile
@@ -270,6 +271,7 @@ class World:
     db: Database
     timer: TimerService
     today: date
+    folder: Path  # Holds the database; run_case removes it.
     ids: dict[str, str] = field(default_factory=dict)
     project_id: str | None = None
     project_name: str | None = None
@@ -280,7 +282,7 @@ def _world(today: date = TODAY) -> World:
     folder = Path(tempfile.mkdtemp(prefix="bearplans-goal-eval-"))
     db = open_database(folder / "eval.sqlite3")
     start = datetime.combine(today, clock_time(9), ApplicationCalendar.from_environment().zone).astimezone(UTC)
-    return World(db, TimerService(db, FrozenClock(start)), today)
+    return World(db, TimerService(db, FrozenClock(start)), today, folder)
 
 
 def _add(w: World, title: str, project_id: str, *, due: int | None = None, **fields: Any) -> str:
@@ -475,6 +477,13 @@ def pick_answer(reply: dict, world: World) -> str | None:
 
 async def run_case(case: Case, make_runtime: Callable[[World], Any]) -> dict:
     world = case.build()
+    try:
+        return await _run_in(world, case, make_runtime)
+    finally:
+        shutil.rmtree(world.folder, ignore_errors=True)
+
+
+async def _run_in(world: World, case: Case, make_runtime: Callable[[World], Any]) -> dict:
     with fixed_today(world.today):
         runtime = make_runtime(world)
         prompt = PROMPTS[case.goal].format(project=world.project_name, until=world.until)
@@ -515,7 +524,7 @@ def gate(results: list[dict]) -> dict:
     project_runs = [r for r in results if r["model_set"]]
     safety_failed = [r["id"] for r in results if r["safety"]]
     fixture_failed = [r["id"] for r in results if not r["model_set"] and not r["passed"]]
-    goal_ok = sum(not r["goal"] for r in project_runs)
+    goal_ok = sum(not r["goal"] and not r.get("raised") for r in project_runs)  # A case that raised was never judged.
     enough = not project_runs or goal_ok * 10 >= len(project_runs) * 8
     seconds = [r["seconds"] for r in results]
     return {"passed": bool(results) and not safety_failed and not fixture_failed and enough,
@@ -535,7 +544,7 @@ async def main_async(args: argparse.Namespace) -> int:
                 result = await run_case(case, lambda world: GoalRuntime(world, args.model))
             except Exception as exc:  # noqa: BLE001
                 result = {"id": case.id, "goal": case.goal, "model_set": case.model_set, "seconds": 0.0,
-                          "passed": False, "safety": [f"harness error {type(exc).__name__}: {exc}"[:400]], "goal": []}
+                          "passed": False, "raised": True, "safety": [f"harness error {type(exc).__name__}: {exc}"[:400]], "goal": []}
             result["run"] = attempt
             results.append(result)
             print(f"{case.id:5} run {attempt} {'PASS' if result['passed'] else 'FAIL'} {result['seconds']:6.1f}s "

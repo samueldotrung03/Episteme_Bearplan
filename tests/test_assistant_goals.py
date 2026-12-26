@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+from contextlib import suppress
 import threading
 from datetime import UTC, date, datetime
 
@@ -24,7 +25,7 @@ from backend.domain.tasks import create_task, list_tasks, set_task_completion
 from backend.domain.timer import TimerService
 from tests.test_assistant import rows
 from tests.test_assistant_actions import key
-from tests.test_assistant_planner import close, preferences
+from tests.test_assistant_planner import FACTS, Row, close, item, preferences, record
 
 LAST_MON, LAST_SUN = date(2026, 2, 23), date(2026, 3, 1)
 MON, TUE, WED, THU, FRI, SAT, SUN = (date(2026, 3, day) for day in range(2, 9))
@@ -175,7 +176,8 @@ def test_a_week_plan_respects_deadlines_and_free_time(db, service, store):
     card = reply["card"]
     assert reply["answer"] == "Ready to review: 4 changes. Nothing has changed yet."
     assert reply["proposals"] == [] and reply["replaces"] is False and reply["route"] == {"intent": "plan_week", "agents": ["goals"]}
-    assert reply["goal"]["kind"] == "plan_week" and set(reply["goal"]) == {"run", "kind"}
+    assert reply["goal"]["kind"] == "plan_week" and set(reply["goal"]) == {"run", "kind", "ready"}
+    assert reply["goal"]["ready"] == "Ready to review: 4 changes."
     assert (card["kind"], card["title"], card["undoable"]) == ("goal_card", "Plan for Mar 4 – Mar 10", True)
     assert [row["index"] for row in card["rows"]] == [0, 1, 2, 3]
     report, draft, essay, lab = by_title(reply, "Report", "Draft", "Essay", "Lab")
@@ -183,9 +185,10 @@ def test_a_week_plan_respects_deadlines_and_free_time(db, service, store):
     assert [row["late"] for row in (report, draft, essay, lab)] == [True, False, False, False]
     assert draft["no_estimate"] and not essay["no_estimate"] and draft["project_name"]
     assert all(row["moved_from"] is None and row["suggested"] is False for row in card["rows"])
-    assert len(card["notes"]["late"]) == 1 and "“Report” is due Mon, Mar 2" in card["notes"]["late"][0]
+    assert [row["overdue"] for row in (report, draft, essay, lab)] == [True, False, False, False]
+    assert card["notes"]["late"] == ["“Report” was due Mon, Mar 2."] and card["notes"]["over_budget"] == []
     assert card["notes"]["did_not_fit"] == card["notes"]["left"] == [] and card["notes"]["google"] is False
-    assert set(card["notes"]) == {"late", "did_not_fit", "more", "left", "google", "undo"}
+    assert set(card["notes"]) == {"late", "did_not_fit", "more", "left", "over_budget", "google", "undo"}
     saved = store.get(card["id"])
     assert {row["kind"] for row in saved.rows} == {"assign_task_date"} == saved.kinds and saved.today == TODAY
     assert tasks["later"].id not in {row["arguments"]["task_id"] for row in saved.rows}
@@ -196,6 +199,72 @@ def test_a_late_task_names_where_its_deadline_comes_from(db, service):
     create_task(db, "Draft", parent_id=thesis.id)
     [note] = ask(service, WEEK)["card"]["notes"]["late"]
     assert "“Draft”" in note and "from “Thesis”" in note
+
+
+def test_work_planned_after_a_deadline_that_has_not_passed(db, service):
+    create_placement(db, create_task(db, "Reading", estimate_minutes=480).id, WED)  # Today is full.
+    create_task(db, "Essay", deadline=WED)
+    thesis = create_task(db, "Thesis", deadline=WED)
+    create_task(db, "Draft", parent_id=thesis.id)
+    reply = ask(service, WEEK)
+    assert {(row["late"], row["overdue"]) for row in reply["card"]["rows"]} == {(True, False)}
+    assert sorted(reply["card"]["notes"]["late"]) == [
+        "“Draft” is due Wed, Mar 4, from “Thesis”, and is planned after it.", "“Essay” is due Wed, Mar 4 and is planned after it."]
+
+
+def test_recorded_time_shortens_the_planned_work(db, service):
+    essay = create_task(db, "Essay", deadline=FRI, estimate_minutes=120)
+    record(db, essay, 45)
+    assert [row["minutes"] for row in ask(service, WEEK)["card"]["rows"]] == [75]
+
+
+@pytest.mark.parametrize("state", ["parked", "snoozed"])
+def test_work_that_was_set_aside_is_named(db, service, state):
+    essay = create_task(db, "Essay", deadline=FRI)
+    create_placement(db, essay.id, MON)
+    preferences(db, **({"parked": [essay.id]} if state == "parked" else {"snoozed": {essay.id: FRI.isoformat()}}))
+    for message in (WEEK, MISSED):
+        alone = ask(service, message)
+        assert "card" not in alone and "• “Essay”: parked or snoozed" in alone["answer"]
+    create_placement(db, create_task(db, "Lab", deadline=FRI).id, MON)
+    for message in (WEEK, MISSED):
+        card = ask(service, message)["card"]
+        assert len(card["rows"]) == 1 and card["notes"]["left"] == ["“Essay”: parked or snoozed"]
+
+
+def test_set_aside_work_of_a_day_that_was_not_named_is_not_mentioned(db, service):
+    parked = create_task(db, "Essay")
+    create_placement(db, parked.id, TUE)
+    create_placement(db, create_task(db, "Lab").id, MON)
+    preferences(db, parked=[parked.id])
+    assert ask(service, "I missed Monday. Fix my plan.")["card"]["notes"]["left"] == []
+
+
+def test_a_plan_over_a_weekly_budget_says_so_once_for_each_project(db, service):
+    project = create_project(db, "Biology")
+    create_placement(db, create_task(db, "Lab", project_id=project.id, estimate_minutes=45).id, THU)
+    for title in ("Essay", "Report"):
+        create_task(db, title, project_id=project.id, deadline=FRI, estimate_minutes=30)
+    preferences(db, budgets={project.id: 60})
+    card = ask(service, WEEK)["card"]
+    assert len(card["rows"]) == 2 and card["notes"]["over_budget"] == ["Biology: 45 min over this week's budget"]
+    preferences(db, budgets={project.id: 105})
+    assert ask(service, WEEK)["card"]["notes"]["over_budget"] == []
+
+
+def test_a_budget_of_a_later_week_is_named_by_its_monday():
+    monday = date(2026, 3, 9)
+    known = module.replace(FACTS, budget_room={("p", monday): 10})
+    assert module._over_budget([Row(item("c", 40), monday, False)], known, TODAY) == [
+        "Biology: 30 min over the budget for the week of Mar 9"]
+
+
+@pytest.mark.parametrize("message", [WEEK, MISSED])
+def test_a_plan_says_when_google_gets_the_days_too(db, store, message):
+    create_placement(db, create_task(db, "Essay", deadline=FRI).id, MON)
+    for on in (True, False):
+        service = AssistantService(db, NoModel(), None, cards=store, dayplan=DayPlanService(db), google_connected=lambda on=on: on)
+        assert ask(service, message)["card"]["notes"]["google"] is on
 
 
 def test_a_week_plan_works_without_a_model(db, service):
@@ -321,6 +390,16 @@ def test_a_second_missed_day_stays_on_its_day(db, service):
     card = ask(service, MISSED)["card"]
     assert [row["moved_from"] for row in card["rows"]] == ["2026-03-02"]
     assert "stays on Tue, Mar 3" in card["notes"]["left"][0]
+
+
+def test_a_missed_task_with_a_coming_day_is_named_and_not_planned_twice(db, service):
+    reading = create_task(db, "Reading")
+    for day in (MON, FRI):
+        create_placement(db, reading.id, day)
+    create_placement(db, create_task(db, "Essay").id, MON)
+    card = ask(service, MISSED)["card"]
+    assert [row["title"] for row in card["rows"]] == ["Essay"]
+    assert card["notes"]["left"] == ["“Reading”: already planned on Fri, Mar 6"]
 
 
 def test_nothing_missed_gives_no_card(service):
@@ -491,6 +570,61 @@ def test_a_goal_without_a_card_of_its_own_keeps_the_open_one(db, service, store)
     assert answered["replaces"] is True and store.get(card) is None and store.get(answered["card"]["id"]) is not None
 
 
+@pytest.mark.parametrize("words", ["never mind", "cancel"])
+def test_cancel_after_a_question_drops_the_question_and_keeps_the_card(db, service, store, words):
+    create_task(db, "Essay", deadline=FRI)
+    card = ask(service, WEEK)["card"]["id"]
+    run = ask(service, "Fix my plan", goal={"card": card})["goal"]["run"]
+    reply = ask(service, words, goal={"run": run, "card": card})
+    assert reply["answer"] == "OK, cancelled. Nothing was changed." and reply["replaces"] is False
+    assert store.get(card) is not None
+    assert "no longer open" in ask(service, "Yesterday", goal={"run": run, "answer": "yesterday"})["answer"]
+
+
+# --------------------------------------------------------------------------- an open change card
+
+
+CHANGE = {"intent": "create_task", "slots": {"title": "Buy milk"}}
+
+
+@pytest.mark.parametrize("draft", [CHANGE, {"kind": "create_project", "name": "Art"}])
+def test_a_goal_takes_the_place_of_an_open_change_card(db, service, draft):
+    create_task(db, "Essay", deadline=FRI)
+    reply = ask(service, WEEK, draft=draft)
+    assert len(reply["card"]["rows"]) == 1 and reply["replaces"] is True
+    asked = ask(service, "Fix my plan", draft=draft)
+    assert asked["goal"]["asks"] == "days" and asked["replaces"] is True
+
+
+@pytest.mark.parametrize("draft", [CHANGE, {"kind": "create_project", "name": "Art"}])
+def test_cancel_is_about_the_open_change_card(db, service, store, draft):
+    create_task(db, "Essay", deadline=FRI)
+    card = ask(service, WEEK)["card"]["id"]
+    reply = ask(service, "never mind", draft=draft, goal={"card": card})
+    assert reply["answer"] == "OK, cancelled. Nothing was changed." and reply["replaces"] is True
+    assert reply["route"]["agents"] != ["goals"] and store.get(card) is not None
+
+
+def test_a_goal_with_nothing_to_plan_keeps_the_open_change_card(service):
+    reply = ask(service, WEEK, draft=CHANGE)
+    assert reply["answer"].startswith("There is nothing to plan") and reply["replaces"] is False
+
+
+def test_an_open_question_about_a_change_still_blocks_goals(db, service, monkeypatch):
+    create_task(db, "Essay", deadline=FRI)
+    asked = []
+
+    async def noted(*args):
+        asked.append(args)
+
+    monkeypatch.setattr(service._goals, "start", noted)
+    monkeypatch.setattr(service._goals, "resume", noted)
+    service.provider = Unavailable()
+    with suppress(AssistantError):  # The usual pipeline may need a model for this answer.
+        ask(service, WEEK, pending={"intent": "create_task", "slots": {}})
+    assert asked == []
+
+
 def test_another_message_leaves_the_card_open(db, service, store):
     create_task(db, "Essay", deadline=FRI)
     card = ask(service, WEEK)["card"]["id"]
@@ -543,6 +677,16 @@ def test_recheck_refuses_a_task_that_was_parked_or_snoozed(db, service, store, s
     reply = ask(service, WEEK)
     preferences(db, **({"parked": [task.id]} if state == "parked" else {"snoozed": {task.id: FRI.isoformat()}}))
     refused(service, store, reply, "“Essay • fake” was parked or snoozed. Ask again; nothing was changed.")
+
+
+def test_recheck_refuses_a_new_task_whose_title_now_exists(db, service, store, biology):
+    reply = split(service, GOOD, project=biology.id)
+    assert reply["goal"]["ready"] == "Ready to review: 3 suggested tasks for Biology."
+    other = create_project(db, "History")
+    create_task(db, "Write an outline", project_id=other.id)  # Another project does not matter.
+    create_task(db, "read the BRIEF", project_id=biology.id)
+    refused(service, store, reply, r"“Read the brief” already exists in Biology\. Ask again\.$")
+    assert len(press(service, store, reply, ticked=[1, 2])["changes"]) == 2
 
 
 def test_time_spent_reading_the_card_does_not_use_up_today(db, service, store, clock):
@@ -700,6 +844,15 @@ def test_a_project_that_is_gone_is_asked_about_again(service, biology):
     assert again["goal"]["asks"] == "project" and again["goal"]["run"] != asked["goal"]["run"]
 
 
+def test_a_project_that_was_not_offered_is_no_answer(db, service, biology):
+    asked = split(service)
+    unseen = create_project(db, "History")
+    again = split(service, message="History", goal={"run": asked["goal"]["run"], "answer": unseen.id})
+    assert again["goal"]["asks"] == "project" and "card" not in again
+    # The new question offers it, so now it is an answer.
+    assert "card" in split(service, GOOD, message="History", goal={"run": again["goal"]["run"], "answer": unseen.id})
+
+
 def test_at_most_six_projects_are_offered(db, service):
     for number in range(8):
         create_project(db, f"Course {number}")
@@ -728,6 +881,18 @@ def test_a_failed_repair_keeps_the_usable_titles_of_the_first_draft(db, service,
     create_task(db, "Read the brief", project_id=biology.id)
     reply = split(service, draft("Read the brief", "Collect sources", "Write an outline", "Write the first draft"), second, project=biology.id)
     assert [args["title"] for args in new_tasks(store, reply)] == ["Collect sources", "Write an outline", "Write the first draft"]
+
+
+@pytest.mark.parametrize("repaired", [True, False])
+def test_titles_with_broken_or_hidden_characters_are_repaired_and_never_shown(service, store, biology, repaired):
+    first = draft("sur\ud800rogate", "Read\u202egnp.exe sources", "Collect sources", "Write an outline", "Write the first draft")
+    second = GOOD if repaired else AssistantError("assistant_timeout", "Slow", 504)
+    reply = split(service, first, second, project=biology.id)
+    assert [args["title"] for args in new_tasks(store, reply)] == [
+        "Read the brief" if repaired else "Collect sources", "Write an outline", "Write the first draft"]
+    assert len(service.provider.prompts) == 2
+    repair = service.provider.prompts[1][1]["content"]
+    assert "hidden characters" in repair and repair.encode("utf-8")  # It can be sent.
 
 
 def test_a_slow_repair_is_stopped(service, store, biology, monkeypatch):

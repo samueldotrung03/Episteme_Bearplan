@@ -9,18 +9,19 @@ from __future__ import annotations
 import json
 import unicodedata
 from collections import Counter
-from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass, field
 from datetime import date, timedelta
 
-from backend.domain.dayplan import _placements
+from backend.domain.assistant_actions import GOAL_ROWS
+from backend.domain.calendar import ApplicationCalendar
+from backend.domain.dayplan import MINUTE_US, SMALL_STEP, _by_day, _confirmed, _placements
 from backend.domain.planning import week_bounds
 from backend.domain.projects import require_project
 from backend.domain.tasks import TITLE_MAX_LENGTH, Task, _list_tasks
 from backend.storage.db import Database
 
 DEFAULT_MINUTES = 30  # A task with no estimate.
-GOAL_ROWS = 20  # Most rows on one goal card.
 NEW_KEY = "new:"  # Starts the key of a task that does not exist yet.
 
 
@@ -46,7 +47,7 @@ class TaskFact:
     effective_deadline: date | None  # Earliest of the task and its ancestors.
     deadline_from: str | None  # Ancestor title when the effective deadline is inherited.
     estimate_minutes: int | None
-    minutes: int
+    minutes: int  # What to plan: the estimate less the time already recorded, or DEFAULT_MINUTES without an estimate.
     placements: tuple[PlacementFact, ...]  # Open placements, any day.
     parked: bool  # Parked or snoozed in the Day plan: never scheduled.
 
@@ -71,6 +72,9 @@ class Facts:
     project_id: str | None
     project_name: str | None
     existing_titles: tuple[str, ...]  # Every task title in the project, when one is given.
+    set_aside: tuple[str, ...] = ()  # Titles of parked or snoozed tasks that would otherwise be planned.
+    # Minutes left in a project's weekly budget, by project id and Monday. Only projects with a budget; below 0 when over.
+    budget_room: dict[tuple[str, date], int] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -93,12 +97,13 @@ class Row:
     item: Item
     day: date
     late: bool  # The day is after the deadline.
+    overdue: bool = False  # The deadline had already passed when the plan was made.
 
 
 @dataclass(frozen=True)
 class Left:
     item: Item
-    reason: str  # "did_not_fit" | "over_limit" | "fixed_time" | "longer_than_a_day" | "second_missed_day"
+    reason: str  # "did_not_fit" | "over_limit" | "fixed_time" | "longer_than_a_day" | "second_missed_day" | "already_planned"
 
 
 @dataclass(frozen=True)
@@ -135,6 +140,23 @@ def _closed_missed(conn, missed_from: date, today: date) -> list[PlacementFact]:
             for row in rows]
 
 
+def _budget_room(budgets: dict[str, int], confirmed: list, planned: Iterable[tuple[str, date, int]],
+                 weeks: set[date]) -> dict[tuple[str, date], int]:
+    """What each weekly budget still allows: less the time recorded that week, as in the Day plan, and the work planned."""
+    if not budgets:
+        return {}
+    room = {(project_id, week): minutes for project_id, minutes in budgets.items() for week in weeks}
+    recorded: Counter[tuple[str, date]] = Counter()
+    calendar = ApplicationCalendar.from_environment()
+    for row in confirmed:
+        for day, credit in _by_day(calendar, row).items():
+            recorded[row["project_id"], week_bounds(date.fromisoformat(day))[0]] += credit
+    for project_id, day, minutes in planned:
+        if (key := (project_id, week_bounds(day)[0])) in room:
+            room[key] -= minutes
+    return {key: minutes - recorded[key] // MINUTE_US for key, minutes in room.items()}
+
+
 def facts(db: Database, today: date, *, end: date, free_minutes_on: Callable[[date, int | None], int],
           project_id: str | None = None, missed_from: date | None = None, now_minute: int | None = None) -> Facts:
     """Everything the planner may rely on, read in one transaction. Free time comes from the caller.
@@ -153,11 +175,21 @@ def facts(db: Database, today: date, *, end: date, free_minutes_on: Callable[[da
         placements = _placements(conn)
         closed_weeks = {row["week_start"] for row in conn.execute("SELECT week_start FROM closed_weeks")}
         closed_missed = [] if missed_from is None else _closed_missed(conn, missed_from, today)
+        confirmed = _confirmed(conn)
         [body] = conn.execute("SELECT body_json FROM dayplan_preferences WHERE id = 1").fetchone()
     preferences = json.loads(body)
 
     def week_open(day: date) -> bool:
         return week_bounds(day)[0].isoformat() not in closed_weeks
+
+    recorded: Counter[str] = Counter()
+    for row in confirmed:
+        recorded[row["task_id"]] += row["active_microseconds"]
+
+    def minutes_to_plan(task: Task) -> int:
+        if task.estimate_minutes is None:
+            return DEFAULT_MINUTES
+        return max(SMALL_STEP, task.estimate_minutes - recorded[task.id] // MINUTE_US)
 
     by_id = {task.id: task for task in every}
     open_leaves = {task.id: task for task in every if not task.is_parent and not task.completed}
@@ -172,7 +204,7 @@ def facts(db: Database, today: date, *, end: date, free_minutes_on: Callable[[da
             PlacementFact(row["id"], task.id, day, row["start_time"], row["revision"], week_open(day),
                           bool(row["locked"])))
         if not row["start_time"] and not row["locked"]:  # Timed and locked work is already out of the free time.
-            used[day] += task.estimate_minutes or DEFAULT_MINUTES
+            used[day] += minutes_to_plan(task)
 
     tasks = []
     for task in open_leaves.values():
@@ -183,7 +215,7 @@ def facts(db: Database, today: date, *, end: date, free_minutes_on: Callable[[da
         tasks.append(TaskFact(
             task_id=task.id, title=task.title, project_id=task.project_id, project_name=names[task.project_id],
             revision=task.revision, deadline=task.deadline, effective_deadline=deadline, deadline_from=source,
-            estimate_minutes=task.estimate_minutes, minutes=task.estimate_minutes or DEFAULT_MINUTES,
+            estimate_minutes=task.estimate_minutes, minutes=minutes_to_plan(task),
             placements=tuple(planned.get(task.id, ())),
             parked=task.id in preferences["parked"] or bool(snoozed_until and snoozed_until > today.isoformat())))
 
@@ -202,12 +234,17 @@ def facts(db: Database, today: date, *, end: date, free_minutes_on: Callable[[da
         return DayFact(day, max(0, minutes - used[day]), minutes)
 
     days = [today + timedelta(days=n) for n in range((end - today).days + 1)]
+    coming = ((open_leaves[p.task_id].project_id, p.day, minutes_to_plan(open_leaves[p.task_id]))
+              for some in planned.values() for p in some if p.day >= today)
     return Facts(
         today=today,
         days=tuple(day_fact(day) for day in days),
         tasks=tuple(tasks), missed=tuple(missed), project_id=project_id,
         project_name=None if project_id is None else names[project_id],
         existing_titles=() if project_id is None else tuple(task.title for task in every if task.project_id == project_id),
+        set_aside=(tuple(task.title for task in tasks if task.parked and _needs_day(task, today, end)) if missed_from is None
+                   else missed_set_aside(tasks, missed)),
+        budget_room=_budget_room(preferences["budgets"], confirmed, coming, {week_bounds(day)[0] for day in days}),
     )
 
 
@@ -221,16 +258,28 @@ def _item(task: TaskFact, placement: PlacementFact | None = None) -> Item:
                 taken=frozenset(p.day for p in task.placements if p.placement_id != moving))
 
 
+def _needs_day(task: TaskFact, today: date, last: date) -> bool:
+    """Due by the last day, or overdue, and not planned from today on."""
+    return (task.effective_deadline is not None and task.effective_deadline <= last
+            and not any(placement.day >= today for placement in task.placements))
+
+
+def missed_set_aside(tasks: Iterable[TaskFact], missed: Iterable[PlacementFact]) -> tuple[str, ...]:
+    """Titles of the parked or snoozed tasks among the missed ones."""
+    ids = {placement.task_id for placement in missed}
+    return tuple(task.title for task in tasks if task.parked and task.task_id in ids)
+
+
 def items_for_week(facts: Facts) -> list[Item]:
     """Work due by the last day, or overdue, that has no planned day from today on."""
     last = facts.days[-1].day if facts.days else facts.today
     return [_item(task) for task in facts.tasks
-            if not task.parked and task.effective_deadline and task.effective_deadline <= last
-            and not any(placement.day >= facts.today for placement in task.placements)]
+            if not task.parked and _needs_day(task, facts.today, last)]
 
 
 def items_for_missed(facts: Facts) -> tuple[list[Item], list[Left]]:
-    """One item for each task with a missed day. Timed or locked days and further missed days stay as they are.
+    """One item for each task with a missed day. Timed or locked days and further missed days stay as they are,
+    and so does a task that is already planned on today or a later day.
 
     A day in an open week is chosen before one in a closed week, because it can be moved; then the earliest.
     """
@@ -243,7 +292,11 @@ def items_for_missed(facts: Facts) -> tuple[list[Item], list[Left]]:
         if task is None:
             continue
         item = _item(task, placement)
-        if placement.start_time or placement.locked:
+        if any(p.day >= facts.today for p in task.placements):
+            if task.task_id not in chosen:
+                chosen.add(task.task_id)
+                left.append(Left(item, "already_planned"))
+        elif placement.start_time or placement.locked:
             left.append(Left(item, "fixed_time"))
         elif task.task_id in chosen:
             left.append(Left(item, "second_missed_day"))
@@ -264,7 +317,8 @@ def schedule(items: Sequence[Item], days: Sequence[DayFact], today: date, *, kee
     rows, an item that still has a day with room is left as "over_limit".
 
     keep_order keeps the given order, also in time: no item goes on a day before the previous
-    item's, and once one item is left out, so is every later one.
+    item's, and once one item finds no room, every later one is left out too. An item longer than
+    any day is left out alone.
     """
     room = {fact.day: fact.free_minutes for fact in sorted(days, key=lambda fact: fact.day) if fact.day >= today}
     longest = max((fact.open_minutes for fact in days if fact.day >= today), default=0)
@@ -274,28 +328,29 @@ def schedule(items: Sequence[Item], days: Sequence[DayFact], today: date, *, kee
     left: list[Left] = []
     seen: set[str] = set()
     earliest = today  # Moves forward only with keep_order.
+    stopped: str | None = None  # Why every later item is left out; set only with keep_order.
     for item in items:
         if item.key in seen:
             continue
         seen.add(item.key)
-        if keep_order and left:
-            left.append(Left(item, "over_limit" if left[-1].reason == "over_limit" else "did_not_fit"))
+        if stopped:
+            left.append(Left(item, stopped))
             continue
         if 0 < longest < item.minutes:
             left.append(Left(item, "longer_than_a_day"))
             continue
         day = next((day for day, free in room.items()
                     if day >= earliest and day not in item.taken and free >= item.minutes), None)
-        if day is None:
-            left.append(Left(item, "did_not_fit"))
-            continue
-        if len(rows) == GOAL_ROWS:
-            left.append(Left(item, "over_limit"))
+        reason = "did_not_fit" if day is None else "over_limit" if len(rows) == GOAL_ROWS else None
+        if day is None or reason:
+            left.append(Left(item, reason))
+            stopped = reason if keep_order else None
             continue
         room[day] -= item.minutes
         if keep_order:
             earliest = day
-        rows.append(Row(item, day, late=item.deadline is not None and day > item.deadline))
+        rows.append(Row(item, day, late=item.deadline is not None and day > item.deadline,
+                        overdue=item.deadline is not None and item.deadline < today))
     return Draft(tuple(rows), tuple(left))
 
 
@@ -312,15 +367,14 @@ def _is_blank(title: str) -> bool:
 
 
 def _has_control(title: str) -> bool:
-    """Has a control character or a line break, including the Unicode line and paragraph separators."""
-    return any(unicodedata.category(char) in ("Cc", "Zl", "Zp") for char in title)
+    """Has a control character, a line break, an invisible format character or half of a surrogate pair."""
+    return any(unicodedata.category(char) in ("Cc", "Cf", "Cs", "Zl", "Zp") for char in title)
 
 
-def check(draft: Draft, facts: Facts, today: date, *, kinds: frozenset[str], known_ids: frozenset[str]) -> list[str]:
+def check(draft: Draft, facts: Facts, today: date, *, known_ids: frozenset[str]) -> list[str]:
     """What is wrong with a draft, in plain sentences; empty when it is sound.
 
     The minutes, deadline and planned days of a saved task come from `facts`, never from the draft.
-    `kinds` is part of the agreed signature. A draft holds no change kinds, so no rule here uses it.
     """
     problems: list[str] = []
     if len(draft.rows) > GOAL_ROWS:
@@ -381,7 +435,7 @@ def check(draft: Draft, facts: Facts, today: date, *, kinds: frozenset[str], kno
         if _is_blank(title) or len(title) > TITLE_MAX_LENGTH:
             problems.append(f"A suggested title must have 1 to {TITLE_MAX_LENGTH} characters.")
         elif _has_control(title):
-            problems.append("A suggested title must be one line, without control characters.")
+            problems.append("A suggested title must be one line, without control or hidden characters.")
         elif name in taken:
             problems.append(f"“{title}” is already a task in this project.")
         elif name in suggested:

@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
+from uuid import uuid4
 
 import pytest
 
@@ -21,7 +22,6 @@ from backend.domain.weeks import close_week, preview_close
 MON, TUE, WED, THU, FRI, SUN = (date(2026, 3, day) for day in (2, 3, 4, 5, 6, 8))
 LAST_MON, LAST_TUE = date(2026, 2, 23), date(2026, 2, 24)
 TODAY = WED
-KINDS = frozenset({"plan_task"})
 
 
 @pytest.fixture(autouse=True)
@@ -73,6 +73,18 @@ def lock(db, placement_id: str) -> None:
                      (placement_id,))
 
 
+def record(db, task, minutes: int, start=datetime(2026, 3, 3, 18, tzinfo=UTC)) -> None:
+    """A finished countdown on the task, on Tuesday unless a start is given."""
+    session, first, last = str(uuid4()), start.isoformat(), (start + timedelta(minutes=minutes)).isoformat()
+    with db.write() as conn:
+        conn.execute(
+            "INSERT INTO timer_sessions (id, start_operation_id, task_id, task_title, project_id, project_name, duration_minutes, state, "
+            "active_microseconds, started_at, checkpoint_at, finished_at, outcome) VALUES (?, ?, ?, ?, ?, 'P', ?, 'finished', ?, ?, ?, ?, 'completed')",
+            (session, str(uuid4()), task.id, task.title, task.project_id, minutes, minutes * 60_000_000, first, last, last))
+        conn.execute("INSERT INTO timer_intervals (id, session_id, started_at, checkpoint_at, ended_at, active_microseconds) "
+                     "VALUES (?, ?, ?, ?, ?, ?)", (str(uuid4()), session, first, last, last, minutes * 60_000_000))
+
+
 def close(db, week: date) -> None:
     close_week(db, week.isoformat(), preview_close(db, week.isoformat()).preview_token)
 
@@ -106,6 +118,30 @@ def test_done_tasks_are_excluded_and_estimates_default(db):
         plain.id: (None, DEFAULT_MINUTES), known.id: (45, 45)}
     assert result.missed == ()
     assert result.today == TODAY and [fact.day for fact in result.days] == [WED, THU, FRI, date(2026, 3, 7), SUN]
+
+
+def test_recorded_time_is_taken_off_the_estimate(db):
+    begun, nearly, unknown = (create_task(db, title, estimate_minutes=estimate)
+                              for title, estimate in (("Begun", 120), ("Nearly", 60), ("Unknown", None)))
+    for task, minutes in ((begun, 50), (nearly, 55), (unknown, 20)):
+        record(db, task, minutes)
+    create_placement(db, begun.id, THU)
+    result = read(db)
+    assert {task.title: task.minutes for task in result.tasks} == {"Begun": 70, "Nearly": 15, "Unknown": DEFAULT_MINUTES}
+    assert result.days[1] == DayFact(THU, 410, 480)  # Planned work takes the same minutes.
+
+
+def test_budget_room_is_the_budget_less_recorded_and_planned_time(db):
+    project, other = create_project(db, "Biology"), create_project(db, "Chemistry")
+    done = create_task(db, "Read", project_id=project.id)
+    record(db, done, 20)
+    record(db, done, 30, datetime(2026, 2, 24, 18, tzinfo=UTC))  # Another week.
+    for title, owner, minutes, day in (("Lab", project, 50, THU), ("Missed", project, 40, MON), ("Titration", other, 60, THU)):
+        create_placement(db, create_task(db, title, project_id=owner.id, estimate_minutes=minutes).id, day)
+    assert read(db).budget_room == {}
+    preferences(db, budgets={project.id: 100})
+    next_monday = date(2026, 3, 9)
+    assert read(db, end=next_monday).budget_room == {(project.id, MON): 30, (project.id, next_monday): 100}
 
 
 def test_one_project_limits_tasks_and_missed_but_not_the_used_time(db):
@@ -223,6 +259,16 @@ def test_parked_and_snoozed_tasks_are_never_items(db):
     assert [entry.key for entry in items_for_week(result)] == [awake.id]
     items, left = items_for_missed(result)
     assert [entry.key for entry in items] == [awake.id] and left == []
+    assert set(result.set_aside) == set(read(db).set_aside) == {"Parked", "Snoozed"}
+
+
+def test_only_set_aside_work_that_would_be_planned_is_named(db):
+    later, planned, missed = (create_task(db, title, deadline=deadline) for title, deadline in (
+        ("Later", date(2026, 3, 20)), ("Planned", FRI), ("Missed", None)))
+    create_placement(db, planned.id, THU)
+    create_placement(db, missed.id, MON)
+    preferences(db, parked=[later.id, planned.id, missed.id])
+    assert read(db).set_aside == () and read(db, missed_from=MON).set_aside == ("Missed",)
 
 
 # --------------------------------------------------------------------------- goal B: missed days
@@ -238,11 +284,18 @@ def test_missed_finds_monday_when_the_task_is_also_planned_on_friday(db):
     [missed] = result.missed
     assert (missed.placement_id, missed.day, missed.week_open, missed.revision) == (monday.id, MON, True, monday.revision)
     assert read(db).missed == ()
-    [found], left = items_for_missed(result)
-    assert (found.key, found.placement_id) == (task.id, monday.id) and left == []
-    assert found.taken == {FRI}  # Not Monday, which is the day to move.
-    assert placed(schedule([found], days(0, 0, 480, 480), TODAY)) == [(task.id, date(2026, 3, 7), False)]
-    assert reasons(schedule([found], days(0, 0, 480), TODAY).left) == [(task.id, "did_not_fit")]
+    items, [left] = items_for_missed(result)
+    assert items == [] and (left.item.key, left.reason) == (task.id, "already_planned")
+    assert left.item.taken == {FRI}  # Not Monday, which is the day that was missed.
+
+
+@pytest.mark.parametrize("later", [WED, FRI])
+def test_a_missed_task_with_a_coming_day_is_named_once_and_not_moved(db, later):
+    task = create_task(db, "Essay")
+    for day in (MON, TUE, later):
+        create_placement(db, task.id, day)
+    items, left = items_for_missed(read(db, missed_from=MON))
+    assert items == [] and reasons(left) == [(task.id, "already_planned")]
 
 
 def test_missed_day_of_a_closed_week_cannot_be_moved(db):
@@ -320,6 +373,12 @@ def test_overdue_work_goes_on_the_first_day_with_room_and_is_late():
     assert placed(schedule([item(deadline=MON)], days(10, 60), TODAY)) == [("a", THU, True)]
 
 
+def test_overdue_is_only_a_deadline_before_today():
+    draft = schedule([item("past", 60, TUE), item("today", 60, WED), item("none", 60)], days(0, 480), TODAY)
+    assert [(row.item.key, row.late, row.overdue) for row in draft.rows] == [
+        ("past", True, True), ("today", True, False), ("none", False, False)]
+
+
 def test_work_is_placed_by_its_deadline_when_there_is_room():
     draft = schedule([item("b", 60, FRI), item("a", 60, THU)], days(20, 60, 60, 480), TODAY)
     assert placed(draft) == [("a", THU, False), ("b", FRI, False)]  # The day of the deadline still counts.
@@ -385,12 +444,18 @@ def test_kept_order_never_goes_back_to_an_earlier_day():
     assert placed(draft) == [("long", THU, False)] and reasons(draft.left) == [("short", "did_not_fit")]
 
 
-@pytest.mark.parametrize("minutes, reason", [(90, "longer_than_a_day"), (50, "did_not_fit")])
-def test_kept_order_leaves_every_step_after_one_that_is_left(minutes, reason):
-    items = [item("1", 30), item("2", minutes), item("3", 10), item("4", 10)]
+def test_kept_order_goes_on_after_a_step_longer_than_any_day():
+    items = [item("1", 30), item("2", 90), item("3", 10), item("4", 10)]
+    draft = schedule(items, days(60, 40), TODAY, keep_order=True)
+    assert placed(draft) == [("1", WED, False), ("3", WED, False), ("4", WED, False)]
+    assert reasons(draft.left) == [("2", "longer_than_a_day")]
+
+
+def test_kept_order_leaves_every_step_after_one_without_room():
+    items = [item("1", 30), item("2", 50), item("3", 10), item("4", 10)]
     draft = schedule(items, days(60) + [DayFact(THU, 40)], TODAY, keep_order=True)
     assert placed(draft) == [("1", WED, False)]
-    assert reasons(draft.left) == [("2", reason), ("3", "did_not_fit"), ("4", "did_not_fit")]
+    assert reasons(draft.left) == [("2", "did_not_fit"), ("3", "did_not_fit"), ("4", "did_not_fit")]
     assert [row.item.key for row in schedule(items, days(60), TODAY).rows] == ["1", "3", "4"]
 
 
@@ -421,7 +486,7 @@ NEW = item("new:1", title="Read chapter 2", suggested=True)
 
 
 def problems(*rows: Row) -> list[str]:
-    return check(Draft(rows, ()), FACTS, TODAY, kinds=KINDS, known_ids=frozenset({"a", "b", "c", "d", "day-1"}))
+    return check(Draft(rows, ()), FACTS, TODAY, known_ids=frozenset({"a", "b", "c", "d", "day-1"}))
 
 
 def test_a_sound_draft_has_no_problems():
@@ -450,6 +515,9 @@ def test_a_sound_draft_has_no_problems():
     ([Row(replace(NEW, title="Read\nchapter 2"), THU, False)], "one line"),
     ([Row(replace(NEW, title="Read\u2028chapter 2"), THU, False)], "one line"),
     ([Row(replace(NEW, title="Read \x07chapter 2"), THU, False)], "one line"),
+    ([Row(replace(NEW, title="Read\u202egnp.exe sources"), THU, False)], "one line"),
+    ([Row(replace(NEW, title="Read\u200bchapter 2"), THU, False)], "one line"),
+    ([Row(replace(NEW, title="sur\ud800rogate"), THU, False)], "one line"),
     ([Row(replace(NEW, title="x" * 201), THU, False)], "1 to 200 characters"),
     ([Row(replace(NEW, key=f"new:{n}", title=f"Step {n}"), THU, False) for n in range(21)], "has 21 changes"),
 ])
@@ -462,7 +530,7 @@ def test_suggested_titles_are_compared_in_one_unicode_form():
     known = replace(FACTS, existing_titles=("Caf\u00e9 notes",))
     for title, wrong in (("CAFE\u0301  notes", True), ("Cafe notes", False), ("Caf\u00e9notes", False)):
         draft = Draft((Row(replace(NEW, title=title), THU, False),), ())
-        found = check(draft, known, TODAY, kinds=KINDS, known_ids=frozenset())
+        found = check(draft, known, TODAY, known_ids=frozenset())
         assert ["already a task" in sentence for sentence in found] == ([True] if wrong else [])
 
 
@@ -476,7 +544,7 @@ def test_the_check_uses_saved_facts_and_not_the_draft(db):
 
     def found(entry: Item, day: date, late: bool, free: int) -> str:
         draft = Draft((Row(entry, day, late),), ())
-        return "\n".join(check(draft, read(db, free=free), TODAY, kinds=KINDS, known_ids=known))
+        return "\n".join(check(draft, read(db, free=free), TODAY, known_ids=known))
 
     sentences = found(wrong, THU, False, 1300)
     for words in ("takes 600 minutes", "is due 2026-03-04", "already planned on 2026-03-05", "belongs to another task",
@@ -493,7 +561,7 @@ def test_a_missed_day_of_a_closed_week_belongs_to_its_task(db):
     close(db, LAST_MON)
     result = read(db, missed_from=LAST_MON)
     draft = Draft((Row(item(task.id, placement_id=old.id), THU, False),), ())
-    assert check(draft, result, TODAY, kinds=KINDS, known_ids=frozenset({task.id, old.id})) == []
+    assert check(draft, result, TODAY, known_ids=frozenset({task.id, old.id})) == []
 
 
 def test_a_real_schedule_passes_the_check(db):
@@ -503,7 +571,7 @@ def test_a_real_schedule_passes_the_check(db):
     draft = schedule(items_for_week(result), result.days, TODAY)
     assert draft.rows and draft.left and any(row.late for row in draft.rows)
     known = frozenset(task.task_id for task in result.tasks)
-    assert check(draft, result, TODAY, kinds=KINDS, known_ids=known) == []
+    assert check(draft, result, TODAY, known_ids=known) == []
     assert list_placements(db) == []
 
 

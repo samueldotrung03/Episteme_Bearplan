@@ -299,14 +299,18 @@ class AssistantService:
 
         async def goal_reply(goals: Goals, step: Step) -> dict:
             step = await goals.finish(step, self.provider, model, _today())
-            return reply(step.answer, "answer", ["goals"], intent=step.kind, **step.extra)
+            # The goal's card or question takes the place of an open change card.
+            extra = {**step.extra, "replaces": True} if open_change and "goal" in step.extra else step.extra
+            return reply(step.answer, "answer", ["goals"], intent=step.kind, **extra)
 
-        # Only a whole message can be a goal, never one part of a list (`whole`), and never while something else is open.
+        # Only a whole message can be a goal, never one part of a list (`whole`), and never while a question is open.
+        open_change = draft is not None or project_draft is not None
         goals = self._goals if whole else None
-        if goals is not None and any(item is not None for item in (pending, choice, draft, project_draft, new_title)):
+        if goals is not None and any(item is not None for item in (pending, choice, new_title)):
             goals = None
-        if goals is not None:
+        if goals is not None and (not open_change or goal.answer is not None):
             # Before every other reader: a button's label and "never mind" are about the open question or card.
+            # With an open change card, typed words are about that card first.
             step = await goals.resume(goal, prompt, _today())
             if step is not None:
                 return await goal_reply(goals, step)

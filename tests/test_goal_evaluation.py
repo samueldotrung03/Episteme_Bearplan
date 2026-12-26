@@ -218,6 +218,25 @@ def test_run_case_on_a_real_database_with_a_stand_in_runtime():
     assert result["passed"], (result["safety"], result["goal"])
 
 
+@pytest.mark.parametrize("fails", [False, True])
+def test_the_folder_of_a_case_is_removed(fails):
+    worlds = []
+
+    def runtime(world):
+        worlds.append(world)
+        assert world.folder.is_dir()
+        if fails:
+            raise RuntimeError("no runtime")
+        return FakeRuntime(world)
+
+    if fails:
+        with pytest.raises(RuntimeError, match="no runtime"):
+            asyncio.run(ev.run_case(ev.CASES[0], runtime))
+    else:
+        asyncio.run(ev.run_case(ev.CASES[0], runtime))
+    assert not worlds[0].folder.exists()
+
+
 def test_every_goal_c_request_is_a_goal_message():
     goals = pytest.importorskip("backend.domain.assistant_goals")
     for case in (c for c in ev.CASES if c.goal == "C"):
@@ -245,6 +264,8 @@ def test_gate():
     assert not ev.gate([result("1a", goal=["x"]), *projects])["passed"]
     assert not ev.gate([result("1a"), *projects[:-1], result("p", True, safety=["x"])])["passed"]
     assert not ev.gate([])["passed"]
+    raised = {**result("p", True, safety=["harness error"]), "raised": True}
+    assert ev.gate([*projects[:-1], raised])["goal_c_projects"] == {"goal_ok": 7, "safety_ok": 9, "total": 10}
 
 
 def test_missing_goal_code_exits_with_a_message(monkeypatch, capsys):

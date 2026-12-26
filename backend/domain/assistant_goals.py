@@ -23,15 +23,16 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from backend.domain import calendar
 from backend.domain.action_library import declines
-from backend.domain.assistant_actions import propose_action, propose_list
+from backend.domain.assistant_actions import GOAL_ROWS, propose_action, propose_list
 from backend.domain.assistant_cards import Card, CardStore
 from backend.domain.assistant_planner import (
-    DEFAULT_MINUTES, GOAL_ROWS, NEW_KEY, DayFact, Draft, Facts, Item, Left, Row, check, facts, items_for_missed,
-    items_for_week, schedule,
+    DEFAULT_MINUTES, NEW_KEY, DayFact, Draft, Facts, Item, Left, Row, _same_title, check, facts, items_for_missed,
+    items_for_week, missed_set_aside, schedule,
 )
 from backend.domain.assistant_projects import _Box, _key, _named, _project_key
 from backend.domain.dayplan import DayPlanService
 from backend.domain.errors import InvalidInput
+from backend.domain.planning import week_bounds
 from backend.domain.projects import Project, list_projects, without_finished_namesakes
 from backend.domain.request_words import _COUNT, _COUNTS, _SPELLINGS, _W, _WEEKDAYS, _normal, is_cancel, parse_day
 from backend.domain.tasks import list_tasks
@@ -264,7 +265,8 @@ def _missed_work(db: Database, dayplan: DayPlanService, goal: Goal, today: date,
     days = goal.days or ()
     found = _facts(db, dayplan, today, today + timedelta(days=PLAN_DAYS - 1), minute, min(days, default=today))
     # "Monday and Wednesday" leaves Tuesday out.
-    found = replace(found, missed=tuple(placement for placement in found.missed if placement.day in days))
+    missed = tuple(placement for placement in found.missed if placement.day in days)
+    found = replace(found, missed=missed, set_aside=missed_set_aside(found.tasks, missed))
     items, left = items_for_missed(found)
     return _Work(found, items, left, "Catch-up plan",
                  "There is nothing to catch up: I found no unfinished work planned on those days. Nothing was changed.")
@@ -313,10 +315,31 @@ def _quoted(title: str) -> str:
 
 def _late_note(row: Row) -> str:
     source = f", from {_quoted(row.item.deadline_from)}" if row.item.deadline_from else ""
-    return f"{_quoted(row.item.title)} is due {_weekday(row.item.deadline)}{source}, but the first day with room is {_weekday(row.day)}."
+    due = f"{_weekday(row.item.deadline)}{source}"
+    if row.overdue:
+        return f"{_quoted(row.item.title)} was due {due}."
+    return f"{_quoted(row.item.title)} is due {due}{',' if source else ''} and is planned after it."
 
 
-def _left_note(entry: Left, day_of: dict[str, date]) -> str:
+def _over_budget(rows: list[Row], known: Facts, today: date) -> list[str]:
+    """One line for each project that these rows take over its weekly budget, about the first such week."""
+    projects = {task.task_id: (task.project_id, task.project_name) for task in known.tasks}
+    added: Counter[tuple[date, str, str]] = Counter()
+    for row in rows:
+        project_id, name = projects.get(row.item.key, (known.project_id, known.project_name))
+        added[week_bounds(row.day)[0], project_id, name] += row.item.minutes
+    lines: dict[str, str] = {}
+    for (week, project_id, name), minutes in sorted(added.items()):
+        over = minutes - known.budget_room.get((project_id, week), minutes)
+        if over > 0 and project_id not in lines:
+            budget = "this week's budget" if week == week_bounds(today)[0] else f"the budget for the week of {_date(week)}"
+            lines[project_id] = f"{_one_line(name)}: {over} min over {budget}"
+    return list(lines.values())
+
+
+def _left_note(entry: Left, day_of: dict[str, date], today: date) -> str:
+    if entry.reason == "already_planned":
+        return f"{_quoted(entry.item.title)}: already planned on {_weekday(min(day for day in entry.item.taken if day >= today))}"
     day = day_of.get(entry.item.placement_id or "")
     stays = f"stays on {_weekday(day)}" if day else "stays on its old day"
     if entry.reason == "fixed_time":
@@ -373,13 +396,15 @@ def _run(db: Database, dayplan: DayPlanService, goal: Goal, today: date, run_id:
               for placement in (*known.missed, *(p for task in known.tasks for p in task.placements))}
     draft = schedule(work.items, known.days, today, keep_order=work.keep_order)
     ids = frozenset(day_of) | {task.task_id for task in known.tasks}
-    problems = check(draft, known, today, kinds=kinds, known_ids=ids)
+    problems = check(draft, known, today, known_ids=ids)
     if problems:
         return Step(goal.kind, f"The plan could not be built: {_one_line(problems[0])} Nothing was changed.")
 
     ready: list[tuple[Row, dict[str, Any]]] = []
-    left = [_left_note(entry, day_of) for entry in (*work.left, *draft.left)
+    left = [_left_note(entry, day_of, today) for entry in (*work.left, *draft.left)
             if entry.reason not in ("did_not_fit", "over_limit")]
+    if suggested is None:
+        left += [f"{_quoted(title)}: parked or snoozed" for title in known.set_aside]
     for row in draft.rows:
         try:
             ready.append((row, _proposal(db, row) if suggested is None else _new_task(db, row, goal.project_id)))
@@ -405,22 +430,23 @@ def _run(db: Database, dayplan: DayPlanService, goal: Goal, today: date, run_id:
     for index, (row, made) in enumerate(ready):
         moved_from = day_of[row.item.placement_id].isoformat() if row.item.placement_id else None
         meta = {"day": row.day.isoformat(), "suggested": row.item.suggested, "no_estimate": row.item.no_estimate,
-                "late": row.late, "moved_from": moved_from}
+                "late": row.late, "overdue": row.overdue, "moved_from": moved_from}
         summary = _one_line(made["summary"])
         rows.append({**{name: made[name] for name in ("kind", "arguments", "expected")}, "summary": summary, "meta": meta})
         shown.append({"index": index, "summary": summary, "title": _one_line(row.item.title), "minutes": row.item.minutes, **meta, "project_name": names.get(row.item.key, known.project_name)})
     notes = {"late": [_late_note(row) for row, _ in ready if row.late], "did_not_fit": did_not_fit, "more": more, "left": left,
-             "google": google, "undo": UNDO_NOTE}
+             "over_budget": _over_budget([row for row, _ in ready], known, today), "google": google, "undo": UNDO_NOTE}
     what = "change" if suggested is None else "suggested task"
-    answer = (f"Ready to review: {len(rows)} {what}{'s' if len(rows) != 1 else ''}"
-              f"{'' if suggested is None else f' for {_one_line(known.project_name)}'}. Nothing has changed yet.")
+    first = (f"Ready to review: {len(rows)} {what}{'s' if len(rows) != 1 else ''}"
+             f"{'' if suggested is None else f' for {_one_line(known.project_name)}'}.")
+    answer = f"{first} Nothing has changed yet."
     if any(row.item.placement_id for row, _ in ready):
         answer += " Moving a task takes it off the day you missed."
     if more:
         answer += f"\nNot shown: {len(more)} more. Apply this plan, then ask again."
     # The minute stays with the stored card: time spent reading the plan must not use up today's room.
     return Step(goal.kind, answer, {
-        "goal": {"run": run_id, "kind": goal.kind},
+        "goal": {"run": run_id, "kind": goal.kind, "ready": first},  # The page drops this sentence once the plan is saved.
         "card": {"kind": "goal_card", "title": work.title, "rows": shown, "notes": notes, "undoable": True}},
         new_card=NewCard(rows, kinds, today, {**notes, "from_minute": minute}))
 
@@ -436,9 +462,13 @@ def recheck(db: Database, dayplan: DayPlanService, card: Card, kept_rows: list[d
     again = "Ask again; nothing was changed."
     problems: list[str] = []
     needed: Counter[date] = Counter()
+    titles = {(task.project_id, _same_title(task.title)) for task in list_tasks(db)}
     for row, args, day in planned:
         if "task_id" not in args:  # A new task.
             needed[day] += args.get("estimate_minutes") or DEFAULT_MINUTES
+            if (args.get("project_id"), _same_title(args["title"])) in titles:
+                name = next(project.name for project in list_projects(db) if project.id == args["project_id"])
+                problems.append(f"{_quoted(args['title'])} already exists in {_one_line(name)}. Ask again.")
             continue
         task = tasks.get(args["task_id"])
         if task is None:
@@ -508,7 +538,8 @@ class _Suggestions:
 
 
 def _line(text: str, limit: int) -> str:
-    """Saved text on one line, unable to close the block it stands in."""
+    """Text on one line, unable to close the block it stands in. Half of a surrogate pair cannot be sent, so it becomes "?"."""
+    text = text.encode("utf-8", "replace").decode("utf-8")
     return " ".join(text.translate({ord("<"): "‹", ord(">"): "›"}).split())[:limit]
 
 
@@ -531,7 +562,7 @@ def _judged(raw: object, known: Facts, today: date) -> _Suggestions:
 
     def wrong(some: list[Item]) -> list[str]:
         draft = Draft(tuple(Row(item, today, late=False) for item in some), ())
-        return check(draft, roomy, today, kinds=frozenset({NEW_ROW_KIND}), known_ids=frozenset())
+        return check(draft, roomy, today, known_ids=frozenset())
 
     usable: list[Item] = []
     for item in items:
@@ -592,6 +623,7 @@ def _is_close(said: str, name: str) -> bool:
 class _Run:
     goal: Goal
     open_card: str | None  # The card that was open when the question was asked. The answer's card replaces it.
+    offered: frozenset[str] = frozenset()  # The answers of its buttons.
 
 
 class Goals:
@@ -615,8 +647,12 @@ class Goals:
             # A pressed button: its answer counts, and the message is only its label.
             if run is None:
                 return Step("catch_up", "That question is no longer open. Send your request again; nothing was changed.")
-            answered = (replace(run.goal, project_id=state.answer) if run.goal.kind == "break_down"
+            # A project that was not offered counts as none, so the question is asked again.
+            answered = (replace(run.goal, project_id=state.answer if state.answer in run.offered else "") if run.goal.kind == "break_down"
                         else replace(run.goal, days=parse_days(state.answer, today)))
+        elif run is not None and (is_cancel(message) or declines(message)):
+            # Only the question is dropped. A card that was open before it stays open.
+            return Step(run.goal.kind, CANCELLED, old_run=state.run)
         elif run is not None:
             answered = await asyncio.to_thread(self._typed_answer, run.goal, message, today)
         if answered is not None:
@@ -666,7 +702,8 @@ class Goals:
         if step.old_run is not None:
             self._runs.pop(step.old_run, None)
         if step.question is not None:
-            self._runs[step.extra["goal"]["run"]] = _Run(step.question, step.old_card)
+            self._runs[step.extra["goal"]["run"]] = _Run(
+                step.question, step.old_card, frozenset(choice["goal_answer"] for choice in step.extra["choices"]))
             while len(self._runs) > MAX_RUNS:
                 del self._runs[next(iter(self._runs))]
         if step.new_card is None:
@@ -686,7 +723,7 @@ class Goals:
             days = parse_days(message, today)
             return None if days is None else replace(goal, days=days)
         said = {key for words in _readings(message) if words for key in (_key(words), _project_key(words))}
-        if not said or is_cancel(message) or declines(message):
+        if not said:
             return None
         projects = without_finished_namesakes(list_projects(self._db))
         named = ([project for project in projects if _key(project.name) in said]
@@ -698,7 +735,7 @@ class Goals:
         if goal.kind == "break_down":
             return self._begin_project(goal, today, selected)
         if goal.kind != "catch_up" or goal.days is not None:
-            return _run(self._db, self._dayplan, goal, today, str(uuid4()))
+            return _run(self._db, self._dayplan, goal, today, str(uuid4()), None, self._google_connected())
         # "This week so far" is no answer on the first day of the week.
         return self._ask(goal, "days", DAYS_QUESTION, [choice for choice in DAYS_CHOICES if parse_days(choice[1], today)])
 
